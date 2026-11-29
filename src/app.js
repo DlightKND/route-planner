@@ -71,11 +71,10 @@ import { installEngineerPickers } from './engineer-picker.js';
 installEngineerPickers();
 import { economicSnapshot } from './core/economic-snapshot.js';
 import { hasStableJobWorkIds } from './core/job-work-diff.js';
-import { canEditRequestFinanceRow, mergePendingRequestFinance } from './core/request-finance-row.js';
+import { mergePendingRequestFinance } from './core/request-finance-row.js';
 import { calculateTripCostAllocation } from './core/trip-cost-allocation.js';
 import { requestRouteProxy } from './core/route-proxy.js';
 import { saveCanonicalRequest, saveRequestAndWorks } from './core/request-save.js';
-import { attachStockPicker } from './stock-picker.js';
 import { createReferenceDirectory } from './reference-directory.js';
 import { flushQueueItems, assertReplayableJobSnapshot } from './core/offline-queue.js';
 import { pendingJobState, queuedJobDraftIssue } from './core/offline-job.js';
@@ -1342,7 +1341,6 @@ function render(){
 // остаются как отдельные взгляды на те же точки.
 let colorMode='urgency';
 const URG_COL={overdue:'#dc2626',acute:'#f59e0b',calm:'#16a34a',cold:'#0ea5e9'};
-const URG_TXT={overdue:'просрочено',acute:'горит',calm:'спокойно',cold:'без срока'};
 function markerColor(c){
   if(c.is_base) return c.color||'#27d3c4';
   if(colorMode==='own') return c.color||'#9aa1ad';
@@ -2200,15 +2198,18 @@ async function newMaintenanceJob(cid,eid){ if(!canWriteJob()) return; $('eqOverl
   const lvl=e?eqService(e)?.level:null;
   if(lvl&&((lvl.works||[]).length||(lvl.materials||[]).length)){
     const added=[];
-    for(const w of lvl.works||[]){ const cw=catalog.find(x=>x.id===w.work_id); if(cw&&$('jbWorkPick')&&!$('jbWorkPick').disabled){ $('jbWorkPick').value=cw.id; await $('jbWorkAdd').onclick(); added.push(cw.name); } }
+    const skipped=[];
+    for(const w of lvl.works||[]){ const cw=catalog.find(x=>x.id===w.work_id); if(!cw) continue; if(!(+cw.norm_hours>0)){ skipped.push(cw.name); continue; } if(await addCatalogWork(cw)) added.push(cw.name); }
     for(const m of lvl.materials||[]){ partAdd({name:m.name,qty:+m.qty||1,unit:m.unit||''}); }
     if($('jbNotes')&&!$('jbNotes').value.trim()){ $('jbNotes').value=lvl.name+(e.model?' · '+e.model:''); $('jbNotes').dispatchEvent(new window.Event('input',{bubbles:true})); }
     showToast('Заявка на '+lvl.name+': '+[added.length?added.length+' '+plural(added.length,'работа','работы','работ'):'',(lvl.materials||[]).length?(lvl.materials.length+' '+plural(lvl.materials.length,'материал','материала','материалов')):''].filter(Boolean).join(' и ')+' из плана ТО');
+    if(skipped.length) notify('Без нормы часов не добавлены: '+skipped.join(', ')+'. Добавьте их в задании.','warn');
     return; }
   const fits=w=>!e||(w.model_ids?.length?w.model_ids.includes(e.model_id):(!w.applicable_kinds?.length||w.applicable_kinds.includes(e.kind)));
   const w=catalog.find(w=>w.is_maintenance&&fits(w))||catalog.find(w=>w.is_maintenance);
-  if(w&&$('jbWorkPick')&&!$('jbWorkPick').disabled){ $('jbWorkPick').value=w.id; await $('jbWorkAdd').onclick(); showToast('Заявка на ТО: работа «'+w.name+'» добавлена'); }
-  else notify('В справочнике нет работы с пометкой «ТО / сервис» — добавьте работу вручную.','warn'); }
+  if(w&&+w.norm_hours>0&&await addCatalogWork(w)) showToast('Заявка на ТО: работа «'+w.name+'» добавлена');
+  else if(w) notify('У работы «'+w.name+'» нет нормы часов — добавьте её в задании.','warn');
+  else notify('В справочнике нет работы с пометкой «ТО / сервис» — добавьте работу в задании.','warn'); }
 window.newMaintenanceJob=newMaintenanceJob;
 // Отметить проведённое ТО: моточасы по счётчику и уровень ТО. Следующее ТО
 // система считает от этих моточасов по плану ТО модели.
@@ -2695,13 +2696,6 @@ function weekOf(iso){
   return { key:y+'-'+String(Math.round((mon-week1)/(7*DAY_MS))+1).padStart(2,'0'),
            n:Math.round((mon-week1)/(7*DAY_MS))+1, mon, from:isoOf(mon), to:isoOf(mon+6*DAY_MS) };
 }
-// «8–14 сен» — без года и без повтора месяца, когда он один.
-function weekSpan(w){
-  const a=new Date(w.mon), b=new Date(w.mon+6*DAY_MS);
-  const ma=MON_RU_SHORT[a.getUTCMonth()], mb=MON_RU_SHORT[b.getUTCMonth()];
-  return a.getUTCDate()+(ma===mb?'':(' '+ma))+'–'+b.getUTCDate()+' '+mb;
-}
-const MON_RU_SHORT=['янв','фев','мар','апр','мая','июн','июл','авг','сен','окт','ноя','дек'];
 function dayLabel(iso){
   const d=new Date(String(iso)+'T00:00:00'); if(isNaN(d)) return String(iso||'');
   return WD_RU[d.getDay()]+' '+String(d.getDate()).padStart(2,'0')+' '+MON_RU[d.getMonth()];
@@ -2813,7 +2807,6 @@ function gtStickyObserve(root){
 document.addEventListener('scroll',gtStickyRequest,{passive:true,capture:true});
 window.addEventListener('scroll',gtStickyRequest,{passive:true});window.addEventListener('resize',gtStickyRequest,{passive:true});
 
-function gtDragZoom(){ return gtDrag&&gtDrag.zoom; }
 const GT_WEEK_PX_H=5;
 function gtWindowHours(){return Math.max(.25,((+appSettings.day_end)||16)-((+appSettings.day_start)||7));}
 function gtEff(){ return gtWindowHours()+(+(appSettings.tolerance_h??0)||0); }
@@ -2896,11 +2889,6 @@ function loadWash(p){
 function loadTint(p){
   const rgb=loadHexRgb(loadColor(p)).map(x=>Math.round(x*255));
   return 'rgba('+rgb.join(',')+','+(theme.mode==='dark'?'.22':'.16')+')';
-}
-function rampCss(p,direction='90deg'){
-  const stops=[];
-  for(let i=0;i<=10;i++) stops.push(loadColor(p*i/10)+' '+(i*10)+'%');
-  return 'linear-gradient('+direction+','+stops.join(',')+')';
 }
 
 /* Numbers animate only when a view first appears; the final value never
@@ -4018,10 +4006,6 @@ function summaryActionsHTML(warning=''){
  return '<div class="summary-action-row'+(warning?' has-warning':'')+'"><section class="summary-quick-actions" aria-label="Быстрые действия"><h3>Быстрые действия</h3><div class="summary-quick-buttons"><button type="button" class="btn amber" data-summary-create="order"><span aria-hidden="true">＋</span>Создать и назначить задание</button><button type="button" class="btn" data-summary-create="trip"><span aria-hidden="true">↗</span>Сформировать новый выезд</button></div><p class="hint">Назначьте работу команде или соберите маршрут выезда.</p></section>'+warning+'</div>';
 }
 function wireSummaryActions(box){box.querySelectorAll('[data-summary-create]').forEach(b=>b.onclick=()=>{if(!canWrite())return;if(b.dataset.summaryCreate==='order')serviceOrders.open(null);else openTrip(null);});}
-function rangeBar(kind){const r=dashRanges[kind],meta=RANGE_META[kind];return '<div class="rangebar" role="group" aria-label="'+(kind==='journal'?'Период журнала GPS':kind==='gt'?'Период графика':kind==='load'?'Период загрузки':'Период финансов и работ')+'" data-rk="'+kind+'">'
-  +'<input type="date" aria-label="Начало периода" data-rf value="'+esc(r.from)+'"><span class="rdash">—</span><input type="date" aria-label="Конец периода" data-rt value="'+esc(r.to)+'">'
-  +(kind==='rev'||kind==='journal'?'<span class="rquick"><button data-rmonth="-1" aria-label="Предыдущий месяц">←</button><button data-rmonth="0">Этот месяц</button><button data-rmonth="1" aria-label="Следующий месяц">→</button></span>':'<span class="rquick"><button data-rshift="-1" aria-label="Период назад">←</button><button data-rnow>сегодня</button><button data-rshift="1" aria-label="Период вперёд">→</button>'
-  +meta.lengths.map(x=>'<button data-rlen="'+x[0]+'">'+x[1]+'</button>').join('')+'</span>')+'</div>';}
 async function setRange(kind,from,to){if(!from||!to)return;if(kind==='journal'&&!await unassignedTracks.leave())return;if(from>to){const x=from;from=to;to=x;}dashRanges[kind]={from,to};saveRange(kind);if(kind==='journal'){renderJournalPeriod();unassignedTracks.refresh();}else if(kind==='gt'){Object.keys(gtOpen).forEach(k=>delete gtOpen[k]);renderFeedAgain();}else renderDashboard();}
 function renderJournalPeriod(){const box=$('tripJournalPeriod');box.className='summary-period summary-period-compact';box.setAttribute('role','group');box.setAttribute('aria-label','Период журнала GPS');renderPeriodSelector(box,'journal',{compact:true});box.title='Поездки, пересекающие выбранный период · время Киева';}
 function wireRangeBar(box){box.querySelectorAll('.rangebar').forEach(bar=>{const kind=bar.dataset.rk,read=()=>[bar.querySelector('[data-rf]').value,bar.querySelector('[data-rt]').value];
@@ -4042,13 +4026,6 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{if(e.key!=='Escape'||document.querySelector('dialog[open],:popover-open'))return;const menu=dispatcherPhone.matches&&document.querySelector('.view.active .dispatcher-more[open]');if(menu){closeDispatcherMenu(menu);menu.querySelector('summary').focus();return;}const panel=document.querySelector('.planner-filter-menu[open]');if(panel){panel.open=false;panel.querySelector('summary').focus();}});
 
 // ── Порядок карточек сводки ─────────────────────────────────────────────
-// Что важнее — деньги, работы или загрузка, — зависит от дня и от человека.
-// Порядок переставляется теми же двумя способами, что точки в маршруте:
-// мышью за ручку и стрелками (на телефоне перетаскивания по стандарту
-// браузера нет вовсе, и без стрелок порядок стал бы неизменяемым).
-// Живёт в браузере: это положение рук, а не данные компании.
-const DASH_CARDS=['fin','work','load'];
-const DASH_TITLE={fin:'Финансы',work:'Работы',load:'Загрузка отдела'};
 const WORK_STATUS_META=[
   ['open','Открыта','var(--cyan)'],['planned','Запланирована','#5b9bd5'],
   ['in_progress','В работе','#f5b23d'],['done','Готова','var(--green)'],
@@ -4068,93 +4045,8 @@ function dashEnsureEngineers(){const all=dashEngineerList();if(!dashEngineers.si
 function dashTripInScope(t){const ids=[t.lead_engineer].concat(t.engineer_ids||[]).filter(Boolean).map(String);return ids.some(id=>dashEngineers.has(id));}
 function engineerScopeHtml(){const all=dashEnsureEngineers(),on=all.length&&dashEngineers.size===all.length;if(all.length<=5)return '<div class="echips"><span class="scope-label">Команда статистики</span><button class="echip all'+(on?' on':'')+'" data-eall>все инженеры</button>'+all.map(p=>'<button class="echip'+(dashEngineers.has(String(p.id))?'':' off')+'" aria-pressed="'+dashEngineers.has(String(p.id))+'" data-eng="'+p.id+'"><i class="dot" style="background:'+esc(p.color||'var(--cyan)')+'"></i>'+esc(p.full_name)+'</button>').join('')+'</div>';
   return '<div class="echips"><span class="scope-label">Команда статистики</span><button class="echip all" data-epop>Инженеры <span class="ui-count">'+dashEngineers.size+'</span> из '+all.length+'</button><div class="ctxmenu engineer-pop" hidden><button data-eall>Все</button>'+all.map(p=>'<button class="'+(dashEngineers.has(String(p.id))?'':'off')+'" aria-pressed="'+dashEngineers.has(String(p.id))+'" data-eng="'+p.id+'">'+esc(p.full_name)+'</button>').join('')+'</div></div>';}
-function metricDelta(plan,fact,dir){if(fact==null||!(plan>0))return {pct:null,cls:'nofact',text:'—'};const pct=(fact-plan)/plan*100;if(Math.abs(pct)<5)return {pct,cls:'flat',text:deltaSign(pct)+Math.abs(pct).toFixed(1)+'%'};const good=dir==='up'?pct>0:pct<0;return {pct,cls:good?'good':'bad',text:deltaSign(pct)+Math.abs(pct).toFixed(1)+'%'};}
-function deltaSign(v){return v>1e-9?'+':v<-1e-9?'−':'±';}
-function metricRow({name,plan,fact,unit='',dir='down',sub='',single=false}){if(single)return '<div class="mrow"><div class="m-top"><span class="m-n">'+esc(name)+'</span><span class="m-v">'+esc(fact)+'<span class="m-u">'+esc(unit)+'</span></span></div></div>';
-  const d=metricDelta(plan,fact,dir),fv=fact==null?'—':fmtMetric(fact),pv=fmtMetric(plan),width=fact==null?66:Math.min(100,Math.max(0,66*fact/Math.max(.0001,plan)));
-  return '<div class="mrow"><div class="m-top"><span class="m-n">'+esc(name)+'</span><span class="m-v"><span class="desktop-value"><span class="m-u">Факт </span>'+esc(fv)+'</span><span class="mobile-pair pair"><span class="pl">'+esc(pv)+'</span><span class="ar">→</span><span class="fc">'+esc(fv)+'</span></span><span class="m-u">'+esc(unit)+'</span></span><span class="m-d '+d.cls+'">'+esc(d.text)+'</span></div><div class="m-rail '+(fact==null?'nofact':'')+'"><i class="'+d.cls+'" style="width:'+width.toFixed(1)+'%"></i><b style="left:66%"></b></div><div class="m-sub">План '+esc(pv)+' '+esc(unit)+(sub?' · '+esc(sub):'')+'</div></div>';}
-function fmtMetric(v){return (+v||0).toLocaleString('ru-RU',{maximumFractionDigits:1});}
-let dashOrder=(function(){
-  try{ const v=JSON.parse(localStorage.getItem('dl_dash_order')||'null');
-    if(Array.isArray(v)){ const o=v.filter(k=>DASH_CARDS.indexOf(k)>=0);
-      DASH_CARDS.forEach(k=>{ if(o.indexOf(k)<0) o.push(k); }); return o; } }catch(e){}
-  return DASH_CARDS.slice();
-})();
-function dashOrderSave(){ try{ localStorage.setItem('dl_dash_order',JSON.stringify(dashOrder)); }catch(e){} }
-// Переставляем УЗЛЫ, а не перерисовываем сводку: перерисовка — это три
-// запроса в базу ради того, что уже посчитано и лежит на экране.
-function dashPaint(){ const box=$('dashBody'); if(!box) return;
-  dashOrder.forEach(k=>{ const el=box.querySelector('[data-dcard="'+k+'"]'); if(el) box.appendChild(el); }); }
-function dashMove(k,dir){
-  const i=dashOrder.indexOf(k), j=i+dir;
-  if(i<0||j<0||j>=dashOrder.length) return;
-  dashOrder[i]=dashOrder[j]; dashOrder[j]=k; dashOrderSave(); dashPaint();
-}
-// Ручка и стрелки — в шапке карточки, слева от названия.
-function dashGrip(k){
-  const i=dashOrder.indexOf(k);
-  return '<span class="dgrip" data-dgrip title="Перетащить">⠿</span>'
-    +'<span class="dmoves">'
-    +'<button class="dmove" type="button" data-dup="'+k+'" title="Выше"'+(i<=0?' disabled':'')+'>↑</button>'
-    +'<button class="dmove" type="button" data-ddn="'+k+'" title="Ниже"'+(i>=DASH_CARDS.length-1?' disabled':'')+'>↓</button>'
-    +'</span>';
-}
-function wireDashDrag(box){
-  let from=null;
-  const cards=Array.prototype.slice.call(box.querySelectorAll('[data-dcard]'));
-  const clear=()=>cards.forEach(c=>c.classList.remove('drag-over','drag-under','dragging'));
-  box.querySelectorAll('[data-dup]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); dashMove(b.dataset.dup,-1); });
-  box.querySelectorAll('[data-ddn]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); dashMove(b.dataset.ddn,1); });
-  cards.forEach(card=>{
-    // draggable включается только на время удержания ручки: иначе карточка
-    // перестаёт давать выделять в себе текст и мешает своим же кнопкам.
-    const grip=card.querySelector('[data-dgrip]');
-    if(grip){
-      grip.addEventListener('mousedown',()=>{ card.setAttribute('draggable','true'); });
-      grip.addEventListener('click',e=>e.stopPropagation());
-      document.addEventListener('mouseup',()=>{ if(!card.classList.contains('dragging')) card.removeAttribute('draggable'); });
-    }
-    card.addEventListener('dragstart',e=>{ from=card.dataset.dcard; card.classList.add('dragging');
-      try{ e.dataTransfer.setData('text/plain',from); e.dataTransfer.effectAllowed='move'; }catch(err){} });
-    card.addEventListener('dragend',()=>{ card.removeAttribute('draggable'); clear(); from=null; });
-    card.addEventListener('dragover',e=>{
-      if(from==null||card.dataset.dcard===from) return;
-      e.preventDefault(); try{ e.dataTransfer.dropEffect='move'; }catch(err){}
-      // Половина карточки под курсором решает, встанет она до или после.
-      const r=card.getBoundingClientRect(), up=(e.clientY-r.top)<r.height/2;
-      card.classList.toggle('drag-over',up); card.classList.toggle('drag-under',!up);
-    });
-    card.addEventListener('dragleave',()=>card.classList.remove('drag-over','drag-under'));
-    card.addEventListener('drop',e=>{
-      e.preventDefault();
-      const to=card.dataset.dcard, r=card.getBoundingClientRect();
-      const up=(e.clientY-r.top)<r.height/2;
-      clear();
-      if(from==null||to===from){ from=null; return; }
-      const rest=dashOrder.filter(k=>k!==from);
-      let dest=rest.indexOf(to); if(!up) dest++;
-      rest.splice(Math.max(0,Math.min(rest.length,dest)),0,from);
-      dashOrder=rest; from=null; dashOrderSave(); dashPaint();
-      // Стрелки на краях гаснут — после перестановки края другие.
-      const b=$('dashBody'); if(b){ b.querySelectorAll('[data-dup]').forEach(x=>{ x.disabled=dashOrder.indexOf(x.dataset.dup)<=0; });
-        b.querySelectorAll('[data-ddn]').forEach(x=>{ x.disabled=dashOrder.indexOf(x.dataset.ddn)>=dashOrder.length-1; }); }
-    });
-  });
-}
 
 // ── Свёртывание кусков карточки ─────────────────────────────────────────
-// Карточку целиком складывает общий механизм (.card.foldable), а здесь
-// складываются куски ВНУТРИ неё — графики. Правило простое: всё, что может
-// вырасти в высоту, должно уметь закрыться, иначе одна карточка съедает
-// экран, а остальные приходится искать прокруткой. Состояние живёт в том же
-// наборе folded: это положение рук, а не данные.
-function foldxBtn(key,label){
-  return '<button class="foldx-btn'+(folded.has(key)?' off':'')+'" type="button" aria-expanded="'+!folded.has(key)+'" data-foldx="'+esc(key)+'">'
-    +esc(label)+'</button>';
-}
-function foldxBox(key,html){
-  return '<div class="foldx" data-foldxk="'+esc(key)+'"'+(folded.has(key)?' hidden':'')+'>'+html+'</div>';
-}
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-foldx]'); if(!b) return;
   const k=b.dataset.foldx;
@@ -4173,24 +4065,8 @@ function workDaysBetween(fromIso,toIso){
 }
 function monthEndIso(key){ const a=String(key).split('-').map(Number);
   return isoOf(Date.UTC(a[0],a[1],0)); }
-// Период сводки: денежные и штучные итоги считаются в тех же границах, что
-// и график под ними. Одна карточка — один период, иначе цифра и столбик
-// рядом говорят о разном.
-function dashPeriod(){
-  return dashRanges.summary;
-}
 
 // ── Финансы ─────────────────────────────────────────────────────────────
-// Состоявшееся и запланированное — две разные строки и ни разу не одна
-// сумма. Выезд на будущий четверг это не выручка, а намерение; смешивать
-// их значит отчитываться деньгами, которых нет.
-const TRIP_EARNED=t=>t.status==='finished'||t.status==='done';
-const TRIP_AHEAD=t=>t.status==='planned'||t.status==='assigned'||t.status==='in_progress';
-const JOB_EARNED=j=>j.status==='done';
-const JOB_AHEAD=j=>j.status==='open'||j.status==='planned'||j.status==='in_progress';
-// У депо-заявки нет дат выезда — она в цеху. Датой считаем срок, а если
-// его нет — день заведения: другой у нас просто не записан.
-const jobDate=j=>j.due_date||String(j.created_at||'').slice(0,10);
 
 // ── Загрузка отдела ─────────────────────────────────────────────────────
 //
@@ -4458,9 +4334,6 @@ $('jbClient').onchange=()=>{ populateEquip(); jobHead(); };
 // Под выбором точки — её клиент; у точки без клиента подсказки нет.
 function paintJobCustomer(){ const el=$('jbCustomer'); if(!el) return; const c=clients.find(x=>x.id==$('jbClient').value), cu=c&&c.customer_id?refDir.customers().find(x=>x.id===c.customer_id):null; el.hidden=!cu; el.textContent=cu?'Клиент: '+cu.name+(cu.phone&&cu.phone!==c.phone?' · '+cu.phone:''):''; }
 ['jbEquip','jbStatus','jbEng','jbDue'].forEach(id=>{ const el=$(id); if(el) el.addEventListener('change',jobHead); });
-// Сменили исполнителя или статус — меняются и права на действия внутри
-// страницы: отметка приезда и правка запчастей смотрят на то же самое.
-['jbEng','jbStatus'].forEach(id=>{ const el=$(id); if(el) el.addEventListener('change',()=>{ paintVisit(); renderJobParts(); }); });
 // Заявку открывают и из «Графика», где без связи список jobs пуст.
 // Тогда берём строку из снимка — она там полная, вместе с работами.
 async function snapFindJob(id){
@@ -4533,8 +4406,8 @@ async function openRequestEditor(panel,title,trigger,focusId){
  const focusSelector=trigger?.id?'#'+trigger.id:trigger?.hasAttribute('data-request-assign')?'[data-request-assign]':trigger?.hasAttribute('data-request-edit-deadline')?'[data-request-edit-deadline]':'[data-request-edit-context]';const refocus=()=>document.querySelector(focusSelector)?.focus({preventScroll:true});
  const dialog=openEntityPanel({title,panel,trigger,confirmDiscard:()=>confirmDialog('Отменить введённые изменения?',{okText:'Отменить изменения',cancelText:'Продолжить ввод'}),
   onSave:async()=>{if(!valid()||!canWriteJob())throw Error('Карточка или права изменились. Откройте заявку заново.');jobEditorDirty=true;jobEditGeneration++;if(id){await saveJobNow();if(jobEditorDirty||saveState?.classList.contains('bad'))throw Error(saveState?.textContent||'Не удалось сохранить заявку');}return true;},
-  onSaved:()=>{if(valid()){jobHead();paintVisit();renderJobParts();refocus();}},
-  onCancel:()=>{if(!valid())return;jobAtDepot=before.depot;for(const [w,flag] of before.workFlags)w._dirty=flag;jobEditorDirty=before.dirty;jobEditGeneration++;if(saveState){saveState.textContent=before.text;saveState.className=before.cls;}renderDepotUi();renderJobWorks();jobHead();paintVisit();renderJobParts();refocus();}
+  onSaved:()=>{if(valid()){jobHead();refocus();}},
+  onCancel:()=>{if(!valid())return;jobAtDepot=before.depot;for(const [w,flag] of before.workFlags)w._dirty=flag;jobEditorDirty=before.dirty;jobEditGeneration++;if(saveState){saveState.textContent=before.text;saveState.className=before.cls;}renderDepotUi();requestWorksChanged();refocus();}
  });
  if(focusId)(panel.querySelector('#'+focusId+' + .engineer-picker')||panel.querySelector('#'+focusId))?.focus({preventScroll:true});return dialog;
 }
@@ -4685,7 +4558,6 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   jobFinanceTaskStatus=(j?.service_orders||[]).find(o=>o.seed_request_id===id)?.status||null;
   $('jbClient').innerHTML=clients.map(c=>{ const cu=pointCustomer(c); return '<option value="'+c.id+'">'+esc(c.name)+(cu?' · '+esc(cu.name):'')+'</option>'; }).join('');
   $('jbEng').innerHTML=profilesList.filter(p=>p.role==='engineer'&&p.active!==false).map(p=>'<option value="'+p.id+'">'+esc(personLabel(p))+'</option>').join('');
-  $('jbWorkPick').innerHTML='<option value="">— выбрать работу —</option>'+catalog.map(w=>'<option value="'+w.id+'">'+esc(w.name)+'</option>').join('');
   $('jobTitle').textContent=id?requestLabel(jobs.find(x=>x.id===id),id):'Новая заявка';
   $('jbClient').value=j?j.client_id:(presetClient||(clients[0]?clients[0].id:'')); populateEquip();
   $('jbStatus').value=j?j.status:'open'; setEngineerSelect('jbEng',j?jobEngineerIds(j):[]); $('jbDate').value=j?(j.scheduled_date||''):''; $('jbWindow').value=j?(j.time_window||''):''; $('jbDue').value=j?(j.due_date||''):''; $('jbNotes').value=j?(j.notes||''):''; if($('jbWarrDays')) $('jbWarrDays').value=(appSettings.repair_warranty_days==null?90:appSettings.repair_warranty_days);
@@ -4699,10 +4571,8 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   jobRO=!canWriteJob() && !(j&&assignedTo(j,session.user.id,'assigned_engineer'));
   curWorks=(j&&j.job_works?j.job_works:[]).map(w=>{ const cw=w.work_id?catalog.find(c=>c.id===w.work_id):null; return {id:w.id,canonical_task_item_id:w.canonical_task_item_id||null,work_id:w.work_id||null,title:w.title||'',revenue:+w.revenue||0,name:cw?cw.name:(w.title||'(работа)'),hours:+w.hours||0,override:(w.revenue_override!=null?String(w.revenue_override):''),billable:w.billable!==false,reasons:[],billable_reason:w.billable_reason||'',profile:w.tariff_profile||null,custom:!w.work_id,approved:!!w.approved_at,approved_at:w.approved_at||null,approved_by:w.approved_by||null,legacy_task_item_id:w.legacy_task_item_id||null}; });
   curWorksComplete=!id||hasStableJobWorkIds(j?.job_works);
-  renderJobWorks();
+  requestWorksChanged();
   const ro=jobRO;
-  // renderJobWorks already applies both permission and task-status guards to
-  // the work controls. Do not re-enable them with the request-only flag.
   ['jbClient','jbEquip','jbEng','jbDate','jbWindow','jbDue','jbNotes','jobSave'].forEach(x=>{ if($(x)) $(x).disabled=ro; });
   // Инженеру — вид «задание»: работы наверх, справочные поля свёрнуты и
   // на чтение. Он их не заполняет — их заполняет диспетчер, когда принимает
@@ -4725,7 +4595,7 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   if($('jobSaveState')){ $('jobSaveState').style.display=(jobEditId&&!ro)?'':'none'; jobSaveState(pendingEdit?'ждёт отправки':'сохранено'); }
   if($('jobRefToggle')) $('jobRefToggle').textContent='Подробности заявки';
   $('jobErr').textContent='';{const lock=$('jobEstimateLock');if(lock){lock.textContent=financeTaskLocked()?'Состав работ и материалов закреплён: связанное задание уже в работе. Изменения оформляются через согласованную корректировку.':'';lock.hidden=!financeTaskLocked();}} jobHead(); jobFootUpdate();
-  loadJobPhotos(); loadJobVisits(); await loadJobParts(); loadFixes();
+  loadJobPhotos(); await loadJobParts(); loadFixes();
   // Куда вернёт хлебная крошка. Заявку открывают из пяти мест — со сводки,
   // с карты, из канбана, из выезда, — и возвращать всегда в канбан значит
   // выкидывать человека из того места, где он работал.
@@ -4889,19 +4759,6 @@ function jobHead(){
     if(cl&&cl.lat!=null&&cl.lng!=null) a+='<a class="btn sm ghost" href="'+esc(navHref(cl.lat,cl.lng))+'" target="_blank" rel="noopener">Проехать</a>';
     ja.innerHTML=a; ja.style.display=a?'':'none';
   }
-  const hrs=curWorks.reduce((a,w)=>a+(+w.hours||0),0);
-  const rev=curWorks.reduce((a,w)=>a+(+workRevenue(w)||0),0);
-  const cur=appSettings.currency||'';
-  const works=curWorks.length+' '+plural(curWorks.length,'работа','работы','работ');
-  // Крупно — то, чем человек распоряжается. Менеджеру это деньги, инженеру
-  // часы: выручку он не назначает, и в поле она ему ни о чём не говорит.
-  $('jobHeadEcon').innerHTML=canWriteJob()
-    ? ('<div class="te-k">Выручка</div>'
-      +'<div class="te-v">'+Math.round(rev).toLocaleString('ru-RU')+' '+cur+'</div>'
-      +'<div class="te-s">'+hrs.toFixed(hrs%1?1:0)+' ч · '+works+'</div>')
-    : ('<div class="te-k">Записано</div>'
-      +'<div class="te-v">'+hrs.toFixed(hrs%1?1:0)+' ч</div>'
-      +'<div class="te-s">'+works+'</div>');
   // Preserve the historical request date in ordinary saves. New work clocks
   // belong to canonical task/trip layouts; this value is reference-only.
   if($('jbDateHint')) $('jbDateHint').textContent=$('jbDate').value?'Прежняя дата визита: '+dateHuman($('jbDate').value):'';
@@ -4919,8 +4776,7 @@ if($('jbDepot')) $('jbDepot').onchange=()=>{
   jobAtDepot=$('jbDepot').checked;
   curWorks.forEach(w=>{ w._dirty=true; });
   renderDepotUi();
-  // Ставка сменилась — показываем это сразу, а не после сохранения.
-  renderJobWorks();
+  requestWorksChanged();
 };
 
 window.newJobForClient=function(cid){ if(!canWriteJob()) return; map.closePopup(); openJob(null,cid); };
@@ -4938,10 +4794,12 @@ function renderDepotUi(){
 function defaultProfileId(billable){ const list=appSettings.tariff_profiles||[];
   if(billable){ const cid=$('jbClient')?$('jbClient').value:''; const cl=cid?clients.find(c=>c.id==cid):null; if(cl&&cl.default_profile&&list.some(p=>p.id===cl.default_profile)) return cl.default_profile; const dp=list.find(p=>p.def_paid); return dp?dp.id:''; }
   const dw=list.find(p=>p.def_warranty); return dw?dw.id:''; }
-$('jbWorkAdd').onclick=async ()=>{ const wid=$('jbWorkPick').value; if(!wid) return; const cw=catalog.find(c=>c.id===wid); if(!cw) return;
-  let sug={billable:true,reasons:[]}; try{ const {data}=await sb.rpc('suggest_warranty',{p_equipment:$('jbEquip').value||null,p_work:wid,p_date:$('jbDate').value||null}); if(data) sug=data; }catch(e){}
-  const bill=sug.billable!==false; curWorks.push({work_id:wid,title:cw.name,name:cw.name,hours:+cw.norm_hours||0,override:((+cw.price>0)?String(cw.price):''),billable:bill,reasons:sug.reasons||[],billable_reason:bill?'':(sug.reasons||[]).join(' · ')||'Гарантийный ремонт',profile:defaultProfileId(bill),custom:false}); $('jbWorkPick').value=''; renderJobWorks(); queueJobSave(); };
-$('jbCustomAdd').onclick=()=>{ curWorks.push({work_id:null,name:'',hours:0,override:'',billable:true,reasons:[],billable_reason:'',profile:defaultProfileId(true),custom:true}); renderJobWorks(); };
+// Работа из справочника в заявку — путь заявки на ТО. Нормочасы и признак
+// гарантии подставляются так же, как раньше это делал редактор сметы.
+async function addCatalogWork(cw){ if(!cw||!canEditWorks()) return false;
+  let sug={billable:true,reasons:[]}; try{ const {data}=await sb.rpc('suggest_warranty',{p_equipment:$('jbEquip').value||null,p_work:cw.id,p_date:$('jbDate').value||null}); if(data) sug=data; }catch(e){}
+  const bill=sug.billable!==false; curWorks.push({work_id:cw.id,title:cw.name,name:cw.name,hours:+cw.norm_hours||0,override:((+cw.price>0)?String(cw.price):''),billable:bill,reasons:sug.reasons||[],billable_reason:bill?'':(sug.reasons||[]).join(' · ')||'Гарантийный ремонт',profile:defaultProfileId(bill),custom:false});
+  requestWorksChanged(); queueJobSave(); return true; }
 function profileById(id){ return id?((appSettings.tariff_profiles||[]).find(p=>p.id===id)||null):null; }
 // Зеркало серверного guard_job_work_money. Разъедутся — инженер увидит одну
 // цифру, а в базе ляжет другая: последнее слово всегда за триггером.
@@ -4962,67 +4820,10 @@ function workRevenue(w){ if(w.override!==''&&w.override!=null) return +w.overrid
   }
   const wr=p?(+((p.work_warr||{}).rate)||0):0; return (+w.hours||0)*wr; }
 
-function renderJobWorks(){ const box=$('jbWorks'); box.innerHTML='';
-  const mayW=canEditWorks();
-  curWorks.forEach((w,i)=>{ const d=document.createElement('div'); d.className='eqitem';
-    const head=w.custom?('<input type="text" placeholder="название работы" value="'+esc(w.name)+'" data-wn="'+i+'" style="width:100%">'):('<div class="t">'+esc(w.name)+'</div>');
-    const rev=workRevenue(w);
-    // Тариф, ручная цена и сумма строки — органы управления деньгами.
-    // Инженеру их не показываем вовсе: писать выручку ему всё равно не даёт
-    // сервер (guard_job_work_money), а на экране они занимали половину
-    // строки и предлагали трогать то, что трогать нельзя.
-    const money=canWriteJob()
-      ? ('<select data-wp="'+i+'" style="max-width:120px;font-size: var(--fs-2)" title="профиль тарифа (плательщик)"><option value="">— профиль —</option>'+(appSettings.tariff_profiles||[]).map(p=>'<option value="'+p.id+'"'+(w.profile===p.id?' selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select>'
-        +'<input type="number" step="0.01" value="'+esc(w.override)+'" data-wo="'+i+'" placeholder="авто" style="width:84px" title="цена вручную (оверрайд)">'
-        +'<span class="hint" style="margin: 0">= '+rev.toFixed(0)+'</span>')
-      : '';
-    d.innerHTML=head+'<div style="display:flex;gap: var(--sp-3);align-items:center;margin-top: var(--sp-3);flex-wrap:wrap">'+
-      '<input type="number" step="0.25" value="'+w.hours+'" data-wh="'+i+'" style="width:74px" title="часы"><span class="hint" style="margin: 0">ч</span>'+
-      '<button class="btn sm '+(w.billable?'amber':'ghost')+'" data-wb="'+i+'">'+(w.billable?'платно':'гарантия')+'</button>'+
-      money+
-      (w.voided?'<span class="hint">аннулирована</span>':w.legacy_task_item_id||w.approved?'<span class="hint" title="Требуется отдельная аудированная коррекция" style="margin-left:auto">'+(w.legacy_task_item_id?'историческая · защищена':'подтверждена · защищена')+'</span>':'<button class="btn sm ghost" data-wrm="'+i+'" style="margin-left: auto">×</button>')+(canWriteJob()&&(w.legacy_task_item_id||w.canonical_task_item_id)&&!w.voided?'<button class="btn sm ghost" data-finance-void-work="'+i+'">Аннулировать</button>':'')+'</div>'+
-      ((w.reasons&&w.reasons.length)?'<div class="m" style="margin-top: var(--sp-2)">'+esc(w.reasons.join(' · '))+'</div>':'')+
-      (!w.billable?('<input type="text" data-wrsn="'+i+'" value="'+esc(w.billable_reason||'')+'" placeholder="Причина гарантийной работы (обязательно)" style="width:100%;margin-top: var(--sp-2);font-size: var(--fs-3)">'):'');
-    if(!canEditRequestFinanceRow(w,mayW)) d.querySelectorAll('input,select,button:not([data-finance-void-work])').forEach(el=>el.disabled=true);
-    box.appendChild(d); });
-  // Добавлять работы можно ровно там же, где и править: иначе кнопка «+ из
-  // каталога» обещала бы то, что сервер не примет.
-  ['jbWorkPick','jbWorkAdd','jbCustomAdd'].forEach(id=>{ const el=$(id); if(el) el.disabled=!mayW; });
-  const wrap=$('jbWorksApp');
-  if(wrap){
-    const pend=jobEditId&&worksPending()&&curWorks.length;
-    const st=$('jbWorksState'), acts=$('jbWorksActs');
-    wrap.style.display=(pend||(!mayW&&jobEditId&&!canWriteJob()))?'':'none';
-    if(st){ st.textContent=pend?'работы ждут подтверждения':'работы подтверждены';
-      st.className=pend?'pt-wait':'pt-ok'; }
-    if(acts){ const pendingEditable=curWorks.some(w=>!w.approved&&!w.legacy_task_item_id); acts.innerHTML=(pend&&canWriteJob()&&pendingEditable)
-        ? '<button class="btn sm amber" id="jbWorksOk">Подтвердить работы</button>'
-        : ((!mayW&&!canWriteJob())?'<button class="btn sm ghost" id="jbWorksFix">Предложить правку</button>':'');
-      const ok=$('jbWorksOk'); if(ok) ok.onclick=worksApprove;
-      const fx=$('jbWorksFix'); if(fx) fx.onclick=()=>openFixModal('work',null);
-    }
-  }
-  box.querySelectorAll('[data-wn]').forEach(inp=>inp.oninput=()=>{ curWorks[inp.dataset.wn].name=inp.value; curWorks[inp.dataset.wn]._dirty=true; });
-  box.querySelectorAll('[data-wo]').forEach(inp=>inp.oninput=()=>{ curWorks[inp.dataset.wo].override=inp.value; curWorks[inp.dataset.wo]._dirty=true; jobTotals(); });
-  box.querySelectorAll('[data-wh]').forEach(inp=>inp.oninput=()=>{ curWorks[inp.dataset.wh].hours=parseFloat(inp.value)||0; curWorks[inp.dataset.wh]._dirty=true; jobTotals(); });
-  box.querySelectorAll('[data-wrsn]').forEach(inp=>inp.oninput=()=>{ curWorks[inp.dataset.wrsn].billable_reason=inp.value; curWorks[inp.dataset.wrsn]._dirty=true; });
-  box.querySelectorAll('[data-wp]').forEach(sel=>sel.onchange=()=>{ curWorks[sel.dataset.wp].profile=sel.value; curWorks[sel.dataset.wp]._dirty=true; });
-  box.querySelectorAll('[data-wb]').forEach(b=>b.onclick=()=>{ const w=curWorks[b.dataset.wb]; w.billable=!w.billable; if(!w.billable&&!w.billable_reason?.trim())w.billable_reason='Гарантийный ремонт'; w._dirty=true; w.profile=defaultProfileId(w.billable); renderJobWorks(); queueJobSave(); });
-  box.querySelectorAll('[data-wrm]').forEach(b=>b.onclick=()=>{ curWorks.splice(b.dataset.wrm,1); renderJobWorks(); queueJobSave(); });
-  box.querySelectorAll('[data-finance-void-work]').forEach(b=>b.onclick=()=>voidRequestFinanceRow(curWorks[Number(b.dataset.financeVoidWork)]));
-  jobTotals();
-  // Подсказки по материалам зависят от того, какие работы стоят в заявке:
-  // добавили каталожную — появились её материалы, убрали — исчезли.
-  if(typeof partSuggest==='function') partSuggest(); }
+// The request no longer shows its estimate (mockup v65): works are edited in tasks.
+// What remains in curWorks feeds the request header and the save pipeline.
+function requestWorksChanged(){ jobHead(); jobFootUpdate(); }
 function workCost(w){ return (+w.hours||0)*((appSettings.costs&&appSettings.costs.hour)||0); }
-function jobTotals(){ jobHead(); jobFootUpdate();
-  const h=curWorks.reduce((a,w)=>a+(+w.hours||0),0);
-  // Инженеру — только часы: выручку и прибыль он не назначает, а строка
-  // с деньгами под его же работой читается как оценка его работы.
-  if(!canWriteJob()){ $('jbTotals').textContent='Итого: '+h.toFixed(2)+' ч · '+curWorks.length+' '+plural(curWorks.length,'работа','работы','работ'); foldSums(); return; }
-  const r=curWorks.reduce((a,w)=>a+workRevenue(w),0); const c=curWorks.reduce((a,w)=>a+workCost(w),0);
-  $('jbTotals').textContent='Итого: '+h.toFixed(2)+' ч · выручка '+r.toFixed(0)+' · труд '+c.toFixed(0)+' · прибыль '+(r-c).toFixed(0)+' (по профилям строк; дорога/суточные — в выезде)';
-  foldSums(); }
 // Уходя со страницы — дописываем то, что ещё ждало таймера, и обновляем
 // список, если за время правки что-то изменилось. Иначе человек вернулся
 // бы в канбан и увидел там старые данные.
@@ -5178,40 +4979,6 @@ async function qDropPartsForJob(jobId){
   }
   if(dropped)await qRefresh();
 }
-// Одна строка запчасти — одна запись в очереди. Правки поверх правки
-// заменяют друг друга; «удалить» перекрывает и добавление, которое ещё
-// не уехало, — отправлять вставку ради немедленного удаления незачем.
-async function qDropPart(localId){
-  const items=await qAllStrict();
-  for(const it of items){
-    if(it.kind==='part'&&it.payload&&String(it.payload.localId)===String(localId)) await qDrop(it.id);
-  }
-}
-// Legacy per-material events still exist on devices that went offline before
-// complete canonical snapshots. Replace each edit/delete atomically as well.
-async function qReplacePart(localId,payload){
-  try{
-    const db=await snapDb();
-    const removed=await new Promise((res,rej)=>{
-      const t=db.transaction(Q_STORE,'readwrite'),store=t.objectStore(Q_STORE),ids=[];
-      const rq=store.getAll();
-      rq.onsuccess=()=>{
-        for(const it of rq.result||[]){
-          if(it.kind==='part'&&String(it.payload?.localId)===String(localId)){
-            store.delete(it.id);ids.push(it.id);
-          }
-        }
-        store.add({kind:'part',payload,at:Date.now()});
-      };
-      rq.onerror=()=>rej(rq.error);
-      t.oncomplete=()=>res(ids);
-      t.onerror=()=>rej(t.error||new Error('Не удалось сохранить материал'));
-      t.onabort=()=>rej(t.error||new Error('Не удалось сохранить материал'));
-    });
-    removed.forEach(id=>qSuperseded.add(id));
-    await qRefresh();return true;
-  }catch(e){return false;}
-}
 async function qBlock(it,error){
   const db=await snapDb();
   const message=String(error?.message||error).slice(0,500);
@@ -5291,7 +5058,7 @@ async function qFlush(){
   // такой строки уехала бы вставкой-двойником. Перечитываем то, что
   // только что ушло, — тогда на экране лежат серверные записи.
   if(sent&&jobEditId&&document.querySelector('.view-job.active')){
-    try{ await loadJobParts(); await loadJobVisits(); await loadJobPhotos();
+    try{ await loadJobParts(); await loadJobPhotos();
       if(!(await qAll()).some(it=>it.payload?.jobId===jobEditId))jobSaveState('сохранено');
     }catch(e){}
   }
@@ -5539,124 +5306,6 @@ async function delJobPhoto(id){
 
 })();
 
-// ---------- «я на месте» ----------
-//
-// Фактические часы выводились только из стоянок трекера машины. Без трекера
-// данных нет вовсе; две заявки на одной площадке трекер не разделяет;
-// а инженер ничего не подтверждает — он только смотрит на догадку детектора
-// о собственном дне.
-//
-// Отметка «приехал/уехал» — свидетельство самого инженера. Трекер остаётся
-// независимой проверкой: две записи об одном и том же, сделанные разными
-// способами, и есть способ поймать ошибку.
-let jobVisits=[];
-function openVisit(){ return jobVisits.find(v=>!v.ended_at)||null; }
-function visitTime(iso){ if(!iso) return ''; const d=new Date(iso); if(isNaN(d)) return '';
-  return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
-function visitHours(v){ if(!v||!v.started_at||!v.ended_at) return 0;
-  return Math.max(0,(new Date(v.ended_at)-new Date(v.started_at))/3600000); }
-function visitsTotal(){ return jobVisits.reduce((a,v)=>a+visitHours(v),0); }
-async function loadJobVisits(){
-  jobVisits=[];
-  if(!jobEditId){ paintVisit(); return; }
-  try{
-    const {data,error}=await sb.from('job_visits').select('id,started_at,ended_at,created_by')
-      .eq('job_id',jobEditId).order('started_at');
-    if(error) throw error;
-    jobVisits=data||[];
-  }catch(e){
-    // Без связи берём отметки из снимка — там они лежат вместе с заявкой.
-    const j=await snapFindJob(jobEditId);
-    jobVisits=(j&&j.job_visits)||[];
-  }
-  paintVisit();
-}
-// «Я на месте» — свидетельство о СЕБЕ, и нажать его может только тот, кто
-// на этом месте есть: исполнитель заявки. Менеджеру кнопка показывалась
-// потому, что рисовалась по одному признаку «заявка открыта», и он мог
-// отметить чужой приезд от своего имени — сервер бы это принял, политика
-// job_visits смотрит на created_by, а не на исполнителя.
-//
-// Сами отметки менеджер видит: это данные о дне инженера, ради них всё
-// и заводилось. Разница между «видеть» и «делать» здесь и есть роль.
-function canMarkVisit(){
-  return !!(jobEditId && !jobRO && selectedEngineerIds('jbEng').includes(session.user.id));
-}
-function visitTotalNote(total){
-  // Меньше четверти часа не показываем: это промах по кнопке,
-  // а не работа, и «по отметкам 0 ч» выглядит как поломка.
-  return (total>=0.25)
-    ? '<span class="visit-note">по отметкам '+total.toFixed(2).replace(/\.?0+$/,'')+' ч</span>'
-    : '';
-}
-function paintVisit(){
-  const box=$('jbVisit'); if(!box) return;
-  if(!jobEditId){ box.innerHTML=''; return; }
-  const v=openVisit(), total=visitsTotal(), mine=canMarkVisit();
-  let h='';
-  if(!mine){
-    // Читателю — только факт. Пустая строка и есть пустая строка:
-    // «отметок нет» под каждой заявкой было бы шумом на весь список.
-    if(v) h+='<span class="visit-note">инженер на месте с '+esc(visitTime(v.started_at))+'</span>';
-    h+=visitTotalNote(total);
-  } else if(v){
-    h+='<button class="btn amber" type="button" id="visitEnd">Уехал</button>'
-      +'<span class="visit-note">на месте с '+esc(visitTime(v.started_at))+'</span>';
-  } else {
-    h+='<button class="btn" type="button" id="visitStart">Я на месте</button>'+visitTotalNote(total);
-  }
-  box.innerHTML=h;
-  box.style.display=h?'':'none';
-  if($('visitStart')) $('visitStart').onclick=visitStart;
-  if($('visitEnd')) $('visitEnd').onclick=visitEnd;
-}
-async function visitStart(){
-  if(!jobEditId||openVisit()) return;
-  const at=new Date().toISOString();
-  try{
-    const {data,error}=await sb.from('job_visits').insert({job_id:jobEditId,started_at:at}).select('id,started_at,ended_at,created_by').single();
-    if(error) throw error;
-    jobVisits.push(data);
-  }catch(e){
-    if(!isNetErr(e)){ notify('Отметка не сохранилась: '+((e&&e.message)||e),'err'); return; }
-    // Локальный id: по нему потом закроем визит в очереди.
-    const tmp='local-'+Date.now();
-    jobVisits.push({id:tmp,started_at:at,ended_at:null,created_by:session.user.id});
-    await qPush('visit',{op:'start',jobId:jobEditId,localId:tmp,startedAt:at});
-    showToast('Нет связи — отметку отправлю позже');
-  }
-  paintVisit();
-}
-async function visitEnd(){
-  const v=openVisit(); if(!v) return;
-  const at=new Date().toISOString();
-  v.ended_at=at;
-  try{
-    if(String(v.id).startsWith('local-')) throw new Error('offline');
-    const {error}=await sb.from('job_visits').update({ended_at:at}).eq('id',v.id);
-    if(error) throw error;
-  }catch(e){
-    if(!isNetErr(e)&&String(e&&e.message)!=='offline'){ notify('Отметка не сохранилась: '+((e&&e.message)||e),'err'); v.ended_at=null; paintVisit(); return; }
-    await qPush('visit',{op:'end',jobId:jobEditId,localId:String(v.id),visitId:String(v.id),endedAt:at});
-    showToast('Нет связи — отметку отправлю позже');
-  }
-  paintVisit();
-  // Предложить записать наработанное. Нормочасы ставит человек — они
-  // уходят в счёт, — но предлагать ему считать в уме то, что уже
-  // посчитано, незачем.
-  const h=Math.round(visitHours(v)*4)/4;   // до четверти часа
-  if(h>=0.25){
-    const cur=curWorks.reduce((a,w)=>a+(+w.hours||0),0);
-    if(await confirmDialog('На месте '+h.toFixed(2).replace(/\.?0+$/,'')+' ч. Записать в работы?'
-      +(cur?(' Сейчас записано '+cur.toFixed(1)+' ч — они заменятся.'):''),{okText:'Записать'})){
-      // Если работ ещё нет — заводим строку, иначе часы некуда положить.
-      // Название пустое: его пишет инженер, придумывать за него нельзя.
-      if(!curWorks.length) curWorks.push({work_id:null,name:'',hours:0,override:'',billable:true,reasons:[],billable_reason:'',profile:defaultProfileId(true),custom:true});
-      curWorks[0].hours=h; curWorks[0]._dirty=true; renderJobWorks(); queueJobSave();
-    }
-  }
-}
-
 // ---------- запчасти и материалы ----------
 //
 // Прибыль выезда складывалась из работ, дороги и суточных минус труд,
@@ -5675,27 +5324,17 @@ async function visitEnd(){
 // правке инженером, а при «удалить всё и вставить заново» сохранять было
 // бы нечего — цены менеджера стирались бы каждым сохранением заявки.
 let jobParts=[], partT={},jobPartsComplete=false;
-const PART_UNITS=['шт','л','кг','м','компл'];
 function partQty(p){ return +p.qty||0; }
-// Считает ядро, и только оно: partsMoney() лежит под тестами, а вторая
-// копия той же арифметики здесь однажды разошлась бы с ним — и сумма
-// в строке перестала бы сходиться с итогом выезда, никого не предупредив.
-function partRev(p){ return partsMoney({job_parts:[p]}).rev; }
-function partCost(p){ return partsMoney({job_parts:[p]}).cost; }
-function partLocal(p){ return !!p.local_only||String(p.id||'').startsWith('local-'); }
 function partStableId(){
   if(crypto.randomUUID)return crypto.randomUUID();
   const b=new Uint8Array(16);crypto.getRandomValues(b);b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128;
   const h=[...b].map(x=>x.toString(16).padStart(2,'0')).join('');
   return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
 }
-// Строка без названия в базу не уедет: там стоит check на непустое имя.
-// Это не ошибка ввода, а ещё не заполненная строка, поэтому молча ждём.
-function partReady(p){ return !!String(p.name||'').trim(); }
 
 async function loadJobParts(){
   jobParts=[]; partT={}; jobPartsComplete=false;
-  if(!jobEditId){ jobPartsComplete=true;renderJobParts(); return; }
+  if(!jobEditId){ jobPartsComplete=true; return; }
   try{
     const {data,error}=await sb.from('jobs').select(JOB_FINANCE_SELECT).eq('id',jobEditId).single();
     if(error) throw error;
@@ -5708,28 +5347,8 @@ async function loadJobParts(){
   }
   const pending=pendingJobState(await qAll(),jobEditId,jobParts);
   if(pending.hasPendingParts){jobParts=pending.parts;jobPartsComplete=jobPartsComplete||!!pending.payload?.parts_complete;}
-  renderJobParts();
-  // Каталог для подбора: без связи заявка работает и без него — подбор просто пуст.
+  // Каталог нужен, чтобы материалы плана ТО связались с позициями справочника.
   if(!stockCatalog.length) loadStockCatalog().catch(()=>{});
-}
-// Подсказки из каталога: у типовой работы уже перечислено, что она съедает.
-// Список этот годами лежал мёртвым — единственным его читателем был акт,
-// куда он не попадал, потому что в заявку материалы не переносились.
-function partSuggest(){
-  const box=$('jbPartSug'); if(!box) return;
-  if(!canEditParts()){ box.innerHTML=''; return; }
-  const seen=new Set(jobParts.map(p=>String(p.name||'').trim().toLowerCase()));
-  const out=[];
-  curWorks.forEach(w=>{ if(!w.work_id) return;
-    const cw=catalog.find(c=>c.id===w.work_id); if(!cw) return;
-    (cw.materials||[]).forEach(m=>{
-      const nm=String(m&&m.name||'').trim(); if(!nm) return;
-      const k=nm.toLowerCase(); if(seen.has(k)) return; seen.add(k);
-      out.push({name:nm,qty:(+m.qty||1)||1,unit:m.unit||'шт'});
-    });
-  });
-  box.innerHTML=out.slice(0,6).map((m,i)=>'<button class="btn sm ghost" type="button" data-psug="'+i+'">+ '+esc(m.name)+'</button>').join('');
-  box.querySelectorAll('[data-psug]').forEach(b=>b.onclick=()=>partAdd(out[b.dataset.psug]));
 }
 // Запчасти правит тот же, кто правит заявку: менеджер всегда, инженер —
 // свою. Цены сверх этого видит только менеджер, и это уже отдельное правило.
@@ -5741,18 +5360,8 @@ function partSuggest(){
 // до действия, а не после.
 let jobRO=false,jobFinanceTaskStatus=null;
 function financeTaskLocked(){return !!jobFinanceTaskStatus&&!['draft','assigned','paused'].includes(jobFinanceTaskStatus);}
-// ── Подтверждение внесённого ────────────────────────────────────────────
-//
-// Часы и запчасти — это деньги. Цены инженеру закрыты триггерами на сервере,
-// но сами строки он мог и добавить, и переписать, и удалить задним числом.
-// Вносить — да, переписывать подтверждённое — только менеджеру. Отметку
-// подтверждения ставит база (sql/26), исполнитель не может снять её сам.
-//
-// Работы сохраняются полным снимком редактора, но поштучно: прежние ID
-// остаются стабильными, удаляются только убранные строки. Изменение
-// исполнителем остаётся непроверенным; правка менеджера сохраняет его новое
-// подтверждение, соответствуя поведению серверного триггера.
-function worksPending(){ return curWorks.some(w=>!w.approved); }
+// Подтверждённые строки инженер не переписывает: их меняет только менеджер,
+// так же решает и серверный триггер.
 function worksLocked(){ return curWorks.some(w=>w.approved); }
 function canEditWorks(){
   if(jobRO||financeTaskLocked()) return false;
@@ -5767,118 +5376,7 @@ function canEditParts(){
   if(canWriteJob()) return true;
   return ($('jbStatus')?$('jbStatus').value:'')!=='done';
 }
-// Отдельная строка запчасти: своя, ещё не подтверждённая, заявка открыта.
-function canEditPart(p){
-  if(!canEditRequestFinanceRow(p,canEditParts())) return false;
-  if(canWriteJob()) return !jobRO;
-  return canEditParts() && !p.approved_at
-    && (!p.created_by || p.created_by===session.user.id);
-}
 function personName(id){ const p=(profilesList||[]).find(x=>x.id===id); return p?(p.full_name||p.role||'—'):'—'; }
-function renderJobParts(){
-  const box=$('jbParts'); if(!box) return;
-  const may=canEditParts(), money=canWriteJob();
-  if($('jbPartAdd')) $('jbPartAdd').style.display=may?'':'none';
-  box.innerHTML='';
-  jobParts.forEach((p,i)=>{
-    const d=document.createElement('div'); d.className='eqitem pt-row';
-    const mine=canEditPart(p);
-    const unitOpts=PART_UNITS.concat(PART_UNITS.indexOf(p.unit)<0&&p.unit?[p.unit]:[])
-      .map(u=>'<option'+(u===p.unit?' selected':'')+'>'+esc(u)+'</option>').join('');
-    const cash=money
-      ? ('<span class="pt-money">'
-        +'<input type="number" step="0.01" min="0" value="'+esc(String(p.price==null?'':p.price))+'" data-pp="'+i+'" title="цена продажи за единицу" placeholder="цена">'
-        +'<input type="number" step="0.01" min="0" value="'+esc(String(p.cost==null?'':p.cost))+'" data-pc="'+i+'" title="закупка за единицу" placeholder="закупка">'
-        +'<span class="pt-sum">'+partRev(p).toFixed(0)+' / '+partCost(p).toFixed(0)+'</span></span>')
-      : '';
-    d.innerHTML='<div class="pt-top">'
-        +'<span class="pt-name"><input type="text" value="'+esc(p.name||'')+'" data-pn="'+i+'" placeholder="наименование или артикул из справочника" aria-label="Запчасть: название или поиск по справочнику">'
-          +(p.stock_catalog_id?'<span class="pt-linked" title="Позиция из справочника материалов">из справочника</span>':'')+'</span>'
-        +'<input type="text" value="'+esc(p.sku||'')+'" data-ps="'+i+'" placeholder="артикул">'
-        +(p.voided?'<span class="hint">аннулирована</span>':p.legacy_task_item_id||p.approved_at?'<span class="hint" title="Для удаления подтверждённой строки требуется аудированная коррекция">'+(p.legacy_task_item_id?'историческая':'подтверждена · защищена')+'</span>':'<button class="btn sm ghost pt-rm" data-prm="'+i+'" title="Убрать">×</button>')
-        +(canWriteJob()&&(p.legacy_task_item_id||p.canonical_task_item_id)&&!p.voided?'<button class="btn sm ghost" data-pvoid="'+i+'">Аннулировать</button>':'')
-      +'</div>'
-      +'<div class="pt-bot">'
-        +'<input type="number" step="0.01" min="0" value="'+esc(String(partQty(p)))+'" data-pq="'+i+'" title="количество">'
-        +'<select data-pu="'+i+'" title="единица">'+unitOpts+'</select>'
-        +'<button class="btn sm '+(p.billable===false?'ghost':'amber')+'" data-pb="'+i+'">'+(p.billable===false?'гарантия':'платно')+'</button>'
-        +cash
-      +'</div>'
-      +'<div class="m pt-warn" style="margin-top: var(--sp-2)'+(partReady(p)?';display:none':'')+'">Без наименования строка не сохранится.</div>'
-      // Кто внёс и проверено ли. Автор виден только тому, кто распоряжается
-      // деньгами: это инструмент разбора апсейла, а не публичная подпись.
-      +(p.id?('<div class="pt-foot">'
-        +(money&&p.created_by?('<span class="pt-who">добавил: '+esc(personName(p.created_by))+'</span>'):'')
-        +(p.approved_at
-            ? '<span class="pt-ok">проверено</span>'
-            : '<span class="pt-wait">ждёт подтверждения</span>')
-        +(money&&!p.approved_at&&!p.legacy_task_item_id&&!partLocal(p)&&p.canonical_task_item_id?('<span class="pt-acts">'
-            +'<button class="btn sm amber" data-pok="'+i+'">Подтвердить</button>'
-            +'<button class="btn sm ghost" data-pno="'+i+'">Отклонить</button></span>'):'')
-        +((!money&&p.approved_at&&jobEditId)?('<span class="pt-acts">'
-            +'<button class="btn sm ghost" data-pfix="'+i+'">Предложить правку</button></span>'):'')
-      +'</div>'):'');
-    // Заперта не вся карточка, а строка: подтверждённое инженер не трогает,
-    // своё непроверенное правит как раньше.
-    if(!mine) d.querySelectorAll('.pt-top input,.pt-bot input,.pt-bot select,[data-pb],[data-prm]')
-      .forEach(el=>el.disabled=true);
-    box.appendChild(d);
-  });
-  const bind=(attr,f,ev)=>box.querySelectorAll('['+attr+']').forEach(el=>el[ev||'oninput']=()=>{ f(jobParts[el.dataset[attr.replace('data-','')]],el); });
-  bind('data-pn',(p,el)=>{ p.name=el.value; if(p.stock_catalog_id&&partCatalogName(p)!==el.value.trim()){ p.stock_catalog_id=null; el.closest('.pt-name')?.querySelector('.pt-linked')?.remove(); } partTouch(p); partPaint(); },'oninput');
-  box.querySelectorAll('[data-pn]').forEach(el=>{ const p=jobParts[el.dataset.pn]; if(!canEditPart(p)) return;
-    attachStockPicker(el,{items:()=>stockCatalog,money:money,currency:appSettings.currency||'',esc,onPick:item=>partPick(p,item)}); });
-  bind('data-ps',(p,el)=>{ p.sku=el.value; partTouch(p); },'oninput');
-  bind('data-pq',(p,el)=>{ p.qty=parseFloat(el.value)||0; partTouch(p); partPaint(); },'oninput');
-  bind('data-pu',(p,el)=>{ p.unit=el.value; partTouch(p); },'onchange');
-  bind('data-pp',(p,el)=>{ p.price=parseFloat(el.value)||0; partTouch(p); partPaint(); },'oninput');
-  bind('data-pc',(p,el)=>{ p.cost=parseFloat(el.value)||0; partTouch(p); partPaint(); },'oninput');
-  box.querySelectorAll('[data-pb]').forEach(b=>b.onclick=()=>{ const p=jobParts[b.dataset.pb];
-    p.billable=(p.billable===false); partTouch(p); renderJobParts(); });
-  box.querySelectorAll('[data-prm]').forEach(b=>b.onclick=()=>partDel(jobParts[b.dataset.prm]));
-  box.querySelectorAll('[data-pvoid]').forEach(b=>b.onclick=()=>voidRequestFinanceRow(jobParts[Number(b.dataset.pvoid)]));
-  box.querySelectorAll('[data-pok]').forEach(b=>b.onclick=()=>partApprove(jobParts[b.dataset.pok],true));
-  box.querySelectorAll('[data-pno]').forEach(b=>b.onclick=()=>partApprove(jobParts[b.dataset.pno],false));
-  box.querySelectorAll('[data-pfix]').forEach(b=>b.onclick=()=>openFixModal('part',jobParts[b.dataset.pfix]));
-  partTotals(); partSuggest();
-}
-// Позиция из каталога: название, артикул и единица — её, деньги — её же
-// (диспетчер потом может поправить цену в строке). Связь держится, пока
-// название не переписали руками.
-function partCatalogName(p){ return String(stockCatalog.find(c=>c.id===p.stock_catalog_id)?.name||p.name||'').trim(); }
-function partPick(p,item){
-  if(!p||!canEditPart(p)) return;
-  p.stock_catalog_id=item.id; p.name=item.name; p.sku=item.sku||''; p.unit=item.unit||'шт';
-  if(canWriteJob()){ p.price=+item.price||0; p.cost=+item.cost||0; }
-  partTouch(p); renderJobParts();
-  const i=jobParts.indexOf(p),qty=$('jbParts')?.querySelector('[data-pq="'+i+'"]'); if(qty){ qty.focus(); qty.select?.(); }
-}
-// Пересчёт чисел БЕЗ пересборки полей: перерисовка на каждую цифру
-// выбрасывала бы курсор из поля, в котором человек ещё печатает.
-function partPaint(){
-  const box=$('jbParts'); if(!box) return;
-  [...box.querySelectorAll('.pt-row')].forEach((d,i)=>{
-    const p=jobParts[i]; if(!p) return;
-    const s=d.querySelector('.pt-sum');
-    if(s) s.textContent=partRev(p).toFixed(0)+' / '+partCost(p).toFixed(0);
-    const w=d.querySelector('.pt-warn');
-    if(w) w.style.display=partReady(p)?'none':'';
-  });
-  partTotals();
-}
-function partTotals(){
-  const el=$('jbPartTotals'); if(!el) return;
-  const n=jobParts.length;
-  if(!n){ el.textContent=!jobEditId ? 'Появится, когда заявка будет создана.'
-    : (canEditParts()?'Ничего не ставили — строк нет.':'Запчастей нет.'); foldSums(); return; }
-  const cur=appSettings.currency||'';
-  const pcs=n+' '+plural(n,'позиция','позиции','позиций');
-  if(!canWriteJob()){ el.textContent='Итого: '+pcs; foldSums(); return; }
-  const m=partsMoney({job_parts:jobParts}), r=m.rev, c=m.cost;
-  el.textContent='Итого: '+pcs+' · продажа '+r.toFixed(0)+' · закупка '+c.toFixed(0)
-    +' · наценка '+(r-c).toFixed(0)+' '+cur;
-  foldSums();
-}
 function partAdd(seed){
   if(!canEditParts()){ notify('Состав материалов нельзя менять после начала выполнения задания','warn'); return; }
   // Подсказка из типовой работы, если такая позиция есть в каталоге, сразу с ним связана.
@@ -5887,9 +5385,7 @@ function partAdd(seed){
     name:(hit&&hit.name)||(seed&&seed.name)||'', sku:(hit&&hit.sku)||'', qty:(seed&&seed.qty)||1, unit:(hit&&hit.unit)||(seed&&seed.unit)||'шт',
     price:hit&&canWriteJob()?+hit.price||0:0, cost:hit&&canWriteJob()?+hit.cost||0:0, billable:true, created_by:session.user.id,
     stock_catalog_id:hit?hit.id:null});
-  renderJobParts();
-  if(seed) partTouch(jobParts[jobParts.length-1]);
-  else { const inp=$('jbParts').querySelector('.pt-row:last-child [data-pn]'); if(inp) inp.focus(); }
+  partTouch(jobParts[jobParts.length-1]);
 }
 // Правка одной строки, с задержкой: имя набирают по буквам, и отправлять
 // на каждую букву значило бы сорок запросов на одну запчасть.
@@ -5899,82 +5395,10 @@ function partTouch(p){
   else { clearTimeout(partT[p.id]); partT[p.id]=setTimeout(()=>partSave(p),navigator.onLine?800:0); }
   jobSaveState('изменено');
 }
-// Тот же приём, что и с работами: заявка внутри «Графика» берётся из
-// снимка, и без правки снимка инженер, вернувшись на заявку без связи,
-// увидел бы прежний список запчастей вместо своего.
-async function snapPartsPatch(jobId){
-  const s=await snapGet('mine'); if(!s||!s.val||!s.val.byTrip) return;
-  const rows=jobParts.filter(partReady).map(x=>({id:x.id,local_only:!!x.local_only,name:x.name,sku:x.sku,stock_catalog_id:x.stock_catalog_id||null,qty:x.qty,
-    unit:x.unit,price:x.price,cost:x.cost,billable:x.billable}));
-  let touched=false;
-  Object.values(s.val.byTrip).forEach(arr=>(arr||[]).forEach(j=>{
-    if(j.id!==jobId) return; j.job_parts=rows; touched=true;
-  }));
-  if(touched) await snapSet('mine',s.val,s.at);
-}
 async function partSave(p){
   if(jobPartsComplete){ await saveJobNow(); return; }
   jobSaveState('не сохранено · загрузите полный состав запчастей и повторите сохранение','bad');
   return;
-}
-// Подтверждение и отклонение строки запчасти. Отклонить — значит убрать:
-// строка, которую менеджер не признал, не должна остаться в счёте «просто
-// непроверенной». Причину он скажет инженеру словами, для этого есть
-// предложения правок.
-async function partApprove(p,ok){
-  if(!p||!p.id||!canWriteJob()) return;
-  if(!ok){
-    if(p.legacy_task_item_id){notify('Перенесённую финансовую строку нельзя удалить до перехода на аннулирование.','warn');return;}
-    if(!await confirmDialog('Отклонить «'+String(p.name||'').trim()+'»? Строка будет убрана из заявки.',
-      {danger:true,okText:'Отклонить'})) return;
-    await partDel(p); return;
-  }
-  try{
-    const approvedAt=new Date().toISOString();
-    if(p.canonical_task_item_id){
-      const {error}=await sb.rpc('job_request_finance_approve',{p_job:jobEditId,p_ids:[p.canonical_task_item_id]});
-      if(error) throw error;
-    }else{
-      const {error}=await sb.from('job_parts').update({approved_at:approvedAt,approved_by:session.user.id}).eq('id',p.id);
-      if(error) throw error;
-    }
-    p.approved_at=approvedAt; p.approved_by=session.user.id;
-    renderJobParts(); jobSaveState('сохранено');
-  }catch(e){ notify('Не подтвердилось: '+((e&&e.message)||e),'err'); }
-}
-// Подтверждение работ — блоком: приложение и пишет их блоком.
-async function worksApprove(){
-  if(!canWriteJob()||!jobEditId) return;
-  try{
-    const problem=jobProblem()||jobDraftIssue();
-    if(problem){notify('Сначала заполни работы: '+problem,'warn');revealRequestProblem();return;}
-    await saveJobNow();
-    if(jobEditorDirty||$('jobSaveState')?.classList.contains('bad')){notify('Сначала сохрани изменения заявки.','warn');return;}
-    const ids=curWorks.filter(w=>!w.approved&&!w.legacy_task_item_id&&w.canonical_task_item_id).map(w=>w.canonical_task_item_id);
-    if(!ids.length){renderJobWorks();notify(curWorks.some(w=>!w.approved&&!w.legacy_task_item_id)?'Дождись отправки работ на сервер.':'Работы уже подтверждены.');return;}
-    const approvedAt=new Date().toISOString();
-    const {error}=await sb.rpc('job_request_finance_approve',{p_job:jobEditId,p_ids:ids});
-    if(error) throw error;
-    curWorks.filter(w=>ids.includes(w.canonical_task_item_id)).forEach(w=>{ w.approved=true; w.approved_at=approvedAt; w.approved_by=session.user.id; });
-    renderJobWorks(); jobSaveState('сохранено'); showToast('Работы подтверждены');
-  }catch(e){ notify('Не подтвердилось: '+((e&&e.message)||e),'err'); }
-}
-
-async function voidRequestFinanceRow(row){
-  if(!canWriteJob()||!row||!jobEditId)return;
-  const itemId=row.canonical_task_item_id||row.legacy_task_item_id;
-  if(!itemId){notify('Не найден ID канонической финансовой строки.','err');return;}
-  const answer=await promptDialog('Аннулировать финансовую строку',[{key:'reason',label:'Причина (обязательно)',type:'textarea',required:true}],{okText:'Аннулировать'});
-  const reason=String(answer?.reason||'').trim();
-  if(reason.length<5||reason.length>1000){if(answer)notify('Причина должна содержать от 5 до 1000 символов.','warn');return;}
-  if(!await confirmDialog('Строка останется в аудите вместе с исходными суммами. Исключить её из расчётов?',{danger:true,okText:'Аннулировать'}))return;
-  const jobId=jobEditId;
-  try{
-    const {error}=await sb.rpc('job_request_finance_void',{p_item:itemId,p_reason:reason});
-    if(error)throw error;
-    await openJob(jobId);
-    showToast('Строка аннулирована; исходные данные сохранены в журнале');
-  }catch(e){notify('Не удалось аннулировать: '+((e&&e.message)||e),'err');}
 }
 // ── Предложение правки ──────────────────────────────────────────────────
 // Подтверждённое инженер не меняет. Но и молчать ему нельзя: ошибка в часах
@@ -6102,36 +5526,6 @@ async function fixDecide(id,st){
   }catch(e){ notify('Не записалось: '+((e&&e.message)||e),'err'); }
 }
 
-async function partDel(p){
-  if(!p) return;
-  if(!canEditParts()){notify('Состав запчастей сейчас недоступен для редактирования.','warn');return;}
-  if(p.legacy_task_item_id){notify('Перенесённую финансовую строку нельзя удалить до перехода на аннулирование.','warn');return;}
-  if(p.approved_at){notify('Подтверждённую строку можно убрать только аудированной коррекцией.','warn');return;}
-  const what=String(p.name||'').trim();
-  if(partReady(p)&&!await confirmDialog('Убрать «'+what+'» из заявки?',{danger:true,okText:'Убрать'})) return;
-  clearTimeout(partT[p.id]); delete partT[p.id];
-  const i=jobParts.indexOf(p); if(i>=0) jobParts.splice(i,1);
-  renderJobParts();
-  if(jobPartsComplete){ queueJobSave(); return; }
-  if(partLocal(p)){
-    try{await qDropPart(String(p.id));await qRefresh();return;}
-    catch(e){if(i>=0)jobParts.splice(i,0,p);renderJobParts();notify('Материал остался в очереди: '+(e.message||e),'err');return;}
-  }   // до сервера не доезжала
-  try{
-    const {error}=await sb.from('job_parts').delete().eq('id',p.id);
-    if(error) throw error;
-    jobsDirty=true; jobSaveState('сохранено');
-  }catch(e){
-    if(!isNetErr(e)){ notify('Не удалось убрать запчасть: '+((e&&e.message)||e),'err'); await loadJobParts(); return; }
-    if(!await qReplacePart(String(p.id),{op:'del',jobId:jobEditId,localId:String(p.id),partId:String(p.id)})){
-      if(i>=0)jobParts.splice(i,0,p);
-      renderJobParts();jobSaveState('не сохранено · нет связи и нет места на устройстве','bad');return;
-    }
-    await snapPartsPatch(jobEditId);
-    jobSaveState('без связи · отправлю позже');
-  }
-}
-if($('jbPartNew')) $('jbPartNew').onclick=()=>partAdd(null);
 
 // ---------- подпись заказчика ----------
 //
@@ -6265,26 +5659,12 @@ function jobProblem(){
   if(curWorks.some(w=>w.custom&&!w.name.trim())) return 'у своей работы нет названия';
   return !jobEditId?jobDraftIssue():'';
 }
+// Ошибки состава работ и материалов здесь уже не показать полем: смета
+// заявки ушла в задания. Сообщение остаётся в строке ошибки заявки.
 function revealRequestProblem(){
-  let field=null;
-  if(!$('jbClient').value){requestTabs.select('overview');field=$('jbClient');}
-  else{
-    const index=curWorks.findIndex(w=>w.custom&&!w.name.trim());
-    if(index>=0){
-      requestTabs.select('estimate');
-      const card=$('jbWorks').closest('.foldable');if(card){folded.delete(foldKey(card));card.classList.remove('folded');}
-      field=$('jbWorks').querySelector('[data-wn="'+index+'"]');
-    }
-    else if(jobDraftIssue()){
-      requestTabs.select('estimate');
-      const wi=curWorks.findIndex(w=>!w.legacy_task_item_id&&(!(Number(w.hours)>0)||w.billable===false&&!w.billable_reason?.trim()));
-      const pi=jobParts.findIndex(p=>!p.legacy_task_item_id&&(!partReady(p)||!(partQty(p)>0)||!p.unit?.trim()));
-      const box=wi>=0?$('jbWorks'):$('jbParts'),card=box.closest('.foldable');
-      if(card){folded.delete(foldKey(card));card.classList.remove('folded');}
-      if(wi>=0)field=box.querySelector('[data-'+(!(Number(curWorks[wi].hours)>0)?'wh':'wrsn')+'="'+wi+'"]');
-      else if(pi>=0)field=box.querySelector('[data-'+(!partReady(jobParts[pi])?'pn':!(partQty(jobParts[pi])>0)?'pq':'pu')+'="'+pi+'"]');
-    }
-  }
+  if($('jbClient').value) return;
+  requestTabs.select('overview');
+  const field=$('jbClient');
   if(field&&!field.disabled){const details=field.closest('details');if(details)details.open=true;field.focus({preventScroll:true});field.scrollIntoView({block:'center',behavior:'auto'});}
 }
 function jobSaveState(txt,cls){ const el=$('jobSaveState'); if(!el) return;
@@ -7704,7 +7084,6 @@ async function loadFactHours(tripId=null){
 
 function minText(m){ if(m==null) return '—'; const h=Math.floor(m/60), r=Math.round(m-h*60); return h?(h+' ч '+r+' м'):(r+' м'); }
 
-const STAY_ST={detected:'посчитано',engineer_ok:'подтвердил инженер',approved:'утверждено',rejected:'не работа'};
 
 async function openStaysModal(tid){$('staysOverlay').classList.remove('on');return openJournalTrip(tid);}
 
@@ -7992,11 +7371,6 @@ async function attachStayOnMap(stayId,jobId){
     const s=stayBindMap.stays.find(x=>String(x.id)===String(stayId));if(s)s.job_id=jobId||null;
     stayBindMap.selected=null;if(canWriteStayBindingTrip())drawStops();else drawTripPlan(factTrip||tripCache[stayBindMap.tid]);drawStayBindingMap();await loadFactHours();showToast(jobId?'Стоянка привязана к заявке':'Привязка снята');
   }catch(e){notify('Не удалось изменить привязку: '+(e.message||e),'err');}
-}
-async function reloadStayBindingData(tid){
-  const {data,error}=await sb.rpc('trip_workbench_read',{p_trip:tid});if(error)throw error;
-  stayBindMap={tid,stays:data.stays,jobs:tripJobsAll.filter(j=>data.job_ids.includes(j.id)||data.removed.some(r=>r.job_id===j.id)),selected:null};
-  drawStayBindingMap();
 }
 async function openStayBindingMap(tid){return openJournalTrip(tid);}
 
@@ -10079,7 +9453,6 @@ $('rSaveTrip').onclick=async()=>{
 
 
 // ---------- economics breakdown ----------
-function econRow(k,v){ return '<div style="display:flex;justify-content:space-between;font-size: var(--fs-4);padding: var(--sp-1) 0"><span class="hint" style="margin: 0">'+esc(k)+'</span><span>'+esc(v)+'</span></div>'; }
 
 
 // kmBetween и circuitKm жили здесь своими копиями, дублируя src/core/geo.js.

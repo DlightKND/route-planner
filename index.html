@@ -826,7 +826,6 @@
 
   .rsec { font-family: var(--mono); font-size: var(--fs-1); letter-spacing: 1.2px; text-transform: uppercase; color: var(--ink-faint); margin: var(--sp-4) 0 var(--sp-3); border-top: 1px solid var(--line); padding-top: var(--sp-3); }
   .rsec.first { border-top: none; padding-top: 0; margin-top: var(--sp-3); }
-  #jbWorks { max-height: 260px; overflow: auto; }
   .pop { max-height: 80vh; overflow: auto; }
   .side-tabs .stab.hidden { display: none; }
   .block.collapsible > h2.ch { cursor: pointer; user-select: none; display: flex; align-items: center; gap: var(--gap-row); }
@@ -1271,7 +1270,6 @@
   @media (max-width: 900px) { .view-job .trip-grid { grid-template-columns: 1fr; } }
   .view-job .trip-grid input[type=text], .view-job .trip-grid input[type=number],
   .view-job .trip-grid input[type=date], .view-job .trip-grid select { max-width: 420px; }
-  .view-job .trip-grid #jbWorkPick { max-width: none; }
   @media (max-width: 900px)  { .trip-grid { grid-template-columns: 1fr; } }
   .trip-grid > .card { margin-bottom: 0; }
   .trip-grid > .card.trip-wide { grid-column: 1 / -1; }
@@ -1806,19 +1804,6 @@
 .fin-note{display:block;font-family:var(--mono);font-size: var(--fs-1);color:var(--ink-faint);
   white-space:normal;line-height:1.3}
 .fin-row.fin-in+.fin-row.fin-in{border-top:0}
-/* ── Подтверждение внесённого ────────────────────────────────────────
-   Кто внёс строку и проверил ли её менеджер. Подпись мелкая и серая: это
-   служебная разметка для разбора, а не часть самой позиции. */
-.pt-foot{display:flex;align-items:center;flex-wrap:wrap;gap: var(--gap-row);
-  margin-top: var(--sp-3);padding-top: var(--sp-2);border-top:1px dashed var(--line)}
-.pt-who{font-family:var(--mono);font-size: var(--fs-1);color:var(--ink-faint)}
-.pt-ok{font-family:var(--mono);font-size: var(--fs-1);color:var(--ink-faint)}
-.pt-wait{font-family:var(--mono);font-size: var(--fs-1);letter-spacing:.3px;color:var(--ink-dim);
-  border:1px solid color-mix(in srgb,var(--accent-line) 60%,var(--line));
-  background:color-mix(in srgb,var(--accent-line) 14%,transparent);
-  border-radius: var(--r-pill);padding: var(--pad-tag)}
-.pt-acts{display:flex;gap: var(--gap-tight);margin-left:auto;flex-wrap:wrap}
-.wapp{display:flex;align-items:center;gap: var(--gap-row);margin-top: var(--sp-3);flex-wrap:wrap}
 /* Предложения правок */
 .fixrow{border:1px solid var(--line);border-radius: var(--r-sm);padding: var(--pad-row)}
 .fixrow+.fixrow{margin-top: var(--sp-3)}
@@ -2009,8 +1994,6 @@
    место оказывалось выше всего содержимого, и последняя карточка не могла
    из-под неё выехать даже в самом низу прокрутки. */
 .view-job.job-task .job-foot{order:9}
-.view-job.job-task .job-works{order:1}
-.view-job.job-task .job-parts{order:2}
 .view-job.job-task .job-photos{order:3}
 /* ── Сворачиваемые карточки заявки ───────────────────────────────────
    На телефоне «Работы», «Запчасти» и «Фото» идут одна под другой, и
@@ -2073,53 +2056,7 @@
 .ph-del{position:absolute;right: var(--sp-2);top: var(--sp-2);width:32px;height:32px;
   border:0;border-radius:50%;cursor:pointer;line-height:1;
   background:color-mix(in srgb, #000 62%, transparent);color:#fff;font-size: var(--fs-5)}
-/* Отметка «я на месте». Строка над выбором работ: приехал → нажал →
-   работаешь → уехал → часы уже посчитаны. */
-.visit-row{display:flex;flex-wrap:wrap;align-items:center;gap: var(--gap-block);
-  margin-bottom: var(--sp-4)}
-.visit-row:empty{display:none}
 .visit-note{font-family:var(--mono);font-size: var(--fs-2);color:var(--ink-dim)}
-
-/* ── Запчасти ────────────────────────────────────────────────────────
-   Строка складывается из двух ярусов: сверху то, что пишет инженер
-   (название и артикул), снизу то, что считается (количество, признак
-   оплаты и — только менеджеру — деньги). */
-.pt-add{display:flex;gap: var(--gap-row);align-items:center;flex-wrap:wrap}
-.pt-sug{display:flex;gap: var(--gap-tight);flex-wrap:wrap}
-.pt-sug button{font-size: var(--fs-2)}
-.pt-row{margin-top: var(--sp-3)}
-.pt-top{display:flex;gap: var(--gap-row);align-items:center}
-.pt-top input[data-pn]{flex:1 1 auto;min-width:0}
-.pt-top input[data-ps]{width:130px;flex:none}
-.pt-bot{display:flex;gap: var(--gap-row);align-items:center;margin-top: var(--sp-3);flex-wrap:wrap}
-.pt-bot input[data-pq]{width:74px;flex:none}
-.pt-bot select[data-pu]{width:88px;flex:none}
-/* Цена, закупка и сумма переносятся ОДНОЙ группой: разорванные по разным
-   строкам, они читаются как три независимых числа, а это одно —
-   «почём продали, почём взяли, сколько вышло». */
-.pt-money{display:flex;gap: var(--gap-row);align-items:center;flex:none}
-.pt-money input{width:92px;flex:none}
-.pt-sum{font-family:var(--mono);font-size: var(--fs-2);color:var(--ink-dim);white-space:nowrap}
-.pt-rm{margin-left: auto}
-@media (max-width: 760px){
-  /* На 390 точках верхний ярус в одну строку оставлял названию около
-     100 px — «Фильтр масляны…». Артикул уходит под название целиком,
-     а крестик поднимается к названию: своей строкой он занимал бы
-     сорок четыре точки высоты ради одного знака. */
-  /* Выбор работы и две кнопки при 390 px ломались на три строки:
-     список занимал всю ширину, «+ из каталога» уезжала к нему,
-     «+ своя» оставалась одна. Список — своей строкой, кнопки — пополам. */
-  .job-works > .row{flex-wrap:wrap}
-  #jbWorkPick{flex:1 0 100%}
-  #jbWorkAdd,#jbCustomAdd{flex:1 1 0;min-width:0;justify-content:center}
-  .pt-top{flex-wrap:wrap}
-  /* Ширина имени задаётся базой 0, а не auto: базовое правило для полей
-     ставит width:100%, и при переносе строк имя занимало всю строку
-     целиком, выталкивая крестик на следующую. */
-  .pt-top input[data-pn]{order:0;flex:1 1 0;width:auto;min-width:0}
-  .pt-top .pt-rm{order:1;flex:none;margin-left: 0}
-  .pt-top input[data-ps]{order:2;flex:1 0 100%;width:auto}
-}
 
 /* ── Подпись ─────────────────────────────────────────────────────────
    Белое поле независимо от темы: подпись — доказательство и однажды
@@ -2580,29 +2517,6 @@
     <section class="card trip-wide" id="jobResponsibilitySection" hidden></section>
     </section>
     <section class="entity-tab-panel request-panel" id="jobEstimatePane" data-request-pane="estimate" data-entity-panel="estimate" role="tabpanel" aria-labelledby="jobTabEstimate" hidden>
-      <div class="th-econ request-estimate-summary" id="jobHeadEcon"></div>
-      <div class="card trip-wide job-works foldable" data-fold="jbWorks" data-fold-word="работа|работы|работ"><h3>Работы<span class="foldsum"></span></h3>
-        <!-- Отметка присутствия — рядом с часами, а не отдельной карточкой:
-             это одно и то же действие, разнесённое во времени. -->
-        <div class="visit-row" id="jbVisit"></div>
-        <div class="row"><select id="jbWorkPick" class="grow"></select><button class="btn sm" id="jbWorkAdd">+ из справочника</button><button class="btn sm" id="jbCustomAdd">+ своя</button></div>
-        <div id="jbWorks" style="margin-top: var(--sp-3)"></div>
-        <div class="wapp" id="jbWorksApp" style="display:none">
-          <span class="pt-wait" id="jbWorksState">ждёт подтверждения</span>
-          <span class="pt-acts" id="jbWorksActs"></span>
-        </div>
-        <div class="hint" id="jbTotals" style="margin-top: var(--sp-3)"></div>
-      </div>
-
-      <div class="card trip-wide job-parts foldable" data-fold="jbParts" data-fold-word="позиция|позиции|позиций"><h3 class="cardhead">Запчасти и материалы <span class="q"><button class="qm" type="button" aria-label="Пояснение">?</button><span class="qbody">Что поставили на машину. Две причины вести: без этого прибыль выезда считается без проданного узла — то есть занижена и по выручке, и по закупке; и через два года это единственное место, где будет ответ на «когда меняли».</span></span><span class="foldsum"></span></h3>
-        <div class="pt-add" id="jbPartAdd">
-          <button class="btn sm" type="button" id="jbPartNew">+ запчасть</button>
-          <span class="pt-sug" id="jbPartSug"></span>
-        </div>
-        <div id="jbParts" style="margin-top: var(--sp-3)"></div>
-        <div class="hint" id="jbPartTotals" style="margin-top: var(--sp-3)"></div>
-      </div>
-
     </section>
     <section class="entity-tab-panel request-panel" id="jobTasksPane" data-request-pane="tasks" data-entity-panel="tasks" role="tabpanel" aria-labelledby="jobTabTasks" hidden>
       <section id="jobOrders"></section>

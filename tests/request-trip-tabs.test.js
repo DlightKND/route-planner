@@ -25,7 +25,6 @@ it('organizes the actual request DOM without dropping or duplicating financial a
   const groups={jobOverviewPane:['jbClient','jbDue','jbNotes','jobActivity','jobPendingDecisions'],
     jobTasksPane:['jobOrders'],jobTripsPane:['jobLinkedTrips'],
     jobEstimatePane:['jobTaskCosts'],
-    jobEstimateArchive:['jobHeadEcon','jbWorks','jbParts','jbPartTotals'],
     jobAuxiliary:['jobResponsibilitySection','jbFixes','jbPhotoList']};
   for(const [panel,ids] of Object.entries(groups))for(const id of ids){
     expect(get(panel).contains(get(id)),`${id} in ${panel}`).toBe(true);
@@ -34,18 +33,19 @@ it('organizes the actual request DOM without dropping or duplicating financial a
   expect(get('jobSave').closest('[data-request-pane]')).toBeNull();
   expect(get('jobErr').closest('.entity-toolbar')).not.toBeNull();
   expect(get('jobExecutionPane')).toBeNull();expect(get('jobTabExecution')).toBeNull();
-  expect(get('jobAuxiliary').hidden).toBe(true);expect(get('jobEstimateArchive').hidden).toBe(true);
+  expect(get('jobAuxiliary').hidden).toBe(true);
+  for(const id of ['jobEstimateArchive','jobHeadEcon','jbWorks','jbParts','jbVisit'])expect(get(id),id).toBeNull();
   expect(get('jobEstimatePane').textContent).not.toContain('Смета заявки');
 });
 it('switches request sections while preserving unsaved values, permission flags and autosave state',()=>{
   const {get,root,context}=setup();vm.runInContext('configureRequestTabs(true)',context);
-  const notes=get('jbNotes'),works=get('jbWorks');notes.value='Неотправленная заметка';
+  const notes=get('jbNotes'),works=get('jobTaskCosts');notes.value='Неотправленная заметка';
   const field=root.ownerDocument.createElement('input');field.value='1250';field.disabled=true;works.append(field);
   const autosave=vi.fn();root.addEventListener('input',autosave);root.addEventListener('change',autosave);
   get('jobTabEstimate').click();expect(get('jobEstimatePane').hidden).toBe(false);
   get('jobTabTrips').click();get('jobTabOverview').click();
   expect(get('jbNotes')).toBe(notes);expect(notes.value).toBe('Неотправленная заметка');
-  expect(get('jbWorks').contains(field)).toBe(true);expect(field.value).toBe('1250');expect(field.disabled).toBe(true);
+  expect(get('jobTaskCosts').contains(field)).toBe(true);expect(field.value).toBe('1250');expect(field.disabled).toBe(true);
   expect(autosave).not.toHaveBeenCalled();
 });
 it('starts readonly engineers in overview and exposes plain request details there',()=>{
@@ -135,13 +135,10 @@ it('reveals the actual invalid field when saving from a different request sectio
   expect(get('jobOverviewPane').hidden).toBe(false);expect(win.document.activeElement).toBe(get('jbClient'));
   expect(get('jobErr').textContent).toContain('не выбран клиент');
   get('jbClient').innerHTML='<option value="c1">Клиент</option>';
-  context.curWorks=[{custom:true,name:'  '}];
-  const field=win.document.createElement('input');field.dataset.wn='0';get('jbWorks').append(field);
-  get('jbWorks').closest('.foldable').classList.add('folded');context.folded.add('jbWorks');
+  context.curWorks=[{custom:true,name:'  '}];get('jobTabTrips').click();
   await get('jobSave').onclick();
-  expect(get('jobEstimatePane').hidden).toBe(false);expect(win.document.activeElement).toBe(field);
-  expect(get('jbWorks').closest('.foldable').classList.contains('folded')).toBe(false);expect(context.folded.has('jbWorks')).toBe(false);
-  expect(get('jobErr').textContent).toContain('у своей работы нет названия');
+  // Works are edited in tasks now: the message stays in the request error line.
+  expect(get('jobTripsPane').hidden).toBe(false);expect(get('jobErr').textContent).toContain('у своей работы нет названия');
 });
 
 it('asks for the plan change reason before any write and keeps the unsaved plan',async()=>{
