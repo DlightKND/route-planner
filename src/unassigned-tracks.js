@@ -332,9 +332,10 @@ export function createUnassignedTracks(ctx){
   if(action==='link'){
    linkOptions=await rpc('gps_existing_trip_options',{p_track:id})||[];
    const stages={planned:'план',assigned:'назначен',in_progress:'в работе',finished:'на проверке',done:'завершён'};
-   fields.push({key:'trip',type:'select',label:'Выезд той же машины',required:true,options:[
+   const modes={supplement:' · дополнительная запись',replace:' · заменит пустой трек'};
+   fields.push({key:'trip',type:'select',label:'Выезд той же машины или без машины',required:true,options:[
     {value:'',label:linkOptions.length?'Выберите выезд':'Нет выездов на эти даты'},
-    ...linkOptions.map(t=>({value:t.id,label:`${t.date_from} — ${t.date_to} · №${t.number??t.id.slice(0,8)} · ${stages[t.status]||t.status}${t.link_mode==='supplement'?' · дополнительная запись':''}`}))
+    ...linkOptions.map(t=>({value:t.id,label:`${t.date_from} — ${t.date_to} · №${t.number??t.id.slice(0,8)} · ${stages[t.status]||t.status}${t.vehicle_missing?' · без машины':''}${modes[t.link_mode]||''}`}))
    ]});
   }
   if(action==='charge')fields.push({key:'engineer',type:'select',label:'Инженер',required:true,options:[{value:'',label:'Выберите инженера'},...engineers]});

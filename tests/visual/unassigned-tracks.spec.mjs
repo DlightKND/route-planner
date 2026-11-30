@@ -111,6 +111,18 @@ test('prepares a manual visit before linking and confirms it in the trip',async(
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width+1);
  await clean(page);
 });
+test('offers a finished trip without a vehicle and explains that GPS replaces its empty track',async({page},info)=>{
+ await open(page,info,'admin',1,'replace');await openOrphanOverview(page);
+ await page.getByRole('button',{name:'Привязать к выезду',exact:true}).click();
+ const prompt=page.locator('#promptOverlay'),trips=prompt.locator('[data-pf=trip]');
+ await expect(trips.locator('option').last()).toContainText('на проверке · без машины · заменит пустой трек');
+ await trips.selectOption({index:1});
+ const summary=prompt.locator('.gps-resolution-summary');
+ await expect(summary).toContainText('Запись станет его треком');
+ await expect(summary).toContainText('ему будет назначена машина этой записи');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width+1);
+ await clean(page);
+});
 test('links extra GPS evidence to a completed trip as a separate journal record',async({page},info)=>{
  await open(page,info,'admin',1,'supplement');await openOrphanOverview(page);
  await page.getByRole('button',{name:'Привязать к выезду',exact:true}).click();

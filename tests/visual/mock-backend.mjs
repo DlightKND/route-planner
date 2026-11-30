@@ -427,7 +427,8 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
   const supplementAccounting=unassignedJourney==='supplement-accounting';
   const supplementalJourney=unassignedJourney==='supplement'||supplementAccounting;
   const sourceRoadJourney=unassignedJourney==='road-draft';
-  const sourceStopJourney=unassignedJourney==='stop-draft'||supplementalJourney||sourceRoadJourney;
+  const replaceJourney=unassignedJourney==='replace';
+  const sourceStopJourney=unassignedJourney==='stop-draft'||supplementalJourney||sourceRoadJourney||replaceJourney;
   const sourceStopPoints=sourceStopJourney?['07:00','07:04','07:08','07:12'].map(time=>({
     vehicle_id:unknownVehicle,trip_id:null,ts:'2026-10-04T'+time+':00Z',status:'idle',lat:client.lat,lng:client.lng
   })):null;
@@ -1193,7 +1194,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
         soft_delete_equipment:'2026-10-01T09:00:00Z',
         restore_deleted:null,
         gps_existing_trip_options:sourceStopJourney?[{id:trip,date_from:'2026-10-04',date_to:'2026-10-06',
-          status:ride.status,link_mode:supplementalJourney?'supplement':'import'}]:[],
+          status:replaceJourney?'finished':ride.status,link_mode:supplementalJourney?'supplement':replaceJourney?'replace':'import',vehicle_missing:replaceJourney}]:[],
         unassigned_track_points:(tables.vehicle_telemetry_archive||[]).map(p=>({...p,part:1})),
         unassigned_track_quote:{track_id:unassignedID,revision:0,km:120,points:sourceStopPoints?.length||3,gaps:1,rejected:0,rate:12.5,cost:1500},
         legacy_personal_schedule_read:legacyCrewMissing&&role==='engineer'&&(args.p_trips||[]).includes(trip)?[{id:trip,status:'done',date_from:ride.date_from,date_to:ride.date_to,day_plan:ride.day_plan,engineer_ids:[],lead_engineer:null,schedule_only:true,route_stops:ride.route_stops.map(s=>({type:s.type,lat:s.lat,lng:s.lng})),econ_snapshot:{driveH:ride.econ_snapshot.driveH,legs:[]}}]:[],
