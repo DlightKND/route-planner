@@ -18,6 +18,7 @@ import { openAccountProfile, roleName, initials } from './account-profile.js';
 import {TRACK_STYLE,SPEED_MAX,SPEED_RAMP,speedColor,trackLineStyle} from './core/track-style.js';
 import { resolveFactTrack, validatedTrackFact, normalizedTrack } from './core/fact-track.js';
 import {rebuildTripTrack,presenceBounds} from './core/trip-presence-recovery.js';
+import {createRouteReach,estimateRouteChecks,routeBudget,SNAP_RADIUS_M} from './core/route-reach.js';
 // Приложение DLIGHT. Пока это цельный перенос боевого index.html в сборку:
 // код тот же, но теперь это модуль: ядро подключается импортом.
 // Обработчики вешаются из JS (.onclick=), инлайновых onclick в разметке нет,
@@ -8178,39 +8179,22 @@ let lastMeasure={};
 // в прокси, ответ строже (время самого быстрого пути — точная нижняя
 // граница), и вместе с ним приходит расстояние по дорогам — ровно то,
 // которое идёт в пробег вместо хорды.
-function makeReach(){
+// Ответы маршрутизатора за сессию: повторный пересчёт после обрыва или
+// пересчёт соседнего выезда по тем же местам не тратит запросы заново.
+const routeReachCache=new Map();
+function makeReach(budget=Infinity,onRequest=null){
   if(orsKeyMissing()) throw new Error('Маршрутизация не настроена. Прежний разбор трека сохранён.');
   const slack=+appSettings.track_slack>0?+appSettings.track_slack:1.5;
-  return async function(a,b,ms){
-    try{
-      const gj=await orsPost(ORS_DIR,{coordinates:[[a.lng,a.lat],[b.lng,b.lat]]});
-      const f=(gj.features||[])[0];
-      const sm=(f&&f.properties&&f.properties.summary)||{};
-      const sec=+sm.duration, km=(+sm.distance||0)/1000;
-      if(!(km>0)||!Number.isFinite(sec)||!Array.isArray(f?.geometry?.coordinates)||f.geometry.coordinates.length<2)throw new Error('Маршрутизатор вернул неполный ответ. Повторите проверку позже.');
-      // ms не задан — это достройка до финиша: там проверять нечего,
-      // выезд закончился там, где закончился. Отдаём одно расстояние.
-      const ok=(ms==null)||!isFinite(sec)||sec<=(ms/1000)*slack;
-      return {ok,km,sec:Number.isFinite(sec)?sec:null,line:(f.geometry&&f.geometry.coordinates)||null};
-    }catch(e){
-      // ОТКАЗ МАРШРУТИЗАЦИИ — ДОВОД ПРОТИВ ТОЧКИ, но только если отказал
-      // маршрут, а не связь. Кончилась квота, упала сеть, прокси вернул
-      // 500 — это ничего не говорит о точке, и на исчерпанной квоте мы бы
-      // вырезали весь трек. Прерываем явный пересчёт: прежний сохранённый
-      // разбор нельзя подменять частичным результатом без достроек.
-      if(orsSaysNoRoute(e))return {ok:false,km:0};
-      throw e;
-    }
-  };
-}
-
-// ORS кодирует причину в теле ответа. Про саму точку говорят ровно два кода:
-// 2009 — маршрут между точками не найден, 2010 — рядом с координатой нет
-// дороги. Остальное — про наш запрос (2003, 2012) или про сервис.
-function orsSaysNoRoute(e){
-  if(!e||e.status==null) return false;
-  if(e.status===403||e.status===429||e.status>=500) return false;
-  return /"code"\s*:\s*20(09|10)\b/.test(String(e.raw||''));
+  return createRouteReach({slack,budget,onRequest,cache:routeReachCache,fetchRoute:async(a,b)=>{
+    // Радиус привязки шире стандартных 350 м: техника стоит в поле и во
+    // дворах, и «рядом нет дороги» не должно решать судьбу точки.
+    const gj=await orsPost(ORS_DIR,{coordinates:[[a.lng,a.lat],[b.lng,b.lat]],radiuses:[SNAP_RADIUS_M,SNAP_RADIUS_M]});
+    const f=(gj.features||[])[0];
+    const sm=(f&&f.properties&&f.properties.summary)||{};
+    const sec=+sm.duration, km=(+sm.distance||0)/1000;
+    if(!(km>0)||!Number.isFinite(sec)||!Array.isArray(f?.geometry?.coordinates)||f.geometry.coordinates.length<2)throw new Error('Маршрутизатор вернул неполный ответ. Повторите проверку позже.');
+    return {km,sec,line:f.geometry.coordinates};
+  }});
 }
 
 // Откуда выезд начался и где закончился. Стартовая остановка помечена
@@ -8265,12 +8249,23 @@ async function measureTrackSnapshot(context,points,requestedUser){
   const t=context.trip;
   // Ход прохода наружу: точки идут быстро, а вот запрос к дорогам занимает
   // секунды, и именно на нём кажется, что всё зависло. Поэтому в подписи
-  // отдельно видно, сколько маршрутов уже спросили.
-  const opts=Object.assign(trackOpts(),{ onStep:(st)=>{
-    busy('Считаю пробег: точка '+st.i+' из '+st.total
-      +(st.checks?(' · маршрутов: '+st.checks):''), st.total?st.i/st.total:null);
+  // видно, сколько маршрутов спросили из скольких, а пауза под лимит ORS
+  // объявляется словами — иначе она выглядит как обрыв.
+  const estimate=estimateRouteChecks(raw,{sites:(context.stops||[]).length}),budget=routeBudget(estimate);
+  let step='Считаю пробег',asked=0,fraction=null;
+  const show=extra=>busy(step+' · проверено маршрутов: '+asked+' из ~'+Math.max(estimate,asked)+(extra?' · '+extra:''),fraction);
+  const reach=makeReach(budget,n=>{asked=n;show();});
+  const opts=Object.assign(trackOpts(),{maxOrsCalls:Infinity,onStep:(st)=>{
+    step='Считаю пробег: точка '+st.i+' из '+st.total;fraction=st.total?st.i/st.total:null;show();
   }});
-  const m=await rebuildTripTrack(raw,{...opts,stayRadiusM:appSettings.stay_radius_m,stayMinMinutes:appSettings.stay_min_minutes},{...tripEnds(t),stops:context.stops,started_at:t.started_at,finished_at:t.finished_at},makeReach());
+  const prevProgress=orsProgress;orsProgress=m=>show(m);
+  let m;
+  try{
+    m=await rebuildTripTrack(raw,{...opts,stayRadiusM:appSettings.stay_radius_m,stayMinMinutes:appSettings.stay_min_minutes},{...tripEnds(t),stops:context.stops,started_at:t.started_at,finished_at:t.finished_at},reach);
+  }finally{orsProgress=prevProgress;}
+  const usage=reach.stats();
+  m.routeUsage=usage;
+  if(usage.refused)notify('Лимит проверок на один пересчёт ('+usage.budget+') исчерпан: '+usage.refused+' '+plural(usage.refused,'участок посчитан','участка посчитаны','участков посчитаны')+' по прямой. Повторный пересчёт продолжит — уже проверенные участки запомнены.','warn');
   m.rebuildContext=context;m.rebuildUser=requestedUser;
   Object.assign(m.presence,{source_digest:context.source_digest,source_from:context.source_from,source_to:context.source_to});
   if(m.verdict.indexOf('трек недостоверен')===0){
@@ -9013,7 +9008,7 @@ async function orsThrottle(){
     while(_orsCalls.length && t-_orsCalls[0]>60000) _orsCalls.shift();
     if(_orsCalls.length<ORS_MAX_PER_MIN){ _orsCalls.push(t); return; }
     const wait=Math.max(250, 60000-(t-_orsCalls[0])+50);
-    if(orsProgress) orsProgress('Пауза '+Math.ceil(wait/1000)+' с — бережём лимит ORS…');
+    if(orsProgress) orsProgress('ORS разрешает 40 запросов в минуту — продолжу через '+Math.ceil(wait/1000)+' с');
     await new Promise(r=>setTimeout(r,Math.min(wait,5000)));
   }
 }
