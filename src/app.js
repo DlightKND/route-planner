@@ -19,6 +19,7 @@ import {TRACK_STYLE,SPEED_MAX,SPEED_RAMP,speedColor,trackLineStyle} from './core
 import { resolveFactTrack, validatedTrackFact, normalizedTrack } from './core/fact-track.js';
 import {rebuildTripTrack,presenceBounds} from './core/trip-presence-recovery.js';
 import {createRouteReach,estimateRouteChecks,routeBudget,SNAP_RADIUS_M} from './core/route-reach.js';
+import {compactTrackSegments,compactIntervals} from './core/track-compact.js';
 // Приложение DLIGHT. Пока это цельный перенос боевого index.html в сборку:
 // код тот же, но теперь это модуль: ядро подключается импортом.
 // Обработчики вешаются из JS (.onclick=), инлайновых onclick в разметке нет,
@@ -8357,8 +8358,10 @@ function slimMeasure(m){
     km:m.km, trackKm:m.trackKm, roadKm:m.roadKm, lineKm:m.lineKm, jitterKm:m.jitterKm,
     checks:m.checks, weakChecks:m.weakChecks, verdict:m.verdict, reasons:m.reasons,
     at:new Date().toISOString(),
-    ...(m.presence?{presence:{...m.presence,input_points:undefined}}:{}),
-    segments:(m.segments||[]).map(g=>({
+    // Соседние GPS-отрезки и интервалы движения склеиваются: многодневный
+    // трек иначе весит мегабайты и не успевает сохраниться (см. track-compact).
+    ...(m.presence?{presence:{...m.presence,input_points:undefined,motion_intervals:compactIntervals(m.presence.motion_intervals)}}:{}),
+    segments:compactTrackSegments(m.segments||[]).map(g=>({
       kind:g.kind, km:g.km, minutes:g.minutes, ms:g.ms,driveSeconds:g.driveSeconds,driveSource:g.driveSource,gapFromTs:g.gapFromTs,gapToTs:g.gapToTs, why:g.why||null,
       fromTs:g.fromTs, toTs:g.toTs, fromPt:g.fromPt, toPt:g.toPt,
       line:(g.line&&g.line.length>2)?simplifyLine(g.line,0.0002):(g.line||null)
