@@ -22,9 +22,11 @@ export function frameGpsResolutionPrompt(overlay,context,onSwitch){
  const paint=()=>{
   const field=key=>fields.querySelector('[data-pf="'+key+'"]'),selected=key=>field(key)?.selectedOptions?.[0]?.textContent||'Не выбрано';let amount='';try{amount=context.action==='charge'?context.cost(field('km').value):'';}catch{amount='Проверь пробег';}
   const selectedTrip=context.linkOptions?.find(trip=>trip.id===field('trip')?.value);
-  const linkEffect=selectedTrip?.link_mode==='supplement'
+  const vehicleNote=selectedTrip?.vehicle_missing?'<p class="hint">У выезда нет машины — ему будет назначена машина этой записи.</p>':'';
+  const linkEffect=(selectedTrip?.link_mode==='supplement'
    ?'<p class="hint">Запись появится отдельно. Пробег, статус и принятые часы выезда сохранятся.</p>'
-   :selectedTrip?.link_mode==='import'?'<p class="hint">GPS станет основным треком. Выезд перейдёт на проверку.</p>':'';
+   :selectedTrip?.link_mode==='import'?'<p class="hint">GPS станет основным треком. Выезд перейдёт на проверку.</p>'
+   :selectedTrip?.link_mode==='replace'?'<p class="hint">У выезда нет своего GPS. Запись станет его треком: пробег, начало и конец поездки возьмутся из GPS. Статус выезда не изменится.</p>':'')+vehicleNote;
   aside.innerHTML=`<h3>Что будет сохранено</h3><dl><div><dt>Операция</dt><dd>${escape(choices.find(x=>x[0]===context.action)[1])}</dd></div><div><dt>GPS-запись</dt><dd>${escape(context.km)} км · ${escape(context.points)} точек</dd></div><div><dt>Разрывы GPS</dt><dd>${escape(context.gaps)}</dd></div><div><dt>${context.action==='link'?'Выезд':context.action==='create'?'Задания':'Инженер'}</dt><dd>${escape(context.action==='create'?'Выбираются в форме выезда':selected(context.action==='link'?'trip':'engineer'))}</dd></div>${context.action==='charge'?'<div><dt>Ставка</dt><dd>'+escape(context.rate)+'</dd></div>':''}${amount?'<div><dt>Сумма после проверки</dt><dd>'+escape(amount)+'</dd></div>':''}</dl>${linkEffect}<p class="hint">При ошибке сохранения решение можно повторить после исправления данных.</p>`;
  };
  workspace.querySelectorAll('[data-gps-choice]').forEach(button=>button.onclick=()=>{if(button.dataset.gpsChoice!==context.action)onSwitch(button.dataset.gpsChoice);});fields.addEventListener('input',paint);fields.addEventListener('change',paint);paint();

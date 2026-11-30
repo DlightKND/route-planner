@@ -7223,9 +7223,13 @@ async function settleFactKm(tid){
 
 async function tripAction(id,kind,engineerName){
   const a=TRIP_ASK[kind];
-  const question=engineerName?a.q.replace('выезд?', 'выезд '+engineerName+'?'):a.q;
-  if(!await confirmDialog(question,{okText:a.ok})) return;
   const row=trips.find(t=>t.id===id)||getTrip(id)||tripCache[id];
+  // Без машины GPS не попадёт в выезд: трек ляжет в журнал GPS отдельной
+  // записью, и привязывать его придётся вручную. Начать можно, но осознанно.
+  const noVehicle=kind==='start'&&!await tripVehicleKnown(id,row);
+  const question=noVehicle?'У выезда не указана машина. GPS машины не попадёт в выезд: поездка запишется в журнал GPS отдельной записью, и её придётся привязать вручную. Всё равно начать выезд?'
+    :engineerName?a.q.replace('выезд?', 'выезд '+engineerName+'?'):a.q;
+  if(!await confirmDialog(question,noVehicle?{okText:'Начать без машины',danger:true}:{okText:a.ok})) return;
   const reason=delegatedOwnerIntervenes(row)?await askInterventionReason():'';
   if(reason===null)return;
   // Подтверждение — последняя точка, где пробег ещё можно поправить: сразу
@@ -7267,6 +7271,13 @@ async function tripAction(id,kind,engineerName){
     }
     notify('Ошибка: '+(e.message||e),'err');
   }
+}
+// Есть ли у выезда машина. Строки инженерских экранов читаются без
+// vehicle_id — тогда спрашиваем сервер; без связи не мешаем старту.
+async function tripVehicleKnown(id,row){
+  if(row&&Object.hasOwn(row,'vehicle_id')) return !!row.vehicle_id;
+  try{ const {data,error}=await sb.from('trips').select('vehicle_id').eq('id',id).maybeSingle(); return error||!data?true:!!data.vehicle_id; }
+  catch(e){ return true; }
 }
 // Куда переходит выезд по каждому действию. Нужен, чтобы в офлайне
 // показать результат до того, как сервер его подтвердит. Сервер остаётся
