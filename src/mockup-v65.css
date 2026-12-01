@@ -426,7 +426,7 @@ html#dlight-ui[data-ui-system] .view .card-sections-button[hidden] { display:non
 .card-sections-menu button:hover,.card-sections-menu button[aria-pressed="true"] { background:var(--panel-2);color:var(--accent); }
 
 /* 320px narrow-screen safeguards (mockup v65). */
-@media (max-width:360px) {
+@media (max-width:340px) {
  html#dlight-ui[data-ui-system] .view.workflow-card .pane { padding-inline:12px!important; }
  html#dlight-ui[data-ui-system] .view .journal-trip-head .workflow-gps-title>h2 { font-size:22px!important;line-height:28px!important; }
  .related-table-head { padding:12px!important; }

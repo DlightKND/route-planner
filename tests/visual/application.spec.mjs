@@ -419,7 +419,8 @@ for(const role of ['logist','engineer','admin'])for(const source of scenes.filte
       await expect(active).toBeVisible();
       await active.locator('#tpTabEconomy').click();
       await checkedPane(page,active,active.locator('#tpEconomyPane'),audit,testInfo);
-      await visibleTarget(active.locator('#tpEconomyPane h3:visible').first());
+      await visibleTarget(active.locator('#tpEconomyPane :is(.scoped-finance-work>summary,h3):visible').first());
+      if(role==='engineer')await expect(active.locator('#tpEconomyPane :is(.scoped-finance-money,.scoped-finance-details)')).toHaveCount(0);
       await shot(page,testInfo,`${role}-trip-economics-tab`);
       await active.locator('#tpTabPlan').click();
       await checkedPane(page,active,active.locator('#tpPlanPane'),audit,testInfo);
