@@ -14,6 +14,10 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.118.0'
 
 const ORS_KEY = Deno.env.get('ORS_KEY') ?? ''
+const ALLOWED_ORIGINS = (Deno.env.get('ALLOWED_ORIGINS') ?? '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean)
 // Presence only: never log, return or download the secret itself. Merely adding
 // a Free key does not enable commercial failover or change routing behavior.
 console.info('GraphHopper configuration', JSON.stringify({
@@ -31,17 +35,29 @@ const UPSTREAM = new Map([
 // This is local to a warm function instance, not a global availability guarantee.
 const unavailableUntil = new Map<string, number>()
 
-const cors = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Expose-Headers': 'Retry-After',
+function corsHeaders(req: Request): Record<string, string> {
+  const base: Record<string, string> = {
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Expose-Headers': 'Retry-After',
+  }
+  if (ALLOWED_ORIGINS.length === 0) {
+    base['Access-Control-Allow-Origin'] = '*'
+    return base
+  }
+  const origin = req.headers.get('Origin') ?? ''
+  if (ALLOWED_ORIGINS.includes(origin)) {
+    base['Access-Control-Allow-Origin'] = origin
+    base['Vary'] = 'Origin'
+  }
+  return base
 }
 
-const json = (o: unknown, status = 200, headers: Record<string, string> = {}) =>
-  new Response(JSON.stringify(o), { status, headers: { ...cors, ...headers, 'Content-Type': 'application/json' } })
-
 Deno.serve(async (req) => {
+  const cors = corsHeaders(req)
+  const json = (o: unknown, status = 200, headers: Record<string, string> = {}) =>
+    new Response(JSON.stringify(o), { status, headers: { ...cors, ...headers, 'Content-Type': 'application/json' } })
+
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors })
   if (req.method !== 'POST') return json({ error: { message: 'Только POST' } }, 405)
   if (!ORS_KEY) return json({ error: { message: 'Секрет ORS_KEY не задан у функции' } }, 500)
@@ -60,7 +76,10 @@ Deno.serve(async (req) => {
   // is_staff() решает обе задачи одним вызовом: он не сможет вернуть true
   // без действительной сессии (auth.uid() внутри него будет null) и заодно
   // смотрит на active. Голый anon-ключ сюда не пройдёт.
-  const auth = req.headers.get('Authorization') ?? ''
+  const auth = (req.headers.get('Authorization') ?? '').trim()
+  if (!auth) {
+    return json({ error: { message: 'Нужен вход в систему действующим сотрудником' } }, 401)
+  }
   try {
     const sb = createClient(
       Deno.env.get('SUPABASE_URL')!,

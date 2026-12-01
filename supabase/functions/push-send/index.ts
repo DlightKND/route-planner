@@ -29,18 +29,35 @@ const sb = createClient(Deno.env.get("SUPABASE_URL"), Deno.env.get("SUPABASE_SER
     persistSession: false
   }
 });
+let serverPromise = null;
+function getServer() {
+  if (!serverPromise) {
+    serverPromise = (async () => webpush.ApplicationServer.new({
+      contactInformation: CONTACT,
+      vapidKeys: await webpush.importVapidKeys(JSON.parse(VAPID))
+    }))();
+  }
+  return serverPromise;
+}
 function secretEq(a, b) {
-  if (a.length !== b.length) return false;
+  if (!a || !b || a.length !== b.length) return false;
   let d = 0;
   for(let i = 0; i < a.length; i++)d |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return d === 0;
 }
 Deno.serve(async (req)=>{
+  if (req.method !== "POST") {
+    return new Response("method not allowed", {
+      status: 405
+    });
+  }
   const url = new URL(req.url);
   const kindParam = (url.searchParams.get("kind") ?? "").trim();
   const KIND = ALLOWED_KINDS.has(kindParam) ? kindParam : "trip_today";
 
-  if (!SECRET || !secretEq(url.searchParams.get("k") ?? "", SECRET)) {
+  // Prefer x-push-secret header; keep ?k= fallback during cron migration cutover.
+  const providedSecret = req.headers.get("x-push-secret") ?? url.searchParams.get("k") ?? "";
+  if (!SECRET || !secretEq(providedSecret, SECRET)) {
     return new Response("forbidden", {
       status: 403
     });
@@ -48,10 +65,16 @@ Deno.serve(async (req)=>{
   if (!VAPID) return new Response("no vapid keys", {
     status: 500
   });
-  const server = await webpush.ApplicationServer.new({
-    contactInformation: CONTACT,
-    vapidKeys: await webpush.importVapidKeys(JSON.parse(VAPID))
-  });
+  let server;
+  try {
+    server = await getServer();
+  } catch (e) {
+    serverPromise = null;
+    console.error("vapid init failed", String(e));
+    return new Response("vapid error", {
+      status: 500
+    });
+  }
   const { data, error } = KIND === "entity"
     ? await sb.rpc("entity_push_due")
     : await sb.rpc("push_due", { p_kind: KIND });
@@ -86,10 +109,14 @@ Deno.serve(async (req)=>{
       if (isGone) gone++;
       else failed++;
       console.error("push failed", r.endpoint.slice(-12), isGone ? "gone" : String(e));
-      await sb.rpc("push_fail", {
+      const { error: failError } = await sb.rpc("push_fail", {
         p_sub: r.sub_id,
         p_gone: isGone
       });
+      if (failError) {
+        recordFailed++;
+        console.error("push_fail record failed", failError.message);
+      }
       continue;
     // push_mark НЕ ставим: не дошло — пусть попробует завтра.
     }
@@ -118,11 +145,10 @@ Deno.serve(async (req)=>{
     failed,
     record_failed: recordFailed
   };
-  console.log(JSON.stringify(out));
+  console.log("push-send", KIND, JSON.stringify(out));
   return new Response(JSON.stringify(out), {
-    status: 200,
     headers: {
-      "Content-Type": "application/json"
+      "content-type": "application/json"
     }
   });
 });

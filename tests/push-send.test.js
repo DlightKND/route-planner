@@ -12,12 +12,19 @@ async function harness({rows=[],rpcError=null,sendError=null,secret='test-secret
     return {data:name.endsWith('_due')?rows:null,error:rpcError?.name===name?{message:'database unavailable'}:null};
   });
   class PushMessageError extends Error {isGone(){return true;}}
-  const webpush={PushMessageError,importVapidKeys:async()=>({}),ApplicationServer:{new:async()=>({subscribe:()=>({pushTextMessage:send})})}};
+  const importVapidKeys=vi.fn(async()=>({}));
+  const webpush={PushMessageError,importVapidKeys,ApplicationServer:{new:async()=>({subscribe:()=>({pushTextMessage:send})})}};
   const Deno={env:{get:name=>({PUSH_SECRET:secret,VAPID_KEYS:vapid}[name])},serve:fn=>{handler=fn;}};
   const source=readFileSync(new URL('../supabase/functions/push-send/index.ts',import.meta.url),'utf8')
     .replace(/^import .*;$/gm,'');
   new Function('Deno','webpush','createClient','console',source)(Deno,webpush,()=>({rpc}),{error:()=>{},log:()=>{}});
-  return {calls,send,PushMessageError,request:kind=>handler(new Request(`https://test.invalid/push-send?k=test-secret&kind=${kind}`))};
+  return {
+    calls,send,importVapidKeys,PushMessageError,handler,
+    request:(kind,{method='POST',header='test-secret',query=''}={})=>handler(new Request(
+      `https://test.invalid/push-send?kind=${kind}${query}`,
+      {method,headers:header?{'x-push-secret':header}:{}}
+    ))
+  };
 }
 const row={event_id:'event',sub_id:'sub',trip_id:'trip',user_id:'curator',endpoint:'https://push.invalid/test',p256dh:'key',auth:'auth',title:'Стадия',body:'Обновлено'};
 
@@ -28,11 +35,19 @@ it('routes entity notifications and records each subscription after delivery',as
   expect(h.calls[2].args).toEqual({p_event:'event',p_sub:'sub'});
   expect(JSON.parse(h.send.mock.calls[0][0])).toMatchObject({tag:'entity-event',title:'Стадия'});
 });
-it('preserves legacy trip notification routing',async()=>{
-  const h=await harness({rows:[row]});await h.request('trip_move');
+it('preserves legacy trip notification routing and transitional query secret during cutover',async()=>{
+  const h=await harness({rows:[row]});
+  expect((await h.request('trip_move',{header:'',query:'&k=test-secret'})).status).toBe(200);
   expect(h.calls[0]).toEqual({name:'push_due',args:{p_kind:'trip_move'}});
   expect(h.calls[2].name).toBe('push_mark');
   expect(JSON.parse(h.send.mock.calls[0][0]).tag).toBe('trip-trip');
+});
+it('rejects non-POST methods and memoizes the VAPID server across requests',async()=>{
+  const h=await harness({rows:[]});
+  expect((await h.request('entity',{method:'GET'})).status).toBe(405);
+  expect((await h.request('entity')).status).toBe(200);
+  expect((await h.request('entity')).status).toBe(200);
+  expect(h.importVapidKeys).toHaveBeenCalledTimes(1);
 });
 it('does not penalize a working subscription when the delivery journal fails',async()=>{
   const h=await harness({rows:[row],rpcError:{name:'entity_push_mark'}});
