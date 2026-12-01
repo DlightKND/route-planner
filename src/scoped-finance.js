@@ -144,7 +144,7 @@ export function mountEntityFinance(root,{db,scope,id,current,hideEconomy=false,f
     usedFallback=!!result;
     if(!current()||version!==request)return;
    }
-   if(!result)return;
+   if(!result){if(!model){root.hidden=false;root.innerHTML='<p class="hint scoped-finance-unavailable">Расчёт план/факта пока недоступен.</p>';}return;}
    const initial=!model;
    model=result;root.hidden=false;root.dataset.financeReady='';render();
    if(initial)onReady?.(model,{fallback:usedFallback});

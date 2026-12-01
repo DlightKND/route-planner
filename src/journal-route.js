@@ -70,12 +70,11 @@ export function mountJournalRoute(root,{trip,track,stays,leaflet:L,makeBase,onSt
  const overlayPadding=()=>{const overlay=box.closest('.journal-trip-overview,.journal-trip-route,.journal-map-dialog-body')?.querySelector(':scope>.journal-timeline-floating');return overlay?.offsetHeight?overlay.offsetHeight+36:28;};
  function fitRoute(){if(map&&routeBounds?.isValid())map.fitBounds(routeBounds,{paddingTopLeft:[28,28],paddingBottomRight:[28,overlayPadding()],maxZoom:15});}
  let drawStops=()=>{};const box=root.querySelector('.journal-route-map'),lines=new Map(),markers=new Map();
- const segmentSpeed=segment=>{if(Number.isFinite(Number(segment.kmh)))return Number(segment.kmh);const from=Date.parse(segment.fromTs),to=Date.parse(segment.toTs);if(!Number.isFinite(from)||!Number.isFinite(to)||to<=from)return null;const km=Number(segment.km);if(!Number.isFinite(km)||km<=0)return null;return km/((to-from)/3600000);};
  // Leaflet restores window scroll after focus, but not this nested route scroller.
  const keepPointerFocus=e=>{if(!e.target.closest?.('.journal-map-stop'))return;box.focus({preventScroll:true});e.preventDefault();};box.addEventListener('mousedown',keepPointerFocus,true);
  try{if(!L)throw Error('Карта недоступна');map=L.map(box,{scrollWheelZoom:!mini,dragging:true,zoomControl:false,attributionControl:true});makeBase().addTo(map);const layers=[];
-  const plainGpsLines=[];segments.forEach((s,i)=>{const coords=routePoints(s);if(!coords.length)return;if(s.kind==='track'){const speed=segmentSpeed(s);if(speed==null){plainGpsLines.push(coords);return;}const line=L.polyline(coords,trackLineStyle('track',{speed})).addTo(map);if(onDrive)line.on('click',()=>onDrive(s));layers.push(line);lines.set(i,line);return;}const line=L.polyline(coords,trackLineStyle(s.kind)).addTo(map);if(onDrive)line.on('click',()=>onDrive(s));layers.push(line);lines.set(i,line);});
-  if(plainGpsLines.length){const line=L.polyline(plainGpsLines,trackLineStyle('track')).addTo(map);if(onDrive)line.on('click',()=>onDrive(null));layers.push(line);}
+  const gpsLines=[];segments.forEach((s,i)=>{const coords=routePoints(s);if(!coords.length)return;if(s.kind==='track'){gpsLines.push(coords);return;}const line=L.polyline(coords,trackLineStyle(s.kind)).addTo(map);if(onDrive)line.on('click',()=>onDrive(s));layers.push(line);lines.set(i,line);});
+  if(gpsLines.length){const line=L.polyline(gpsLines,trackLineStyle('track')).addTo(map);if(onDrive)line.on('click',()=>onDrive(null));layers.push(line);}
   const validStops=stays.map((stay,index)=>({stay,index})).filter(({stay})=>stay.lat!=null&&stay.lng!=null&&Number.isFinite(Number(stay.lat))&&Number.isFinite(Number(stay.lng)));
   stopLayer=L.layerGroup().addTo(map);
   drawStops=()=>{if(!map)return;stopLayer.clearLayers();markers.clear();const points=validStops.map(item=>({...item,...map.latLngToContainerPoint([Number(item.stay.lat),Number(item.stay.lng)])}));

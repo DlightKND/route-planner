@@ -430,7 +430,7 @@ export function mountOrderTripResults({root,order,items,catalog,data,manualResul
    try{root.ownerDocument.defaultView.sessionStorage.removeItem(key(trip));}catch{/* Server state is already current. */}
    if(staged.length)await photoDrafts.remove(staged).catch(()=>{});
    await onReload(trip.id,action);
-  }catch(cause){if(review){review=false;render();}error(cause.message||'Не удалось сохранить результат');}
+  }catch(cause){error(cause.message||'Не удалось сохранить результат');}
   finally{unlock();}
  }
  function render(){
@@ -599,7 +599,7 @@ export function mountOrderTripResults({root,order,items,catalog,data,manualResul
     const note=summary.querySelector('[data-visit-note]');
     note.textContent=notePreview(row.note);note.parentElement.dataset.empty=String(!row.note.trim());
     const source=line.querySelector('[data-visit-source]');
-    source.textContent=row.manual?(selected.presence?.confirmed?'Вручную · Предложено '+fmt(proposal[row.id])+' чел·ч':'Вручную'):selected.presence?.confirmed?'Предложено '+fmt(proposal[row.id])+' чел·ч':'Часы после подтверждения посещений';
+    source.textContent=row.manual?'Вручную':selected.presence?.confirmed?'Предложено '+fmt(proposal[row.id])+' чел·ч':'Часы после подтверждения посещений';
     if(reset)reset.hidden=!row.manual;
     const cumulative=line.querySelector('[data-visit-cumulative]');
     if(cumulative)cumulative.textContent=fmt(Number(cumulative.dataset.prior)+(hours||0));
