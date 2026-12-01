@@ -7,7 +7,7 @@ import {journalEntries,tripAttention,tripReviewIssues,kmText} from './core/gps-j
 import {calendarPeriodBounds} from './core/calendar-period.js';
 import {gpsSegments,mountGpsTrackMap} from './gps-track-map.js';
 import {TRACK_STYLE} from './core/track-style.js';
-import {timelineHTML,mountJournalRoute,wireJournalTimeline} from './journal-route.js';
+import {timelineHTML,mountJournalRoute,wireJournalTimeline,floatJournalTimeline} from './journal-route.js';
 import {wireDetailsPopover} from './details-popover.js';
 import {infoHint} from './info-hints.js';
 import {mountSourceStops,observedSourceStops} from './journal-source-stops.js';
@@ -90,23 +90,30 @@ export function createUnassignedTracks(ctx){
   const list=box.querySelector('.journal-register tbody'),visible=visibleRows(),displayed=visible.slice(0,offset||50);clearMaps(list);if(peekId&&!displayed.some(r=>r.id===peekId))peekId=null;
   more=visible.length>displayed.length;
   list.innerHTML=displayed.map(r=>{
-   const id=escape(r.id),reference='№'+escape(recordNumber(r)),link=r._trip?'Выезд №'+escape(String(r.trip_id||r._trip.id).slice(0,8)):r._supplement?(r.resolution?.accounting?'В учёте':'Дополнительная')+' · выезд №'+escape(r.trip_id.slice(0,8)):escape(status[r.state]||r.state);
+   const id=escape(r.id),reference='№'+escape(recordNumber(r)),tripId=r._trip?r._trip.id:r._supplement?r.trip_id:null;
+   const linkText=r._trip?'Выезд №'+escape(String(r.trip_id||r._trip.id).slice(0,8)):r._supplement?(r.resolution?.accounting?'В учёте':'Дополнительная')+' · выезд №'+escape(r.trip_id.slice(0,8)):escape(status[r.state]||r.state);
+   const link=tripId&&ctx.openTrip?'<button type="button" class="btn ghost workflow-request-link" data-ut-open-trip="'+escape(tripId)+'">'+linkText+'</button>':linkText;
    const issues=r._trip?tripReviewIssues(r._trip).map(issue=>issue.label).join(' · '):'';
    const charge=r.state==='charged'?'<small>'+number(r.resolution?.cost)+' '+escape(r.resolution?.currency||ctx.currency())+' · '+escape(person(r.engineer_id))+'</small>':'';
    const peekOpen=peekId===r.id,peek=manager()?'<button type="button" class="btn ut-peek-toggle" data-ut-peek="'+id+'" aria-expanded="'+peekOpen+'" aria-label="'+(peekOpen?'Скрыть трек ':'Показать трек ')+reference+'">'+(peekOpen?'Скрыть трек':'Трек')+'</button>':'';
    const action=manager()?'<button type="button" class="btn" data-ut-details="'+id+'" aria-label="Открыть запись '+reference+'">Открыть запись</button>':'';
+   const refCell=manager()?'<button type="button" class="btn ghost workflow-request-link" data-ut-open-link="'+id+'">'+reference+'</button>':reference;
    const merge=choosing&&manager()&&mergeEligible(r)?'<label class="journal-merge-choice"><input type="checkbox" data-ut-select="'+id+'" '+(selected.includes(r.id)?'checked':'')+'>Выбрать для объединения</label>':'';
-   return '<tr data-ut-card="'+id+'"><th scope="row">'+reference+'</th><td data-label="Период">'+escape(intervalText(r.started_at,r.ended_at||r.last_ts))+'</td><td data-label="Техника / источник">'+escape(vehicleName(r.vehicle_id))+'<small>GPS</small></td><td data-label="Связь">'+link+charge+(issues?'<small>'+escape(issues)+'</small>':'')+'</td><td><span class="ut-row-actions">'+peek+action+'</span>'+merge+'</td></tr>'
+   return '<tr data-ut-card="'+id+'"><th scope="row">'+refCell+'</th><td data-label="Период">'+escape(intervalText(r.started_at,r.ended_at||r.last_ts))+'</td><td data-label="Техника / источник">'+escape(vehicleName(r.vehicle_id))+'<small>GPS</small></td><td data-label="Связь">'+link+charge+(issues?'<small>'+escape(issues)+'</small>':'')+'</td><td><span class="ut-row-actions">'+peek+action+'</span>'+merge+'</td></tr>'
     +(peekOpen?'<tr class="ut-peek-row" data-ut-peek-row="'+id+'"><td colspan="5"><div class="ut-peek"><div class="ut-peek-map"><svg class="unassigned-preview" aria-hidden="true"></svg><p class="hint" role="status">Загружаем трек…</p></div><button type="button" class="btn ut-peek-open" data-ut-peek-map="'+id+'">Просмотреть на карте</button></div></td></tr>':'');
   }).join('');
   box.querySelectorAll('[data-ut-mode]').forEach(button=>{
    const labels={pending:'Внимание',linked:'Связанные',unlinked:'Без выезда',archive:'Без проблем маршрута',all:'Все',charged:'Списания'};
    button.innerHTML='<span>'+labels[button.dataset.utMode]+'</span> <b>'+rows.filter(r=>inMode(r,button.dataset.utMode)).length+'</b>';
   });
-  box.querySelector('.unassigned-status').textContent=visible.length?'Показано '+displayed.length+' из '+visible.length:'Записи не найдены. Измените период или фильтры.';
+  const hasFilters=Boolean(search.trim()||vehicleFilter||gapsOnly||mode!=='all');
+  const statusEl=box.querySelector('.unassigned-status');
+  statusEl.innerHTML=visible.length?'Показано '+displayed.length+' из '+visible.length:'Записи не найдены. Измените период или фильтры.'+(hasFilters?' <button type="button" class="btn sm ghost" data-ut-reset>Сбросить фильтры</button>':'');
+  statusEl.querySelector('[data-ut-reset]')?.addEventListener('click',async()=>{if(!await leave())return;search='';vehicleFilter='';gapsOnly=false;mode='all';scaffold();load();});
   box.querySelector('[data-ut-more]').hidden=!more;
   box.querySelector('[data-ut-choose]')?.setAttribute('aria-pressed',String(choosing));
-  list.querySelectorAll('[data-ut-details]').forEach(button=>button.onclick=()=>perform(button,()=>details(button.dataset.utDetails)));
+  list.querySelectorAll('[data-ut-details],[data-ut-open-link]').forEach(button=>button.onclick=()=>perform(button,()=>details(button.dataset.utDetails||button.dataset.utOpenLink)));
+  list.querySelectorAll('[data-ut-open-trip]').forEach(button=>button.onclick=()=>ctx.openTrip?.(button.dataset.utOpenTrip));
   list.querySelectorAll('[data-ut-peek]').forEach(button=>button.onclick=()=>{const id=button.dataset.utPeek;peekId=peekId===id?null:id;paintList();[...list.querySelectorAll('[data-ut-peek]')].find(x=>x.dataset.utPeek===id)?.focus({preventScroll:true});});
   list.querySelectorAll('[data-ut-peek-map]').forEach(button=>button.onclick=()=>openPeekMap(button.dataset.utPeekMap));
   if(peekId)mountPeek(list,peekId);
@@ -284,14 +291,36 @@ export function createUnassignedTracks(ctx){
   let roadLoaded=false;
   const timeline=document.createElement('div');timeline.className='journal-timeline-host';timeline.innerHTML=timelineHTML(trip,track,stays);
   overview.append(timeline);const timelineView=wireJournalTimeline(timeline);maps.add({container:timeline,destroy:()=>timelineView.destroy()});
-  timeline.querySelectorAll('[data-journal-stop]').forEach(button=>button.onclick=()=>{switchOrphanPane('route');routeView.select(button.dataset.journalStop);});
+  const selectSourceStop=stayId=>{
+   const index=stays.findIndex(s=>s.id===stayId);
+   miniView.select(stayId);routeView.select(stayId);
+   timeline.querySelectorAll('[data-journal-stop]').forEach(b=>b.classList.toggle('is-selected',b.dataset.journalStop===stayId));
+   timelineView.syncSelected?.();
+   if(index<0)return;
+   const row=stopsPanel.querySelectorAll('.gps-source-stop')[index];
+   stopsPanel.querySelectorAll('.gps-source-stop').forEach((el,i)=>el.classList.toggle('is-selected',i===index));
+   if(row){selectOrphanOverviewMode('list');row.scrollIntoView?.({block:'nearest'});row.querySelector('select,button')?.focus?.({preventScroll:true});}
+  };
+  timeline.querySelectorAll('[data-journal-stop]').forEach(button=>button.onclick=()=>selectSourceStop(button.dataset.journalStop));
+  timeline.querySelectorAll('[data-journal-drive-from]').forEach(button=>button.onclick=()=>switchOrphanPane('route'));
   // Тот же вид, что у записи выезда: слева стоянки (и «Дорога»), справа
-  // мини-карта с лентой времени и пробегом; «Просмотреть на карте» открывает
+  // мини-карта с плавающей лентой времени и пробегом; «Просмотреть на карте» открывает
   // общий просмотр трека на большой карте.
   overview.classList.add('journal-orphan-split');
   overview.querySelector('svg.unassigned-preview')?.remove();
   const listCol=document.createElement('div');listCol.className='orphan-col orphan-list';
-  const mapCol=document.createElement('section');mapCol.className='orphan-col orphan-map';mapCol.setAttribute('aria-label','Карта GPS-записи');
+  const mapCol=document.createElement('section');mapCol.className='orphan-col orphan-map journal-trip-overview';mapCol.setAttribute('aria-label','Карта GPS-записи');
+  const display=document.createElement('div');display.className='seg journal-overview-modes orphan-overview-modes';display.setAttribute('role','group');display.setAttribute('aria-label','Вид обзора');
+  display.innerHTML='<button type="button" data-journal-overview-mode="list" aria-pressed="false">Список</button><button type="button" data-journal-overview-mode="map" aria-pressed="false">Карта</button>';
+  sourceHead.after(display);
+  const preference='dlight-journal-overview-mode';
+  function selectOrphanOverviewMode(value){
+   box.dataset.journalMapMode=value;
+   display.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.journalOverviewMode===value)));
+   try{window.sessionStorage.setItem(preference,value);}catch{/* Ignore storage errors. */}
+   if(value==='map')miniView?.fitRoute?.();
+  }
+  display.querySelectorAll('button').forEach(b=>b.onclick=()=>selectOrphanOverviewMode(b.dataset.journalOverviewMode));
   const listModes=document.createElement('div');listModes.className='seg journal-list-modes orphan-list-modes';listModes.setAttribute('role','group');listModes.setAttribute('aria-label','Состав GPS-записи');
   listModes.innerHTML='<button type="button" data-orphan-pane="stops" aria-pressed="true" class="on">Стоянки</button><button type="button" data-orphan-pane="route" aria-pressed="false">Дорога</button>';
   listCol.append(listModes,stopsPanel);
@@ -304,15 +333,28 @@ export function createUnassignedTracks(ctx){
   overview.prepend(listCol,mapCol);listCol.append(discussion);if(pinnedBar)overview.append(pinnedBar);
   const recordTitle=sourceHead.querySelector('h2')?.textContent||'GPS-запись';
   const miniView=mountJournalRoute(miniBox,{trip,track,stays,leaflet:ctx.leaflet?.(),makeBase:ctx.makeTrackBase,mini:true,canEdit:false,
-   onStop:stayId=>{switchOrphanPane('route');routeView.select(stayId);},
+   onStop:stayId=>selectSourceStop(stayId),
+   onDrive:()=>switchOrphanPane('route'),
    onExpand:()=>ctx.showRecordMap?ctx.showRecordMap(id,{title:recordTitle,sub:vehicleName(r.vehicle_id)+' · '+intervalText(r.started_at,r.ended_at||r.last_ts)}):switchOrphanPane('route')});
   maps.add({container:miniBox,destroy:()=>miniView.destroy()});
-  let sourcePane='stops';function switchOrphanPane(pane,notify=true){sourcePane=pane;if(pane==='route'&&!roadLoaded){roadLoaded=true;void roadView.load();}box.querySelector('[data-ut-back]').setAttribute('aria-label',pane==='stops'?'К журналу':'К поездке');overview.hidden=pane!=='stops';route.hidden=pane!=='route';documents.hidden=pane!=='documents';host().classList.toggle('journal-map-expanded',pane==='route');box.querySelectorAll('[data-orphan-pane]').forEach(b=>{b.classList.toggle('on',b.dataset.orphanPane===pane);b.setAttribute('aria-pressed',String(b.dataset.orphanPane===pane));});if(notify)ctx.onSource?.(id,pane);}
+  delete box.dataset.journalMapMode;
+  let sourcePane='stops';function switchOrphanPane(pane,notify=true){
+   sourcePane=pane;if(pane==='route'&&!roadLoaded){roadLoaded=true;void roadView.load();}
+   box.querySelector('[data-ut-back]').setAttribute('aria-label',pane==='stops'?'К журналу':'К поездке');
+   overview.hidden=pane!=='stops';route.hidden=pane!=='route';documents.hidden=pane!=='documents';display.hidden=pane!=='stops';
+   box.classList.toggle('journal-route-open',pane==='route');
+   host().classList.toggle('journal-map-expanded',pane==='route');
+   const routeBox=pane==='route'&&route.querySelector('.journal-route-map');
+   if(routeBox){routeBox.after(timeline);floatJournalTimeline(timeline,true);routeView.fitRoute?.();}
+   else if(pane==='stops'){miniBox.after(timeline);floatJournalTimeline(timeline,true);miniView.fitRoute?.();}
+   box.querySelectorAll('[data-orphan-pane]').forEach(b=>{b.classList.toggle('on',b.dataset.orphanPane===pane);b.setAttribute('aria-pressed',String(b.dataset.orphanPane===pane));});
+   if(notify)ctx.onSource?.(id,pane);
+  }
   const draftResponse=canResolve?await ctx.db().from('gps_record_stop_drafts').select('revision,source_revision,source_points,stops').eq('track_id',id).maybeSingle():null;
   if(uid!==ctx.userId()||activeId!==id||!stopsPanel.isConnected)return;
   const draftUI=mountSourceStops(stopsPanel,{stays,source:r,quote,draft:draftResponse?.data,writable:canResolve&&!draftResponse?.error,
    save:payload=>rpc('gps_record_stop_draft_save',payload),
-   openMap:stayId=>{switchOrphanPane('route');if(stayId)routeView.select(stayId);}
+   openMap:stayId=>{if(stayId){miniView.select(stayId);selectOrphanOverviewMode('map');}else switchOrphanPane('route');}
   });
   if(draftResponse?.error)stopsPanel.querySelector('[data-source-status]').textContent='Не удалось прочитать выбор стоянок: '+draftResponse.error.message;
   box.querySelectorAll('[data-orphan-pane]').forEach(b=>b.onclick=()=>switchOrphanPane(b.dataset.orphanPane));
@@ -321,7 +363,7 @@ export function createUnassignedTracks(ctx){
    const manualPanel=document.createElement('section');
    stopsPanel.after(manualPanel);manualWorking=mountManualDraftEditor(manualPanel,r);
   }
-  sourceView={id,...draftUI,isSaving:()=>draftUI.isSaving()||manualWorking()||roadView.isSaving()||merging,navigate:pane=>switchOrphanPane(pane,false)};switchOrphanPane(state.pane||'stops',open);box.querySelector('[data-ut-back]').onclick=async()=>{if(sourcePane!=='stops'){switchOrphanPane('stops');return;}if(!await leave())return;host().classList.remove('gps-show-detail','journal-map-expanded');ctx.onList?.();window.requestAnimationFrame(()=>{host().querySelector('.gps-journal-sidebar').scrollTop=listScroll;host().querySelector('[data-ut-details="'+id+'"]')?.focus({preventScroll:true});});};box.querySelectorAll('[data-ut-action]').forEach(b=>b.onclick=()=>perform(b,()=>resolve(id,b.dataset.utAction)));box.querySelector('[data-ut-trip]')?.addEventListener('click',()=>ctx.openTrip(r.trip_id));box.querySelector('[data-ut-cancel]')?.addEventListener('click',e=>perform(e.currentTarget,()=>cancel(id)));paintList();if(open&&mobile)window.requestAnimationFrame(()=>{if(pane)pane.scrollTop=0;box.querySelector('[data-ut-back]')?.focus({preventScroll:true});});
+  sourceView={id,...draftUI,isSaving:()=>draftUI.isSaving()||manualWorking()||roadView.isSaving()||merging,navigate:pane=>switchOrphanPane(pane,false)};switchOrphanPane(state.pane||'stops',open);box.querySelector('[data-ut-back]').onclick=async()=>{if(sourcePane!=='stops'){switchOrphanPane('stops');return;}if(!await leave())return;box.classList.remove('journal-route-open');delete box.dataset.journalMapMode;host().classList.remove('gps-show-detail','journal-map-expanded');ctx.onList?.();window.requestAnimationFrame(()=>{host().querySelector('.gps-journal-sidebar').scrollTop=listScroll;host().querySelector('[data-ut-details="'+id+'"]')?.focus({preventScroll:true});});};box.querySelectorAll('[data-ut-action]').forEach(b=>b.onclick=()=>perform(b,()=>resolve(id,b.dataset.utAction)));box.querySelector('[data-ut-trip]')?.addEventListener('click',()=>ctx.openTrip(r.trip_id));box.querySelector('[data-ut-cancel]')?.addEventListener('click',e=>perform(e.currentTarget,()=>cancel(id)));paintList();if(open&&mobile)window.requestAnimationFrame(()=>{if(pane)pane.scrollTop=0;box.querySelector('[data-ut-back]')?.focus({preventScroll:true});});
   }catch(e){if(activeId===id&&box.isConnected)detailFailure(box,id,e,state);}
  }
  async function resolve(id,action){const uid=ctx.userId(),row=rows.find(x=>x.id===id);if(!row)return;

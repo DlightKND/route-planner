@@ -1,4 +1,4 @@
-.related-records{min-width:0;margin-inline:1px 16px;overflow:hidden;container-type:inline-size;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-md)}
+.related-records{min-width:0;margin-inline:0;overflow:hidden;container-type:inline-size;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-md)}
 .related-table-head{display:grid;gap:16px;padding:16px 24px}
 .related-table-head>div,.related-header-actions,.related-row-actions>div,.related-work-head{
  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px

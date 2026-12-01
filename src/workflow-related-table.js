@@ -35,10 +35,20 @@ export function wireRelatedTable(node,key){
  const input=root.querySelector('[data-related-search]'),review=root.querySelector('[data-related-review]');
  const rows=[...root.querySelectorAll('[data-related-row]')];
  const previous=tableState.get(node);
- const state=previous&&previous.key===key?previous:{key,search:'',review:false,expanded:new Set()};
+ const state=previous&&previous.key===key?previous:{key,search:'',review:false,expanded:new Set(),details:new Set()};
+ state.details??=new Set();
  tableState.set(node,state);
  input.value=state.search;
  review?.setAttribute('aria-pressed',String(state.review));
+ function wireNestedDetails(container){
+  for(const details of container.querySelectorAll('details.related-work-preview[data-work-preview-id]')){
+   const id=details.dataset.workPreviewId;
+   if(state.details.has(id))details.open=true;
+   details.ontoggle=()=>{if(details.open)state.details.add(id);else state.details.delete(id);};
+  }
+ }
+ wireNestedDetails(root);
+ root._wireNestedDetails=wireNestedDetails;
  function filter(){
   state.search=input.value;
   state.review=review?.getAttribute('aria-pressed')==='true';
@@ -80,16 +90,22 @@ export function wireRelatedTable(node,key){
  filter();
 }
 
-export function relatedWorkPreview(items,{open,accepted,tripScoped=false}){
+export function relatedWorkPreview(items,{open,accepted,tripScoped=false,catalog=[]}){
  const work=items.filter(item=>item.kind!=='material'),parts=items.filter(item=>item.kind==='material');
  const byItem=new Map((accepted||[]).map(item=>[item.id,item]));
- const plan=item=>item.planned_labor_hours??(/^(?:ч|н-ч|час(?:а|ов)?|год(?:ина|ини|ин)?)$/i.test(item.unit||'')?item.planned_qty:null);
+ const byCatalog=new Map((catalog||[]).map(entry=>[entry.id,entry]));
+ const plan=item=>{
+  if(item.planned_labor_hours!=null)return item.planned_labor_hours;
+  if(/^(?:ч|н-ч|час(?:а|ов)?|год(?:ина|ини|ин)?)$/i.test(item.unit||''))return item.planned_qty;
+  const norm=byCatalog.get(item.work_catalog_id)?.norm_hours;
+  return norm!=null?Number(norm)*Number(item.planned_qty||0):null;
+ };
  const total=values=>values.some(value=>value!=null)?values.reduce((sum,value)=>sum+(Number(value)||0),0):null;
  const pair=(planned,fact)=>`<span class="related-work-measures"><span><small>План, н-ч</small><b>${quantity(planned)}</b></span>
   <span><small>Факт, чел·ч</small><b>${quantity(fact)}</b></span></span>`;
  return `<div class="related-work-head"><h4>Работы задания</h4>${open}</div>${work.length?work.map(item=>{
   const assigned=parts.filter(part=>part.parent_work_id===item.id);
-  return `<details class="related-work-preview"><summary><span>${esc(item.title)}</span>${pair(plan(item),byItem.get(item.id)?.hours)}</summary>
+  return `<details class="related-work-preview" data-work-preview-id="${esc(item.id)}"><summary><span>${esc(item.title)}</span>${pair(plan(item),byItem.get(item.id)?.hours)}</summary>
    <div><h4>Запчасти</h4>${assigned.length?`<table class="related-parts-table" aria-label="Запчасти · ${esc(item.title)}">
     <thead><tr><th scope="col">Запчасть</th><th scope="col">План</th><th scope="col">Факт</th></tr></thead>
     <tbody>${assigned.map(part=>`<tr><th scope="row">${esc(part.title)}<small>${esc(part.unit)}</small></th><td>${quantity(part.planned_qty)}</td>
@@ -97,12 +113,13 @@ export function relatedWorkPreview(items,{open,accepted,tripScoped=false}){
  }).join('')+`<div class="related-work-head"><strong>Итого</strong>${pair(total(work.map(plan)),total(work.map(item=>byItem.get(item.id)?.hours)))}</div>`:'<p class="hint">Работы пока не добавлены.</p>'}`;
 }
 
-export function relatedTripRows(trips,{people,status,visits,linkedTasks,open,openGPS,report}){
+export function relatedTripRows(trips,{people,status,visits,linkedTasks,open,openGPS,report,sla}){
  return trips.map(trip=>{
   const visit=visits.get(trip.id),period=planningPeriod(trip.date_from,trip.date_to),crew=(trip.engineer_ids||[]).map(people);
   const vehicle=trip.vehicle_label||visit?.label||'Автомобиль не выбран',review=trip.status==='finished'&&!visit?.presence?.confirmed;
   const tasks=linkedTasks(trip.id),hours=visit?.presence?.confirmed?visit.presence.base:null;
   const reference=trip.number||String(trip.id).slice(0,8);
+  const slaText=sla?sla(trip):'';
   return {id:trip.id,label:'выезд · '+vehicle,search:[reference,vehicle,period,...crew].join(' '),review,hours,
    cells:[`${open(trip,'Выезд №'+reference)}<small>${esc(period)}</small>`,
     `<strong>${esc(vehicle)}</strong><small>${esc(crew.join(', ')||'Команда не назначена')}</small>`,
@@ -110,6 +127,7 @@ export function relatedTripRows(trips,{people,status,visits,linkedTasks,open,ope
     `<span class="related-status${review?' is-review':''}">${esc(trip.status==='finished'&&visit?.presence?.confirmed?'Посещения подтверждены':status(trip.status))}</span>`],
    actions:report(trip,visit),
    detail:`<dl class="related-trip-facts"><div><dt>Команда</dt><dd>${esc(crew.join(' · ')||'Не назначена')}</dd></div>
+    ${slaText?`<div><dt>SLA</dt><dd>${esc(slaText)}</dd></div>`:''}
     <div><dt>Журнал GPS</dt><dd>${openGPS(trip)}</dd></div></dl><div class="related-work-head"><h4>Задания выезда</h4>${open(trip,'Открыть выезд')}</div>
     ${tasks||'<p class="hint">Связанных заданий пока нет.</p>'}`};
  });

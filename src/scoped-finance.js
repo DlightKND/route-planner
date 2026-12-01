@@ -10,10 +10,16 @@ const modeTitles={plan:'План',fact:'Факт'},metricTitles={revenue:'При
 const round=value=>Math.round((value+Number.EPSILON)*100)/100;
 const amount=value=>value==null||value===''||!Number.isFinite(Number(value))?null:Number(value);
 const knownSum=values=>values.some(value=>value!=null)?round(values.reduce((sum,value)=>sum+(value??0),0)):null;
-const product=(quantity,rate)=>quantity===0?0:quantity==null||rate==null?null:round(quantity*rate);
+const product=(quantity,rate)=>quantity==null||rate==null?null:round(quantity*rate);
 const difference=(plan,fact)=>plan==null||fact==null?'—':(fact>plan?'+':'')+format.format(round(fact-plan));
 const financeValue=value=>value==null?'':String(value).replace('.',',');
 
+function payerName(line,pricing){
+ const terms=line.terms||{},own=line.billable===false?'warranty':'paid',warranty=terms.warranty||own;
+ const profiles=pricing?.profiles||[],payer=terms.payer||terms.default_payer||line.tariff_profile;
+ const profile=profiles.find(p=>p.id===payer)||profiles.find(p=>p[warranty==='warranty'?'def_warranty':'def_paid']);
+ return profile?.name||(warranty==='warranty'?'Гарантия':'По тарифу');
+}
 function plannedRevenue(line,pricing){
  const baseline=amount(line.base_revenue);
  // The payer is a tariff profile id; without one the server reports the default profile for the line.
@@ -27,13 +33,17 @@ function plannedRevenue(line,pricing){
 }
 function calculateLine(line,pricing){
  const planQty=amount(line.plan_qty),factQty=amount(line.fact_qty),baseRevenue=amount(line.base_revenue),baseCost=amount(line.base_cost);
- if(line.kind==='material')return {...line,computed:{
-  plan:{revenue:product(planQty,baseRevenue),cost:product(planQty,baseCost)},
-  fact:{revenue:product(factQty,baseRevenue),cost:product(factQty,baseCost)}
- }};
+ if(line.kind==='material'){
+  const hasFact=factQty!=null&&(factQty>0||line.sources?.length>0);
+  return {...line,computed:{
+   plan:{revenue:product(planQty,baseRevenue),cost:product(planQty,baseCost)},
+   fact:{revenue:hasFact?product(factQty,baseRevenue):null,cost:hasFact?product(factQty,baseCost):null}
+  }};
+ }
  const hourlyCost=amount(line.hour_cost),originalQty=amount(line.snapshot_qty),planHours=amount(line.plan_hours);
  const planTime=originalQty>0&&planHours!=null?planHours*planQty/originalQty:null;
  const factHours=amount(line.fact_hours),acceptedQty=amount(line.accepted_qty)||0;
+ const hasFact=(factQty!=null&&factQty>0)||factHours!=null||acceptedQty>0||line.sources?.length>0;
  const planRevenue=plannedRevenue(line,pricing);
  const planCostRate=amount(line.rates?.plan?.cost),factCostRate=amount(line.rates?.fact?.cost);
  const fallbackCost=amount(line.hourly?hourlyCost:baseCost);
@@ -41,13 +51,13 @@ function calculateLine(line,pricing){
  const manualQuantity=Math.max(0,factQty-acceptedQty);
  const approvedCost=factHours==null?null:product(factHours,factCostRate??hourlyCost);
  const manualCost=manualQuantity===0?0:product(manualQuantity,factCostRate!=null?(line.hourly?factCostRate:null):fallbackCost);
- const factCost=factHours==null?product(fallbackQuantity,factCostRate!=null?(line.hourly?factCostRate:null):fallbackCost):
+ const factCost=!hasFact?null:factHours==null?product(fallbackQuantity,factCostRate!=null?(line.hourly?factCostRate:null):fallbackCost):
   approvedCost==null||manualCost==null?null:round(approvedCost+manualCost);
- return {...line,defaults:{plan:{revenue:planRevenue,cost:hourlyCost},fact:{revenue:baseRevenue,cost:hourlyCost}},
+ return {...line,payerLabel:payerName(line,pricing),defaults:{plan:{revenue:planRevenue,cost:hourlyCost},fact:{revenue:baseRevenue,cost:hourlyCost}},
   computed:{
    plan:{revenue:product(planQty,amount(line.rates?.plan?.revenue)??planRevenue),
-    cost:planQty===0?0:planTime==null?planCostRate==null?product(planQty,baseCost):null:product(planTime,planCostRate??hourlyCost)},
-   fact:{revenue:product(factQty,amount(line.rates?.fact?.revenue)??baseRevenue),cost:factCost}
+    cost:planQty===0&&baseCost!=null?0:planTime==null?planCostRate==null?product(planQty,baseCost):null:product(planTime,planCostRate??hourlyCost)},
+   fact:{revenue:hasFact?product(factQty,amount(line.rates?.fact?.revenue)??baseRevenue):null,cost:factCost}
   }};
 }
 function calculateTrip(row){
@@ -75,7 +85,7 @@ function calculateTrip(row){
 }
 
 export function calculateEntityFinance(model){
- const lines=model.lines.map(line=>calculateLine(line,model.pricing)),mileage=model.trips.map(calculateTrip);
+ const lines=(model.lines||[]).map(line=>calculateLine(line,model.pricing)),mileage=(model.trips||[]).map(calculateTrip);
  const works=lines.filter(line=>line.kind!=='material'),materials=lines.filter(line=>line.kind==='material');
  const extras=amount(model.extra_parts_cost)||0;
  const breakdown=[
@@ -100,10 +110,11 @@ export function calculateEntityFinance(model){
   partial:affecting.some(row=>row.computed[mode].revenue==null||row.computed[mode].cost==null)
    ||mode==='fact'&&(mileage.some(row=>row.incomplete)||workIncomplete)
  }]));
+ const corrections=model.corrections||{};
  const modes=Object.fromEntries(Object.keys(modeTitles).map(key=>[key,{
-  ...calculated[key],...Object.fromEntries(Object.keys(metricTitles).filter(metric=>model.corrections[key+':'+metric])
-   .map(metric=>[metric,amount(model.corrections[key+':'+metric].value)])),
-  corrected:Object.keys(metricTitles).some(metric=>model.corrections[key+':'+metric])
+  ...calculated[key],...Object.fromEntries(Object.keys(metricTitles).filter(metric=>corrections[key+':'+metric])
+   .map(metric=>[metric,amount(corrections[key+':'+metric].value)])),
+  corrected:Object.keys(metricTitles).some(metric=>corrections[key+':'+metric])
  }]));
  const result=mode=>mode.partial||mode.revenue==null||mode.cost==null?null:round(mode.revenue-mode.cost);
  return {lines,works,mileage,calculated,modes,breakdown,
@@ -118,7 +129,7 @@ async function readFinance(db,scope,id){
 }
 const decimal=value=>/^\d{1,12}(?:[,.]\d{1,2})?$/.test(value.trim())?Number(value.trim().replace(',','.')):null;
 
-export function mountEntityFinance(root,{db,scope,id,current,onTrip,onGPS,onOrder,onReport,onReady,onAllocate}){
+export function mountEntityFinance(root,{db,scope,id,current,hideEconomy=false,fallbackModel,onTrip,onGPS,onOrder,onReport,onReady,onAllocate}){
  let model,request=0,view=null,saving=false,searchText='',attentionOnly=false;
  const disclosures=new Set(['labor','mileage']);
  root.hidden=true;
@@ -126,12 +137,17 @@ export function mountEntityFinance(root,{db,scope,id,current,onTrip,onGPS,onOrde
   if(root.querySelector('[data-finance-editor-row]'))return;
   const version=++request;
   try{
-   const result=await readFinance(db(),scope,id);
+   let result=await readFinance(db(),scope,id),usedFallback=false;
    if(!current()||version!==request)return;
-   if(!result){if(!model){root.hidden=false;root.innerHTML='<p class="hint scoped-finance-unavailable">Расчёт план/факта пока недоступен.</p>';}return;}
+   if(!result&&hideEconomy&&fallbackModel){
+    result=await fallbackModel();
+    usedFallback=!!result;
+    if(!current()||version!==request)return;
+   }
+   if(!result)return;
    const initial=!model;
    model=result;root.hidden=false;root.dataset.financeReady='';render();
-   if(initial)onReady?.();
+   if(initial)onReady?.(model,{fallback:usedFallback});
   }catch(error){
    if(!current()||version!==request)return;
    root.hidden=false;root.innerHTML='<p class="err" role="alert">'+esc(error.message||'Экономика недоступна')+'</p><button class="btn ghost" type="button">Обновить расчёт</button>';
@@ -139,6 +155,7 @@ export function mountEntityFinance(root,{db,scope,id,current,onTrip,onGPS,onOrde
   }
  }
  function cash(value){return value==null?'—':format.format(value)+' '+model.currency;}
+ function rateCash(value,unit){return value==null?'—':format.format(value)+' '+model.currency+'/'+unit;}
  async function save(target,subject,previous,value,parent=id){
   if(!current())return false;
   if(saving)throw Error('Дождитесь сохранения');
@@ -161,20 +178,34 @@ export function mountEntityFinance(root,{db,scope,id,current,onTrip,onGPS,onOrde
  const disclosure=(key,title,html)=>`<details data-finance-section="${key}" ${disclosures.has(key)?'open':''}><summary>${title}</summary>${html}</details>`;
  function render(){
   view??=root.ownerDocument.defaultView.matchMedia('(max-width:760px)').matches?'tables':'charts';
+  const noEconomy=Boolean(hideEconomy||model.hide_economy);
   const data=calculateEntityFinance(model);
   const sections=data.mileage.flatMap((trip,index)=>trip.sections.map(section=>({trip,index,section})));
   const scale=Math.max(1,...data.summary.flatMap(([,plan,fact])=>[Math.abs(plan||0),Math.abs(fact||0)]));
-  root.innerHTML=`<div class="scoped-finance-head" aria-label="Плановые и фактические суммы">
+  const pendingCount=data.works.reduce((sum,row)=>sum+(Number(row.pending_count)||0),0);
+  const tripPresence=scope==='trip'?model.presence||data.mileage[0]?.presence:null;
+  const statusParts=[];
+  if(tripPresence?.confirmed){
+   const base=amount(tripPresence.base),rem=amount(tripPresence.available);
+   statusParts.push('Подтверждено по посещениям '+(base==null?'—':format.format(base))+' чел·ч'+(rem==null?'':' · Остаток '+format.format(rem)+' чел·ч'));
+  }
+  if(pendingCount>0)statusParts.push('На приёмке · '+pendingCount);
+  const statusBar=statusParts.length?`<p class="hint scoped-finance-presence" role="status">${esc(statusParts.join(' · '))}</p>`:'';
+  const manualRates=data.works.filter(row=>row.rates?.plan||row.rates?.fact).length+sections.filter(({section})=>Object.keys(section.rates||{}).length).length;
+  const currencyName=model.currency||'грн';
+  const footerNote='Приход по плановым и принятым объёмам. Δ — факт минус план ('+currencyName+').'+(data.modes.fact.partial?' Факт показан по известным данным.':'');
+  root.innerHTML=`${noEconomy?'':`<div class="scoped-finance-head" aria-label="Плановые и фактические суммы">
    ${Object.entries(data.modes).map(([key,value])=>`<section class="scoped-finance-money"><header><h3>${modeTitles[key]}</h3>
      ${value.corrected?'<span class="scoped-finance-status">Итог скорректирован</span>':value.partial?'<span class="scoped-finance-status">Данные неполные</span>':''}</header>
-     <dl>${Object.keys(metricTitles).map(metric=>`<div><dt>${metricTitles[metric]}</dt><dd><strong>${value[metric]==null?'—':format.format(value[metric])}</strong>${value[metric]==null?'':' <span>'+esc(model.currency)+'</span>'}</dd></div>`).join('')}</dl></section>`).join('')}
-   </div>
-   <div class="scoped-finance-layout"><div class="scoped-finance-work-column" ${data.works.length||data.mileage.length?'':'hidden'}>
-    ${data.works.length?workTable(data.works):''}
+     <dl>${Object.keys(metricTitles).map(metric=>`<div><dt>${metricTitles[metric]}</dt><dd><strong>${value[metric]==null?'—':format.format(value[metric])}</strong>${value[metric]==null?'':' <span>'+esc(currencyName)+'</span>'}</dd></div>`).join('')}</dl></section>`).join('')}
+   </div>`}
+   <div class="scoped-finance-layout${noEconomy?' is-without-economy':''}"><div class="scoped-finance-work-column" ${data.works.length||data.mileage.length||noEconomy?'':'hidden'}>
+    ${statusBar}
+    ${data.works.length?workTable(data.works):noEconomy?'<section class="scoped-finance-work"><header><h3>Трудозатраты по работам</h3></header><p class="hint scoped-finance-empty-note">Работы ещё не добавлены.</p></section>':''}
     ${scope==='order'&&data.mileage.length?tripContributions(data.works,data.mileage):''}
-    ${data.mileage.length?mileageTable(data.mileage):''}
+    ${data.mileage.length?mileageTable(data.mileage):noEconomy?'<section class="scoped-finance-work"><header><h3>Пробег по выездам</h3></header><p class="hint scoped-finance-empty-note">Связанных выездов пока нет.</p></section>':''}
    </div>
-   <section class="card scoped-finance-details"><header><h3>Экономика</h3><div class="seg" role="group" aria-label="Представление экономики">
+   ${noEconomy?'':`<section class="card scoped-finance-details"><header><h3>Экономика</h3><div class="seg" role="group" aria-label="Представление экономики">
     ${[['charts','Диаграммы'],['tables','Таблицы']].map(([key,title])=>`<button type="button" data-finance-mode="${key}" aria-pressed="${view===key}">${title}</button>`).join('')}</div></header>
     <div class="scoped-finance-chart" data-finance-view="charts" ${view==='charts'?'':'hidden'}>
      ${data.summary.map(([title,plan,fact])=>`<section><h4>${title}</h4>${[['plan',plan],['fact',fact]].map(([key,value])=>`<div>
@@ -183,14 +214,14 @@ export function mountEntityFinance(root,{db,scope,id,current,onTrip,onGPS,onOrde
     </div>
     <div data-finance-view="tables" ${view==='tables'?'':'hidden'}>${table(data.summary,'Экономика · план и факт')}</div>
     ${disclosure('breakdown','Из чего сложились суммы',table(data.breakdown,'Статьи прихода и расхода'))}
-    ${data.works.length||sections.length?disclosure('rates','Тарифы',`<div class="scoped-finance-scroll"><table aria-label="Тарифы по работам и дороге">
+    ${data.works.length||sections.length?disclosure('rates','Тарифы'+(manualRates?' · '+manualRates+' вручную':''),`<div class="scoped-finance-scroll"><table aria-label="Тарифы по работам и дороге">
      <thead><tr><th>Позиция и плательщик</th><th>Ставки</th><th><span class="sr-only">Действия</span></th></tr></thead><tbody>
-     ${data.works.map((row,index)=>`<tr><th scope="row">${esc(row.title)}<small class="hint">Задание №${esc(row.number)}</small></th>
-       <td>${Object.keys(metricTitles).map(metric=>metricTitles[metric]+' '+cash(row.rates?.plan?.[metric]??row.defaults.plan[metric])).map(esc).join(' · ')}
+     ${data.works.map((row,index)=>`<tr><th scope="row">${esc(row.title)}<small class="hint">${esc(row.payerLabel)} · Задание №${esc(row.number)}</small></th>
+       <td>${Object.keys(metricTitles).map(metric=>metricTitles[metric]+' '+rateCash(row.rates?.plan?.[metric]??row.defaults.plan[metric],metric==='revenue'?'ед.':'чел·ч')).map(esc).join(' · ')}
        ${row.rates?.plan||row.rates?.fact?'<small class="hint payment-term-exception">Тариф задан вручную</small>':''}</td>
        <td>${row.editable?`<button class="btn" type="button" data-finance-rate="${index}" aria-label="Изменить тарифы · ${esc(row.title)}">Изменить</button>`:''}</td></tr>`).join('')}
      ${sections.map(({trip,section},index)=>`<tr><th scope="row">Дорога · ${esc(section.title)}<small class="hint">${modeTitles[section.mode]} · ${esc(section.defaults.payer||distanceText(section.km))}</small></th>
-       <td>${Object.keys(metricTitles).map(metric=>metricTitles[metric]+' '+cash(section.rates?.[metric]??section.defaults[metric])).map(esc).join(' · ')}
+       <td>${Object.keys(metricTitles).map(metric=>metricTitles[metric]+' '+rateCash(section.rates?.[metric]??section.defaults[metric],'км')).map(esc).join(' · ')}
        ${Object.keys(section.rates||{}).length?'<small class="hint payment-term-exception">Тариф задан вручную</small>':''}</td>
        <td>${(section.mode==='plan'?trip.plan_editable:trip.road.editable)?`<button class="btn" type="button" data-finance-road-rate="${index}" aria-label="Изменить тарифы · ${esc(section.title)}">Изменить</button>`:''}</td></tr>`).join('')}
      </tbody></table></div>`):''}
@@ -201,8 +232,8 @@ export function mountEntityFinance(root,{db,scope,id,current,onTrip,onGPS,onOrde
       ${model.editable?`<button type="button" class="btn" data-finance-total="${key}" aria-label="Изменить итог · ${title} · ${heading}">Изменить</button>`:''}</div>`;
     })).join(''))}
     ${onAllocate&&data.mileage.length?allocationActions(data.mileage):''}
-    <p class="hint scoped-finance-note">Приход по плановым и принятым объёмам. Δ — факт минус план, в гривнах. Факт показан по известным данным.</p>
-   </section></div>`;
+    <p class="hint scoped-finance-note">${esc(footerNote)}</p>
+   </section>`}</div>`;
   root.querySelectorAll('details[data-finance-section]').forEach(node=>{node.ontoggle=()=>node.open?disclosures.add(node.dataset.financeSection):disclosures.delete(node.dataset.financeSection);});
   root.querySelectorAll('[data-finance-mode]').forEach(button=>{button.onclick=()=>{view=button.dataset.financeMode;
    root.querySelectorAll('[data-finance-mode]').forEach(el=>el.setAttribute('aria-pressed',String(el===button)));
@@ -233,8 +264,8 @@ export function mountEntityFinance(root,{db,scope,id,current,onTrip,onGPS,onOrde
   const byTrip=trips.map(trip=>knownSum(works.flatMap(work=>(work.sources||[]).filter(source=>source.trip===trip.id).map(source=>amount(source.hours)))));
   return `<section class="scoped-finance-work"><header><h3>Вклад по выездам</h3></header>
    <div class="scoped-finance-scroll"><table aria-label="Вклад по выездам"><thead><tr><th>Выезд</th><th>Принято, чел·ч</th><th>Результат</th></tr></thead>
-    <tbody>${trips.map((trip,i)=>`<tr><th scope="row"><button type="button" class="btn ghost" data-finance-trip="${i}">${esc(trip.title||trip.date||'Выезд')}</button></th><td>${units(byTrip[i])}</td>
-     <td><button class="btn ghost" type="button" data-finance-report="${esc(trip.id)}">${byTrip[i]==null?'Открыть работы':'Смотреть результат'}</button></td></tr>`).join('')}</tbody>
+    <tbody>${trips.map((trip,i)=>{const heading=tripLabel(trip,trip.id),sub=[metaDate(trip.date),trip.title].filter(Boolean).join(' · ');return `<tr><th scope="row"><button type="button" class="btn ghost scoped-finance-trip-link" data-finance-trip="${i}">${esc(heading)}</button>${sub?`<small class="hint">${esc(sub)}</small>`:''}</th><td>${units(byTrip[i])}</td>
+     <td><button class="btn ghost" type="button" data-finance-report="${esc(trip.id)}">${byTrip[i]==null?'Открыть работы':'Смотреть результат'}</button></td></tr>`;}).join('')}</tbody>
     <tfoot><tr><th scope="row">Итого</th><td>${units(knownSum(byTrip))}</td><td></td></tr></tfoot></table></div></section>`;
  }
  function mileageTable(trips){
@@ -274,9 +305,10 @@ export function mountEntityFinance(root,{db,scope,id,current,onTrip,onGPS,onOrde
   const planHours=row=>row.plan_in_scope===false?null:amount(row.plan_hours);
   const accepted=row=>`${units(row.fact_qty)} из ${units(row.snapshot_qty)} ${esc(row.unit||'')}`;
   const flagged=[...groups.values()].filter(works=>works.some(attention)).length;
+  const attentionHelpId='finance-attention-help-'+esc(scope)+'-'+esc(id);
   return `<details class="scoped-finance-work" data-finance-section="labor" ${disclosures.has('labor')?'open':''}><summary>Трудозатраты по работам</summary>
    <header><label><span class="sr-only">Найти работу</span><input type="search" data-finance-work-search value="${esc(searchText)}" placeholder="Работа, задание или заявка"></label>
-    <div class="scoped-finance-work-filters" role="group" aria-label="Фильтр работ"><button type="button" aria-pressed="${attentionOnly}" data-finance-work-alert>Внимание <span class="scoped-finance-work-cue ui-count" data-ui-tone="warning">${flagged}</span></button></div></header>
+    <div class="scoped-finance-work-filters" role="group" aria-label="Фильтр работ"><button type="button" aria-pressed="${attentionOnly}" aria-describedby="${attentionHelpId}" data-finance-work-alert>Внимание <span class="scoped-finance-work-cue ui-count" data-ui-tone="warning">${flagged}</span></button><p id="${attentionHelpId}" class="sr-only">Перерасход или результат на приёмке</p></div></header>
    <p class="hint" data-finance-work-count role="status"></p>
    <div class="scoped-finance-scroll"><table aria-label="Трудозатраты по работам">
     <thead><tr><th scope="col">${grouped?'Задание':'Работа'}</th><th scope="col">План, н-ч</th><th scope="col">Факт, чел·ч</th>
@@ -294,11 +326,12 @@ export function mountEntityFinance(root,{db,scope,id,current,onTrip,onGPS,onOrde
        <button type="button" class="btn ghost" data-finance-order="${esc(row.order_id)}">Открыть работы</button></header>
        <table aria-label="Работы задания №${esc(row.number)}"><thead><tr><th>Работа</th><th>План, н-ч</th><th>Факт, чел·ч</th><th>Принято</th></tr></thead>
         <tbody>${works.map(work=>`<tr><th scope="row">${esc(work.title)}</th><td>${units(planHours(work))}</td>
-         <td>${units(work.fact_hours)}</td><td>${accepted(work)}</td></tr>`).join('')}</tbody></table>`:
+         <td>${units(work.fact_hours)}</td><td>${accepted(work)}</td></tr>`).join('')}</tbody>
+        <tfoot><tr><th scope="row">Итого</th><td>${units(plan)}</td><td>${units(fact)}</td><td></td></tr></tfoot></table>`:
       `<h4>Источники результата</h4>${row.sources?.length?
        `<table aria-label="Источники результата"><thead><tr><th scope="col">Выезд</th><th scope="col">Факт, чел·ч</th><th scope="col">Принято</th></tr></thead>
        <tbody>${row.sources.map(source=>
-       `<tr><th scope="row"><button type="button" class="btn ghost" data-finance-source="${esc(source.trip)}">Открыть выезд</button><small class="hint">${esc(String(source.at||'').slice(0,10))}</small></th>
+       `<tr><th scope="row"><button type="button" class="btn ghost" data-finance-source="${esc(source.trip)}">${esc(tripLabel({id:source.trip,number:source.trip_number},source.trip))}</button><small class="hint">${esc(String(source.at||'').slice(0,10))}</small></th>
         <td>${units(source.hours)}</td><td>${units(source.qty)} ${esc(row.unit||'')}</td></tr>`).join('')}</tbody>
        <tfoot><tr><th scope="row">Итого</th><td>${units(row.fact_hours)}</td><td></td></tr></tfoot></table>`:
        '<p class="hint">Принятых результатов пока нет.</p>'}`;
@@ -311,7 +344,7 @@ export function mountEntityFinance(root,{db,scope,id,current,onTrip,onGPS,onOrde
       <tr class="scoped-finance-work-detail" id="${detailId}" ${open?'':'hidden'}><td colspan="${grouped?4:6}">${details}</td></tr>`;
     }).join('')}
     </tbody><tfoot><tr><th scope="row" data-finance-work-total>Итого</th><td data-finance-work-plan></td><td data-finance-work-fact></td><td colspan="${grouped?1:3}"></td></tr></tfoot>
-   </table></div><p class="hint" data-finance-work-empty hidden>Работ по этому фильтру нет.</p></details>`;
+   </table></div><div class="scoped-finance-work-empty" data-finance-work-empty hidden><p class="hint">${grouped?'Заданий по этому фильтру нет.':'Работ по этому фильтру нет.'}</p><button type="button" class="btn ghost" data-finance-work-reset>Сбросить фильтр</button></div></details>`;
  }
  function wireWorkTable(){
   const input=root.querySelector('[data-finance-work-search]');if(!input)return;
@@ -339,6 +372,8 @@ export function mountEntityFinance(root,{db,scope,id,current,onTrip,onGPS,onOrde
   }
   input.oninput=filter;
   alert.onclick=()=>{alert.setAttribute('aria-pressed',String(alert.getAttribute('aria-pressed')!=='true'));filter();};
+  const reset=root.querySelector('[data-finance-work-reset]');
+  if(reset)reset.onclick=()=>{input.value='';alert.setAttribute('aria-pressed','false');filter();input.focus();};
   for(const button of table.querySelectorAll('[data-finance-work-toggle]')){
    button.onclick=()=>{
     const key=button.getAttribute('aria-controls'),open=disclosures.has(key);
@@ -390,7 +425,7 @@ export function mountEntityFinance(root,{db,scope,id,current,onTrip,onGPS,onOrde
   panelEditor('Тарифы · '+row.title,`<div class="scoped-finance-rates">${Object.entries(modeTitles).map(([mode,title])=>`<fieldset><legend>${title}</legend>
    ${Object.entries(metricTitles).map(([metric,name])=>`<label>${name}, ${esc(units[metric])}
     <input data-rate-mode="${mode}" data-rate-metric="${metric}" type="text" inputmode="decimal" value="${financeValue(previous[mode]?.[metric])}"
-     placeholder="${esc(row.defaults[mode][metric]==null?'По расчёту':format.format(row.defaults[mode][metric]))}"></label>`).join('')}</fieldset>`).join('')}</div>`,
+     placeholder="${esc(row.defaults[mode][metric]==null?'По расчёту':format.format(row.defaults[mode][metric]))}"></label>`).join('')}</fieldset>`).join('')}</div><p class="hint scoped-finance-correction-note">Пустое поле применяет расчётный тариф.</p>`,
   trigger,panel=>{
    const next={};
    for(const input of panel.querySelectorAll('[data-rate-mode]')){
@@ -420,7 +455,7 @@ export function mountEntityFinance(root,{db,scope,id,current,onTrip,onGPS,onOrde
    ${Object.entries(metricTitles).map(([key,name])=>`<label>${name}, ${esc(model.currency)}/км
     <input data-road-rate-metric="${key}" type="text" inputmode="decimal" value="${financeValue(previous[key])}"
     placeholder="${esc(section.defaults[key]==null?'Тариф не задан':format.format(section.defaults[key]))}"></label>`).join('')}
-   </fieldset>`,trigger,panel=>{
+   </fieldset><p class="hint scoped-finance-correction-note">Пустое поле применяет расчётный тариф.</p>`,trigger,panel=>{
     const next={};
     for(const input of panel.querySelectorAll('[data-road-rate-metric]')){
      if(!input.value.trim())continue;

@@ -59,14 +59,72 @@ export function createEntityTabs(root, {
     event.preventDefault();
     select(next.dataset[tabKey], {focus: true});
   };
-  const controller = {select, get value() {return value;}, destroy() {
+  const tablist = root.querySelector('[role="tablist"]');
+  let overflowBtn = null, overflowMenu = null, resizeObserver = null;
+  const closeOverflow = () => {
+    if (overflowMenu) { overflowMenu.hidden = true; overflowBtn?.setAttribute('aria-expanded', 'false'); }
+  };
+  const syncOverflow = () => {
+    if (!tablist || !overflowBtn) return;
+    const available = enabled();
+    const overflows = available.length > 1 && tablist.scrollWidth > tablist.clientWidth + 2;
+    overflowBtn.hidden = !overflows;
+    if (!overflows) closeOverflow();
+  };
+  if (tablist && tablist.parentElement) {
+    const doc = root.ownerDocument;
+    overflowBtn = doc.createElement('button');
+    overflowBtn.type = 'button';
+    overflowBtn.className = 'btn ghost card-sections-button';
+    overflowBtn.setAttribute('aria-label', 'Все разделы');
+    overflowBtn.setAttribute('aria-expanded', 'false');
+    overflowBtn.textContent = '⋯';
+    overflowBtn.hidden = true;
+    overflowMenu = doc.createElement('div');
+    overflowMenu.className = 'card-sections-menu';
+    overflowMenu.setAttribute('role', 'group');
+    overflowMenu.setAttribute('aria-label', 'Все разделы');
+    overflowMenu.hidden = true;
+    tablist.after(overflowBtn, overflowMenu);
+    overflowBtn.addEventListener('click', event => {
+      event.stopPropagation();
+      const opening = overflowMenu.hidden;
+      if (!opening) { closeOverflow(); return; }
+      overflowMenu.innerHTML = '';
+      for (const tab of enabled()) {
+        const item = doc.createElement('button');
+        item.type = 'button';
+        item.className = 'entity-menu-item';
+        item.setAttribute('aria-pressed', String(tab.dataset[tabKey] === value));
+        item.textContent = tab.textContent.trim();
+        item.onclick = () => { closeOverflow(); select(tab.dataset[tabKey], {focus: true}); };
+        overflowMenu.append(item);
+      }
+      overflowMenu.hidden = false;
+      overflowBtn.setAttribute('aria-expanded', 'true');
+    });
+    if (typeof root.ownerDocument.defaultView?.ResizeObserver === 'function') {
+      resizeObserver = new root.ownerDocument.defaultView.ResizeObserver(syncOverflow);
+      resizeObserver.observe(tablist);
+    }
+  }
+  const docClick = event => {
+    if (overflowMenu && !overflowMenu.hidden && !overflowMenu.contains(event.target) && event.target !== overflowBtn) closeOverflow();
+  };
+  const controller = {select: (name, opts) => { const ok = select(name, opts); syncOverflow(); return ok; }, get value() {return value;}, destroy() {
     root.removeEventListener('click', click);
     root.removeEventListener('keydown', keydown);
+    root.ownerDocument.removeEventListener('click', docClick);
+    resizeObserver?.disconnect();
+    overflowBtn?.remove();
+    overflowMenu?.remove();
     if (mounted.get(root) === controller) mounted.delete(root);
   }};
   root.addEventListener('click', click);
   root.addEventListener('keydown', keydown);
+  root.ownerDocument.addEventListener('click', docClick);
   mounted.set(root, controller);
   select(initial);
+  syncOverflow();
   return controller;
 }
