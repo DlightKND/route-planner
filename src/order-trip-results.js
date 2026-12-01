@@ -57,22 +57,34 @@ export function mountOrderTripResults({root,order,items,catalog,data,manualResul
     &&Array.isArray(draft.fields.rows)&&draft.fields.rows.every(row=>typeof row.note==='string')?draft:null;
   }catch{return null;}
  }
+ let storageFailed=false;
  function persist(){
   if(!selected||!fields)return;
-  try{root.ownerDocument.defaultView.sessionStorage.setItem(key(selected),JSON.stringify({event:selected.event,editing,fields,operation}));}catch{/* In-memory fields remain available. */}
+  try{root.ownerDocument.defaultView.sessionStorage.setItem(key(selected),JSON.stringify({event:selected.event,editing,fields,operation}));storageFailed=false;}
+  catch{storageFailed=true;const hint=root.querySelector('[data-trip-draft-hint]');if(hint)hint.textContent='Не удалось сохранить черновик. Не закрывайте страницу.';}
  }
  function initialFields(trip){
   const accepted=lastVersion(trip),latest=trip.latest||accepted,proposed=proposedTripHours(items,accepted,trip.presence?.available,entries);
   return {rows:items.map(item=>{
    const row=latest?.items?.find(row=>row.id===item.id);
-   return {id:item.id,qty:row?.qty??0,hours:row?.hours??(trip.presence?.confirmed?proposed[item.id]:''),note:row?.note||'',manual:!!row};
+   const hasHours=row!=null&&row.hours!=null&&row.hours!=='';
+   const manual=hasHours&&(trip.presence?.confirmed?Math.abs(Math.round(Number(row.hours)*100)-Math.round(Number(proposed[item.id]||0)*100))>0:true);
+   return {id:item.id,qty:row?.qty??0,hours:row?.hours??(trip.presence?.confirmed?proposed[item.id]:''),note:row?.note||'',manual};
   }),extra_parts:latest?.extra_parts||[],photos:latest?.photos||[],reason:latest?.reason||'',correction:'',presenceRevision:trip.state==='submitted'?trip.submitted_revision:trip.revision};
  }
  function restore(){
   if(!selected){fields=null;return;}
   const draft=saved(selected);
-  fields=draft?.fields||initialFields(selected);
-  if(draft&&(items.length!==fields.rows.length||items.some(item=>!fields.rows.some(row=>row.id===item.id))))fields=initialFields(selected);
+  const base=initialFields(selected);
+  if(draft?.fields){
+   const byId=new Map(draft.fields.rows.map(row=>[row.id,row]));
+   const changed=items.length!==draft.fields.rows.length||items.some(item=>!byId.has(item.id));
+   fields={...base,...draft.fields,rows:base.rows.map(row=>byId.get(row.id)||row)};
+   if(changed&&selected.presence?.confirmed&&fields.presenceRevision===selected.revision){
+    const updated=proposedTripHours(items,lastVersion(selected),selected.presence.available,entries);
+    for(const row of fields.rows)if(!row.manual)row.hours=updated[row.id];
+   }
+  }else fields=base;
   const extras=draft?.fields?.extra_parts;
   fields.extra_parts=(Array.isArray(extras)?extras:fields.extra_parts||[]).filter(part=>workIds.has(part.work_id));
   const photos=draft?.fields?.photos;
@@ -116,7 +128,7 @@ export function mountOrderTripResults({root,order,items,catalog,data,manualResul
   return '<div class="order-trip-result-scroll" role="region" aria-label="Результат по работам" tabindex="0"><table class="workflow-related-table"><thead><tr><th scope="col">Позиция</th><th scope="col">Объём</th><th scope="col">Факт, чел·ч</th><th scope="col">Запчасти</th><th scope="col">Комментарий</th></tr></thead><tbody>'
    +visibleRows(result)+'</tbody><tfoot><tr><th scope="row">Итого, чел·ч</th><td></td><td>'+fmt(total)+'</td><td></td><td></td></tr></tfoot></table></div>';
  }
- function notePreview(note){return note?.trim().split(/\r?\n/,1)[0]||'—';}
+ function notePreview(note){const text=String(note??'').replace(/\s+/g,' ').trim();return !text?'—':text.length>72?text.slice(0,72).trimEnd()+'…':text;}
  function workRow(item,hours,note,details,complete=false){
   const id=esc(item.id),open=expanded.has(item.id);
   return `<tr class="order-trip-work-row" data-work-row="${id}">
@@ -394,7 +406,7 @@ export function mountOrderTripResults({root,order,items,catalog,data,manualResul
  async function write(action,correction){
   if(busy)return;
   if(action!=='returned'){
-   const issue=formError();if(issue){review=false;render();error(issue[0]);return;}
+   const issue=formError();if(issue){review=false;render();const refreshed=formError();error(...(refreshed||issue));return;}
   }
   const result={items:fields.rows.map(row=>({id:row.id,qty:nonnegative(row.qty),hours:row.hours===''?0:nonnegative(row.hours),note:row.note})),
    reason:fields.reason,correction:correction??fields.correction};
@@ -469,7 +481,7 @@ export function mountOrderTripResults({root,order,items,catalog,data,manualResul
        buttons(mismatch?'Обновить предложенные часы':'Распределить по нормам','data-visit-suggest'):''),true)+
       materialTable(fields,{editable:true})+'<label data-trip-override>Причина корректировки трудозатрат<textarea data-visit-key="reason" maxlength="1000">'+esc(fields.reason)+'</textarea></label>'+
       (editing?'<label>Причина исправления<textarea data-visit-key="correction" maxlength="1000">'+esc(fields.correction)+'</textarea></label>':'')+
-      '<p class="hint">Черновик сохраняется на этом устройстве</p>'+
+      '<p class="hint" data-trip-draft-hint>'+(storageFailed?'Не удалось сохранить черновик. Не закрывайте страницу.':'Черновик сохраняется на этом устройстве')+'</p>'+
       (trip.state==='submitted'&&manager?buttons('Вернуть на доработку','data-visit-return','ghost'):'')+
       '<div class="order-trip-submit">'+buttons('Проверить результат →','data-visit-review','amber')+'</div>';
    }
@@ -587,7 +599,7 @@ export function mountOrderTripResults({root,order,items,catalog,data,manualResul
     const note=summary.querySelector('[data-visit-note]');
     note.textContent=notePreview(row.note);note.parentElement.dataset.empty=String(!row.note.trim());
     const source=line.querySelector('[data-visit-source]');
-    source.textContent=row.manual?'Вручную':selected.presence?.confirmed?'Предложено '+fmt(proposal[row.id])+' чел·ч':'';
+    source.textContent=row.manual?'Вручную':selected.presence?.confirmed?'Предложено '+fmt(proposal[row.id])+' чел·ч':'Часы после подтверждения посещений';
     if(reset)reset.hidden=!row.manual;
     const cumulative=line.querySelector('[data-visit-cumulative]');
     if(cumulative)cumulative.textContent=fmt(Number(cumulative.dataset.prior)+(hours||0));

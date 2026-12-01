@@ -14,7 +14,13 @@ export function crewLabel(names){
  return n+' '+word;
 }
 export function metadataList(rows){
- return '<dl class="workflow-metadata">'+rows.filter(Boolean).map(([label,value,title])=>`<div><dt>${esc(label)}</dt><dd${title?` title="${esc(title)}"`:''}>${esc(value)}</dd></div>`).join('')+'</dl>';
+ return '<dl class="workflow-metadata">'+rows.filter(Boolean).map(([label,value,title])=>{
+  const interactive=Boolean(title&&String(title).includes(','));
+  const content=interactive
+   ?`<button type="button" class="workflow-crew-trigger" data-crew-list="${esc(title)}" title="${esc(title)}">${esc(value)}</button>`
+   :esc(value);
+  return `<div><dt>${esc(label)}</dt><dd${!interactive&&title?` title="${esc(title)}"`:''}>${content}</dd></div>`;
+ }).join('')+'</dl>';
 }
 // Requests and trips carry a sequential number once the numbering migration is applied;
 // until then the short identifier keeps links readable.

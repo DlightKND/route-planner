@@ -115,10 +115,10 @@ export function readPresenceForm(root, originals, stayId = null) {
 export function tripCostReviewHTML({trip,preview,run,stale=false,canApprove=false,message=''}) {
   const n=v=>Number(v||0).toLocaleString('ru-RU',{maximumFractionDigits:2});
   const components=preview?.components||run?.components||{};
-  const component=(key,label,unit='₴')=>{const x=components[key];return x?`<div class="trip-allocation-metric"><span>${label}</span><b>${n(x.assigned)} ${unit}</b><small>Не распределено: ${n(x.unallocated)} ${unit} из ${n(x.total)} ${unit}</small></div>`:'';};
+  const component=(key,label,unit='грн')=>{const x=components[key];return x?`<div class="trip-allocation-metric"><span>${label}</span><b>${n(x.assigned)} ${unit}</b><small>Не распределено: ${n(x.unallocated)} ${unit} из ${n(x.total)} ${unit}</small></div>`:'';};
   const byTask=new Map();
   for(const line of preview?.rows||[]){if(!line.service_order_id)continue;const row=byTask.get(line.service_order_id)||{distance:0,labor:0,hours:0};if(line.cost_type==='distance')row.distance+=Number(line.amount)||0;if(line.cost_type==='labor'){row.labor+=Number(line.amount)||0;row.hours+=Number(line.quantity)||0;}byTask.set(line.service_order_id,row);}
-  const taskRows=[...byTask].map(([id,x])=>`<tr><td>${esc((trip.orders||[]).find(o=>o.id===id)?.title||'Задание '+id.slice(0,8))}</td><td>${n(x.distance)} ₴</td><td>${n(x.hours)} ч · ${n(x.labor)} ₴</td></tr>`).join('');
+  const taskRows=[...byTask].map(([id,x])=>`<tr><td>${esc((trip.orders||[]).find(o=>o.id===id)?.title||'Задание '+id.slice(0,8))}</td><td>${n(x.distance)} грн</td><td>${n(x.hours)} чел·ч · ${n(x.labor)} грн</td></tr>`).join('');
   const state=stale?'Сохранённое распределение устарело · нужна повторная сверка':run?`Подтверждено ${new Date(run.approved_at).toLocaleString('ru-RU')} · ${esc(run.approval_reason)}`:'Распределение ещё не подтверждено';
   const gps=preview?.diagnostics;
   return `<div class="trip-allocation-head"><div><h3>Выездные затраты по заданиям ${infoHint('Только подтверждённые часы и транспортная часть. Запчасти и выручка остаются в расчёте задания и заявки.', 'О разделе «Выездные затраты по заданиям»')}</h3></div><span class="trip-allocation-state ${stale?'is-stale':run?'is-saved':''}">${state}</span></div>

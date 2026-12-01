@@ -389,10 +389,89 @@ html#dlight-ui[data-ui-system] .view .journal-trip-stops:has(.presence-review-wo
 
 /* Tablet (761–960px): two columns leave the stop list ~320px wide and squeeze its table.
    Stack instead: the map card on top, then the Stops/Road switch and the list full width. */
-@media (min-width:761px) and (max-width:960px){
+ @media (min-width:761px) and (max-width:960px){
  html#dlight-ui[data-ui-system] .unified-gps-journal .journal-trip-detail[data-journal-section=stops]:not(.journal-stop-open) { grid-template-columns:minmax(0,1fr)!important; }
  html#dlight-ui[data-ui-system] .unified-gps-journal .journal-trip-detail[data-journal-section=stops]:not(.journal-stop-open)>.journal-trip-overview { grid-column:1!important;grid-row:2!important;position:static;margin:24px var(--journal-gutter,24px) 0!important; }
  html#dlight-ui[data-ui-system] .unified-gps-journal .journal-trip-detail[data-journal-section=stops]:not(.journal-stop-open)>:is(.journal-list-modes,.journal-trip-stops) { grid-column:1!important;grid-row:3!important; }
  html#dlight-ui[data-ui-system] .unified-gps-journal .journal-trip-detail[data-journal-section=stops]:not(.journal-stop-open)>.journal-trip-stops { margin-right:var(--journal-gutter,24px)!important; }
  html#dlight-ui[data-ui-system] .view .journal-trip-overview:has(>.journal-timeline-floating)>.journal-overview-map { min-height:clamp(300px,38vh,420px); }
+}
+
+/* Show Hints toggle (mockup v65). */
+html[data-hide-hints="true"] .q { display:none!important; }
+.settings-toggle { display:flex;align-items:center;gap:10px;min-height:44px;margin-top:var(--sp-4,16px);cursor:pointer;font-weight:500;color:var(--ink); }
+.settings-toggle input[type=checkbox] { width:18px;height:18px;flex:none;margin:0;accent-color:var(--accent); }
+
+/* Clickable multi-person crew metadata (mockup v65). */
+html#dlight-ui[data-ui-system] .view .workflow-crew-trigger {
+ min-height:40px!important;height:auto!important;margin:-8px 0!important;padding:8px 0!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;
+ color:var(--ink)!important;font:inherit!important;text-decoration:underline;text-underline-offset:3px;cursor:pointer;text-align:start;
+}
+@media (pointer:coarse),(max-width:760px){
+ html#dlight-ui[data-ui-system] .view .workflow-crew-trigger { min-height:48px!important;margin:-12px 0!important;padding:12px 0!important; }
+}
+.workflow-crew-list { list-style:none;margin:0;padding:0;display:grid;gap:8px; }
+.workflow-crew-list li { padding:8px 12px;border:1px solid var(--line);border-radius:var(--r-sm,8px);background:var(--panel-2);font-weight:500; }
+
+/* Mobile tab overflow menu button (mockup v65). */
+.entity-toolbar { position:relative; }
+html#dlight-ui[data-ui-system] .view .card-sections-button { flex:none;width:44px!important;min-width:44px;min-height:44px!important;padding:0!important;border:1px solid var(--line)!important;box-shadow:none!important; }
+@media (pointer:coarse),(max-width:760px){
+ html#dlight-ui[data-ui-system] .view .card-sections-button { width:48px!important;min-width:48px;min-height:48px!important; }
+}
+html#dlight-ui[data-ui-system] .view .card-sections-button[hidden] { display:none!important; }
+.card-sections-menu { position:absolute;right:0;top:100%;z-index:40;display:grid;min-width:180px;margin-top:4px;padding:6px;border:1px solid var(--line);border-radius:var(--r-md,12px);background:var(--panel);box-shadow:var(--shadow-md,0 8px 24px rgba(0,0,0,.18)); }
+.card-sections-menu[hidden] { display:none!important; }
+.card-sections-menu button { display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:8px 12px;border:0;border-radius:var(--r-sm,8px);background:transparent;color:var(--ink);font:500 14px/20px var(--sans);text-align:start;cursor:pointer; }
+.card-sections-menu button:hover,.card-sections-menu button[aria-pressed="true"] { background:var(--panel-2);color:var(--accent); }
+
+/* 320px narrow-screen safeguards (mockup v65). */
+@media (max-width:340px) {
+ html#dlight-ui[data-ui-system] .view.workflow-card .pane { padding-inline:12px!important; }
+ html#dlight-ui[data-ui-system] .view .journal-trip-head .workflow-gps-title>h2 { font-size:22px!important;line-height:28px!important; }
+ .related-table-head { padding:12px!important; }
+ .journal-stop-tools { padding:12px!important; }
+ .scoped-finance-head { gap:8px; }
+}
+
+/* Interactive map controls & fullscreen map dialog (mockup v65). */
+.journal-route-map { position:relative; }
+.journal-map-controls { position:absolute;top:12px;left:12px;z-index:700;display:grid;gap:4px; }
+html#dlight-ui[data-ui-system] .view .journal-map-controls>button,
+.journal-map-dialog .journal-map-controls>button {
+ display:inline-grid!important;place-items:center;width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;
+ padding:0!important;border:1px solid var(--line)!important;border-radius:var(--r-sm,8px)!important;background:var(--panel)!important;color:var(--ink)!important;
+ font:600 16px/1 var(--sans)!important;box-shadow:none!important;
+}
+@media (pointer:coarse),(max-width:760px){
+ html#dlight-ui[data-ui-system] .view .journal-map-controls>button,
+ .journal-map-dialog .journal-map-controls>button { width:48px!important;height:48px!important;min-width:48px!important;min-height:48px!important; }
+}
+.journal-map-dialog { width:min(100vw - 32px,1180px);height:min(100dvh - 32px,820px);max-width:none;max-height:none;margin:auto;padding:0;border:1px solid var(--line);border-radius:var(--r-md,12px);background:var(--panel);color:var(--ink);overflow:hidden; }
+.journal-map-dialog[open] { display:grid;grid-template-rows:auto minmax(0,1fr); }
+.journal-map-dialog::backdrop { background:rgba(0,0,0,.55); }
+.journal-map-dialog-head { display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line); }
+.journal-map-dialog-head h3 { margin:0;font:600 16px/24px var(--sans); }
+.journal-map-dialog-body { display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);min-height:0;position:relative; }
+.journal-map-dialog-canvas { grid-area:1/1;min-height:0; }
+.journal-map-dialog-canvas>.journal-route-map { width:100%;height:100%;min-height:0; }
+.journal-map-dialog-body>.journal-timeline-host.journal-timeline-floating { grid-area:1/1;align-self:end;position:relative;z-index:700;margin:0 12px 22px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-sm,8px);background:var(--panel);color:var(--ink);pointer-events:none; }
+.journal-map-dialog-body>.journal-timeline-host.journal-timeline-floating :is(button,a,summary,input) { pointer-events:auto; }
+
+/* Timeline active cursor. */
+.map-time-cursor { position:absolute;top:2px;bottom:2px;width:2px;margin-left:-1px;background:var(--ink);border-radius:2px;pointer-events:none;z-index:4; }
+
+/* GPS Data tab summary list & inline stop request select. */
+.journal-data-summary { display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 20px;margin:16px 0;padding:16px;border:1px solid var(--line);border-radius:var(--r-md,12px);background:var(--panel); }
+.journal-data-summary>div { display:grid;gap:2px;min-width:0; }
+.journal-data-summary dt { font-size:12px;color:var(--ink-dim); }
+.journal-data-summary dd { margin:0;font-weight:500;overflow-wrap:anywhere; }
+.journal-stop-summary-select { flex:1 1 220px;max-width:100%; }
+.gps-source-stop.is-selected { box-shadow:inset 3px 0 0 var(--accent);background:color-mix(in srgb,var(--accent) 6%,transparent); }
+
+/* Mobile List/Map toggle for unlinked GPS records. */
+@media (max-width:760px) {
+ .gps-journal-detail[data-journal-map-mode="list"] .journal-orphan-split>.orphan-map { display:none!important; }
+ .gps-journal-detail[data-journal-map-mode="map"] .journal-orphan-split>.orphan-list { display:none!important; }
+ .gps-journal-detail[data-journal-map-mode="map"] .journal-orphan-split>.orphan-map { display:grid!important; }
 }

@@ -122,7 +122,7 @@ export function createServiceOrders(ctx){
      // Mockup v65: a completed task offers its result; an open one, the report.
      actions:task.status==='completed'?`<button type="button" class="btn" data-related-order-view="${esc(task.id)}">Посмотреть результат</button>`:
       reportAllowed(task)?`<button type="button" class="btn" data-related-order-result="${esc(task.id)}">Отчитаться о работах</button>`:'',
-     detail:`<div data-related-work-details="${esc(task.id)}">${relatedWorkPreview(work,{tripScoped:!!trip,open:taskButton(task,origin,'Открыть работы','data-related-order-works')})}</div>`};
+     detail:`<div data-related-work-details="${esc(task.id)}">${relatedWorkPreview(work,{catalog:workCatalog,tripScoped:!!trip,open:taskButton(task,origin,'Открыть работы','data-related-order-works')})}</div>`};
    })});
  }
  function renderTaskTable(root,tasks,origin='',trip=null,requestLabel=''){
@@ -156,7 +156,7 @@ export function createServiceOrders(ctx){
   const loadDetails=async control=>{
    const detail=control.closest('tr').nextElementSibling.querySelector('[data-related-work-details]');
    const task=tasks.find(row=>row.id===detail?.dataset.relatedWorkDetails);
-   if(!task||task.work_mode!=='onsite'||detail.dataset.loaded)return;
+   if(!task||detail.dataset.loaded)return;
    detail.dataset.loaded='pending';
    try{
     const result=await resultFor(task.id);
@@ -164,8 +164,9 @@ export function createServiceOrders(ctx){
     const accepted=trip?(result?.trips||[]).find(row=>row.id===trip)?.versions?.at(-1)?.result?.items:
      Object.entries(result?.accepted_hours||{}).map(([id,hours])=>({id,hours}));
     const items=(task.service_order_items||[]).filter(item=>!isFinanceVoided(item));
-    detail.innerHTML=relatedWorkPreview(items,{open:taskButton(task,origin,'Открыть работы','data-related-order-works'),accepted:accepted||undefined,tripScoped:!!trip});
+    detail.innerHTML=relatedWorkPreview(items,{catalog:workCatalog,open:taskButton(task,origin,'Открыть работы','data-related-order-works'),accepted:accepted?.length?accepted:undefined,tripScoped:!!trip});
     detail.dataset.loaded='yes';bindWorks(detail);
+    root.querySelector('.related-records')?._wireNestedDetails?.(detail);
    }catch{delete detail.dataset.loaded;}
   };
   root.addEventListener('click',event=>{
@@ -184,11 +185,15 @@ export function createServiceOrders(ctx){
   const linked=id=>tasks.filter(task=>(task.trip_service_orders||[]).some(link=>(link.trip_id||link.trips?.id)===id));
   const canPlan=task=>task.work_mode==='onsite'&&!['completed','cancelled','review'].includes(task.status);
   const actions=order?'':manager()&&tasks.some(canPlan)?'<button type="button" class="btn amber" data-related-plan>Запланировать выезд</button>':'';
-  const rows=relatedTripRows(trips,{people:name,status:ctx.tripStatus,visits,open:(trip,label)=>`<button type="button" class="btn ghost related-record-link" data-order-trip="${esc(trip.id)}">${esc(label)}</button>`,
+  const rows=relatedTripRows(trips,{people:name,status:ctx.tripStatus,visits,
+   sla:id=>{const due=linked(id).map(task=>task.jobs?.due_date).filter(Boolean).sort()[0];return due?planningDate(due):'';},
+   open:(trip,label)=>`<button type="button" class="btn ghost related-record-link" data-order-trip="${esc(trip.id)}">${esc(label)}</button>`,
    openGPS:trip=>ctx.openJournalTrip?`<button type="button" class="btn ghost related-record-link" data-related-gps="${esc(trip.id)}">Журнал GPS</button>`:'—',
    linkedTasks:id=>linked(id).map(task=>`<div class="related-task-reference">${taskButton(task,origin)}<span class="related-status">${esc(ORDER_STATUS[task.status]||task.status)}</span></div>`).join(''),
    report:trip=>{
-    const linkedTasks=linked(trip.id),results=visits.get(trip.id)?.results;
+    const visit=visits.get(trip.id);
+    if(trip.status==='finished'&&!visit?.presence?.confirmed&&manager()&&ctx.openJournalTrip)return `<button class="btn" type="button" data-related-gps="${esc(trip.id)}">Сверить данные GPS</button>`;
+    const linkedTasks=linked(trip.id),results=visit?.results;
     const accepted=task=>results?.get(task.id)?.versions?.length>0;
     const pending=['done','finished'].includes(trip.status)?linkedTasks.filter(task=>reportAllowed(task)&&!accepted(task)):[];
     const canReport=pending.length>0;
@@ -328,7 +333,7 @@ export function createServiceOrders(ctx){
  $('orderEditor').innerHTML=`<div class="crumbs"><button class="crumb" id="orderBack">${backCard?.name==='trip'?'Назад к выезду':backCard?.name==='job'?'Назад к заявке':scope?'Заявка → задания':'Диспетчер → задания'}</button>${o.job_id?`<button class="crumb" id="orderRequest">Исходная заявка</button>`:''}<span>› ${o.id?'Задание №'+o.number:'Новое задание'}</span></div>
  <div class="trip-head"><div><h2>${o.id?'Задание №'+o.number:'Новое сервисное задание'}${o.title?' · '+esc(o.title):''}</h2><div class="hint">${esc(jobName(o.job_id))}${o.jobs?.equipment?.model?' · '+esc(o.jobs.equipment.model):''}</div><div class="entity-head-meta"><span class="design-status" data-state="${o.status}">${ORDER_STATUS[o.status]}</span><span>${esc(modes[o.work_mode])}</span>${o.id?`<span>${esc(humanDate(o.date_from)||'Без периода')}${o.date_to?' — '+esc(humanDate(o.date_to)):''}</span>${o.owner_id&&o.owner_id!==o.curator_id?`<span>Владелец: ${esc(name(o.owner_id))}</span>`:''}`:''}</div></div><div class="acts entity-header-actions">${o.id?`${report&&(!primary||o.status==='in_progress'||historicalResult)?'<button class="btn amber" id="orderRecordResult">Отчитаться о работах</button>':primary?`<button class="btn amber" data-order-next="${primary}" title="${esc(orderTransitionBlocker(o,primary))}">${orderActionLabel(o.status,primary)}</button>`:''}<button id="orderMore" type="button" class="btn" aria-label="Другие действия">⋯</button>`:''}</div></div>
  ${o.id?`<p class="hint" role="status">${[...new Set(nextOrderStates(o.status,manager(o)).map(s=>orderTransitionBlocker(o,s)).filter(Boolean))].map(esc).join(' ')}</p>`:''}
- <div class="entity-toolbar order-toolbar"><nav class="entity-tabs" role="tablist" aria-label="Разделы задания">${(o.id?[['overview','Обзор'],['scope','Работы'],['travel','Выезды'],...(manager(o)?[['plan-fact','План/факт']]:[])]:[['scope','Работы']]).map(([key,label])=>`<button type="button" id="orderTab-${key}" role="tab" aria-label="${key==='travel'?'Выезды':label}" data-entity-tab="${key}" aria-controls="orderPane-${key}">${label}</button>`).join('')}</nav><div class="order-savebar"><span id="orderSaveState" role="status">Сохранено</span>${edit?'<button class="btn'+(o.id?'':' amber')+'" id="orderSave">'+(o.id?'Сохранить задание':'Создать задание')+'</button>':''}</div><p class="err" id="orderError" role="alert"></p></div>
+ <div class="entity-toolbar order-toolbar"><nav class="entity-tabs" role="tablist" aria-label="Разделы задания">${(o.id?[['overview','Обзор'],['scope','Работы'],['travel','Выезды'],['plan-fact','План/факт']]:[['scope','Работы']]).map(([key,label])=>`<button type="button" id="orderTab-${key}" role="tab" aria-label="${key==='travel'?'Выезды':label}" data-entity-tab="${key}" aria-controls="orderPane-${key}">${label}</button>`).join('')}</nav><div class="order-savebar"><span id="orderSaveState" role="status">Сохранено</span>${edit?'<button class="btn'+(o.id?'':' amber')+'" id="orderSave">'+(o.id?'Сохранить задание':'Создать задание')+'</button>':''}</div><p class="err" id="orderError" role="alert"></p></div>
  ${historicalClosedDraft(o)?`<p class="wb-note" role="note">${historicalClosedNote}${historicalResult?' Если факт известен, внеси его по строкам ниже и укажи основание.':''}</p>`:''}
  ${o.legacy_trip_id?'<p class="wb-note">Задание создано из существующего выезда. Состав работ и результат не восстановлены автоматически; их нужно уточнить.</p>':''}
  ${o.id?`<section class="order-brief" id="orderBrief" aria-label="Брифинг инженера"><div class="order-brief-head"><h3>Описание задания</h3><span class="hint">${esc(modes[o.work_mode])} · выездов ${visibleTripCount(o)}</span></div><p>${esc(o.instructions||'Инструкции не указаны.')}</p><div class="order-team-meta"><span>Команда: ${esc((o.engineer_ids||[]).map(name).join(', ')||'не назначена')}</span><span>Ответственный: ${esc(o.lead_engineer?name(o.lead_engineer):'не назначен')}</span><span>Куратор: ${esc(o.curator_id?name(o.curator_id):'не назначен')}</span></div></section><section id="orderApprovalBanner" class="entity-pending" hidden></section>`:''}
@@ -349,16 +354,32 @@ export function createServiceOrders(ctx){
  {origin:scope||'',order:o,visits:new Map((visitResults?.trips||[]).map(visit=>[visit.id,{...visit,results:new Map([[o.id,visit]])}]))})}</div>${manager(o)&&o.work_mode==='onsite'&&!['completed','cancelled','review'].includes(o.status)?'<div class="order-line-adds"><button class="btn amber" id="orderTripAdd">Запланировать выезд</button><button class="btn" id="orderTripExisting" hidden>Добавить в существующий выезд</button></div><div id="orderTripPicker" hidden></div>':''}</section>
  <section class="entity-activity" id="orderHistory"><div id="orderActivity"></div></section>`:''}`;
  const editor=$('orderEditor'),grid=$('orderOrganization').parentElement;
- const panes=o.id?{overview:[$('orderApprovalBanner'),$('orderBrief'),$('orderHistory')],scope:[grid],travel:[$('orderTravel')],...(manager(o)?{'plan-fact':[]}:{})}:{scope:[grid]};
+ const panes=o.id?{overview:[$('orderApprovalBanner'),$('orderBrief'),$('orderHistory')],scope:[grid],travel:[$('orderTravel')],'plan-fact':[]}:{scope:[grid]};
  for(const [key,nodes] of Object.entries(panes)){const panel=document.createElement('div');panel.id='orderPane-'+key;panel.dataset.entityPanel=key;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','orderTab-'+key);nodes.filter(Boolean).forEach(node=>panel.append(node));editor.append(panel);}
  if(o.id){const auxiliary=document.createElement('div');auxiliary.id='orderAuxiliary';auxiliary.className='order-auxiliary';auxiliary.hidden=true;[$('orderExecution'),$('orderDeadlinePanel'),$('orderResponsibility')].forEach(node=>auxiliary.append(node));editor.append(auxiliary);}
  const identity=o.id||'new';
- const wanted=({works:'scope',trips:'travel',history:'overview'})[requestedPane]||requestedPane||(identity===tabEntity?tabValue:o.id?'overview':'scope'),initial=wanted==='plan-fact'&&!manager(o)?'scope':wanted;
+ const wanted=({works:'scope',trips:'travel',history:'overview'})[requestedPane]||requestedPane||(identity===tabEntity?tabValue:o.id?'overview':'scope'),initial=wanted;
  let finance=null;
- if(o.id&&manager(o)){
+ if(o.id){
   const host=document.createElement('section'),pane=$('orderPane-plan-fact'),user=loadedUser;
   host.className='scoped-finance';pane.prepend(host);
-  finance=mountEntityFinance(host,{db:api,scope:'order',id:o.id,
+  const fallbackModel=()=>{
+   const active=items.filter(item=>!isFinanceVoided(item)&&item.kind!=='material');
+   const visits=visitResults?.trips||[],pendingTrips=visits.filter(t=>t.state==='submitted').length;
+   const lines=active.map(item=>{
+    const catalogRow=item.work_catalog_id?workCatalog.find(w=>w.id===item.work_catalog_id):null;
+    const planHours=item.planned_labor_hours!=null?Number(item.planned_labor_hours):catalogRow?.norm_hours!=null?Number(catalogRow.norm_hours)*Number(item.planned_qty||0):null;
+    const sources=visits.map(v=>{const latest=v.versions?.at(-1)?.result?.items?.find(r=>r.id===item.id);return latest&&Number(latest.hours)>0?{id:v.id,label:v.label,date:v.date_from,hours:Number(latest.hours),qty:Number(latest.qty||0)}:null;}).filter(Boolean);
+    const factHours=visitResults?.accepted_hours?.[item.id]!=null?Number(visitResults.accepted_hours[item.id]):sources.length?sources.reduce((s,x)=>s+x.hours,0):null;
+    return {id:item.id,order_id:o.id,number:o.number,kind:'work',title:item.title,unit:item.unit||'ч',plan_qty:Number(item.planned_qty||0),fact_qty:Number(item.done_qty||0),snapshot_qty:Number(item.planned_qty||0),plan_hours:planHours,fact_hours:factHours,pending_count:pendingTrips,sources,editable:false};
+   });
+   const trips=(o.trip_service_orders||[]).map(x=>x.trips).filter(t=>t&&!t.deleted_at).map(t=>{
+    const visit=visits.find(v=>v.id===t.id);
+    return {id:t.id,date_from:t.date_from,date_to:t.date_to,vehicle_label:t.vehicle_label,status:t.status,label:visit?.label,plan_km:null,legacy_fact_km:t.fact_km??null,plan_legs:[],road:null,presence:visit?.presence||null,editable:false,plan_editable:false};
+   });
+   return {scope:'order',id:o.id,currency:'грн',editable:false,hide_economy:true,corrections:{},pricing:{},lines,trips};
+  };
+  finance=mountEntityFinance(host,{db:api,scope:'order',id:o.id,hideEconomy:!manager(o),fallbackModel,
    current:()=>current===o&&host.isConnected&&user===ctx.userId(),
    onTrip:async row=>{if(await leave())ctx.openTrip(row.id,{pane:'economy'});},
    onGPS:async trip=>{if(await leave())ctx.openJournalTrip?.(trip,{pane:'route'});},
@@ -403,7 +424,7 @@ export function createServiceOrders(ctx){
   await savePaymentModel(api(),view,terms);
  };
  const paintPayment=()=>mountPaymentCard({root:paymentHost,model:paymentModel,save:savePayment,
-  onOpen:row=>showWork(row.work),onChange:()=>{if(paymentCurrent())visitPanel?.setPaymentModel(paymentModel);}});
+  onOpen:row=>showWork(row.work),onChange:()=>{if(paymentCurrent()){visitPanel?.setPaymentModel(paymentModel);if(tabValue==='plan-fact')void finance?.load();}}});
  if(paymentHost){
   paymentHost.className='card entity-payment-terms';paymentHost.hidden=true;$('orderOverviewState').after(paymentHost);
   void readPaymentModel(api(),'order',o.id).then(model=>{
@@ -514,9 +535,9 @@ export function createServiceOrders(ctx){
    if(!previous&&!['cancelled','draft'].includes(o.status)){
     go.type='button';go.className='btn amber workflow-overview-action';
     go.textContent=o.status==='completed'?'Посмотреть результат':'Открыть работы';
-    go.onclick=()=>entityTabs.select(o.status==='completed'&&manager(o)?'plan-fact':'scope');(state.querySelector('.workflow-overview-actions')||state).append(go);
+    go.onclick=()=>entityTabs.select(o.status==='completed'?'plan-fact':'scope');(state.querySelector('.workflow-overview-actions')||state).append(go);
    }
-   const reviewTrip=manager(o)&&(o.trip_service_orders||[]).map(x=>x.trips).find(t=>t?.status==='finished');
+   const reviewTrip=manager(o)&&(o.trip_service_orders||[]).map(x=>x.trips).find(t=>t?.status==='finished'&&!visitResults?.trips?.find(v=>v.id===t.id)?.presence?.confirmed);
    setOverviewSecondary(state,reviewTrip&&!['completed','cancelled'].includes(o.status)?{label:'Сверить данные GPS',onClick:()=>ctx.openJournalTrip(reviewTrip.id)}:null);
    const editButton=$('orderEditData');if(editButton){editButton.hidden=!editable;editButton.onclick=()=>openOrganization(null,editButton);}
   }

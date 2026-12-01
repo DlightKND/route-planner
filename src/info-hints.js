@@ -4,6 +4,21 @@ export function infoHint(text, label = 'Пояснение') {
   return `<span class="q"><button class="qm" type="button" aria-label="${esc(label)}" aria-expanded="false">?</button><span class="qbody">${esc(text)}</span></span>`;
 }
 
+const HINTS_KEY = 'dlight-show-hints';
+
+export function getInfoHintsVisible(win = window) {
+  try { return win.localStorage?.getItem(HINTS_KEY) !== '0'; } catch { return true; }
+}
+
+export function setInfoHintsVisible(visible, doc = document, win = window) {
+  const show = Boolean(visible);
+  try { win.localStorage?.setItem(HINTS_KEY, show ? '1' : '0'); } catch { /* Storage can be unavailable in private browsing. */ }
+  if (doc?.documentElement) doc.documentElement.dataset.hideHints = show ? 'false' : 'true';
+  const toggle = doc?.getElementById?.('toggleInfoHints');
+  if (toggle) toggle.checked = show;
+  return show;
+}
+
 // Delegation also covers hints inserted when cards and charts are rendered.
 export function installInfoHints(doc = document, win = window) {
   let current = null, sequence = 0;
@@ -15,6 +30,16 @@ export function installInfoHints(doc = document, win = window) {
     current.querySelector('.qm').setAttribute('aria-expanded', 'false');
     current = null;
   };
+  const initialVisible = getInfoHintsVisible(win);
+  if (doc?.documentElement) doc.documentElement.dataset.hideHints = initialVisible ? 'false' : 'true';
+  const toggle = doc?.getElementById?.('toggleInfoHints');
+  if (toggle) {
+    toggle.checked = initialVisible;
+    toggle.addEventListener('change', () => {
+      if (!toggle.checked) close();
+      setInfoHintsVisible(toggle.checked, doc, win);
+    });
+  }
   const position = () => {
     if (!current) return;
     const button = current.querySelector('.qm'), body = current.querySelector('.qbody');
