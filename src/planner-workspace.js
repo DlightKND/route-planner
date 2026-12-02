@@ -208,7 +208,12 @@ export function createPlannerWorkspace(ctx){
   const resume=next.includes('in_progress')?`<button type="button" class="btn primary amber" data-pw="order-transition" data-id="${item.id}" data-status="in_progress">${item.status==='paused'?'Продолжить работу':'Начать работу'}</button>`:'';
   const result=['in_progress','paused','review'].includes(item.status)?`<button type="button" class="btn primary amber" data-pw="result" data-id="${item.id}">${item.status==='review'&&manager?'Проверить результат':'Внести результат'}</button>`:'';
   const primary=item.status==='paused'?resume:result||resume;
-  const others=[next.includes('paused')&&menuItem('order-transition','clock','Приостановить',`data-id="${item.id}" data-status="paused"`),item.status==='paused'&&result&&menuItem('result','edit',item.status==='review'&&manager?'Проверить результат':'Внести результат',`data-id="${item.id}"`)];
+  const canComplete=manager&&next.includes('completed')&&!orderTransitionBlocker(item,'completed');
+  const others=[
+   canComplete&&menuItem('order-transition','check','Завершить задание',`data-id="${item.id}" data-status="completed"`),
+   next.includes('paused')&&menuItem('order-transition','clock','Приостановить',`data-id="${item.id}" data-status="paused"`),
+   item.status==='paused'&&result&&menuItem('result','edit',item.status==='review'&&manager?'Проверить результат':'Внести результат',`data-id="${item.id}"`)
+  ];
   return cardActions(primary,others);
  }
  const statusHTML=o=>`<span class="entity-status" data-status="${({in_progress:'active',completed:'complete'})[o.status]||o.status}">${esc(ORDER_STATUS[o.status])}</span>`;

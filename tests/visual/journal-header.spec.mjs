@@ -38,7 +38,7 @@ test('journal header stop filters fit long labels and back arrows stay visible a
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
  await page.clock.setFixedTime(new Date('2026-10-05T17:00Z'));await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,unifiedJournalJourney:true,preserveRanges:true});
- await page.goto('/#/journal/trip/'+fixtureIDs.trip);if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.presence-stop')).toHaveCount(5);await page.evaluate(()=>document.fonts.ready);
+ await page.goto('/#/journal/trip/'+fixtureIDs.trip+'/stops');if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.presence-stop')).toHaveCount(5);await page.evaluate(()=>document.fonts.ready);
  const back=page.locator('.journal-trip-head [data-ut-back]');await expect(back).toBeVisible();await expect(back).toHaveAccessibleName('К журналу');await expect(back).toHaveAttribute('data-ui','icon');await expect(back).toHaveAttribute('data-ui-variant','secondary');await shot(page,info,'06-trip-back');
  // Mockup v65 stop table: search and filter chips stay inline above the Стоянка / Длительность / Заявки columns.
  const tools=page.locator('.journal-stop-tools');await expect(tools.getByRole('searchbox',{name:'Найти стоянку'})).toBeVisible();
@@ -66,24 +66,24 @@ async function checkMenu(page,details){
  }
  await auditApplicationDesign(page);return {trigger,panel};
 }
-test('journal header linked trip uses two sections and keeps the stop actions menu',async({page},info)=>{
+test('journal header linked trip uses Сверка, Разбор трека and Данные sections and keeps the stop actions menu',async({page},info)=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());await page.clock.setFixedTime(new Date('2026-10-05T17:00Z'));await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,unifiedJournalJourney:true,preserveRanges:true});await page.goto('/#/journal/trip/'+fixtureIDs.trip);if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.presence-stop')).toHaveCount(5);await page.evaluate(()=>document.fonts.ready);
+ await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());await page.clock.setFixedTime(new Date('2026-10-05T17:00Z'));await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,unifiedJournalJourney:true,preserveRanges:true});await page.goto('/#/journal/trip/'+fixtureIDs.trip);if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.journal-trip-settlement')).toBeVisible();await page.evaluate(()=>document.fonts.ready);
  const tabs=page.locator('[data-journal-pane]');
- await expect(tabs).toHaveText(['Обзор','Данные']);
+ await expect(tabs).toHaveText(['Сверка','Разбор трека','Данные']);
  await tabs.last().click();await expect(page).toHaveURL(/\/documents$/);
  await tabs.first().click();await expect(page).toHaveURL(new RegExp('/trip/'+fixtureIDs.trip+'$'));
+ await tabs.nth(1).click();await expect(page.locator('.presence-stop')).toHaveCount(5);
  await shot(page,info,'10-trip-sections');
  await page.locator('[data-review-stop="journal-stay-3"]').click();await expect(page.locator('.journal-trip-head')).toBeVisible();const stopMenu=page.locator('.journal-stop-actions'),{trigger,panel}=await checkMenu(page,stopMenu);await shot(page,info,'11-stop-actions');await page.keyboard.press('Escape');await expect(panel).toBeHidden();await expect(trigger).toBeFocused();await trigger.click();await panel.locator('[data-review-draft]').click();await expect(panel).toBeHidden();await expect(page.locator('.journal-decision-state')).toContainText('Черновик сохранён');
  const colors=await page.locator('.rail .nav-i.active').evaluate(el=>({marker:getComputedStyle(el,'::before').backgroundColor,ink:getComputedStyle(el).color,tab:getComputedStyle(document.querySelector('.subtab.active[data-ui=tab]')).borderBottomColor,focus:document.documentElement.style.getPropertyValue('--focus')}));expect(colors.marker).toBe(colors.tab);if(info.project.metadata.theme==='light')expect(colors.marker).toBe('rgb(48, 43, 37)');else expect(colors.marker).toBe('rgb(255, 225, 0)');
  expect(errors).toEqual([]);expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
 });
-test('journal header GPS source uses the same two sections',async({page},info)=>{
+test('journal header GPS source uses Разбор трека and Данные sections',async({page},info)=>{
  const errors=await boot(page,info);
  await page.locator('[data-ut-details]').first().click();
- // Как у записи выезда: разделы «Обзор · Данные», «Дорога» — переключатель внутри обзора.
  const tabs=page.locator('.journal-trip-tabs [data-orphan-pane]');
- await expect(tabs).toHaveText(['Обзор','Данные']);
+ await expect(tabs).toHaveText(['Разбор трека','Данные']);
  await tabs.last().click();await expect(page.locator('.journal-trip-documents')).toBeVisible();
  await tabs.first().click();await expect(page.locator('.journal-orphan-overview')).toBeVisible();
  await page.locator('.orphan-list-modes [data-orphan-pane=route]').click();await expect(page.locator('.journal-trip-route')).toBeVisible();

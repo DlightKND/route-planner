@@ -1,0 +1,69 @@
+import {test,expect} from '@playwright/test';
+import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
+import {auditApplicationDesign} from './application-design-audit.mjs';
+
+test('GPS journal Сверка tab passes DLIGHT DS 0.7 audit, aligns 50/50 split with Разбор трека, and supports seamless return',async({page},info)=>{
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',r=>{
+  const u=new URL(r.request().url());
+  if(u.hostname.endsWith('tile.openstreetmap.org')){
+   return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#e6e2d6"/></svg>'});
+  }
+  return u.origin==='http://127.0.0.1:4173'?r.continue():r.abort();
+ });
+ await page.clock.setFixedTime(new Date('2026-10-05T17:00:00Z'));
+ await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,unifiedJournalJourney:true,preserveRanges:true});
+ await page.goto('/#/journal/trip/'+fixtureIDs.trip);
+ if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
+ await page.evaluate(()=>document.fonts.ready);
+
+ // 1. Lands on Сверка by default with Сверка / Разбор трека / Данные tabs
+ await expect(page.locator('.journal-trip-settlement')).toBeVisible();
+ await expect(page.locator('[data-journal-pane]')).toHaveText(['Сверка','Разбор трека','Данные']);
+ await expect(page.locator('.journal-gps-activity')).toBeVisible();
+
+ // Never renders «В пути» classification button
+ await expect(page.locator('.journal-trip-settlement')).not.toContainText('В пути');
+
+ // 2. DLIGHT DS 0.7 audit + zero horizontal overflow
+ await auditApplicationDesign(page);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width+1);
+
+ // 3. On desktop (>=1101px), timeline card and map card share equal 50/50 widths and equal heights
+ if(page.viewportSize().width>=1101){
+  const boxes=await page.evaluate(()=>{
+   const left=document.querySelector('.settlement-timeline-card').getBoundingClientRect();
+   const right=document.querySelector('.settlement-map-wrap').getBoundingClientRect();
+   return {lw:left.width,rw:right.width,lh:left.height,rh:right.height};
+  });
+  expect(Math.abs(boxes.lw-boxes.rw)).toBeLessThanOrEqual(2);
+  expect(Math.abs(boxes.lh-boxes.rh)).toBeLessThanOrEqual(2);
+ }
+
+ // 4. Inline stop confirmation updates summary live without leaving Сверка
+ const approve=page.locator('[data-settlement-approve]').first();
+ if(await approve.isVisible()){
+  await approve.click();
+  await expect(page.locator('[data-settlement-banner]')).toContainText(/Черновик изменений: 1|Несохранённых решений: 1/);
+ }
+
+ // 5. Deep-link to Разбор трека shows contextual return bar and preserves shared activity feed
+ const dissect=page.locator('[data-settlement-dissect-stop]').first();
+ if(await dissect.isVisible()){
+  await dissect.click();
+ }else{
+  await page.locator('[data-settlement-dissect-road]').click();
+ }
+ await expect(page.locator('[data-journal-return-bar]')).toBeVisible();
+ await expect(page.locator('.journal-gps-activity')).toBeVisible();
+ await auditApplicationDesign(page);
+
+ // 6. Return to Сверка hides return bar cleanly
+ await page.locator('[data-journal-return-btn]').click();
+ await expect(page.locator('.journal-trip-settlement')).toBeVisible();
+ await expect(page.locator('[data-journal-return-bar]')).toBeHidden();
+
+ expect(errors).toEqual([]);
+ expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
+});

@@ -62,6 +62,7 @@ import { dashboardMetrics,roadPersonHours,statisticsPlanBlocks } from './core/da
 import {readExtraPartCosts} from './planner-store.js';
 import {mountPaymentCard,readPaymentModel,savePaymentModel} from './payment-terms.js';
 import {mountRoadAccounting} from './journal-road-accounting.js';
+import {readRoadModel} from './journal-road.js';
 import {mountEntityFinance} from './scoped-finance.js';
 import {wireKanbanDrag as wireKanban} from './kanban-drag.js';
 import './scoped-finance.css';
@@ -91,15 +92,15 @@ const serviceOrders=createServiceOrders({db:()=>sb,canWrite,role:()=>role,profil
  tripCostSummary:async orderId=>{const {data,error}=await sb.rpc('service_order_trip_cost_summary',{p_order:orderId});if(error)throw error;return data||[];},
  confirm:(message,options)=>confirmDialog(message,options),beforeOpen:async()=>await unassignedTracks.leave()&&await leaveSettingsEditor()&&await leaveTripEditor()&&await leaveJobEditor(),confirmLeave:async()=>{const ok=await confirmDialog('Выйти без сохранения изменений задания?',{title:'Несохранённое задание',okText:'Отменить изменения',cancelText:'Продолжить работу',danger:true});if(!ok)restoreCardRoute();return ok;},reason:async title=>(await promptDialog(title,[{key:'reason',label:'Причина',type:'textarea',required:!title.includes('можно оставить пустым')}],{okText:'Продолжить'}))?.reason??null});
 serviceOrders.init();
-const notifications=createNotifications({loadDecisions:uid=>loadNotificationDecisions(sb,uid),db:()=>sb,userId:()=>session?.user?.id,host:()=>$('noticeHost'),badge:()=>$('noticeBadge'),onPush:()=>openPush(),onOpen:route=>{if(route)location.hash=route;},onError:message=>notify(message,'err')});
+const notifications=createNotifications({loadDecisions:uid=>loadNotificationDecisions(sb,uid,profile?.role),db:()=>sb,userId:()=>session?.user?.id,host:()=>$('noticeHost'),badge:()=>$('noticeBadge'),onPush:()=>openPush(),onOpen:route=>{if(route)location.hash=route;},onError:message=>notify(message,'err')});
 function journalRecordRoute(id,{stopId,pane,roadId,returnStopId}={}){
  const tail=stopId?'/stop/'+stopId:pane==='route'&&roadId?'/route/section/'+encodeURIComponent(roadId):
-  pane&&pane!=='stops'?'/'+pane+(returnStopId?'/'+returnStopId:''):'';
+  pane&&pane!=='settlement'?'/'+pane+(returnStopId?'/'+returnStopId:''):'';
  return 'journal/trip/'+id+tail;
 }
 const journalTrips=createJournalTrips({db:()=>sb,userId:()=>session?.user?.id,role:()=>role,period:()=>dashRanges.journal,vehicles:()=>vehicles,people:()=>profilesList,
- confirm:confirmDialog,prompt:promptDialog,leaflet:()=>L,makeTrackBase:()=>makeBase(baseKey())||makeBase('map-'+mapMode),canEdit:canWriteTrip,openTrip,showTripMap:id=>showTripOnMap(id,{back:location.hash}),onNavigate:state=>routeSet(journalRecordRoute(state.tripId,state)),
- jobs:async ids=>{if(!ids.length)return [];const {data,error}=await sb.from('jobs').select('id,clients(name),equipment(model)').in('id',ids);if(error)throw error;return data||[];},renderAllocations:renderTaskAllocationControls,
+ confirm:confirmDialog,prompt:promptDialog,leaflet:()=>L,makeTrackBase:()=>makeBase(baseKey())||makeBase('map-'+mapMode),canEdit:canWriteTrip,openTrip,openOrder:id=>serviceOrders.open(id),confirmTrip:id=>tripAction(id,'confirm'),currency:()=>appSettings.currency||'грн',showTripMap:id=>showTripOnMap(id,{back:location.hash}),onNavigate:state=>routeSet(journalRecordRoute(state.tripId,state)),
+ jobs:async ids=>{if(!ids.length)return [];const {data,error}=await sb.from('jobs').select('id,number,clients(name),equipment(model)').in('id',ids);if(error)throw error;return data||[];},renderAllocations:renderTaskAllocationControls,
  afterManualVisit:async(trip,revision)=>{
   try{
    await loadFactHours(trip.id);
@@ -957,7 +958,7 @@ async function applyRoute(){
     if(!await leaveSettingsEditor()||!await leaveJobEditor())return;
     if(!p.length){ const name='schedule', sub=null;
       await switchTab(name,sub); history.replaceState(null,'',routeUrl(routeForView(name,sub))); return; }
-    if(p[0]==='journal'){await switchTab('planner','tracking');if(p[1]==='trip'&&p[2])await unassignedTracks.openRecord(p[2],{stopId:['stop','route'].includes(p[3])&&p[4]!=='section'?p[4]:null,roadId:p[3]==='route'&&p[4]==='section'?p[5]:null,pane:['route','documents'].includes(p[3])?p[3]:'stops'});else if(p[1]==='record'&&p[2])await unassignedTracks.openSource(p[2],{pane:['route','documents'].includes(p[3])?p[3]:'stops'});else await unassignedTracks.showList();return;}
+    if(p[0]==='journal'){await switchTab('planner','tracking');if(p[1]==='trip'&&p[2]){const stopId=['stop','route'].includes(p[3])&&p[4]!=='section'?p[4]:null;const roadId=p[3]==='route'&&p[4]==='section'?p[5]:null;const pane=['stops','route','documents'].includes(p[3])?p[3]:p[3]==='stop'?'stops':'settlement';await unassignedTracks.openRecord(p[2],{stopId,roadId,pane});}else if(p[1]==='record'&&p[2])await unassignedTracks.openSource(p[2],{pane:['route','documents'].includes(p[3])?p[3]:'stops'});else await unassignedTracks.showList();return;}
     if(p[0]==='order'&&p[1]){await serviceOrders.open(p[1],null,{pane:p[2],trip:p[3]});return;}
     if(p[0]==='customer'&&p[1]){ if(!canWrite()){ notify('Страница клиента доступна диспетчеру.','warn'); await switchTab('schedule'); return; } await customerPage.open(p[1],{pane:p[2]}); return; }
     if(p[0]==='job'&&p[1]){
@@ -6032,9 +6033,10 @@ async function renderTripCostReview(id){
   box.innerHTML='<p class="hint">Сверяю выездные затраты…</p>';
   try{
     const t=tripWorkbench.trip;
-    const [{data:trackRow,error:trackError},{data:run,error:runError}]=await Promise.all([
+    const [{data:trackRow,error:trackError},{data:run,error:runError},roadModel]=await Promise.all([
       sb.from('trip_tracks').select('data,updated_at').eq('trip_id',id).maybeSingle(),
-      sb.from('trip_cost_allocation_runs').select('*').eq('trip_id',id).eq('current',true).maybeSingle()
+      sb.from('trip_cost_allocation_runs').select('*').eq('trip_id',id).eq('current',true).maybeSingle(),
+      readRoadModel(sb,id).catch(()=>null)
     ]);
     if(trackError)throw trackError;if(runError)throw runError;
     const {data:savedLines,error:linesError}=run
@@ -6042,14 +6044,15 @@ async function renderTripCostReview(id){
       :{data:[],error:null};
     if(linesError)throw linesError;
     const track=trackRow?{...(trackRow.data||{}),at:trackRow.updated_at}:null;
+    const linkedOrders=tripOrdersAll.filter(o=>curTripOrders.has(o.id));
+    const orderJobById=Object.fromEntries(linkedOrders.filter(o=>o.job_id).map(o=>[o.id,o.job_id]));
     let preview=null,message='';
-    try{preview=calculateTripCostAllocation({trip:t,track,stays:tripWorkbench.stays,taskOrderIds:[...curTripOrders]});}
+    try{preview=calculateTripCostAllocation({trip:t,track,stays:tripWorkbench.stays,taskOrderIds:[...curTripOrders],roadModel,orderJobById});}
     catch(e){message=e.message||String(e);}
     const sameTimestamp=(a,b)=>!a&&!b||!!a&&!!b&&Date.parse(a)===Date.parse(b);
     const stale=!!run&&(Number(run.source_revision)!==Number(t.workbench_revision)||!sameTimestamp(run.source_track_updated_at,trackRow?.updated_at)||Number(run.fact_km)!==Number(t.fact_km));
     tripCostReviewState=run&&!stale?'подтверждены':run&&stale?'нужна повторная сверка':'не подтверждены';renderTripReviewSummary();
     const previewForDisplay=preview|| (run?{components:run.components,rows:savedLines||[],diagnostics:run.diagnostics}:null);
-    const linkedOrders=tripOrdersAll.filter(o=>curTripOrders.has(o.id));
     box.innerHTML=tripCostReviewHTML({trip:{...t,orders:linkedOrders},preview:previewForDisplay,run,stale,
       canApprove:canWriteTrip(t)&&t.status==='done'&&!tripPlanDirty&&!tripPresenceDirty&&!!preview,message});
     const approve=$('tripAllocationApprove');
@@ -6058,7 +6061,8 @@ async function renderTripCostReview(id){
       if(tripPlanDirty||tripPresenceDirty){notify('Сначала сохрани изменения выезда и стоянок.','warn');return;}
       approve.disabled=true;
       try{
-        const latest=calculateTripCostAllocation({trip:tripWorkbench.trip,track,stays:tripWorkbench.stays,taskOrderIds:[...curTripOrders]});
+        const latestRoad=await readRoadModel(sb,id).catch(()=>roadModel);
+        const latest=calculateTripCostAllocation({trip:tripWorkbench.trip,track,stays:tripWorkbench.stays,taskOrderIds:[...curTripOrders],roadModel:latestRoad,orderJobById});
         const {error}=await sb.rpc('trip_cost_allocation_save',{p_trip:id,p_expected:t.workbench_revision,
           p_track_updated_at:trackRow?.updated_at||null,p_reason:reason,p_lines:latest.rows,p_diagnostics:latest.diagnostics});
         if(error)throw error;

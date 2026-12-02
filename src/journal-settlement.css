@@ -1,0 +1,570 @@
+/* DLIGHT Design System 0.7 GPS Journal Settlement ("Сверка") & unified layout parity.
+   Shared column split (50/50), 16px gap, equal desktop pane heights, >=12px text floor,
+   40px desktop / 48px touch controls, flat cards (box-shadow:none), and seamless
+   Сверка <-> Разбор трека transitions. */
+
+.unified-gps-journal .journal-trip-detail {
+  --journal-split-cols: minmax(0, 1fr) minmax(0, 1fr);
+  --journal-split-gap: 16px;
+  --journal-pane-h: clamp(500px, calc(100dvh - 300px), 640px);
+}
+
+/* Contextual return bar in Разбор трека when entered from Сверка */
+.journal-return-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 16px var(--journal-gutter, 24px) 0;
+  padding: 12px 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md, 12px);
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ink-dim);
+}
+.journal-return-bar[hidden] { display: none !important; }
+.journal-return-bar > button { flex: none; }
+
+/* Equal 50/50 split & height parity on desktop for Разбор трека (stops) */
+@media (min-width: 1101px) {
+  html#dlight-ui[data-ui-system] .unified-gps-journal .journal-trip-detail[data-journal-section=stops]:not(.journal-stop-open) {
+    grid-template-columns: var(--journal-split-cols) !important;
+    column-gap: var(--journal-split-gap) !important;
+  }
+  html#dlight-ui[data-ui-system] .unified-gps-journal .journal-trip-detail[data-journal-section=stops]:not(.journal-stop-open) > .journal-return-bar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  html#dlight-ui[data-ui-system] .unified-gps-journal .journal-trip-detail[data-journal-section=stops]:not(.journal-stop-open) > .journal-trip-stops {
+    grid-row: 3 !important;
+    height: var(--journal-pane-h) !important;
+    max-height: var(--journal-pane-h) !important;
+    overflow: hidden !important;
+    display: flex;
+    flex-direction: column;
+  }
+  html#dlight-ui[data-ui-system] .unified-gps-journal .journal-trip-detail[data-journal-section=stops]:not(.journal-stop-open) > .journal-list-modes:not([hidden]) {
+    grid-row: 3 !important;
+  }
+  html#dlight-ui[data-ui-system] .unified-gps-journal .journal-trip-detail[data-journal-section=stops]:not(.journal-stop-open) > .journal-trip-stops > .presence-review-workspace {
+    height: 100% !important;
+    max-height: 100% !important;
+    overflow: hidden !important;
+    display: flex;
+    flex-direction: column;
+  }
+  html#dlight-ui[data-ui-system] .unified-gps-journal .journal-trip-detail[data-journal-section=stops]:not(.journal-stop-open) .presence-review-sidebar {
+    height: 100% !important;
+    display: flex !important;
+    flex-direction: column;
+    overflow: hidden !important;
+  }
+  html#dlight-ui[data-ui-system] .unified-gps-journal .journal-trip-detail[data-journal-section=stops]:not(.journal-stop-open) .presence-review-list {
+    flex: 1 1 auto !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    scrollbar-gutter: stable;
+  }
+  html#dlight-ui[data-ui-system] .unified-gps-journal .journal-trip-detail[data-journal-section=stops]:not(.journal-stop-open) > .journal-trip-overview {
+    grid-row: 3 !important;
+    height: var(--journal-pane-h) !important;
+    display: flex !important;
+    flex-direction: column;
+    overflow: hidden !important;
+  }
+  html#dlight-ui[data-ui-system] .unified-gps-journal .journal-trip-detail[data-journal-section=stops]:not(.journal-stop-open) > .journal-trip-overview > .journal-overview-map {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+}
+
+/* Settlement pane layout inside journal-trip-detail */
+.journal-trip-settlement {
+  padding: 16px var(--journal-gutter, 24px) 0;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+.journal-trip-settlement[hidden] { display: none !important; }
+.unified-gps-journal .journal-trip-detail[data-journal-section=settlement] {
+  display: block;
+}
+.unified-gps-journal .journal-trip-detail[data-journal-section=settlement] > :is(.journal-gps-actions, .journal-gps-activity, .journal-trip-message) {
+  margin-inline: var(--journal-gutter, 24px);
+}
+
+/* Sticky summary card */
+.settlement-summary-wrap {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding-bottom: 16px;
+  background: var(--bg);
+}
+.settlement-summary,
+.settlement-panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md, 12px);
+  box-shadow: none;
+  min-width: 0;
+}
+.settlement-summary { overflow: hidden; }
+.settlement-decision {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 16px;
+  background: var(--success-bg, rgba(37, 132, 90, 0.12));
+  color: var(--green, #25845a);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.settlement-decision.is-warning {
+  color: var(--warning, #b45309);
+  background: var(--warning-bg, rgba(217, 119, 6, 0.12));
+}
+.settlement-decision.is-neutral {
+  background: var(--panel-2, var(--surface, var(--bg)));
+  color: var(--ink);
+}
+.settlement-decision-scope {
+  margin-left: auto;
+  font-weight: 400;
+  font-size: 12px;
+  line-height: 18px;
+}
+.settlement-summary-body {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 16px;
+}
+.settlement-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+}
+.settlement-metric {
+  min-width: 0;
+  padding: 0 16px;
+  border-left: 1px solid var(--line);
+}
+.settlement-metric:first-child { padding-left: 0; border-left: 0; }
+.settlement-metric dt {
+  color: var(--ink-dim, var(--muted));
+  font-size: 12px;
+  line-height: 18px;
+}
+.settlement-metric dd {
+  margin: 4px 0 0;
+  color: var(--ink);
+  font-size: 22px;
+  line-height: 1.2;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.settlement-metric dd small {
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  color: var(--ink-dim, var(--muted));
+  margin-left: 4px;
+}
+.settlement-metric-note {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink-dim, var(--muted));
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 400;
+  white-space: normal;
+}
+.settlement-action-desk {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.settlement-action-desk > .btn {
+  min-width: 176px;
+  min-height: 40px;
+}
+
+/* Paired 50/50 equal-height workspace */
+.settlement-workspace {
+  display: grid;
+  grid-template-columns: var(--journal-split-cols);
+  gap: var(--journal-split-gap);
+  align-items: stretch;
+}
+.settlement-timeline-card,
+.settlement-map-wrap {
+  display: flex;
+  flex-direction: column;
+  height: var(--journal-pane-h);
+  min-width: 0;
+  overflow: hidden;
+}
+.settlement-panel-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  min-height: 52px;
+  border-bottom: 1px solid var(--line);
+}
+.settlement-panel-head h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.settlement-panel-sub {
+  color: var(--ink-dim, var(--muted));
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+.settlement-timeline-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.settlement-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 4px 12px 12px;
+}
+.settlement-event {
+  position: relative;
+  scroll-margin-top: 12px;
+}
+.settlement-event::before {
+  position: absolute;
+  top: 28px;
+  bottom: -24px;
+  left: 68px;
+  border-left: 1px solid var(--line);
+  content: '';
+}
+.settlement-event:last-child::before { display: none; }
+.settlement-event-row {
+  position: relative;
+  display: grid;
+  align-items: center;
+  grid-template-columns: 44px 22px minmax(0, 1fr) auto;
+  gap: 8px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 10px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  text-align: left;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink);
+  background: transparent;
+  cursor: pointer;
+}
+.settlement-event:first-child .settlement-event-row { border-top-color: transparent; }
+.settlement-event-row[aria-pressed="true"] {
+  background: var(--panel-2, var(--surface, rgba(0, 0, 0, 0.04)));
+  border-radius: var(--r-sm, 8px);
+}
+.settlement-time {
+  font-family: var(--mono);
+  color: var(--ink-dim, var(--muted));
+  font-size: 12px;
+  line-height: 18px;
+}
+.settlement-node {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink-dim, var(--muted));
+  font-size: 12px;
+  font-weight: 600;
+}
+.settlement-node.is-stop {
+  color: var(--green, #25845a);
+  background: var(--success-bg, rgba(37, 132, 90, 0.12));
+  border-color: transparent;
+}
+.settlement-node.is-issue {
+  color: var(--warning, #b45309);
+  background: var(--warning-bg, rgba(217, 119, 6, 0.12));
+  border-color: currentColor;
+}
+.settlement-node.is-rejected {
+  color: var(--ink-dim, var(--muted));
+  background: var(--panel-2, var(--surface, var(--bg)));
+}
+.settlement-event-name {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.settlement-event-name strong { font-weight: 600; overflow-wrap: anywhere; }
+.settlement-event-name small,
+.settlement-event-val span {
+  color: var(--ink-dim, var(--muted));
+  font-size: 12px;
+  line-height: 18px;
+}
+.settlement-event-val {
+  text-align: right;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 13px;
+}
+.settlement-event-val span { display: block; font-weight: 400; }
+
+/* Inline decision panel inside unresolved or expanded stops */
+.settlement-event.has-issue {
+  margin: 8px 0;
+  border: 1px solid color-mix(in srgb, var(--warning, #d97706) 45%, var(--line));
+  background: var(--warning-bg, rgba(217, 119, 6, 0.08));
+  border-radius: var(--r-sm, 8px);
+}
+.settlement-event.has-issue .settlement-event-row {
+  border-top-color: transparent;
+  border-radius: var(--r-sm, 8px) var(--r-sm, 8px) 0 0;
+  background: transparent;
+}
+.settlement-event.has-issue + .settlement-event .settlement-event-row { border-top-color: transparent; }
+.settlement-issue-body {
+  padding: 4px 12px 12px 84px;
+}
+.settlement-issue-body p {
+  font-size: 13px;
+  line-height: 20px;
+  margin: 0 0 8px;
+  color: var(--ink);
+}
+.settlement-issue-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.settlement-issue-actions + .settlement-issue-actions { margin-top: 8px; }
+.settlement-issue-actions select {
+  min-height: 40px;
+  min-width: 180px;
+  max-width: 100%;
+  font-size: 13px;
+}
+.settlement-issue-actions .btn { min-height: 40px; font-size: 13px; }
+.settlement-confirm-btn {
+  font-weight: 600;
+}
+
+/* Right map card matching Разбор трека */
+.settlement-map-host {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.settlement-map-host > .settlement-map-canvas {
+  grid-area: 1 / 1;
+  min-height: 0;
+  height: 100%;
+}
+.settlement-map-host .journal-route-map {
+  height: 100% !important;
+  min-height: 0 !important;
+  border-radius: 0 !important;
+}
+.settlement-map-host > .journal-timeline-host.journal-timeline-floating {
+  grid-area: 1 / 1;
+  align-self: end;
+  z-index: 410;
+  margin: 12px;
+}
+.settlement-map-detail {
+  flex: none;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--panel-2, var(--surface, var(--bg)));
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.settlement-map-detail p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink-dim, var(--muted));
+}
+.settlement-map-detail > strong { white-space: nowrap; }
+
+/* Full-width panels below paired workspace */
+.settlement-below {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 16px;
+  min-width: 0;
+}
+.settlement-table-scroll {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.settlement-alloc-table {
+  width: 100%;
+  min-width: 480px;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+}
+.settlement-alloc-table :is(th, td) {
+  padding: 10px 12px;
+  text-align: right;
+  font-size: 13px;
+  line-height: 20px;
+}
+.settlement-alloc-table :is(th, td):first-child { text-align: left; padding-left: 16px; }
+.settlement-alloc-table :is(th, td):last-child { padding-right: 16px; }
+.settlement-alloc-table thead th {
+  color: var(--ink-dim, var(--muted));
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  background: var(--panel-2, var(--surface, var(--bg)));
+  border-bottom: 1px solid var(--line);
+}
+.settlement-alloc-table tbody :is(th, td) {
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.settlement-alloc-table tbody th { font-weight: 500; }
+.settlement-alloc-table td { white-space: nowrap; }
+.settlement-alloc-table tfoot :is(th, td) {
+  background: var(--panel-2, var(--surface, var(--bg)));
+  font-weight: 600;
+}
+.settlement-orders-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.settlement-orders-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+}
+.settlement-orders-list li:first-child { border-top: 0; }
+.settlement-order-meta { display: grid; gap: 2px; min-width: 0; }
+.settlement-order-meta strong { font-size: 14px; font-weight: 600; }
+.settlement-order-meta span { font-size: 12px; color: var(--ink-dim, var(--muted)); }
+
+/* Sticky mobile footer CTA */
+.settlement-mobile-footer { display: none; }
+.settlement-map-toggle-phone { display: none; }
+
+/* Данные tab card framing (DLIGHT DS 0.7) */
+.journal-trip-documents {
+  padding: 20px var(--journal-gutter, 24px) 24px;
+}
+.journal-trip-documents .journal-data-card {
+  padding: 20px 24px;
+  margin-bottom: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md, 12px);
+}
+.journal-trip-documents .journal-data-card h2,
+.journal-trip-documents .journal-data-card h3 {
+  margin: 0 0 12px;
+}
+
+/* GPS list status pill */
+.gps-triage-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 500;
+  margin-top: 4px;
+}
+.gps-triage-badge.is-warn {
+  background: var(--warning-bg, rgba(217, 119, 6, 0.14));
+  color: var(--warning, #b45309);
+}
+.gps-triage-badge.is-ok {
+  background: var(--success-bg, rgba(37, 132, 90, 0.14));
+  color: var(--green, #25845a);
+}
+
+/* Responsive / Touch breakpoints (DS 0.7: 48px touch targets, 16px fields) */
+@media (max-width: 1100px) {
+  .settlement-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settlement-timeline-card {
+    height: auto;
+    overflow: visible;
+  }
+  .settlement-timeline-scroll { overflow: visible; }
+  .settlement-map-wrap {
+    height: clamp(380px, 58dvh, 500px);
+    order: -1;
+  }
+  .settlement-issue-body { padding-left: 16px; }
+}
+
+@media (max-width: 760px) {
+  .journal-trip-settlement { padding: 12px 16px 0; }
+  .journal-return-bar { margin: 12px 16px 0; }
+  .settlement-summary-body { flex-direction: column; align-items: stretch; padding: 12px; }
+  .settlement-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .settlement-metric { padding: 0 0 0 12px; border-left: 1px solid var(--line); }
+  .settlement-metric:nth-child(odd) { padding-left: 0; border-left: 0; }
+  .settlement-metric:nth-child(n + 3) { padding-top: 12px; border-top: 1px solid var(--line); }
+  .settlement-metric dd { font-size: 19px; }
+  .settlement-action-desk { display: none; }
+  .settlement-map-toggle-phone { display: inline-flex; min-height: 48px; }
+  .settlement-map-wrap:not(.is-open-phone) { display: none; }
+  .settlement-mobile-footer {
+    display: block;
+    position: sticky;
+    bottom: 0;
+    z-index: 6;
+    margin-top: 16px;
+    padding: 8px 0;
+    background: var(--bg);
+    border-top: 1px solid var(--line);
+  }
+  .settlement-mobile-footer > .btn { width: 100%; min-height: 48px; }
+  .settlement-issue-actions select,
+  .settlement-issue-actions .btn { min-height: 48px; font-size: 16px; width: 100%; }
+  .settlement-event::before { left: 54px; }
+  .settlement-event-row { grid-template-columns: 40px 20px minmax(0, 1fr) auto; padding: 8px 4px; }
+  .journal-trip-documents { padding: 16px; }
+  .journal-trip-documents .journal-data-card { padding: 16px; }
+}
