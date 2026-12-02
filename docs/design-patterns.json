@@ -1136,8 +1136,8 @@
       "priority": "P0",
       "source": [
         {
-          "file": "src/app.js",
-          "marker": "async function purgeTrash("
+          "file": "src/app/trash-modal.js",
+          "marker": "async function purge("
         }
       ],
       "catalogue": {

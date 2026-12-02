@@ -1,6 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { parseMaterials, fmtMaterials, parseManuals, fmtManuals } from '../src/app/work-catalog-admin.js';
 import { isNetErr } from '../src/app/offline-store.js';
+import { emLabel } from '../src/app/equipment-models-admin.js';
+import { avoidActive, createAvoidZones } from '../src/app/avoid-zones.js';
+import { createRescheduleUI } from '../src/app/reschedule-modal.js';
 
 describe('Phase 5 extracted app modules', () => {
   it('round-trips catalog materials and manuals cleanly', () => {
@@ -24,5 +27,50 @@ describe('Phase 5 extracted app modules', () => {
     expect(isNetErr(new Error('NetworkError when attempting to fetch'))).toBe(true);
     expect(isNetErr(new Error('Превышен таймаут соединения'))).toBe(true);
     expect(isNetErr(new Error('permission denied for table jobs'))).toBe(false);
+  });
+
+  it('formats equipment model labels cleanly with or without manufacturer', () => {
+    expect(emLabel({ manufacturer: 'Palfinger', model: 'PK 15500' })).toBe('Palfinger PK 15500');
+    expect(emLabel({ manufacturer: '', model: 'КМУ-100' })).toBe('КМУ-100');
+  });
+
+  it('filters expired avoid-zones and computes total active area', () => {
+    expect(avoidActive({ until: null }, '2026-06-01')).toBe(true);
+    expect(avoidActive({ until: '2026-06-01' }, '2026-06-01')).toBe(true);
+    expect(avoidActive({ until: '2026-05-31' }, '2026-06-01')).toBe(false);
+
+    const zones = [
+      { id: 'z1', lat: 50.0, lng: 36.2, r: 1000, until: null },
+      { id: 'z2', lat: 50.1, lng: 36.3, r: 500, until: '2026-05-01' }
+    ];
+    const az = createAvoidZones({
+      $: () => null,
+      esc: s => String(s),
+      getZones: () => zones,
+      todayISO: () => '2026-06-01',
+      turf: () => null
+    });
+    expect(az.active().map(z => z.id)).toEqual(['z1']);
+    expect(az.areaKm2()).toBeCloseTo(Math.PI, 4);
+  });
+
+  it('renders reschedule banner actions according to trip write permission', () => {
+    const req = { id: 'r1', trip_id: 't1', new_from: '2026-07-01', new_to: '2026-07-03', reason: 'Дождь', profiles: { full_name: 'Иван' } };
+    const mgr = createRescheduleUI({
+      $: () => null,
+      esc: s => String(s),
+      byTrip: () => ({ t1: req }),
+      canWriteTrip: () => true
+    });
+    const eng = createRescheduleUI({
+      $: () => null,
+      esc: s => String(s),
+      byTrip: () => ({ t1: req }),
+      canWriteTrip: () => false
+    });
+    expect(mgr.banner({ id: 't1' })).toContain('data-rok="r1"');
+    expect(mgr.banner({ id: 't1' })).toContain('data-rno="r1"');
+    expect(eng.banner({ id: 't1' })).toContain('data-rcancel="r1"');
+    expect(eng.banner({ id: 't2' })).toBe('');
   });
 });

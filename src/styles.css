@@ -1,0 +1,43 @@
+/*
+ * Canonical CSS cascade manifest for DLIGHT (Phase 5 detox).
+ *
+ * All production stylesheets are imported here in strict, documented tier order
+ * so no JS module can accidentally invert cascade precedence (preventing regressions
+ * like journal-settlement.css loading before mockup-v65.css).
+ *
+ * Tier 1: Legacy base styles extracted from index.html
+ * Tier 2: Feature & entity workspace stylesheets
+ * Tier 3: Design system & global visual/workspace adapters
+ * Tier 4: Approved surface overrides (planner, v65 cards, v5 GPS settlement)
+ */
+
+/* Tier 1 — Base legacy styles */
+@import './base-legacy.css';
+
+/* Tier 2 — Feature & entity styles */
+@import './unassigned-tracks.css';
+@import './trip-workbench.css';
+@import './service-orders.css';
+@import './visual-system.css';
+@import './entity-activity.css';
+@import './entity-pages.css';
+
+/* Tier 3 — Operations, workspace & global DS 0.7 adapter */
+@import './operations-design.css';
+@import './workspace-ui.css';
+@import './customer-page.css';
+@import './maintenance-plan.css';
+@import './catalog-table.css';
+@import './review-workspaces.css';
+@import './unified-journal.css';
+@import './ui/application-design-system.css';
+@import './scoped-finance.css';
+@import './workflow-related-table.css';
+@import './payment-terms.css';
+
+/* Tier 4 — Approved surface overrides (order-sensitive) */
+@import './planner-workspace.css';
+@import './planner-approved.css';
+@import './planner-integration.css';
+@import './mockup-v65.css';
+@import './journal-settlement.css';

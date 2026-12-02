@@ -1,4 +1,4 @@
-import './base-legacy.css';
+import './styles.css';
 import { telHref, navHref, geoSearch, geoReverse } from './app/geocoder.js';
 import { snapSet, snapGet, isNetErr, qAllStrict, qAll, qDrop, qAddEntry, qReplaceJobEntries, qMarkBlocked, qClearBlocked } from './app/offline-store.js';
 import { createStockAdmin } from './app/stock-admin.js';
@@ -6,6 +6,13 @@ import { createWorkCatalogAdmin } from './app/work-catalog-admin.js';
 import { createFleetAdmin } from './app/fleet-admin.js';
 import { createSignaturePad, SIGNATURE_CANCELLED } from './app/signature-pad.js';
 import { createBuildVersionUI } from './app/build-version.js';
+import { createTrashModal } from './app/trash-modal.js';
+import { createChangeRequestsUI } from './app/change-requests-modal.js';
+import { createTariffProfilesAdmin } from './app/tariff-profiles-admin.js';
+import { createUsersAdmin } from './app/users-admin.js';
+import { createRescheduleUI } from './app/reschedule-modal.js';
+import { createEquipmentModelsAdmin, emLabel } from './app/equipment-models-admin.js';
+import { createAvoidZones } from './app/avoid-zones.js';
 import {plannerWorkDayValues,plannerWorkDayFields,plannerWorkDayReceipt} from './core/planner-workspace.js';
 import {resolveEntityDraft} from './entity-draft-resolution.js';
 import {decisionReason,stopTitle} from './core/gps-journal.js';
@@ -20,7 +27,6 @@ import { readPersonalScheduleTrips } from './personal-schedule.js';
 import {createJournalTrips} from './journal-trips.js';
 import {journalIcon} from './journal-icons.js';
 import { createUnassignedTracks } from './unassigned-tracks.js';
-import './unassigned-tracks.css';
 import { installModalShell, protectNativeForm } from './modal-shell.js';
 import { openAccountProfile, roleName, initials } from './account-profile.js';
 import {TRACK_STYLE,SPEED_MAX,SPEED_RAMP,speedColor,trackLineStyle} from './core/track-style.js';
@@ -36,8 +42,6 @@ import {compactTrackSegments,compactIntervals} from './core/track-compact.js';
 import * as core from './core/index.js';
 import { presenceSummary, validatePresence, remainingStops, presenceDaily, sameEditablePlan } from './core/trip-review.js';
 import { removedHTML, readPresenceForm, tripCostReviewHTML } from './trip-workbench.js';
-import './trip-workbench.css';
-import './service-orders.css';
 import { createServiceOrders } from './service-orders.js';
 import { mountEntityActivity } from './entity-activity.js';
 import {mountEntityActions,openEntityPanel,entityFieldValue} from './entity-actions.js';
@@ -48,19 +52,8 @@ import { mountEntityResponsibility } from './entity-responsibility.js';
 import { loadEntityPeople } from './entity-people.js';
 import { configureTripPlanStatus } from './trip-plan-status.js';
 import { createEntityTabs } from './entity-tabs.js';
-import './visual-system.css';
-import './entity-activity.css';
-import './entity-pages.css';
-import './operations-design.css';
 import { installOperationsUI } from './operations-ui.js';
-import './workspace-ui.css';
-import './customer-page.css';
-import './maintenance-plan.css';
 import {renderCatalogTable} from './catalog-table.js';
-import './catalog-table.css';
-import './review-workspaces.css';
-import './unified-journal.css';
-import './ui/application-design-system.css';
 import {installApplicationDesignSystem} from './ui/application-design-system.js';
 import {metaDate,metaPeriod,crewLabel,metadataList,rememberNumbers,requestLabel,tripLabel} from './workflow-meta.js';
 import {frameGpsResolutionPrompt,restoreGpsResolutionPrompt,framePresenceWorkspace,installWorkspaceStructure,presentRequestWorkspace,setOverviewState,setOverviewSecondary,setCatalogWorkspace,setSettingsWorkspace,presentDispatcherSection} from './workspace-ui.js';
@@ -73,9 +66,6 @@ import {mountRoadAccounting} from './journal-road-accounting.js';
 import {readRoadModel} from './journal-road.js';
 import {mountEntityFinance} from './scoped-finance.js';
 import {wireKanbanDrag as wireKanban} from './kanban-drag.js';
-import './scoped-finance.css';
-import './workflow-related-table.css';
-import './payment-terms.css';
 import { dashboardSummaryHTML } from './dashboard-summary.js';
 import { createNotifications, loadNotificationDecisions } from './notifications.js';
 import { installEngineerPickers } from './engineer-picker.js';
@@ -89,11 +79,6 @@ import { createReferenceDirectory } from './reference-directory.js';
 import { flushQueueItems, assertReplayableJobSnapshot } from './core/offline-queue.js';
 import { pendingJobState, queuedJobDraftIssue } from './core/offline-job.js';
 import {createPlannerWorkspace} from './planner-workspace.js';
-import './planner-workspace.css';
-import './planner-approved.css';
-import './planner-integration.css';
-import './mockup-v65.css';
-import './journal-settlement.css';
 
 installEngineerPickers();
 
@@ -264,7 +249,7 @@ let sb=null, session=null, role=null, profile=null;
 let clients=[], eqByClient={}, catalog=[];
 let pendingLatLng=null, addModeOn=false, editId=null;
 let eqClientId=null, eqEditId=null;
-let eqModels=[], emEditId=null;
+let eqModels=[];
 let theme={mode:'dark',accent:'#ffe100'};
 
 // ---------- theme ----------
@@ -2002,68 +1987,28 @@ $('geoOpen').onclick=()=>{ const box=$('geoBox'); box.hidden=!box.hidden; $('geo
 // обработчик один — по классу, а не по идентификатору.
 document.querySelectorAll('.js-point-create').forEach(b=>b.onclick=()=>{ resetForm(); openPointModal(); });
 function toggleAdd(on){ addModeOn=on; $('addMode').classList.toggle('active',on); $('modeTag').classList.toggle('on',on); $('addHint').style.display=on?'block':'none'; map.getContainer().style.cursor=on?'crosshair':''; }
-// Кружок на карте только показывает объезд. Правят его в панели «Маршрут»:
-// три кнопки в каждой всплывашке — это тот же орган в двух местах, и они
-// неизбежно разъедутся.
-// Объезды общие для всей компании. Временное перекрытие (ремонт моста)
-// получает срок: после него объезд перестаёт влиять на маршруты, но остаётся
-// в списке, пока его не уберут.
-function avoidActive(z,today=todayISO()){ return !z.until||z.until>=today; }
-function activeAvoidZones(){ const today=todayISO(); return (appSettings.avoid_zones||[]).filter(z=>avoidActive(z,today)); }
-function renderAvoidZones(){ if(!avoidLayer) return; avoidLayer.clearLayers(); activeAvoidZones().forEach((z,i)=>{ const circ=L.circle([z.lat,z.lng],{radius:z.r||150,color:'#ef4444',fillColor:'#ef4444',fillOpacity:.12,weight:2,dashArray:'5 5'}); circ.bindPopup('<strong>Объезд '+(i+1)+'</strong> <span style="color:var(--ink-dim)">· '+(z.r||150)+' м</span><br><span style="color:var(--ink-faint);font-size:12px">радиус меняется в панели «Маршрут»</span>'); avoidLayer.addLayer(circ); }); }
-async function saveAvoidZones(){ try{ const {error}=await sb.from('settings').update({avoid_zones:appSettings.avoid_zones||[]}).eq('id',true); if(error) notify('Не удалось сохранить объезды: '+error.message,'err'); }catch(e){ notify('Не удалось сохранить объезды','err'); } }
-function addAvoidZone(ll){ if(!canWrite()) return; appSettings.avoid_zones=appSettings.avoid_zones||[]; appSettings.avoid_zones.push({id:'az'+Date.now().toString(36),lat:ll.lat,lng:ll.lng,r:150,by:personShort(session?.user?.id)||null,at:todayISO(),until:null}); saveAvoidZones(); renderAvoidZones(); renderAvoidList(); toggleAvoid(false); if(avoidAreaKm2()>180) notify('Объездов много (суммарно ~'+avoidAreaKm2().toFixed(0)+' км²). Сервер ORS может отклонить запрос — уменьши радиусы.','warn'); else showToast('Объезд добавлен'); }
-function avoidRadius(id,delta){ if(!canWrite()) return; const z=(appSettings.avoid_zones||[]).find(x=>x.id===id); if(!z) return; z.r=Math.max(50,Math.min(3000,(z.r||150)+delta)); saveAvoidZones(); renderAvoidZones(); renderAvoidList(); }
-function avoidDel(id){ if(!canWrite()) return; appSettings.avoid_zones=(appSettings.avoid_zones||[]).filter(x=>x.id!==id); saveAvoidZones(); renderAvoidZones(); renderAvoidList(); map.closePopup(); }
-function avoidPolygons(){ const zs=activeAvoidZones(); if(!zs.length||typeof turf==='undefined') return null; const coords=[]; zs.forEach(z=>{ try{ const c=turf.circle([z.lng,z.lat],(z.r||150)/1000,{units:'kilometers',steps:20}); if(c&&c.geometry) coords.push(c.geometry.coordinates); }catch(e){} }); return coords.length?{type:'MultiPolygon',coordinates:coords}:null; }
-// Постановка объезда — ОДИНОЧНОЕ действие, а не режим.
-//
-// Раньше это был флажок: включил — и каждый клик по карте ставил «кирпич»,
-// пока не вспомнишь выключить. Забытый режим ставил их пачками, а каждый
-// лишний объезд удорожает расчёт у ORS (полигоны уходят в запрос) и может
-// вовсе завалить его по площади. Теперь: нажал «отметить», ткнул в одно
-// место — режим сам погас.
-function toggleAvoid(on){
-  avoidModeOn=on;
-  const h=$('avoidHint'); if(h) h.style.display=on?'block':'none';
-  const b=$('avoidAdd'); if(b){ b.classList.toggle('active',on); b.textContent=on?'Отмена':'+ Отметить на карте'; }
-  if(on&&addModeOn) toggleAdd(false);
-  if(on&&wpModeOn){ wpModeOn=false; const w=$('rWpMode'); if(w) w.classList.remove('active'); }
-  map.getContainer().style.cursor=on?'crosshair':'';
-}
-if($('avoidAdd')) $('avoidAdd').onclick=()=>toggleAvoid(!avoidModeOn);
-
-// Список объездов в панели. Радиус меняется здесь же, а не во всплывашке
-// на карте: чтобы попасть в неё, надо сперва найти кружок глазами.
-function renderAvoidList(){
-  const box=$('avoidList'); const n=(appSettings.avoid_zones||[]).length, active=activeAvoidZones().length;
-  const cnt=$('avoidN'); if(cnt) cnt.textContent=active?String(active):'';
-  const chip=$('chipAvoid'); if(chip) chip.classList.toggle('has',n>0);
-  if(!box) return;
-  if(!n){ box.innerHTML='<div class="hint" style="margin:0">Объездов нет. Маршрут пойдёт как проложит роутер. Отмеченный объезд действует для всех маршрутов компании.</div>'; return; }
-  const today=todayISO();
-  box.innerHTML='<p class="hint avoid-scope">Объезды действуют для всех маршрутов компании.</p>'+(appSettings.avoid_zones||[]).map((z,i)=>{
-    const on=avoidActive(z,today), who=[z.by,z.at?shortDate(z.at):''].filter(Boolean).join(' · ');
-    return '<div class="avrow'+(on?'':' expired')+'" data-az="'+esc(z.id)+'">'
-    +'<span class="nm">Объезд '+(i+1)+(on?'':' · истёк')+(who?'<small>'+esc(who)+'</small>':'')+'</span>'
-    +'<span class="r">'+(z.r||150)+' м</span>'
-    +'<span class="avstep"><button type="button" data-azr="'+esc(z.id)+'" data-d="-50" aria-label="Уменьшить радиус">−</button>'
-    +'<button type="button" data-azr="'+esc(z.id)+'" data-d="50" aria-label="Увеличить радиус">+</button></span>'
-    +'<label class="avuntil">до <input type="date" data-azu="'+esc(z.id)+'" value="'+esc(z.until||'')+'" aria-label="Объезд '+(i+1)+' действует до"></label>'
-    +'<button type="button" class="avx" data-azd="'+esc(z.id)+'" title="Убрать" aria-label="Убрать объезд '+(i+1)+'">×</button></div>'; }).join('');
-  const area=avoidAreaKm2();
-  if(area>180) box.innerHTML+='<div class="err">Суммарная площадь ~'+area.toFixed(0)+' км². Сервер маршрутов может отклонить запрос — уменьши радиусы.</div>';
-  box.querySelectorAll('[data-azr]').forEach(b=>b.onclick=()=>avoidRadius(b.dataset.azr,+b.dataset.d));
-  box.querySelectorAll('[data-azd]').forEach(b=>b.onclick=()=>avoidDel(b.dataset.azd));
-  box.querySelectorAll('[data-azu]').forEach(el=>el.onchange=()=>{ if(!canWrite()) return; const z=(appSettings.avoid_zones||[]).find(x=>x.id===el.dataset.azu); if(!z) return; z.until=el.value||null; saveAvoidZones(); renderAvoidZones(); renderAvoidList(); });
-  // Нажатие по строке — показать этот объезд на карте: иначе среди
-  // десятка кружков не понять, какой из них правишь.
-  box.querySelectorAll('[data-az]').forEach(r=>r.onclick=e=>{
-    if(e.target.closest('button,input,label')) return;
-    const z=(appSettings.avoid_zones||[]).find(x=>x.id===r.dataset.az); if(!z) return;
-    map.setView([z.lat,z.lng],Math.max(map.getZoom(),14));
-  });
-}
+// ---------- avoid zones (delegated to ./app/avoid-zones.js) ----------
+const avoidZones=createAvoidZones({
+  db:()=>sb,$,esc,
+  getZones:()=>appSettings.avoid_zones||[],
+  setZones:list=>{appSettings.avoid_zones=list;},
+  getAvoidMode:()=>avoidModeOn,
+  setAvoidMode:on=>{avoidModeOn=on;},
+  onEnableAvoidMode:()=>{if(addModeOn)toggleAdd(false);if(wpModeOn){wpModeOn=false;const w=$('rWpMode');if(w)w.classList.remove('active');}},
+  avoidLayer:()=>avoidLayer,leaflet:()=>L,map:()=>map,
+  turf:()=>typeof turf!=='undefined'?turf:null,
+  canWrite,todayISO,shortDate,personShort,userId:()=>session?.user?.id,
+  notify,showToast
+});
+avoidZones.bind();
+const activeAvoidZones=()=>avoidZones.active();
+const renderAvoidZones=()=>avoidZones.renderMap();
+const renderAvoidList=()=>avoidZones.renderList();
+const toggleAvoid=on=>avoidZones.toggle(on);
+const addAvoidZone=ll=>avoidZones.add(ll);
+const avoidPolygons=()=>avoidZones.polygons();
+const avoidHits=stops=>avoidZones.hits(stops);
+const avoidAreaKm2=()=>avoidZones.areaKm2();
 if($('layersBtn')) $('layersBtn').onclick=(e)=>{ e.stopPropagation();
   const p=$('layersPop'); if(!p) return; const on=p.classList.toggle('on');
   $('layersBtn').classList.toggle('on',on);
@@ -2328,48 +2273,25 @@ async function delEq(id){ const e=Object.values(eqByClient).flat().find(x=>x.id=
   undoToast('Техника удалена', async ()=>{ const {error:e2}=await sb.rpc('restore_deleted',{p_ts:data}); if(e2){ notify(e2.message,'err'); return; } await reloadEquip(); showToast('Восстановлено'); }); }
 async function reloadEquip(){ const { data }=await sb.from('equipment').select('*').is('deleted_at',null).order('created_at'); eqByClient={}; (data||[]).forEach(e=>{ (eqByClient[e.client_id]=eqByClient[e.client_id]||[]).push(e); }); await loadReadings(); renderEqList(); render(); customerPage.refresh?.(); refDir.renderCustomers?.(); }
 
-let eqModelsError=null;
-async function loadEqModels(){try{const {data,error}=await sb.from('equipment_models').select('*').order('manufacturer');if(error)throw error;eqModels=data||[];eqModelsError=null;populateEqModelSelect();}catch(e){eqModelsError=e;loadFail('модели техники',e);}
-  await loadMaintLevels();}
-// План ТО моделей: уровни по моточасам с работами и материалами.
+// ---------- equipment models & maintenance levels (delegated to ./app/equipment-models-admin.js) ----------
 let maintLevels={};
-async function loadMaintLevels(){ try{ const {data,error}=await sb.from('maintenance_levels').select('*').order('interval_hours'); if(error) throw error; maintLevels={}; (data||[]).forEach(l=>{ (maintLevels[l.model_id]=maintLevels[l.model_id]||[]).push(l); }); }catch(e){ maintLevels={}; console.warn('План ТО не загрузился:',e); } }
-function emLabel(m){ return ((m.manufacturer?m.manufacturer+' ':'')+m.model).trim(); }
-function populateEqModelSelect(){ const sel=$('eqModelId'); if(!sel) return; const cur=sel.value; sel.innerHTML='<option value="">— без модели из справочника —</option>'+eqModels.map(m=>'<option value="'+m.id+'">'+esc(emLabel(m))+'</option>').join(''); sel.value=cur; }
-function renderEqModels(){ const box=$('emList'); if(!box) return; if(!stockAdmin.list().length) void loadStockCatalog(); if(!catalog.length) void loadCatalog();if(eqModelsError){listLoadError(box,eqModelsError,async()=>{await loadEqModels();renderEqModels();});return;} const q=$('emSearch')?$('emSearch').value.trim().toLowerCase():'';
-  const manus=[...new Set(eqModels.map(m=>m.manufacturer).filter(Boolean))].sort();
-  const kinds=[...new Set(eqModels.map(m=>m.kind).filter(Boolean))].sort();
-  if($('emManuList')) $('emManuList').innerHTML=manus.map(x=>'<option value="'+esc(x)+'">').join('');
-  if($('emKindList')) $('emKindList').innerHTML=kinds.map(x=>'<option value="'+esc(x)+'">').join('');
-  const list=eqModels.filter(m=>!q||emLabel(m).toLowerCase().includes(q)||(m.kind||'').toLowerCase().includes(q));
-  renderCatalogTable(box,{label:'Модели техники',scope:role,rows:list,rowClass:'emrow',rowLabel:m=>emLabel(m),empty:eqModels.length?'По запросу ничего не найдено.':'Моделей пока нет. Добавьте первую модель.',columns:[
-    {key:'manufacturer',label:'Производитель',value:m=>m.manufacturer||null},
-    {key:'kind',label:'Тип техники',value:m=>m.kind||null},
-    {key:'model',label:'Модель',value:m=>m.model,render:m=>'<button type="button" class="catalog-record-link" data-emedit="'+esc(m.id)+'">'+esc(m.model)+'</button>'},
-    {key:'warranty',label:'Гарантия, мес',type:'number',value:m=>m.warranty_months},
-    {key:'service',label:'ТО, моточасы',type:'number',value:m=>maintLevels[m.id]?.length?Math.min(...maintLevels[m.id].map(l=>l.interval_hours)):m.service_interval_hours},
-    {key:'plan',label:'План ТО',value:m=>planSummary(maintLevels[m.id],m)||null,render:m=>{ const t=planSummary(maintLevels[m.id],m); return '<button type="button" class="catalog-record-link mp-open" data-emplan="'+esc(m.id)+'">'+(t?esc(t):'<span class="hint">задать план</span>')+'</button>'; }}
-  ],actions:[{attribute:'data-emedit',label:'Редактировать',run:editEqModel},{attribute:'data-emplan',label:'План ТО',run:id=>planEditor.open(eqModels.find(m=>m.id===id),document.activeElement)},{attribute:'data-emdel',label:'Удалить модель',danger:true,run:delEqModel}]}); }
-// План ТО модели: уровни заменяются целиком — удалённые удаляются, остальные пишутся по id.
-const planEditor=createMaintenancePlanEditor({esc,works:()=>catalog,stock:()=>stockAdmin.list(),levels:id=>maintLevels[id]||[],label:emLabel,confirm:confirmDialog,
-  save:async(modelId,levels)=>{
-    const before=maintLevels[modelId]||[],keep=new Set(levels.map(l=>l.id).filter(Boolean)),gone=before.filter(l=>!keep.has(l.id)).map(l=>l.id);
-    if(gone.length){ const {error}=await sb.from('maintenance_levels').delete().in('id',gone); if(error) throw error; }
-    for(const l of levels){ const rec={model_id:modelId,name:l.name,interval_hours:l.interval_hours,interval_months:l.interval_months,works:l.works,materials:l.materials,notes:l.notes,updated_at:new Date().toISOString()};
-      const {error}=l.id?await sb.from('maintenance_levels').update(rec).eq('id',l.id):await sb.from('maintenance_levels').insert(rec); if(error) throw error; }
-    await loadMaintLevels();
-  },
-  saved:()=>{ renderEqModels(); render(); customerPage.refresh(); showToast('План ТО сохранён'); }});
-
-function emReset(){ emEditId=null; $('emManu').value='';$('emKind').value='';$('emModel').value='';$('emWarr').value='';$('emInt').value='';$('emNotes').value='';$('emErr').textContent=''; $('emFormTitle').textContent='Добавить модель'; }
-$('emShowAdd').onclick=()=>{ emReset(); $('emForm').style.display=''; $('emManu').focus(); };
-$('emSave').onclick=async ()=>{ const model=$('emModel').value.trim(); if(!model){ $('emErr').textContent='Введи модель.'; return; } const rec={manufacturer:$('emManu').value.trim(),kind:$('emKind').value.trim(),model,warranty_months:parseInt($('emWarr').value)||0,service_interval_hours:+$('emInt').value||0,notes:$('emNotes').value.trim()};
-  let error; if(emEditId){ ({error}=await sb.from('equipment_models').update(rec).eq('id',emEditId)); } else { ({error}=await sb.from('equipment_models').insert(rec)); }
-  if(error){ $('emErr').textContent=error.message; return; } emReset(); $('emForm').style.display='none'; await loadEqModels(); renderEqModels(); showToast('Модель сохранена'); };
-$('emCancel').onclick=()=>{ emReset(); $('emForm').style.display='none'; }; if($('emSearch')) $('emSearch').oninput=renderEqModels;
-function editEqModel(id){ const m=eqModels.find(x=>x.id==id); if(!m) return; emEditId=id; $('emManu').value=m.manufacturer||'';$('emKind').value=m.kind||'';$('emModel').value=m.model||'';$('emWarr').value=m.warranty_months||'';$('emInt').value=m.service_interval_hours||'';$('emNotes').value=m.notes||''; $('emFormTitle').textContent='Правка модели'; $('emForm').style.display=''; }
-async function delEqModel(id){ if(!await confirmDialog('Удалить модель из справочника?',{danger:true,okText:'Удалить'})) return; const {error}=await sb.from('equipment_models').delete().eq('id',id); if(error){ notify(error.message,'err'); return; } await loadEqModels(); renderEqModels(); }
-function applyEqModel(){ const m=eqModels.find(x=>x.id==$('eqModelId').value); if(!m) return; if(!$('eqModel').value.trim()) $('eqModel').value=emLabel(m); const inst=$('eqInstalled').value; if(inst && (+m.warranty_months>0) && !$('eqWarranty').value){ const d=new Date(inst); d.setMonth(d.getMonth()+(+m.warranty_months)); if(!isNaN(d)) $('eqWarranty').value=d.toISOString().slice(0,10); } }
+const eqModelsAdmin=createEquipmentModelsAdmin({
+  db:()=>sb,$,esc,role:()=>role,
+  models:()=>eqModels,setModels:list=>{eqModels=list;},
+  maintLevels:()=>maintLevels,setMaintLevels:map=>{maintLevels=map;},
+  works:()=>catalog,stock:()=>stockAdmin.list(),
+  ensureRelatedCatalogs:()=>{if(!stockAdmin.list().length)void loadStockCatalog();if(!catalog.length)void loadCatalog();},
+  createMaintenancePlanEditor,planSummary,renderCatalogTable,
+  listLoadError,loadFail,confirmDialog,notify,showToast,
+  onPlanSaved:()=>{render();customerPage.refresh();showToast('План ТО сохранён');}
+});
+eqModelsAdmin.bind();
+const loadEqModels=()=>eqModelsAdmin.load();
+const loadMaintLevels=()=>eqModelsAdmin.loadMaintLevels();
+const renderEqModels=()=>eqModelsAdmin.render();
+const populateEqModelSelect=()=>eqModelsAdmin.populateSelect();
+const planEditor=eqModelsAdmin.planEditor;
+function applyEqModel(){ return eqModelsAdmin.applyToEquipForm(); }
 // ---------- catalog (delegated to ./app/work-catalog-admin.js) ----------
 const workCatalogAdmin=createWorkCatalogAdmin({
   db:()=>sb,$,esc,role:()=>role,currency:()=>appSettings.currency||'грн',
@@ -2515,66 +2437,13 @@ async function renderJobs(){ await ensureRefs(); renderJobChips();
   wireJobCards(box); wireKanbanDrag(box,dropJob,id=>{const j=jobs.find(j=>j.id===id);return !!j&&canWriteJob(j);},JOB_STATUS_ORDER.map(s=>[s,ST[s]])); await serviceOrders.attachJobs(box); }
 $('jobSearch').oninput=renderJobs; if($('jobEngFilter')) $('jobEngFilter').onchange=renderJobs; if($('mineDone')) $('mineDone').onchange=renderMine; $('jobAdd').onclick=()=>{ if(canWrite()) openJob(null); };
 
-// ── Корзина заявок и выездов ───────────────────────────────────────────
-// Обычное удаление остаётся мягким: запись сразу исчезает из рабочих
-// экранов, но семь дней доступна здесь. Окончательное удаление идёт через
-// SECURITY DEFINER RPC, чтобы каскад и проверка роли были едиными для UI и
-// автоматической серверной очистки.
-let trashKind='jobs';
-function trashLabel(row){
-  if(trashKind==='jobs') return (row.clients&&row.clients.name)||'Заявка без клиента';
-  const pts=(row.route_stops||[]).filter(s=>s&&s.name&&!['start','place','wp'].includes(s.type));
-  return pts.length?pts.map(s=>String(s.name).split(' · ')[0]).slice(0,2).join(', '):tripPeriod(row.date_from,row.date_to);
-}
-function trashMeta(row){
-  const left=trashDaysLeft(row.deleted_at), deleted=new Date(row.deleted_at);
-  const when=isNaN(deleted)?'':deleted.toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'});
-  const ttl=left===0?'будет удалено при ближайшей очистке':('осталось '+left+' '+plural(left,'день','дня','дней'));
-  if(trashKind==='jobs') return [row.equipment&&row.equipment.model,when,ttl].filter(Boolean).join(' · ');
-  return [tripPeriod(row.date_from,row.date_to),row.vehicle_label,when,ttl].filter(Boolean).join(' · ');
-}
-async function renderTrash(){
-  const box=$('trashList'), err=$('trashErr'); if(!box) return;
-  err.textContent=''; box.innerHTML='<div class="hint">Загружаю…</div>';
-  $('trashTitle').textContent=trashKind==='jobs'?'Корзина заявок':'Корзина выездов';
-  $('trashTabs').querySelectorAll('[data-trash-kind]').forEach(b=>b.classList.toggle('on',b.dataset.trashKind===trashKind));
-  let q=trashKind==='jobs'
-    ? sb.from('jobs').select('id,deleted_at,status,clients(name),equipment(model)').not('deleted_at','is',null)
-    : sb.from('trips').select('id,deleted_at,date_from,date_to,vehicle_label,route_stops').not('deleted_at','is',null);
-  const {data,error}=await q.order('deleted_at',{ascending:false});
-  if(error){ box.innerHTML=''; err.textContent=error.message; return; }
-  const rows=data||[];
-  box.innerHTML=rows.length?rows.map(r=>'<div class="trash-row"><div><div class="trash-name">'+esc(trashLabel(r))+'</div><div class="trash-meta">'+esc(trashMeta(r))+'</div></div><div class="trash-actions"><button class="btn sm" data-trash-restore="'+r.id+'">Восстановить</button><button class="btn sm red" data-trash-purge="'+r.id+'">Удалить навсегда</button></div></div>').join('')
-    : '<div class="hint">Корзина пуста.</div>';
-  box.querySelectorAll('[data-trash-restore]').forEach(b=>b.onclick=()=>restoreTrash(b.dataset.trashRestore));
-  box.querySelectorAll('[data-trash-purge]').forEach(b=>b.onclick=()=>purgeTrash(b.dataset.trashPurge));
-}
-async function openTrash(kind){ if(!canWrite()) return; trashKind=kind||'jobs'; $('trashOverlay').classList.add('on'); await renderTrash(); }
-async function restoreTrash(id){
-  const {error}=await sb.rpc('trash_restore',{p_kind:trashKind,p_id:id});
-  if(error){ $('trashErr').textContent=error.message; return; }
-  showToast(trashKind==='jobs'?'Заявка восстановлена':'Выезд восстановлен');
-  await renderTrash(); if(trashKind==='jobs') await renderJobs(); else await renderTrips();
-}
-async function purgeTrash(id){
-  if(!await confirmDialog('Удалить запись без возможности восстановления? Все связанные данные также будут удалены.',{danger:true,okText:'Удалить навсегда'})) return;
-  $('trashErr').textContent='';
-  if(trashKind==='jobs'){
-    const {data,error}=await sb.from('job_photos').select('path').eq('job_id',id);
-    if(error){ $('trashErr').textContent=error.message; return; }
-    const paths=(data||[]).map(x=>x.path).filter(Boolean);
-    if(paths.length){ const {error:storageError}=await sb.storage.from('job-photos').remove(paths);
-      if(storageError){ $('trashErr').textContent='Не удалось удалить файлы: '+storageError.message; return; } }
-  }
-  const {error}=await sb.rpc('trash_delete_forever',{p_kind:trashKind,p_id:id});
-  if(error){ $('trashErr').textContent=error.message; return; }
-  showToast('Удалено безвозвратно'); await renderTrash();
-}
-$('jobTrash').onclick=()=>openTrash('jobs');
-$('orderTrash').onclick=()=>openTrash('jobs');
-$('tripTrash').onclick=()=>openTrash('trips');
-$('trashClose').onclick=()=>$('trashOverlay').classList.remove('on');
-$('trashTabs').querySelectorAll('[data-trash-kind]').forEach(b=>b.onclick=()=>{ trashKind=b.dataset.trashKind; renderTrash(); });
+// ── Корзина заявок и выездов (delegated to ./app/trash-modal.js) ───────
+const trashModal=createTrashModal({
+  db:()=>sb,$,esc,canWrite,tripPeriod,trashDaysLeft,plural,
+  confirmDialog,showToast,renderJobs,renderTrips
+});
+trashModal.bind();
+const openTrash=kind=>trashModal.open(kind);
 // ── Лента внимания ──────────────────────────────────────────────────────────
 // Плоский список одинаковых строк не выглядит отсортированным: цвет полоски
 // у всех один, а приоритет закодирован числом, которое надо читать и
@@ -5277,131 +5146,16 @@ async function partSave(p){
   jobSaveState('не сохранено · загрузите полный состав запчастей и повторите сохранение','bad');
   return;
 }
-// ── Предложение правки ──────────────────────────────────────────────────
-// Подтверждённое инженер не меняет. Но и молчать ему нельзя: ошибка в часах
-// или в артикуле стоит денег. Предложение — письмо менеджеру, привязанное к
-// заявке и к строке, о которой речь.
-let fixTarget=null;
-function openFixModal(kind,row){
-  if(!jobEditId) return;
-  fixTarget={target:kind,target_id:(row&&row.id)||null,
-    label:kind==='part'?('запчасть «'+String((row&&row.name)||'').trim()+'»')
-      :(kind==='work'?'работы по заявке':'заявка')};
-  const el=$('fixWhat'); if(el) el.value='';
-  const t=$('fixSubj'); if(t) t.textContent=fixTarget.label;
-  $('fixOverlay').classList.add('on');
-}
-async function fixSend(){
-  const what=($('fixWhat')?$('fixWhat').value:'').trim();
-  if(!what){ notify('Напиши, что нужно изменить.','warn'); return; }
-  if(!fixTarget||!jobEditId) return;
-  try{
-    const {error}=await sb.from('job_change_requests').insert({
-      job_id:jobEditId,target:fixTarget.target,target_id:fixTarget.target_id,what:what});
-    if(error) throw error;
-    $('fixOverlay').classList.remove('on'); showToast('Отправлено менеджеру');
-    await loadFixes();
-  }catch(e){ notify('Не отправилось: '+((e&&e.message)||e),'err'); }
-}
-let jobFixes=[],jobFinanceVoidEvents=[],jobFinanceCorrectionLinks=[];
-async function loadFixes(){
-  jobFixes=[];jobFinanceVoidEvents=[];jobFinanceCorrectionLinks=[];
-  if(jobEditId){
-    try{
-      const {data}=await sb.from('job_change_requests').select('*')
-        .eq('job_id',jobEditId).order('created_at',{ascending:false});
-      jobFixes=data||[];
-    }catch(e){ jobFixes=[]; }
-    if(canWriteJob())try{
-      const {data,error}=await sb.from('request_finance_void_events')
-        .select('id,item_id,actor_id,reason,original_snapshot,created_at')
-        .eq('job_id',jobEditId).order('created_at',{ascending:false});
-      if(error)throw error;jobFinanceVoidEvents=data||[];
-      if(jobFinanceVoidEvents.length){
-        const {data:links,error:linkError}=await sb.from('request_finance_correction_links')
-          .select('event_id,replacement_item_id,actor_id,linked_at')
-          .in('event_id',jobFinanceVoidEvents.map(e=>e.id));
-        if(linkError)throw linkError;jobFinanceCorrectionLinks=links||[];
-      }
-    }catch(e){jobFinanceVoidEvents=[];}
-  }
-  renderFixes();if($('jobPendingDecisions')){const count=jobFixes.filter(x=>x.status==='open').length;$('jobPendingDecisions').hidden=!count;$('jobPendingDecisions').textContent='Ожидают согласования: '+count+' · открыть';}
-}
-function renderFixes(){
-  const box=$('jbFixes'); if(!box) return;
-  const card=$('jbFixCard');
-  const open=jobFixes.filter(f=>f.status==='open');
-  const show=canWriteJob()?jobFixes:open;
-  // Инженеру карточка нужна и пустой — когда правка ему уже закрыта, это
-  // единственный способ сказать, что в заявке ошибка.
-  const frozen=!canWriteJob()&&!!jobEditId&&(!canEditWorks()||!canEditParts());
-  if(card) card.style.display=(show.length||frozen||jobFinanceVoidEvents.length)?'':'none';
-  box.innerHTML='';
-  if(frozen){
-    const a=document.createElement('div'); a.className='fix-a';
-    a.innerHTML='<button class="btn sm ghost" id="jbFixNew">Предложить правку</button>';
-    box.appendChild(a);
-    const nb=$('jbFixNew'); if(nb) nb.onclick=()=>openFixModal('job',null);
-  }
-  show.slice(0,20).forEach(f=>{
-    const d=document.createElement('div'); d.className='fixrow'+(f.status!=='open'?' done':'');
-    d.innerHTML='<div class="fix-h"><span class="fix-who">'+esc(personName(f.created_by))+'</span>'
-      +'<span class="fix-d">'+esc(shortDate(String(f.created_at).slice(0,10)))+'</span>'
-      +(f.status==='open'?'':('<span class="fix-st">'+(f.status==='accepted'?'принято':'отклонено')+'</span>'))+'</div>'
-      +'<div class="fix-w">'+esc(f.what)+'</div>'
-      +((canWriteJob()&&f.status==='open')?('<div class="fix-a">'
-        +'<button class="btn sm amber" data-fok="'+f.id+'">Принято</button>'
-        +'<button class="btn sm ghost" data-fno="'+f.id+'">Отклонить</button></div>'):'');
-    box.appendChild(d);
-  });
-  jobFinanceVoidEvents.forEach(e=>{
-    const s=e.original_snapshot||{},d=document.createElement('div');d.className='fixrow done';
-    const eventLinks=jobFinanceCorrectionLinks.filter(l=>l.event_id===e.id);
-    const linkedIds=new Set(jobFinanceCorrectionLinks.map(l=>l.replacement_item_id));
-    const isWork=s.kind==='work';
-    const candidates=(isWork?curWorks:jobParts).filter(r=>{
-      const id=r.canonical_task_item_id;
-      return id&&!r.legacy_task_item_id&&!r.voided&&!linkedIds.has(id);
-    });
-    const qty=s.planned_qty??'—',unit=s.unit||'',money=s.kind==='material'
-      ? ' · цена '+Number(s.unit_price_snapshot||0).toLocaleString('ru-RU')+' · закупка '+Number(s.unit_cost_snapshot||0).toLocaleString('ru-RU')
-      : ' · выручка '+Number(s.financial_revenue_snapshot||0).toLocaleString('ru-RU')+' · себестоимость '+Number(s.financial_cost_snapshot||0).toLocaleString('ru-RU');
-    d.innerHTML='<div class="fix-h"><span class="fix-who">'+esc(personName(e.actor_id))+'</span><span class="fix-d">'+esc(String(e.created_at||'').slice(0,10))+'</span><span class="fix-st">аннулирована</span></div>'
-      +'<div class="fix-w">'+esc(s.title||'Финансовая строка')+' · '+esc(qty)+' '+esc(unit)+esc(money)+'</div><div class="hint">Причина: '+esc(e.reason)+'</div>'
-      +(eventLinks.length?eventLinks.map(l=>'<div class="hint">Связана замена: '+esc(replacementLabel(l.replacement_item_id))+'</div>').join(''):'')
-      +(canWriteJob()&&candidates.length?'<div class="fix-a"><button class="btn sm ghost" data-finance-correction="'+esc(e.id)+'">Связать замену</button></div>':'');
-    box.appendChild(d);
-  });
-  box.querySelectorAll('[data-fok]').forEach(b=>b.onclick=()=>fixDecide(b.dataset.fok,'accepted'));
-  box.querySelectorAll('[data-fno]').forEach(b=>b.onclick=()=>fixDecide(b.dataset.fno,'declined'));
-  box.querySelectorAll('[data-finance-correction]').forEach(b=>b.onclick=()=>linkFinanceCorrection(b.dataset.financeCorrection));
-}
-function replacementLabel(id){
-  const row=[...curWorks,...jobParts].find(r=>r.canonical_task_item_id===id);
-  return row?(row.name||row.title||'Строка')+' · '+String(id).slice(0,8):String(id).slice(0,8);
-}
-async function linkFinanceCorrection(eventId){
-  const ev=jobFinanceVoidEvents.find(e=>e.id===eventId);if(!ev||!canWriteJob())return;
-  const s=ev.original_snapshot||{},isWork=s.kind==='work',linked=new Set(jobFinanceCorrectionLinks.map(l=>l.replacement_item_id));
-  const options=(isWork?curWorks:jobParts).filter(r=>r.canonical_task_item_id&&!r.legacy_task_item_id&&!r.voided&&!linked.has(r.canonical_task_item_id))
-    .map(r=>({value:r.canonical_task_item_id,label:(r.name||r.title||'Строка')+' · '+String(r.canonical_task_item_id).slice(0,8)}));
-  if(!options.length)return;
-  const picked=await promptDialog('Связать исправленную строку',[{key:'replacement',label:'Новая строка того же типа',type:'select',options}],{okText:'Связать'});
-  if(!picked)return;
-  try{
-    const {error}=await sb.rpc('job_request_finance_link_correction',{p_event:eventId,p_replacement:picked.replacement});
-    if(error)throw error;await loadFixes();showToast('Замена связана с аннулированием');
-  }catch(e){notify('Не удалось связать замену: '+((e&&e.message)||e),'err');}
-}
-async function fixDecide(id,st){
-  if(!canWriteJob()) return;
-  try{
-    const {error}=await sb.from('job_change_requests')
-      .update({status:st,decided_by:session.user.id,decided_at:new Date().toISOString()}).eq('id',id);
-    if(error) throw error;
-    await loadFixes();
-  }catch(e){ notify('Не записалось: '+((e&&e.message)||e),'err'); }
-}
+// ── Предложение правки (delegated to ./app/change-requests-modal.js) ────
+const changeRequestsUI=createChangeRequestsUI({
+  db:()=>sb,$,esc,jobEditId:()=>jobEditId,userId:()=>session?.user?.id,
+  canWriteJob,canEditWorks,canEditParts,
+  curWorks:()=>curWorks,jobParts:()=>jobParts,
+  personName,shortDate,notify,showToast,promptDialog
+});
+changeRequestsUI.bind();
+const openFixModal=(kind,row)=>changeRequestsUI.open(kind,row);
+const loadFixes=()=>changeRequestsUI.load();
 
 
 // ---------- подпись заказчика (delegated to ./app/signature-pad.js) ----------
@@ -6563,36 +6317,18 @@ function renderSettings(){
   $('stDepotRad').value=(s.depot_radius_m==null?5000:s.depot_radius_m); $('stDepotMargin').value=(s.depot_exit_margin_m==null?300:s.depot_exit_margin_m); $('stDepotOut').value=(s.depot_outside_minutes==null?60:s.depot_outside_minutes);
   const dt=s.default_theme||{}; $('dtMode').value=dt.mode||'dark'; $('orsProxy').value=s.ors_proxy||''; $('stWarrDays').value=(s.repair_warranty_days==null?90:s.repair_warranty_days); $('stContact').value=s.contact_period_days||0;captureSettingsDraft();syncSettingsSavebar();
   renderProfiles(); renderVehicles(); renderUsersAdmin(); renderVersionLine(); }
-let profEditId=null;
-function tpProfiles(){ return appSettings.tariff_profiles||[]; }
-function renderProfiles(){ const box=$('tpList'); if(!box) return; const list=tpProfiles();
-  if(!list.length){ box.innerHTML='<div class="hint">Профилей нет. Добавь первый — например «Производство» (флажок гарантии) и «Клиент» (флажок платного).</div>'; return; }
-  box.innerHTML=list.map(p=>{ const wp=p.work_paid||{}, ww=p.work_warr||{}, rd=p.road||{}; const badges=(p.def_warranty?'<span class="pill warn">гарантия по умолч.</span>':'')+(p.def_paid?'<span class="pill good">платно по умолч.</span>':'');
-    return '<div class="card" style="padding: var(--sp-3);margin-top: var(--sp-3)"><h3 style="font-size: var(--fs-4)">'+esc(p.name||'—')+' '+badges+'</h3>'+
-      '<div class="meta">платно '+(+wp.rate||0)+'/ч · гарантия '+(+ww.rate||0)+'/ч · км '+(+rd.km_rate||0)+' · сутки '+(+rd.day_rate||0)+' · ночь '+(+rd.night_rate||0)+'</div>'+
-      '<div class="acts"><button class="btn sm" data-pedit="'+p.id+'">Редактировать</button><button class="btn sm ghost" data-pdel="'+p.id+'" title="Удалить">×</button></div></div>'; }).join('');
-  box.querySelectorAll('[data-pedit]').forEach(b=>b.onclick=()=>profileEdit(b.dataset.pedit));
-  box.querySelectorAll('[data-pdel]').forEach(b=>b.onclick=()=>profileDel(b.dataset.pdel)); }
-function profileResetForm(){ profEditId=null; if($('tpFormTitle')) $('tpFormTitle').textContent='Новый тариф'; if($('tpfSave')) $('tpfSave').textContent='Добавить тариф'; if($('tpfCancel')) $('tpfCancel').style.display='';
-  ['tpfName','tpfPaidRate','tpfWarrRate','tpfDepotRate','tpfKmRate','tpfDayRate','tpfNightRate','tpfReq'].forEach(id=>{ const el=$(id); if(el) el.value=''; });
-  if($('tpfDefWarr')) $('tpfDefWarr').checked=false; if($('tpfDefPaid')) $('tpfDefPaid').checked=false; if($('tpfErr')) $('tpfErr').textContent=''; }
-function profileEdit(id){ const p=tpProfiles().find(x=>x.id===id); if(!p) return; profEditId=id; $('tpFormTitle').textContent='Тариф: '+(p.name||''); $('tpfSave').textContent='Сохранить'; $('tpfCancel').style.display='';
-  const wp=p.work_paid||{}, ww=p.work_warr||{}, wd=p.work_depot||{}, rd=p.road||{}; const sv=(id,v)=>{ $(id).value=(v==null?'':v); };
-  sv('tpfName',p.name); sv('tpfPaidRate',wp.rate); sv('tpfWarrRate',ww.rate);sv('tpfDepotRate',wd.rate);
-  sv('tpfKmRate',rd.km_rate); sv('tpfDayRate',rd.day_rate); sv('tpfNightRate',rd.night_rate);
-  sv('tpfReq',p.requisites); $('tpfDefWarr').checked=!!p.def_warranty; $('tpfDefPaid').checked=!!p.def_paid; $('profOverlay').classList.add('on'); setTimeout(()=>{ try{ $('tpfName').focus(); }catch(e){} },40); }
-async function profileSave(){ const name=$('tpfName').value.trim(); if(!name){ $('tpfErr').textContent='Укажи название.'; return; }
-  const num=id=>{ const v=parseFloat($(id).value); return isNaN(v)?0:v; };
-  const prof={ id:profEditId||('tp'+Date.now().toString(36)), name, work_paid:{rate:num('tpfPaidRate')}, work_warr:{rate:num('tpfWarrRate')}, work_depot:{rate:num('tpfDepotRate')}, road:{km_rate:num('tpfKmRate'),day_rate:num('tpfDayRate'),night_rate:num('tpfNightRate')}, requisites:$('tpfReq').value.trim(), def_warranty:$('tpfDefWarr').checked, def_paid:$('tpfDefPaid').checked };
-  let list=tpProfiles().slice();
-  if(prof.def_warranty) list.forEach(x=>{ if(x.id!==prof.id) x.def_warranty=false; });
-  if(prof.def_paid) list.forEach(x=>{ if(x.id!==prof.id) x.def_paid=false; });
-  const i=list.findIndex(x=>x.id===prof.id); if(i>=0) list[i]=prof; else list.push(prof);
-  const {error}=await sb.from('settings').update({tariff_profiles:list}).eq('id',true); if(error){ $('tpfErr').textContent=error.message; return; }
-  appSettings.tariff_profiles=list; serviceOrders.invalidateCaches?.(); renderProfiles(); profileResetForm(); $('profOverlay').classList.remove('on'); showToast('Профиль сохранён'); }
-async function profileDel(id){ if(!await confirmDialog('Удалить профиль тарифа?',{danger:true,okText:'Удалить'})) return; const list=tpProfiles().filter(x=>x.id!==id); const {error}=await sb.from('settings').update({tariff_profiles:list}).eq('id',true); if(error){ notify(error.message,'err'); return; } appSettings.tariff_profiles=list; serviceOrders.invalidateCaches?.(); renderProfiles(); if(profEditId===id) profileResetForm(); }
-if($('tpfSave')) $('tpfSave').onclick=profileSave; if($('tpfCancel')) $('tpfCancel').onclick=()=>{ profileResetForm(); $('profOverlay').classList.remove('on'); };
-if($('profCreate')) $('profCreate').onclick=()=>{ profileResetForm(); $('profOverlay').classList.add('on'); setTimeout(()=>{ try{ $('tpfName').focus(); }catch(e){} },40); };
+// Delegated to ./app/tariff-profiles-admin.js
+const tariffProfilesAdmin=createTariffProfilesAdmin({
+  db:()=>sb,$,esc,
+  getProfiles:()=>appSettings.tariff_profiles||[],
+  setProfiles:list=>{appSettings.tariff_profiles=list;},
+  confirmDialog,notify,showToast,
+  onMutated:()=>serviceOrders.invalidateCaches?.()
+});
+tariffProfilesAdmin.bind();
+const tpProfiles=()=>appSettings.tariff_profiles||[];
+const renderProfiles=()=>tariffProfilesAdmin.render();
+const profileResetForm=()=>tariffProfilesAdmin.resetForm();
 function settingsNav(sec){
  if(role!=='admin')sec='theme';setSettingsWorkspace(sec);const parameter=['day','tariffs','gps','diagnostics'].includes(sec);
  document.querySelectorAll('#settingsNav .son').forEach(button=>{button.classList.toggle('on',button.dataset.sec===sec);button.setAttribute('aria-current',button.dataset.sec===sec?'page':'false');});
@@ -6605,42 +6341,13 @@ $('stSave').onclick=async ()=>{ if(role!=='admin')return; const invalid=document
   if(!hasDayStart) delete rec.day_start;
   const submittedValues=settingsDraftValues(),generation=settingsGeneration;$('stSave').disabled=true;$('stCancel').disabled=true;$('stStatus').textContent='Сохраняю…';let error;try{({error}=await sb.from('settings').update(rec).eq('id',true));}catch(e){error=e;}finally{$('stSave').disabled=false;$('stCancel').disabled=false;}if(error){ $('stStatus').innerHTML='<span class="err">'+esc(error.message)+'</span>'; return; } settingsParamsDirty=generation!==settingsGeneration;appSettings=Object.assign(appSettings,rec);$('stStatus').textContent=settingsParamsDirty?'Сохранён предыдущий вариант · новые изменения не сохранены':'';settingsBaseline=submittedValues;syncSettingsSavebar(); };
 $('dtSave').onclick=async ()=>{ if(role!=='admin')return; const dt={mode:$('dtMode').value,accent:'#ffe100'}; const {error}=await sb.from('settings').update({default_theme:dt}).eq('id',true); if(error){ $('dtStatus').innerHTML='<span class="err">'+esc(error.message)+'</span>'; return; } settingsThemeDirty=false;appSettings.default_theme=dt; $('dtStatus').innerHTML='<span class="ok">Сохранено</span>'; };
-async function renderUsersAdmin(){
-  const box=$('usersList');
-  const [profileResult,orgResult]=await Promise.all([
-    sb.from('profiles').select('id,full_name,role,active').order('full_name'),
-    sb.from('employee_org').select('profile_id,manager_id,job_title')
-  ]);
-  if(profileResult.error||orgResult.error){ box.innerHTML='<div class="err">'+esc((profileResult.error||orgResult.error).message)+'</div>'; return; }
-  profilesList=profileResult.data||[]; const orgByProfile=new Map((orgResult.data||[]).map(x=>[x.profile_id,x])); box.innerHTML='';
-  if(!profilesList.length){ box.innerHTML='<div class="empty">Учётных записей пока нет.</div>'; return; }
-  const roleLabel={admin:'админ',logist:'логист',engineer:'инженер'};
-  profilesList.forEach(p=>{ const org=orgByProfile.get(p.id)||{}; const d=document.createElement('div'); d.className='eqitem urow staff-row';
-    const managerOptions=profilesList.filter(m=>m.id!==p.id&&m.active).map(m=>'<option value="'+m.id+'">'+esc(m.full_name||roleLabel[m.role]||'Сотрудник')+'</option>').join('');
-    const inactiveManager=org.manager_id&&!profilesList.some(m=>m.id===org.manager_id&&m.active)
-      ?'<option value="'+org.manager_id+'" selected disabled>Текущий руководитель неактивен</option>':'';
-    d.innerHTML='<label class="staff-field"><span>Сотрудник'+(p.active?'':' · неактивен')+'</span><input type="text" value="'+esc(p.full_name||'')+'" data-un="'+p.id+'" placeholder="Имя" autocomplete="off"></label>'+
-      '<label class="staff-field"><span>Должность</span><input type="text" value="'+esc(org.job_title||'')+'" data-title="'+p.id+'" maxlength="120" placeholder="Например, старший инженер"></label>'+
-      '<label class="staff-field"><span>Прямой руководитель</span><select data-manager="'+p.id+'"><option value="">Без руководителя</option>'+inactiveManager+managerOptions+'</select></label>'+
-      '<label class="staff-field"><span>Роль в приложении</span><select data-ur="'+p.id+'"><option value="admin">админ</option><option value="logist">логист</option><option value="engineer">инженер</option></select></label>'+
-      '<div class="staff-save"><button class="btn sm" data-us="'+p.id+'">Сохранить</button></div>';
-    const fields=d.innerHTML;d.classList.add('workspace-person-row');d.innerHTML='<div class="workspace-person-summary"><div class="workspace-person-avatar" aria-hidden="true">'+esc(initials(p.full_name))+'</div><div><strong>'+esc(p.full_name||'Сотрудник')+'</strong><p class="hint">'+esc(org.job_title||'Должность не указана')+'</p></div><span class="design-status">'+esc(roleLabel[p.role]||p.role)+'</span></div><details class="workspace-person-editor"><summary data-user-edit="'+p.id+'">Изменить доступ и профиль</summary><div class="staff-form">'+fields+'</div></details>';
-    box.appendChild(d); d.querySelector('[data-ur]').value=p.role; d.querySelector('[data-manager]').value=org.manager_id||'';
-  });
-  box.querySelectorAll('[data-us]').forEach(b=>b.onclick=async ()=>{
-    const id=b.dataset.us,row=b.closest('.staff-row'),name=row.querySelector('[data-un]').value.trim(),r=row.querySelector('[data-ur]').value;
-    const title=row.querySelector('[data-title]').value.trim(),manager=row.querySelector('[data-manager]').value||null;
-    if(!name){ notify('Укажи имя сотрудника','warn'); row.querySelector('[data-un]').focus(); return; }
-    b.disabled=true;
-    const {error}=await sb.rpc('employee_org_save',{p_profile:id,p_full_name:name,p_role:r,p_job_title:title,p_manager:manager});
-    b.disabled=false;
-    if(error){ notify(error.message,'err'); return; }
-    const profile=profilesList.find(x=>x.id===id); if(profile){ profile.full_name=name; profile.role=r; }
-    orgByProfile.set(id,{profile_id:id,manager_id:manager,job_title:title});delete row.dataset.dirty;b.textContent='Сохранено';
-    setTimeout(()=>{ if(b.isConnected)b.textContent='Сохранить'; },1200);
-    if(id===session.user.id){ role=r; applyTabs(); }
-  });
-}
+// Delegated to ./app/users-admin.js
+const usersAdmin=createUsersAdmin({
+  db:()=>sb,$,esc,initials,profiles:()=>profilesList,setProfiles:list=>{profilesList=list;},
+  userId:()=>session?.user?.id,notify,
+  onSelfRoleChanged:r=>{role=r;applyTabs();}
+});
+const renderUsersAdmin=()=>usersAdmin.render();
 
 // ---------- пуш-уведомления ----------
 // Ключ публичный по определению: он и так уезжает в браузер каждого
@@ -6800,95 +6507,20 @@ let reschedByTrip={};
 let tripCache={};
 function getTrip(id){ return (trips||[]).find(x=>x.id==id) || tripCache[id] || null; }
 
-async function loadRescheds(){
-  try{
-    const { data, error }=await sb.from('trip_reschedules')
-      .select('*, profiles:req_by(full_name)').eq('status','pending');
-    if(error) throw error;
-    reschedByTrip={}; (data||[]).forEach(r=>reschedByTrip[r.trip_id]=r);
-  }catch(e){ reschedByTrip={}; loadFail('просьбы о переносе',e); }
-}
-
-let rsTripId=null;
-async function openReschedModal(tid){
-  const t=getTrip(tid); if(!t){ notify('Выезд не найден — обнови страницу.','err'); return; }
-  if(canWriteTrip(t)){
-    if(tripEditId!==tid||!document.querySelector('.view-trip.active'))await openTrip(tid);
-    if(tripEditId!==tid||!document.querySelector('.view-trip.active'))return;
-    const planDialog=openTripPlanFields();let hint=$('tripDateEditHint');if(!hint){hint=document.createElement('p');hint.id='tripDateEditHint';hint.className='hint';hint.setAttribute('role','status');$('tpFrom').closest('.row').before(hint);}hint.textContent='Измените даты, укажите причину и нажмите «'+(planDialog?'Сохранить изменения':'Сохранить план')+'». Периоды заданий и SLA заявки проверяются отдельно.';planDialog?.addEventListener('close',()=>hint.remove(),{once:true});$('tpFrom').scrollIntoView?.({block:'center'});$('tpFrom').focus({preventScroll:true});return;
-  }
-  rsTripId=tid;
-  const span=(t.date_from&&t.date_to)?((new Date(t.date_to)-new Date(t.date_from))/86400000+1):1;
-  $('reschedInfo').textContent='Сейчас: '+(t.date_from||'—')+(t.date_to&&t.date_to!==t.date_from?(' — '+t.date_to):'')+' · '+span+' дн.';
-  $('rsFrom').value=t.date_from||''; $('rsTo').value=''; $('rsReason').value=''; $('rsErr').textContent='';
-  $('rsWarn').textContent=(span>1)
-    ? 'Оставишь окончание пустым — выезд останется '+span+'-дневным, конец сдвинется сам.'
-    : '';
-  $('reschedOverlay').classList.add('on');
-}
-if($('rsCancel')) $('rsCancel').onclick=()=>$('reschedOverlay').classList.remove('on');
-if($('fixCancel')) $('fixCancel').onclick=()=>$('fixOverlay').classList.remove('on');
-if($('fixSend')) $('fixSend').onclick=fixSend;
-
-if($('rsSend')) $('rsSend').onclick=async ()=>{
-  const from=$('rsFrom').value; const to=$('rsTo').value||null;
-  if(!from){ $('rsErr').textContent='Задай новую дату начала.'; return; }
-  if(to && to<from){ $('rsErr').textContent='Окончание раньше начала.'; return; }
-  try{
-    const { data, error }=await sb.rpc('trip_reschedule_request',
-      {p_trip:rsTripId,p_from:from,p_to:to,p_reason:$('rsReason').value.trim()});
-    if(error) throw error;
-    if(data==='wrong_status'){ $('rsErr').textContent='Выезд уже начат — перенести нельзя.'; return; }
-    $('reschedOverlay').classList.remove('on');
-    showToast('Запрос на перенос отправлен менеджеру');
-    await loadRescheds(); if(plannerCur==='mine') renderMine();
-  }catch(e){ $('rsErr').textContent=e.message||String(e); }
-};
-
-async function reschedDecide(rid,ok){
-  // promptDialog отдаёт объект по ключам полей и null при отмене.
-  let note='';
-  if(!ok){
-    const res=await promptDialog('Отклонить перенос',[{key:'note',label:'Причина (можно пусто)',type:'textarea'}],{okText:'Отклонить'});
-    if(res===null) return;              // передумал — ничего не делаем
-    note=(res.note||'').trim();
-  }
-  try{
-    const { data, error }=await sb.rpc('trip_reschedule_decide',{p_req:rid,p_ok:ok,p_note:note||''});
-    if(error) throw error;
-    if(data==='already_decided'){ notify('Решение уже принято — обнови страницу.','err'); }
-    else showToast(ok?'Перенос утверждён':'Перенос отклонён');
-    await loadAll(); await loadRescheds();
-    if(plannerCur==='mine') renderMine(); else renderTripsView();
-  }catch(e){ notify('Ошибка: '+(e.message||e),'err'); }
-}
-
-async function reschedCancel(rid){
-  try{
-    const { error }=await sb.rpc('trip_reschedule_cancel',{p_req:rid});
-    if(error) throw error;
-    showToast('Просьба отозвана');
-    await loadRescheds(); if(plannerCur==='mine') renderMine();
-  }catch(e){ notify('Ошибка: '+(e.message||e),'err'); }
-}
-
-// Плашка висящего переноса в карточке выезда.
-function reschedBanner(t){
-  const r=reschedByTrip[t.id]; if(!r) return '';
-  const who=(r.profiles&&r.profiles.full_name)?r.profiles.full_name:'инженер';
-  const dates=esc(r.new_from)+((r.new_to&&r.new_to!==r.new_from)?(' — '+esc(r.new_to)):'');
-  let h='<div class="ds" style="border-left:3px solid var(--accent);padding-left: var(--sp-3);margin-top: var(--sp-3)">'+
-        '<b>⏳ Просьба перенести на '+dates+'</b>'+
-        (r.reason?('<br><span style="color:var(--ink-dim)">'+esc(r.reason)+'</span>'):'')+
-        '<br><span class="hint" style="margin: 0">'+esc(who)+'</span>';
-  if(canWriteTrip()){
-    h+='<div class="row" style="margin-top: var(--sp-3)"><button class="btn sm amber" data-rok="'+r.id+'">Утвердить</button>'+
-       '<button class="btn sm ghost" data-rno="'+r.id+'">Отклонить</button></div>';
-  } else {
-    h+='<div class="row" style="margin-top: var(--sp-3)"><button class="btn sm ghost" data-rcancel="'+r.id+'">Отозвать</button></div>';
-  }
-  return h+'</div>';
-}
+// Delegated to ./app/reschedule-modal.js
+const rescheduleUI=createRescheduleUI({
+  db:()=>sb,$,esc,byTrip:()=>reschedByTrip,setByTrip:m=>{reschedByTrip=m;},
+  getTrip,canWriteTrip,tripEditId:()=>tripEditId,openTrip,openTripPlanFields,
+  loadFail,notify,showToast,promptDialog,loadAll,
+  onAfterEngineerMutation:()=>{if(plannerCur==='mine')renderMine();},
+  onAfterDecision:()=>{if(plannerCur==='mine')renderMine();else renderTripsView();}
+});
+rescheduleUI.bind();
+const loadRescheds=()=>rescheduleUI.load();
+const openReschedModal=tid=>rescheduleUI.open(tid);
+const reschedDecide=(rid,ok)=>rescheduleUI.decide(rid,ok);
+const reschedCancel=rid=>rescheduleUI.cancel(rid);
+const reschedBanner=t=>rescheduleUI.banner(t);
 
 // ---------- стоянки -> факт-часы ----------
 // Факт-часы кэшируем на клиенте, а не храним в trips: единственный источник
@@ -8810,9 +8442,6 @@ async function optimizeOrder(){ if(rBusy) return; if(orsKeyMissing()){ orsMissin
     rBusy=false; updateRouteActions(); await doBuildRoute(); return;
   }catch(e){ $('rStatus').innerHTML='<span class="err">Ошибка оптимизации: '+esc(e.message||e)+'</span>'; } finally{ rBusy=false; updateRouteActions(); } }
 
-function avoidHits(stops){ const zs=activeAvoidZones(); if(!zs.length||typeof turf==='undefined') return []; const out=[];
-  stops.forEach(s=>{ zs.forEach(z=>{ try{ if(turf.distance([z.lng,z.lat],[s.lng,s.lat],{units:'kilometers'})*1000<=(z.r||150)) out.push(s.name||'точка'); }catch(e){} }); }); return [...new Set(out)]; }
-function avoidAreaKm2(){ return activeAvoidZones().reduce((a,z)=>a+Math.PI*Math.pow((z.r||150)/1000,2),0); }
 function orsErrMsg(status,t){ let msg=t; try{ const j=JSON.parse(t); if(j&&j.error) msg=(typeof j.error==='string')?j.error:(j.error.message||JSON.stringify(j.error)); }catch(e){}
   msg=String(msg||'').slice(0,180);
   if(status===429) return 'превышен лимит запросов ORS (на бесплатном ключе ~40 в минуту). Подожди минуту и повтори.';
