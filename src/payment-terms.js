@@ -146,7 +146,8 @@ export function mountPaymentCard({root,model,save,onOpen,onChange}){
  if(!view){root.innerHTML='';return;}
  const exceptions=paymentExceptions(model);
  const links=exceptions.map((row,index)=>`<button type="button" class="btn ghost" data-payment-exception="${index}">${esc(row.label)}</button>`).join('');
- const note=view.exception?`Свои условия · ${view.origin||'заданы в выезде'}`:view.origin||(view.scope==='job'?'Эти условия наследуют задания и выезды.':'');
+ const scopeDefault=view.scope==='job'?'заданы в заявке':view.scope==='order'?'заданы в задании':'заданы в выезде';
+ const note=view.exception?(view.origin&&!/^(?:Свои условия|Из заявки|Из задания)/i.test(view.origin)?`Свои условия · ${view.origin}`:`Свои условия · ${scopeDefault}`):view.origin||(view.scope==='job'?'Эти условия наследуют задания и выезды.':'');
  root.innerHTML=`<header class="payment-inline-head"><h3>Условия оплаты</h3>${view.editable?'<button type="button" class="btn ghost" data-payment-card-edit>Изменить условия</button>':''}</header>${readout(view)}
   ${note?`<p class="hint${view.exception?' payment-term-exception':''}">${esc(note)}</p>`:''}
   ${exceptions.length===1?`<div class="payment-exceptions"><strong>Исключение в условиях</strong>${links}</div>`:exceptions.length?`<details class="payment-exceptions"><summary>Исключения в условиях · ${exceptions.length}</summary>${links}</details>`:''}`;

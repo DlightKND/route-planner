@@ -42,8 +42,7 @@ html#dlight-ui[data-ui-system] .view.workflow-card :is(#requestContext) dd { fon
 
 /* Saved trip: the tasks tab is the linked-task table only. Plan fields open from «Изменить»,
    linking a task opens from ⋯, so their legacy inline blocks stay out of the reading flow. */
-.view-trip[data-saved-trip] .workflow-trip-edit:not([open]),
-.view-trip[data-saved-trip] #tpTaskPicker,
+.view-trip[data-saved-trip][data-editable-trip] .workflow-trip-edit:not([open]),
 .view-trip[data-saved-trip] #tripOrderParent { display:none!important; }
 .view-trip[data-saved-trip] .workflow-trip-edit[open] { margin-top:24px; }
 /* Saved task: planned composition opens from ⋯ («Плановые данные …»), not as a stray heading under the works. */

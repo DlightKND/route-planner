@@ -71,7 +71,6 @@ import './payment-terms.css';
 import { dashboardSummaryHTML } from './dashboard-summary.js';
 import { createNotifications, loadNotificationDecisions } from './notifications.js';
 import { installEngineerPickers } from './engineer-picker.js';
-installEngineerPickers();
 import { economicSnapshot } from './core/economic-snapshot.js';
 import { hasStableJobWorkIds } from './core/job-work-diff.js';
 import { mergePendingRequestFinance } from './core/request-finance-row.js';
@@ -86,11 +85,14 @@ import './planner-workspace.css';
 import './planner-approved.css';
 import './planner-integration.css';
 import './mockup-v65.css';
+import './journal-settlement.css';
+
+installEngineerPickers();
 
 const serviceOrders=createServiceOrders({db:()=>sb,canWrite,role:()=>role,profiles:()=>profilesList,userId:()=>session?.user?.id,ensureRefs,isPhone,wireDrag:wireKanbanDrag,notify,preparePhoto:shrinkImage,
- showBoard:()=>switchTab('planner','orders'),showOrder:()=>switchTab('order'),afterOrderResult:o=>afterOrderResult(o),onOrderViewChange:()=>routeSet(routeForView('order')),openJob,openTrip,openJournalTrip,cardOrigin,returnToCard,recordTripResult:(trip,job)=>recordEntityResult('trip',trip,job),canManageTrip:canWriteTrip,tripStatus:s=>ST_TRIP[s]||s,
+ showBoard:()=>switchTab('planner','orders'),showOrder:()=>switchTab('order'),afterOrderResult:o=>afterOrderResult(o),onAfterTransition:()=>notifications.refreshBadge(),onOrderViewChange:()=>routeSet(routeForView('order')),openJob,openTrip,openJournalTrip,cardOrigin,returnToCard,recordTripResult:(trip,job)=>recordEntityResult('trip',trip,job),canManageTrip:canWriteTrip,tripStatus:s=>ST_TRIP[s]||s,
  tripCostSummary:async orderId=>{const {data,error}=await sb.rpc('service_order_trip_cost_summary',{p_order:orderId});if(error)throw error;return data||[];},
- confirm:(message,options)=>confirmDialog(message,options),beforeOpen:async()=>await unassignedTracks.leave()&&await leaveSettingsEditor()&&await leaveTripEditor()&&await leaveJobEditor(),confirmLeave:async()=>{const ok=await confirmDialog('Выйти без сохранения изменений задания?',{title:'Несохранённое задание',okText:'Отменить изменения',cancelText:'Продолжить работу',danger:true});if(!ok)restoreCardRoute();return ok;},reason:async title=>(await promptDialog(title,[{key:'reason',label:'Причина',type:'textarea',required:!title.includes('можно оставить пустым')}],{okText:'Продолжить'}))?.reason??null});
+ confirm:(message,options)=>confirmDialog(message,options),beforeOpen:async()=>await plannerWorkspace.leave()&&await customerPage.leave()&&await unassignedTracks.leave()&&await leaveSettingsEditor()&&await leaveTripEditor()&&await leaveJobEditor(),confirmLeave:async()=>{const ok=await confirmDialog('Выйти без сохранения изменений задания?',{title:'Несохранённое задание',okText:'Отменить изменения',cancelText:'Продолжить работу',danger:true});if(!ok)restoreCardRoute();return ok;},reason:async title=>(await promptDialog(title,[{key:'reason',label:'Причина',type:'textarea',required:!title.includes('можно оставить пустым')}],{okText:'Продолжить'}))?.reason??null});
 serviceOrders.init();
 const notifications=createNotifications({loadDecisions:uid=>loadNotificationDecisions(sb,uid,profile?.role),db:()=>sb,userId:()=>session?.user?.id,host:()=>$('noticeHost'),badge:()=>$('noticeBadge'),onPush:()=>openPush(),onOpen:route=>{if(route)location.hash=route;},onError:message=>notify(message,'err')});
 function journalRecordRoute(id,{stopId,pane,roadId,returnStopId}={}){
@@ -131,7 +133,7 @@ const journalTrips=createJournalTrips({db:()=>sb,userId:()=>session?.user?.id,ro
  }
 });
 const unassignedTracks=createUnassignedTracks({tripReviews:journalTrips,showRecordMap:(id,meta)=>showRecordOnMap(id,{...meta,back:location.hash}),showTripMap:id=>showTripOnMap(id,{back:location.hash}),tripPoints:id=>tripPreviewPoints(id),db:()=>sb,userId:()=>session?.user?.id,role:()=>role,vehicles:()=>vehicles,people:()=>profilesList,
- onSource:(id,pane)=>routeSet('journal/record/'+id+(pane==='stops'?'':'/'+pane)),onExit:()=>plannerSub('trips'),onList:()=>routeSet('journal'),onRecord:(id,state)=>routeSet(journalRecordRoute(id,state)),period:()=>dashRanges.journal,leaflet:()=>L,makeTrackBase:()=>makeBase(baseKey())||makeBase('map-'+mapMode),
+ onSource:(id,pane)=>routeSet('journal/record/'+id+(pane==='settlement'?'':'/'+pane)),onExit:()=>plannerSub('trips'),onList:()=>routeSet('journal'),onRecord:(id,state)=>routeSet(journalRecordRoute(id,state)),period:()=>dashRanges.journal,leaflet:()=>L,makeTrackBase:()=>makeBase(baseKey())||makeBase('map-'+mapMode),
  ensureRefs:async()=>{await ensureRefs();await loadVehicles();},currency:()=>appSettings.currency||'грн',trackMaxSpeed:()=>appSettings.track_max_kmh,prompt:promptDialog,confirm:confirmDialog,notify,openTrip,applySupplement:applyGpsSupplement,
  reload:async()=>{await serviceOrders.attachJobs(document.createElement("div"));await renderFeedAgain();}});
 
@@ -144,7 +146,7 @@ const plannerWorkspace=createPlannerWorkspace({host:()=>document.getElementById(
  editTripRoute:async id=>{if(!await plannerWorkspace.leave())return;await showTripOnMap(id,{editing:true,back:'#/schedule'});},
  openEntity:async(kind,id)=>{if(!await plannerWorkspace.leave())return;if(kind==='order')return serviceOrders.open(id);if(kind==='request')return openJob(id);return openTrip(id);},
  createOrder:()=>serviceOrders.open(null),openResult:id=>serviceOrders.openResult(id),tripAction,
- openJournal:async(id,stopId)=>{if(!await plannerWorkspace.leave())return;await switchTab('planner','tracking');await unassignedTracks.openRecord(id,{stopId,pane:'stops'});},
+ openJournal:async(id,stopId)=>{if(!await plannerWorkspace.leave())return;await switchTab('planner','tracking');await unassignedTracks.openRecord(id,stopId?{stopId,pane:'stops'}:{pane:'settlement'});},
  transitionOrder:async(order,status)=>{const reason=delegatedOwnerIntervenes(order)?await askInterventionReason():'Изменение стадии из графика';if(reason===null)return;const {error}=await sb.rpc('service_order_transition',{p_id:order.id,p_expected:order.revision,p_status:status,p_reason:reason});if(error)throw error;},
  // Resolves a schedule overflow: the task end date moves to the day the work actually ends.
  saveOrderDeadline:async(order,date)=>{const {error}=await sb.rpc('service_order_organization_save',{p_id:order.id,p_expected:order.revision,p_date_from:order.date_from,p_date_to:date,p_engineer_ids:order.engineer_ids||[],p_lead_engineer:order.lead_engineer||null,p_reason:'Перенос срока из графика: работа не помещается в срок задания'});if(error)throw error;},
@@ -371,7 +373,7 @@ async function choosePersonalTheme(mode){
 $('modeDark').onclick=()=>choosePersonalTheme('dark');
 $('modeLight').onclick=()=>choosePersonalTheme('light');
 $('profileBtn').onclick=()=>openAccountProfile({profile,user:session.user,trigger:document.activeElement,
-  logout:logoutAccount,settings:()=>{switchTab('settings');settingsNav('theme');},
+  logout:logoutAccount,settings:async()=>{if(await switchTab('settings'))settingsNav('theme');},
   readOrg:async()=>{const {data,error}=await sb.rpc('account_org_read');if(error)throw error;return data;}});
 const SIGNATURE_CANCELLED=Symbol('signature-cancelled');
 const modalUI=installModalShell({
@@ -917,11 +919,12 @@ installMoreNavigation();
 function navSub(s){ return (s==='jobs'||s==='trips'||s==='orders'||s==='tracking')?'disp':s; }
 // URL живёт в hash, чтобы прямые ссылки работали и на GitHub Pages: серверу
 // не приходится знать маршруты SPA. Пароль/сессия в ссылку не попадают.
-let routeReady=false, routeApplying=false;
+let routeReady=false, routeApplying=false, lastRouteHash=null;
 function routeUrl(path){ return location.pathname+location.search+'#/'+String(path||'dash').replace(/^\/+/, ''); }
 function routeSet(path,replace){
   if(!routeReady||routeApplying) return;
   const hash='#/'+String(path||'dash').replace(/^\/+/,''), url=routeUrl(path);
+  lastRouteHash=hash;
   if(location.hash===hash) return;
   history[replace?'replaceState':'pushState'](null,'',url);
 }
@@ -934,6 +937,8 @@ function routeForView(name,sub){
   if(name==='customer'&&customerPage.currentId())return customerPage.path();
   if(name==='trip'&&tripEditId)return 'trip/'+encodeURIComponent(tripEditId)+(tripTabs.value==='overview'?'':'/'+tripTabs.value);
   if(name==='planner'){const section=sub==='disp'?dispCur:(sub||(plannerCur==='trips'&&dispCur==='tracking'?'tracking':plannerCur));return section==='tracking'?'journal':'planner/'+section;}
+  if(name==='catalog')return 'catalog/'+(catCur||'customers');
+  if(name==='settings'){const sec=document.querySelector('#settingsNav .son.on')?.dataset.sec;return sec?'settings/'+sec:'settings';}
   return name;
 }
 async function routeTrip(id){
@@ -944,41 +949,51 @@ async function routeTrip(id){
   catch(e){ loadFail('выезд по ссылке',e); }
   return null;
 }
-async function applyRoute(){
+async function leaveMapRouteEditor(){
+  if(!document.querySelector('.view-map.active')||!plannerRouteDirty)return true;
+  if(!await confirmDialog('На карте есть несохранённый маршрут. Выйти без сохранения?',{title:'Несохранённый маршрут',okText:'Отменить изменения',cancelText:'Продолжить работу',danger:true})){restoreCardRoute();return false;}
+  plannerRouteDirty=false;return true;
+}
+async function applyRoute(ev){
   if(!routeReady||routeApplying) return;
+  if(ev&&lastRouteHash!==null&&location.hash===lastRouteHash) return;
   routeApplying=true;
   try{
     const raw=location.hash.replace(/^#\/?/,'');
     const p=raw.split('/').filter(Boolean).map(x=>{ try{ return decodeURIComponent(x); }catch(e){ return x; } });
     const active=document.querySelector('.view.active');
-    if(p[0]==='job'&&p[1]===jobEditId&&active?.matches('.view-job')){configureRequestTabs(true,p[2]);return;}
-    if(p[0]==='trip'&&p[1]===tripEditId&&p[2]!=='map'&&active?.matches('.view-trip')){setTripPane(p[2]||'overview');return;}
-    if(p[0]==='order'&&p[1]===serviceOrders.currentId()&&active?.matches('.view-order')){serviceOrders.selectPane(p[2],p[3]);return;}
-    if(p[0]==='customer'&&p[1]===customerPage.currentId()&&active?.matches('.view-customer')){customerPage.selectPane(p[2]);return;}
-    if(!await leaveSettingsEditor()||!await leaveJobEditor())return;
+    if(p[0]==='job'&&p[1]===jobEditId&&active?.matches('.view-job')){configureRequestTabs(true,p[2]);lastRouteHash=location.hash;return;}
+    if(p[0]==='trip'&&p[1]===tripEditId&&p[2]!=='map'&&p[2]!=='presence'&&active?.matches('.view-trip')){setTripPane(p[2]||'overview');lastRouteHash=location.hash;return;}
+    if(p[0]==='order'&&p[1]===serviceOrders.currentId()&&active?.matches('.view-order')){serviceOrders.selectPane(p[2],p[3]);lastRouteHash=location.hash;return;}
+    if(p[0]==='customer'&&p[1]===customerPage.currentId()&&active?.matches('.view-customer')){customerPage.selectPane(p[2]);lastRouteHash=location.hash;return;}
+    if(!await leaveSettingsEditor()||!await leaveJobEditor()||!await leaveTripEditor()||!await serviceOrders.leave()||!await customerPage.leave()||!await plannerWorkspace.leave()||!await unassignedTracks.leave()||!await leaveMapRouteEditor())return;
     if(!p.length){ const name='schedule', sub=null;
-      await switchTab(name,sub); history.replaceState(null,'',routeUrl(routeForView(name,sub))); return; }
-    if(p[0]==='journal'){await switchTab('planner','tracking');if(p[1]==='trip'&&p[2]){const stopId=['stop','route'].includes(p[3])&&p[4]!=='section'?p[4]:null;const roadId=p[3]==='route'&&p[4]==='section'?p[5]:null;const pane=['stops','route','documents'].includes(p[3])?p[3]:p[3]==='stop'?'stops':'settlement';await unassignedTracks.openRecord(p[2],{stopId,roadId,pane});}else if(p[1]==='record'&&p[2])await unassignedTracks.openSource(p[2],{pane:['route','documents'].includes(p[3])?p[3]:'stops'});else await unassignedTracks.showList();return;}
-    if(p[0]==='order'&&p[1]){await serviceOrders.open(p[1],null,{pane:p[2],trip:p[3]});return;}
-    if(p[0]==='customer'&&p[1]){ if(!canWrite()){ notify('Страница клиента доступна диспетчеру.','warn'); await switchTab('schedule'); return; } await customerPage.open(p[1],{pane:p[2]}); return; }
+      await switchTab(name,sub); const u=routeUrl(routeForView(name,sub)); history.replaceState(null,'',u); lastRouteHash=location.hash; return; }
+    if(p[0]==='journal'){await switchTab('planner','tracking');if(p[1]==='trip'&&p[2]){const stopId=['stop','route'].includes(p[3])&&p[4]!=='section'?p[4]:null;const roadId=p[3]==='route'&&p[4]==='section'?p[5]:null;const pane=['stops','route','documents'].includes(p[3])?p[3]:p[3]==='stop'?'stops':'settlement';await unassignedTracks.openRecord(p[2],{stopId,roadId,pane});}else if(p[1]==='record'&&p[2])await unassignedTracks.openSource(p[2],{pane:['stops','route','documents'].includes(p[3])?p[3]:'settlement'});else await unassignedTracks.showList();lastRouteHash=location.hash;return;}
+    if(p[0]==='order'&&p[1]){await serviceOrders.open(p[1],null,{pane:p[2],trip:p[3]});lastRouteHash=location.hash;return;}
+    if(p[0]==='customer'&&p[1]){ if(!canWrite()){ notify('Страница клиента доступна диспетчеру.','warn'); await switchTab('schedule'); lastRouteHash=location.hash; return; } await customerPage.open(p[1],{pane:p[2]}); lastRouteHash=location.hash; return; }
     if(p[0]==='job'&&p[1]){
       const j=await fetchJobFull(p[1]);
-      if(!j){ notify('Заявка по ссылке не найдена.','warn'); switchTab('planner','jobs'); return; }
+      if(!j){ notify('Заявка по ссылке не найдена.','warn'); await switchTab('planner','jobs'); lastRouteHash=location.hash; return; }
       if(!jobs.some(x=>x.id===j.id)) jobs.push(j);
-      await openJob(p[1],null,null,{pane:p[2]}); return;
+      await openJob(p[1],null,null,{pane:p[2]}); lastRouteHash=location.hash; return;
     }
     if(p[0]==='trip'&&p[1]){
       const t=await routeTrip(p[1]);
-      if(!t){ notify('Выезд по ссылке не найден.','warn'); switchTab('planner','trips'); return; }
-      if(p[2]==='map') await showTripOnMap(p[1],{editing:p[3]==='edit'}); else await openTrip(p[1],{pane:p[2]});
-      return;
+      if(!t){ notify('Выезд по ссылке не найден.','warn'); await switchTab('planner','trips'); lastRouteHash=location.hash; return; }
+      if(p[2]==='presence') await openJournalTrip(p[1]);
+      else if(p[2]==='map') await showTripOnMap(p[1],{editing:p[3]==='edit'});
+      else await openTrip(p[1],{pane:p[2]});
+      lastRouteHash=location.hash; return;
     }
-    if(p[0]==='planner'&&['mine','jobs','trips','orders','tracking'].includes(p[1])){ await switchTab('planner',p[1]==='trips'&&p[2]==='tracking'?'tracking':p[1]); return; }
-    if(p[0]==='dash'&&role==='engineer'){await switchTab('planner','mine');return;}
-    if(['schedule','dash','map','catalog','settings','notifications'].includes(p[0])){ await switchTab(p[0]); return; }
+    if(p[0]==='planner'&&['mine','jobs','trips','orders','tracking'].includes(p[1])){ await switchTab('planner',p[1]==='trips'&&p[2]==='tracking'?'tracking':p[1]); lastRouteHash=location.hash; return; }
+    if(p[0]==='dash'&&role==='engineer'){await switchTab('planner','mine');lastRouteHash=location.hash;return;}
+    if(p[0]==='catalog'){ if(await switchTab('catalog')){ if(p[1]&&CAT_SECTIONS[p[1]])catSub(p[1]); } lastRouteHash=location.hash; return; }
+    if(p[0]==='settings'){ if(await switchTab('settings')){ if(p[1])settingsNav(p[1]); } lastRouteHash=location.hash; return; }
+    if(['schedule','dash','map','notifications'].includes(p[0])){ await switchTab(p[0]); lastRouteHash=location.hash; return; }
     notify('Ссылка не распознана. Открыта сводка.','warn');
     const name='schedule', sub=null;
-    await switchTab(name,sub); history.replaceState(null,'',routeUrl(routeForView(name,sub)));
+    await switchTab(name,sub); history.replaceState(null,'',routeUrl(routeForView(name,sub))); lastRouteHash=location.hash;
   } finally { routeApplying=false; }
 }
 window.addEventListener('popstate',applyRoute);
@@ -1005,7 +1020,8 @@ function cardOrigin(){
  if(name==='job')return {name,id:jobEditId,pane:requestTabs.value};
  if(name==='trip')return {name,id:tripEditId,pane:tripTabs.value,resultRequest:tripResultRequest};
  if(name==='order')return {name,...serviceOrders.cardLocation()};
- return {name,sub:name==='planner'?plannerCur:null};
+ if(name==='planner')return {name,sub:typeof dispCur!=='undefined'&&dispCur==='tracking'?'tracking':plannerCur};
+ return {name,sub:null};
 }
 async function returnToCard(origin){
  if(origin.name==='gpsRecord'){await switchTab('planner','tracking');return unassignedTracks.openSource(origin.id);}
@@ -1014,17 +1030,22 @@ async function returnToCard(origin){
  if(origin.name==='trip'&&origin.id)return openTrip(origin.id,{pane:origin.pane,resultRequest:origin.resultRequest,returning:true});
  return switchTab(origin.name,origin.sub);
 }
-async function switchTab(name, sub,{writeRoute=true}={}){ if(!tabAllowed(name)) return;
+async function switchTab(name, sub,{writeRoute=true}={}){ if(!tabAllowed(name)) return false;
   if(name!=='map'&&trackView) exitTrackView();
-  if(name!=='schedule'&&document.querySelector('.view-schedule.active')&&!await plannerWorkspace.leave())return;
-  if(document.querySelector('.view-planner.active')&&dispCur==='tracking'&&(name!=='planner'||sub&&sub!=='tracking')&&!await unassignedTracks.leave())return;
-  if(document.querySelector('.view-settings.active')&&(settingsParamsDirty||settingsThemeDirty||document.querySelector('.staff-row[data-dirty]'))&&!await leaveSettingsEditor())return;
+  if(name!=='map'&&!await leaveMapRouteEditor())return false;
+  if(name!=='schedule'&&document.querySelector('.view-schedule.active')&&!await plannerWorkspace.leave())return false;
+  if(document.querySelector('.view-planner.active')&&dispCur==='tracking'&&(name!=='planner'||sub&&sub!=='tracking')&&!await unassignedTracks.leave())return false;
+  if(document.querySelector('.view-settings.active')&&(settingsParamsDirty||settingsThemeDirty||document.querySelector('.staff-row[data-dirty]'))&&!await leaveSettingsEditor())return false;
   if(name!=='job'&&document.querySelector('.view-job.active')&&(jobEditorDirty||jobSaveT||jobSaveFlight||Object.keys(partT).length)){
-    if(!jobLeavePending){jobLeavePending=true;leaveJobEditor().then(ok=>{jobLeavePending=false;if(ok)switchTab(name,sub);}).catch(e=>{jobLeavePending=false;notify(e.message||String(e),'err');});}return;
+    if(jobLeavePending)return false;
+    jobLeavePending=true;
+    let ok=false;
+    try{ok=await leaveJobEditor();}catch(e){notify(e.message||String(e),'err');}finally{jobLeavePending=false;}
+    if(!ok)return false;
   }
-  if(name!=='order'&&serviceOrders.isDirty()&&!await serviceOrders.leave())return;
-  if(name!=='customer'&&customerPage.isDirty()&&!await customerPage.leave())return;
-  if(name!=='trip'&&document.querySelector('.view-trip.active')&&(tripPlanDirty||tripPresenceDirty)&&!await leaveTripEditor())return;
+  if(name!=='order'&&serviceOrders.isDirty()&&!await serviceOrders.leave())return false;
+  if(name!=='customer'&&customerPage.isDirty()&&!await customerPage.leave())return false;
+  if(name!=='trip'&&document.querySelector('.view-trip.active')&&(tripPlanDirty||tripPresenceDirty)&&!await leaveTripEditor())return false;
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===name));
   document.querySelectorAll('.nav-i[data-tab]').forEach(t=>{
     const hit = t.dataset.tab===name && (!t.dataset.sub || t.dataset.sub===navSub(sub||plannerCur));
@@ -1047,7 +1068,7 @@ async function switchTab(name, sub,{writeRoute=true}={}){ if(!tabAllowed(name)) 
   // Клик по «Диспетчеру» возвращает в тот подраздел, где человек был
   // в прошлый раз: уводить его каждый раз на «Заявки» значило бы терять
   // место в работе на ровном месте.
-  if(name==='planner') await plannerSub(sub==='disp'?dispCur:(sub||plannerCur));
+  if(name==='planner') await plannerSub(sub==='disp'?dispCur:(sub||(plannerCur==='trips'&&dispCur==='tracking'?'tracking':plannerCur)));
   $('pushBtn')?.classList.toggle('active',name==='notifications');
   if(name==='notifications')notifications.open();
   if(name==='dash') renderDashboard(); if(name==='settings') renderSettings();
@@ -1085,6 +1106,7 @@ const customerPage=createCustomerPage({db:()=>sb,esc,$,renderCatalogTable,
 let catCur='customers';
 const CAT_SECTIONS={customers:['catCustomers','Клиенты'],models:['catModels','Модели техники'],works:['catWorks','Работы'],materials:['catMaterials','Материалы и цены']};
 function catSub(name){ if(!CAT_SECTIONS[name]) name='customers'; catCur=name; setCatalogWorkspace(name); if($('catalogTitle'))$('catalogTitle').textContent=CAT_SECTIONS[name][1]; document.querySelectorAll('.view-catalog .subtab').forEach(t=>{t.classList.toggle('active',t.dataset.csub===name);t.setAttribute('aria-pressed',String(t.dataset.csub===name));}); for(const [key,[id]] of Object.entries(CAT_SECTIONS)) if($(id)) $(id).style.display=key===name?'':'none';
+  if(document.querySelector('.view-catalog.active')) routeSet('catalog/'+name);
   if(name==='works') renderCatalog(); else if(name==='models') renderEqModels(); else if(name==='materials') renderStockCatalog(); else refDir.renderCustomers(); }
 document.querySelectorAll('.view-catalog .subtab').forEach(t=>t.onclick=()=>catSub(t.dataset.csub));
 let plannerCur='jobs';
@@ -2205,7 +2227,7 @@ async function addReading(eqId){ const e=(eqByClient[eqClientId]||[]).find(x=>x.
   await reloadEquip(); showToast('Замер записан'); }
 // Заявка на ТО: новая заявка с этой техникой и работой «ТО» из каталога.
 // Задание из неё создаётся обычным путём — в ленте «Задания» или в заявке.
-async function newMaintenanceJob(cid,eid){ if(!canWriteJob()) return; $('eqOverlay').classList.remove('on'); map.closePopup();
+async function newMaintenanceJob(cid,eid){ if(!canWrite()) return; $('eqOverlay').classList.remove('on'); map.closePopup();
   await openJob(null,cid,eid); const e=(eqByClient[cid]||[]).find(x=>x.id===eid);
   // Есть план ТО — работы и материалы уровня, который наступает.
   const lvl=e?eqService(e)?.level:null;
@@ -2248,6 +2270,7 @@ window.recordServiceDialog=recordServiceDialog;
 // Отчёт по заданию с работой «ТО» принят или передан — сразу просим моточасы,
 // чтобы следующее ТО считалось от них.
 async function afterOrderResult(o){
+  notifications.refreshBadge();
   try{
     const items=(o?.service_order_items||[]).filter(i=>i.kind==='work'&&!i.request_finance_void_event_id);
     const maint=items.some(i=>catalog.find(w=>w.id===i.work_catalog_id)?.is_maintenance||/(^|\s)ТО(\b|-|\s|$)/.test(String(i.title||'')));
@@ -2300,7 +2323,7 @@ async function delEq(id){ const e=Object.values(eqByClient).flat().find(x=>x.id=
   const { data, error }=await sb.rpc('soft_delete_equipment',{p_id:id}); if(error){ notify('Ошибка: '+error.message,'err'); return; }
   await reloadEquip();
   undoToast('Техника удалена', async ()=>{ const {error:e2}=await sb.rpc('restore_deleted',{p_ts:data}); if(e2){ notify(e2.message,'err'); return; } await reloadEquip(); showToast('Восстановлено'); }); }
-async function reloadEquip(){ const { data }=await sb.from('equipment').select('*').is('deleted_at',null).order('created_at'); eqByClient={}; (data||[]).forEach(e=>{ (eqByClient[e.client_id]=eqByClient[e.client_id]||[]).push(e); }); await loadReadings(); renderEqList(); render(); }
+async function reloadEquip(){ const { data }=await sb.from('equipment').select('*').is('deleted_at',null).order('created_at'); eqByClient={}; (data||[]).forEach(e=>{ (eqByClient[e.client_id]=eqByClient[e.client_id]||[]).push(e); }); await loadReadings(); renderEqList(); render(); customerPage.refresh?.(); refDir.renderCustomers?.(); }
 
 let eqModelsError=null;
 async function loadEqModels(){try{const {data,error}=await sb.from('equipment_models').select('*').order('manufacturer');if(error)throw error;eqModels=data||[];eqModelsError=null;populateEqModelSelect();}catch(e){eqModelsError=e;loadFail('модели техники',e);}
@@ -2387,8 +2410,8 @@ $('cwSave').onclick=async ()=>{ const name=$('cwName').value.trim(); if(!name){ 
   const rec={name,norm_hours:parseFloat($('cwHours').value)||0,price:parseFloat($('cwPrice').value)||0,warranty_eligible:$('cwWarranty').checked,is_maintenance:$('cwMaint').checked,
     applicable_kinds:(cwScope==='kinds'?$('cwKinds').value.split(',').map(s=>s.trim()).filter(Boolean):[]),model_ids:(cwScope==='models'?[...cwModelSel]:[]),materials:parseMaterials($('cwMaterials').value),procedure:$('cwProc').value.trim(),manuals:parseManuals($('cwManuals').value)};
   $('cwSave').disabled=true; let error; if(cwEditId){ ({error}=await sb.from('work_catalog').update(rec).eq('id',cwEditId)); } else { ({error}=await sb.from('work_catalog').insert(rec)); } $('cwSave').disabled=false;
-  if(error){ $('cwErr').textContent='Ошибка: '+error.message; return; } $('catOverlay').classList.remove('on'); catalog=[]; await renderCatalog(); };
-async function delCw(id){ if(!await confirmDialog('Удалить работу из справочника?',{danger:true,okText:'Удалить'})) return; const { error }=await sb.from('work_catalog').delete().eq('id',id); if(error){ notify('Ошибка: '+error.message,'err'); return; } catalog=[]; await renderCatalog(); }
+  if(error){ $('cwErr').textContent='Ошибка: '+error.message; return; } $('catOverlay').classList.remove('on'); catalog=[]; serviceOrders.invalidateCaches?.(); await renderCatalog(); };
+async function delCw(id){ if(!await confirmDialog('Удалить работу из справочника?',{danger:true,okText:'Удалить'})) return; const { error }=await sb.from('work_catalog').delete().eq('id',id); if(error){ notify('Ошибка: '+error.message,'err'); return; } catalog=[]; serviceOrders.invalidateCaches?.(); await renderCatalog(); }
 
 // ---------- material catalog (no on-hand quantities until physical inventory) ----------
 let stockCatalog=[],stockEditId=null;
@@ -2437,7 +2460,7 @@ $('stockSave').onclick=async()=>{
   const result=stockEditId?await sb.from('stock_catalog').update(rec).eq('id',stockEditId):await sb.from('stock_catalog').insert(rec);
   $('stockSave').disabled=false;
   if(result.error){$('stockErr').textContent='Ошибка: '+result.error.message;return;}
-  $('stockOverlay').classList.remove('on');stockCatalog=[];await renderStockCatalog();showToast('Позиция сохранена');
+  $('stockOverlay').classList.remove('on');stockCatalog=[];serviceOrders.invalidateCaches?.();await renderStockCatalog();showToast('Позиция сохранена');
 };
 
 // ---------- geocode ----------
@@ -4267,7 +4290,7 @@ async function renderDashboard(){ const version=++dashboardRenderVersion,box=$('
     grid.classList.toggle('show-cards',b.dataset.dv==='cards');
   });
 })();
-function dashNav(k){ if(k==='points'){ switchTab('map'); return; } if(k==='trips'){ switchTab('planner'); plannerSub('trips'); return; } if(k==='vehicles'){ switchTab('settings'); return; } switchTab('planner'); plannerSub('jobs'); if(k==='jobs-done'){ jobVisible={open:false,planned:false,in_progress:false,done:true,cancelled:false}; } else { jobVisible={open:true,planned:true,in_progress:true,done:false,cancelled:false}; } renderJobs(); }
+async function dashNav(k){ if(k==='points'){ await switchTab('map'); return; } if(k==='trips'){ await switchTab('planner','trips'); return; } if(k==='vehicles'){ if(await switchTab('settings')) settingsNav('fleet'); return; } if(!await switchTab('planner','jobs')) return; if(k==='jobs-done'){ jobVisible={open:false,planned:false,in_progress:false,done:true,cancelled:false}; } else { jobVisible={open:true,planned:true,in_progress:true,done:false,cancelled:false}; } renderJobs(); }
 // ---------- Мой день ----------
 // Инженер живёт выездами, а не заявками: выезд — это его день, машина,
 // маршрут и точки. Заявки показываем ВНУТРИ выезда, а не вместо него.
@@ -4420,7 +4443,7 @@ async function openRequestEditor(panel,title,trigger,focusId){
  const dialog=openEntityPanel({title,panel,trigger,confirmDiscard:()=>confirmDialog('Отменить введённые изменения?',{okText:'Отменить изменения',cancelText:'Продолжить ввод'}),
   onSave:async()=>{if(!valid()||!canWriteJob())throw Error('Карточка или права изменились. Откройте заявку заново.');jobEditorDirty=true;jobEditGeneration++;if(id){await saveJobNow();if(jobEditorDirty||saveState?.classList.contains('bad'))throw Error(saveState?.textContent||'Не удалось сохранить заявку');}return true;},
   onSaved:()=>{if(valid()){jobHead();refocus();}},
-  onCancel:()=>{if(!valid())return;jobAtDepot=before.depot;for(const [w,flag] of before.workFlags)w._dirty=flag;jobEditorDirty=before.dirty;jobEditGeneration++;if(saveState){saveState.textContent=before.text;saveState.className=before.cls;}renderDepotUi();requestWorksChanged();refocus();}
+   onCancel:()=>{if(!valid())return;clearTimeout(jobSaveT);jobSaveT=null;jobAtDepot=before.depot;for(const [w,flag] of before.workFlags)w._dirty=flag;jobEditorDirty=before.dirty;jobEditGeneration++;if(saveState){saveState.textContent=before.text;saveState.className=before.cls;}renderDepotUi();requestWorksChanged();refocus();}
  });
  if(focusId)(panel.querySelector('#'+focusId+' + .engineer-picker')||panel.querySelector('#'+focusId))?.focus({preventScroll:true});return dialog;
 }
@@ -4434,13 +4457,12 @@ function configureEntityActions(kind,record){
   mountEntityActions({trigger,items:()=>[
    {label:'Отчитаться о работах',hidden:!id,onSelect:()=>recordEntityResult(kind,id)},
    {label:'Назначить инженеров',hidden:!canWriteJob(),onSelect:()=>openRequestEditor($('requestContextFields'),'Назначить инженеров',trigger,'jbEng')},
-   {label:'Изменить срок и заметку',onSelect:()=>openRequestEditor($('requestContextFields'),'Изменить заявку',trigger,'jbDue')},
+   {label:'Изменить срок и заметку',hidden:!id||!canWriteJob(),onSelect:()=>openRequestEditor($('requestContextFields'),'Изменить заявку',trigger,'jbDue')},
    {label:'Проложить маршрут к объекту',hidden:!jobNavUrl(),onSelect:()=>window.open(jobNavUrl(),'_blank','noopener')},
    {label:'График работ',hidden:!id,onSelect:()=>switchTab('schedule')},
    {label:'Передать ответственность',hidden:!id,onSelect:()=>panel('Ответственность',$('jobResponsibilitySection'))},
    {label:'Фото и вложения',hidden:!id,onSelect:()=>panel('Фото и вложения',document.querySelector('.job-photos'))},
    {label:'Согласования и правки',hidden:!id,onSelect:()=>panel('Согласования и правки',$('jbFixCard'))},
-   {label:$('jobPrimary').textContent||'Изменить стадию заявки',hidden:$('jobFoot').dataset.available!=='true',onSelect:()=>$('jobPrimary').click()},
    {label:'Создать задание',hidden:!id||!$('jobOrders').querySelector('[data-order-new]'),onSelect:()=>$('jobOrders').querySelector('[data-order-new]')?.click()},
    {label:'Канбан заданий заявки',hidden:!id,onSelect:()=>{$('jobOrders').querySelector('[data-order-scope]')?.click();}}
   ]});$('jobFoot').style.display='none';
@@ -4448,13 +4470,16 @@ function configureEntityActions(kind,record){
   $('tripResponsibilitySection').hidden=true;mountEntityActions({trigger,items:()=>[
    {label:'Отчитаться о работах',hidden:!id,onSelect:()=>recordEntityResult(kind,id)},
    {label:'Привязать задание',hidden:!canLinkTripOrder(record),onSelect:()=>openTripOrderPicker(record,trigger)},
+   {label:'К связанной заявке',hidden:!record?.main_job_id,onSelect:()=>openJob(record.main_job_id)},
+   {label:'Создать заявку',hidden:!canWrite(),onSelect:()=>openJob(null)},
    {label:'Передать ответственность',hidden:!id,onSelect:()=>panel('Ответственность',$('tripResponsibilitySection'))},
    {label:canWriteTrip(record)?'Изменить даты выезда':'Запросить перенос',hidden:!id||!['planned','assigned'].includes(record.status),onSelect:()=>openReschedModal(id)},
    {label:'Проверка и версия выезда',hidden:!id,onSelect:()=>panel('Проверка выезда',$('tripTechnicalDetails'))},
    {label:'Подтвердить выезд',hidden:record?.status!=='finished'||!canWriteTrip(record),onSelect:async()=>{if(await leaveTripEditor()){await tripAction(id,'confirm');await openTrip(id);}}},
-   {label:'Редактировать маршрут на карте',hidden:!id||!canWriteTrip(record),onSelect:()=>showTripOnMap(id,{editing:true})},
+   {label:'Редактировать маршрут на карте',hidden:!id||!canWriteTrip(record)||!['planned','assigned','in_progress'].includes(record?.status),onSelect:()=>showTripOnMap(id,{editing:true})},
    {label:$('tpKmCalc')?.textContent||'Свести пробег по треку',hidden:!id||!canWriteTrip(record),onSelect:()=>$('tpKmCalc')?.click()},
-   {label:'Журнал GPS',hidden:!id,onSelect:()=>openJournalTrip(id)}
+   {label:'Журнал GPS',hidden:!id,onSelect:()=>openJournalTrip(id)},
+   {label:'Отменить выезд',danger:true,hidden:!id||!canWriteTrip(record)||['done','cancelled'].includes(record?.status),onSelect:async()=>{if(!await leaveTripEditor())return;if(!await confirmDialog('Отменить этот выезд?',{title:'Отмена выезда',okText:'Отменить выезд',danger:true}))return;try{if(await changeEntityStatus('trip',record,'cancelled')){showToast('Выезд отменён');await renderTrips();await openTrip(id);}}catch(e){notify(e.message||'Не удалось отменить выезд','err');}}}
   ]});
   let datesAction=$('tripDatesAction');if(!datesAction){datesAction=document.createElement('button');datesAction.id='tripDatesAction';datesAction.type='button';datesAction.className='btn sm ghost';$('tpFrom').closest('.row').before(datesAction);}
   datesAction.hidden=!id||!['planned','assigned'].includes(record?.status)||canWriteTrip(record);datesAction.textContent=canWriteTrip(record)?'Изменить даты':'Запросить перенос';datesAction.onclick=()=>openReschedModal(id);
@@ -4540,8 +4565,8 @@ function mountCardFinance(scope,id,pane,currentId,{hideEconomy=false,fallbackMod
       if(scope==='job')await openTrip(row.id,{pane:'economy'});
       if(tripEditId===row.id&&$('tpCostReview'))openTripCostReview();
     },
-    onTrip:row=>scope==='trip'?openJournalTrip(row.id,{pane:'route'}):openTrip(row.id,{pane:'economy'}),
-    onGPS:trip=>openJournalTrip(trip,{pane:'route'}),
+    onTrip:row=>scope==='trip'?openJournalTrip(row.id,{pane:'settlement'}):openTrip(row.id,{pane:'economy'}),
+    onGPS:trip=>openJournalTrip(trip,{pane:'settlement'}),
     onOrder:orderId=>serviceOrders.open(orderId,null,{pane:'scope',trip:scope==='trip'?id:undefined})});
 }
 async function buildJobPlanFactFallback(jobId){
@@ -4655,7 +4680,7 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   jobFinance=mountCardFinance('job',id,$('jobEstimatePane'),()=>jobEditId,{hideEconomy:!canWriteJob(j),fallbackModel:()=>buildJobPlanFactFallback(id)});
   if(requestTabs.value==='estimate')void jobFinance?.load();
   void loadCardPayment('job',id,$('jobOverviewState'),()=>jobEditId,{onChange:()=>{if(requestTabs.value==='estimate')void jobFinance?.load();}});
-  if(id) mountEntityActivity({root:$('jobActivity'),db:sb,entity:'job',id,userId:()=>session?.user?.id,people:()=>profilesList,canPin:()=>canWriteJob(),onOpenPhoto:openActivityPhoto});
+  if(id) mountEntityActivity({root:$('jobActivity'),db:sb,entity:'job',id,userId:()=>session?.user?.id,people:()=>profilesList,canPin:()=>canWriteJob(),onOpenPhoto:openActivityPhoto,onOpenResult:()=>requestTabs.select('estimate')});
   if(id&&j)mountEntityResponsibility({root:$('jobResponsibilitySection'),db:sb,kind:'job',id,record:j,people:()=>profilesList,userId:()=>session?.user?.id,role:()=>role,showHistory:false,beforeAssign:async()=>{const saved=!!(jobEditorDirty||jobSaveT||jobSaveFlight||Object.keys(partT).length);if(!await leaveJobEditor())return false;if((await qAll()).some(x=>x.payload?.jobId===id)){notify('Сначала дождитесь отправки изменений заявки на сервер.','warn');return false;}return {saved};},onChange:data=>canWrite()||[data.owner_id,data.curator_id].includes(session?.user?.id)?openJob(id):switchTab('planner','jobs'),onError:e=>notify(e.message,'err')});
   configureEntityActions('job',j);
   setOverviewState($('jobOverviewState'),ST[j?.status]||'Заявка', 'Загружаем связанные задания.');
@@ -4672,15 +4697,18 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
       const detail=finished?'Результаты доступны в план/факте.':remaining?'Выберите остаток при создании следующего задания.':canClose?'Все задания завершены. Можно закрыть заявку или проверить план/факт.':completed?'Результаты доступны в план/факте.':shouldCreate?'Опишите работы и назначьте исполнителей.':'Откройте задания, чтобы отчитаться о работах или проверить результат.';
       setOverviewState($('jobOverviewState'),title,detail);
       const openWork=!finished&&tasks?.some(task=>!['completed','cancelled','draft'].includes(task.status));
-      setOverviewSecondary($('jobOverviewState'),canClose?{label:'Посмотреть результат',onClick:()=>requestTabs.select('estimate')}:openWork?{label:'Отчитаться о работах',onClick:()=>recordEntityResult('job',id)}:null);
+      const primaryReport=openWork&&!shouldCreate&&!canClose;
+      setOverviewSecondary($('jobOverviewState'),canClose?{label:'Посмотреть результат',onClick:()=>requestTabs.select('estimate')}:primaryReport?{label:'Открыть задания',onClick:()=>requestTabs.select('tasks')}:openWork?{label:'Отчитаться о работах',onClick:()=>recordEntityResult('job',id)}:null);
       button.hidden=finished;
-      button.textContent=shouldCreate?'Создать задание':canClose?'Закрыть заявку':completed?'Посмотреть результат':'Открыть задания';
+      button.textContent=shouldCreate?'Создать задание':canClose?'Закрыть заявку':completed?'Посмотреть результат':primaryReport?'Отчитаться о работах':'Открыть задания';
       button.onclick=async()=>{
         if(shouldCreate)$('jobOrders').querySelector('[data-order-new]')?.click();
         else if(canClose){
+          if(await pendingGPS){notify('Сначала сверьте данные GPS по связанным выездам.','warn');requestTabs.select('trips');return;}
           if(!await confirmDialog('Закрыть заявку? Все задания выполнены.',{title:'Закрыть заявку',okText:'Закрыть заявку'}))return;
           $('jbStatus').value='done';jobHead();jobFootUpdate();await saveJobNow();if(jobEditId===id)await openJob(id);
-        }else requestTabs.select(completed?'estimate':'tasks');
+        }else if(primaryReport)recordEntityResult('job',id);
+        else requestTabs.select(completed?'estimate':'tasks');
       };
       if(!finished&&canWriteJob()&&await pendingGPS&&jobEditId===id&&!['done','cancelled'].includes($('jbStatus').value)){
        const review=$('jobLinkedTrips').querySelector('[data-related-review]');
@@ -4884,7 +4912,7 @@ function workCost(w){ return (+w.hours||0)*((appSettings.costs&&appSettings.cost
 $('jobCancel').onclick=async ()=>{
   if(!await leaveJobEditor())return;
   await returnToCard(jobBack);
-  if(jobsDirty){ jobsDirty=false; await renderJobs(); await refreshStats(); } };
+  if(jobsDirty){ jobsDirty=false; await renderJobs(); await refreshStats(); customerPage.refresh?.(); } };
 // ---------- снимок данных на устройстве ----------
 //
 // Кэш оболочки (service worker) даёт приложению открыться без связи, но
@@ -5687,9 +5715,9 @@ async function leaveJobEditor(){
   }
   return true;
 }
-function restoreCardRoute(){const origin=cardOrigin();if(routeReady)history.replaceState(null,'',routeUrl(routeForView(origin.name,origin.sub)));}
+function restoreCardRoute(){const origin=cardOrigin();if(routeReady){const u=routeUrl(routeForView(origin.name,origin.sub));history.replaceState(null,'',u);lastRouteHash=location.hash;}}
 window.addEventListener('beforeunload',e=>{
-  if(!jobEditorDirty&&!jobSaveT&&!jobSaving&&!Object.keys(partT).length&&!serviceOrders.isDirty()&&!tripPlanDirty&&!tripPresenceDirty)return;
+  if(!jobEditorDirty&&!jobSaveT&&!jobSaving&&!Object.keys(partT).length&&!serviceOrders.isDirty()&&!tripPlanDirty&&!tripPresenceDirty&&!customerPage.isDirty()&&!plannerWorkspace.isDirty()&&!unassignedTracks.isDirty()&&!journalTrips.isDirty()&&!plannerRouteDirty)return;
   e.preventDefault();e.returnValue='';
 });
 function jobRec(){
@@ -5914,7 +5942,7 @@ $('jobSave').onclick=async ()=>{
       else showToast('Сохранено');
     } else {
       await persistJob(jobRec());jobEditorDirty=false;
-      await returnToCard(jobBack); await renderJobs(); await refreshStats(); showToast('Заявка создана');
+      await returnToCard(jobBack); await renderJobs(); await refreshStats(); customerPage.refresh?.(); showToast('Заявка создана');
     }
   }catch(err){ $('jobErr').textContent='Ошибка: '+(err.message||err); }
   finally{ $('jobSave').disabled=false; } };
@@ -5964,7 +5992,7 @@ function openTripPlanFields(){
   editor.scrollIntoView?.({block:'nearest'});
   return;
  }
- const id=tripEditId,uid=session?.user?.id,trigger=$('tripEditData');
+ const id=tripEditId,uid=session?.user?.id,trigger=$('tripEditData'),beforeDirty=tripPlanDirty,beforeVeh=$('tpVeh')?.value||'';
  const dialog=openEntityPanel({title:'Изменить выезд',panel:card,trigger,
   confirmDiscard:()=>confirmDialog('Отменить введённые изменения?',{okText:'Отменить изменения',cancelText:'Продолжить ввод'}),
   onSave:async()=>{
@@ -5973,6 +6001,17 @@ function openTripPlanFields(){
    $('tripErr').textContent='';await $('tpSave').onclick();
    if($('tripErr').textContent)throw Error($('tripErr').textContent.replace(/^Ошибка: /,''));
    return true;
+  },
+  onSaved:()=>{
+   if(tripEditId!==id)return;
+   const t=getTrip(id),ro=!canWriteTrip(t);
+   ['tpFrom','tpTo','tpVeh','tpEng','tpStatus','tpNotes','tpSave'].forEach(x=>{if($(x))$(x).disabled=ro;});
+   configureTripPlanStatus($('tpStatus'),t,!ro);updateVehInfo();syncTripSave();
+  },
+  onCancel:()=>{
+   if(tripEditId!==id)return;
+   if($('tpVeh'))$('tpVeh').value=beforeVeh;
+   tripPlanDirty=beforeDirty;updateVehInfo();tripHead();syncTripSave();
   }});
  dialog?.classList.add('trip-plan-dialog');
  return dialog;
@@ -5985,7 +6024,6 @@ document.querySelector('.view-trip')?.addEventListener('change',e=>{
   if(e.target.closest('[data-presence-id]'))tripPresenceDirty=true;
   else if(e.target.closest('#tpPlanPane')||e.target.closest('#tpEconomyPane')){tripPlanDirty=true;}
 });
-window.addEventListener('beforeunload',e=>{if(tripPlanDirty||tripPresenceDirty||serviceOrders.isDirty()||journalTrips.isDirty()||unassignedTracks.isDirty()){e.preventDefault();e.returnValue='';}});
 document.querySelector('#tpPresence')?.addEventListener('click',e=>{
   const location=e.target.closest('[data-presence-map-open]');
   if(location){e.preventDefault();openPresenceLocation(location.dataset.presenceMapOpen);return;}
@@ -6079,25 +6117,37 @@ async function openPresenceEditor(tid,stayId,jobId){return openJournalTrip(tid,{
 function renderTripReviewSummary(){
  const box=$('tpReviewSummary');if(!box)return;const t=tripWorkbench?.trip||getTrip(tripEditId);if(!t){box.textContent='Новый план: сначала сохрани выезд.';return;}
  const stays=tripWorkbench?.stays;const pending=stays?.filter(s=>!['approved','rejected'].includes(s.status)).length;const tasks=tripOrdersAll.filter(o=>curTripOrders.has(o.id)),accepted=tasks.filter(o=>o.status==='completed').length;
+ const openTasks=tasks.filter(o=>!['completed','cancelled'].includes(o.status));
  const approvedStays=stays?.filter(s=>s.status==='approved')||[],approved=approvedStays.length;
- const confirmedHours=approved?Math.round(approvedStays.reduce((sum,s)=>sum+(Number(s.minutes_mgr??s.minutes_gps)||0)/60*Math.max(1,(s.crew_ids||[]).length),0)*100)/100:0;
+ const confirmedHours=approved?Math.round(approvedStays.reduce((sum,s)=>sum+(Number(s.minutes_mgr??s.minutes_gps)||0)/60*(s.crew_ids||[]).length,0)*100)/100:0;
  const presence=stays?(pending?'Подтверждено: '+approved+' · на проверке: '+pending:stays.length?'Проверено: '+stays.length+' '+plural(stays.length,'стоянка','стоянки','стоянок'):'Подтверждённых записей нет'):'Загружается';
  const allConfirmed=t.status==='finished'&&Array.isArray(stays)&&!pending&&approved>0;
+ const finishedNoWork=t.status==='finished'&&Array.isArray(stays)&&!pending&&approved===0&&stays.length>0;
  const state=allConfirmed
   ?['Посещения подтверждены · '+confirmedHours.toLocaleString('ru-RU',{maximumFractionDigits:2})+' чел·ч','Отчитайтесь о выполненных работах по заданиям выезда.']
-  :({
-    planned:['Выезд запланирован','Проверьте маршрут и состав заданий.'],
-    assigned:['Выезд запланирован','Команда может начать поездку.'],
-    in_progress:['Выезд в работе','Данные GPS можно сверить после завершения выезда.'],
-    finished:['Нужно сверить данные GPS','Откройте журнал GPS и проверьте рабочие посещения.'],
-    done:['Выезд подтверждён','Результаты доступны в заданиях и план/факте.'],
-    cancelled:['Выезд отменён','Связанные записи доступны для просмотра.']
-  })[t.status];
+  :finishedNoWork
+   ?['Стоянки разобраны (работ не зафиксировано)','Подтвердите выезд в журнале GPS или уточните посещения.']
+   :({
+     planned:['Выезд запланирован','Проверьте маршрут и состав заданий.'],
+     assigned:['Выезд запланирован','Команда может начать поездку.'],
+     in_progress:['Выезд в работе','Данные GPS можно сверить после завершения выезда.'],
+     finished:['Нужно сверить данные GPS','Откройте журнал GPS и проверьте рабочие посещения.'],
+     done:openTasks.length?['Выезд подтверждён · есть незакрытые задания','Отчитайтесь о работах по заданиям выезда или откройте план/факт.']:['Выезд подтверждён','Результаты доступны в заданиях и план/факте.'],
+     cancelled:['Выезд отменён','Связанные записи доступны для просмотра.']
+   })[t.status];
  if(state)setOverviewState($('tripOverviewState'),...state);
+ const report=$('tripRecordResult');
  if(allConfirmed&&canWriteTrip(t)){
-  const report=$('tripRecordResult');
   if(report){report.textContent='Отчитаться о работах';report.onclick=()=>recordEntityResult('trip',t.id);}
   setOverviewSecondary($('tripOverviewState'),{label:'Сверить данные GPS',onClick:()=>openJournalTrip(t.id)},{after:true});
+ }else if(t.status==='done'){
+  if(openTasks.length){
+   if(report){report.textContent='Отчитаться о работах';report.hidden=false;report.onclick=()=>recordEntityResult('trip',t.id);}
+   setOverviewSecondary($('tripOverviewState'),{label:'Посмотреть результат',onClick:()=>setTripPane('economy')},{after:true});
+  }else{
+   if(report){report.textContent='Посмотреть результат';report.hidden=false;report.onclick=()=>setTripPane('economy');}
+   setOverviewSecondary($('tripOverviewState'),null);
+  }
  }
  const states=[['Выезд',ST_TRIP[t.status]||t.status,t.status==='done'?'confirmed':'neutral','plan','tpReviewPlan','Открыть план'],['Присутствие',presence,pending?'pending':approved?'confirmed':'neutral','presence','tpReviewPresence','Открыть присутствие'],['Распределение затрат',tripCostReviewState,tripCostReviewState==='подтверждены'?'confirmed':'pending','economy','tpReviewCosts',canWriteTrip()?'Сверить затраты':'Открыть затраты'],['Выполнение заданий',tasks.length?'Принято '+accepted+' из '+tasks.length+' заданий':'Задания не добавлены',tasks.length&&accepted===tasks.length?'confirmed':'neutral','plan','tpReviewTasks','Открыть задания']];
  box.innerHTML='<h3 class="trip-review-heading">Проверка выезда</h3><div class="trip-review-grid">'+states.map(([label,value,state,pane,id,action])=>'<button type="button" class="trip-review-item" id="'+id+'" data-review-state="'+state+'" data-review-pane="'+pane+'"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong><small>'+esc(action)+' →</small></button>').join('')+'</div>';
@@ -6420,11 +6470,12 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
   $('tpChangeReason').value=''; tripPlanDirty=false; tripRemainingRoute=t?.remaining_route||null;
   document.querySelector('.workflow-trip-edit').open=!id||newPlan;
   $('tpTabOverview').hidden=!id;
+  if($('tpTabEconomy'))$('tpTabEconomy').hidden=!id;
   tripFinance=mountCardFinance('trip',id,$('tpEconomyPane'),()=>tripEditId,{hideEconomy:ro,fallbackModel:()=>buildTripPlanFactFallback(id,t)});
   setTripPane(requestedPane||(!id||newPlan||includeIds.length?'plan':'overview'),{notify:false});
   await switchTab('trip');
   if(tripTabs.value==='economy')void tripFinance?.load();
-  await loadWorkbench(id); if(id)mountEntityActivity({root:$('tripActivity'),db:sb,entity:'trip',id,userId:()=>session?.user?.id,people:()=>profilesList,canPin:()=>canWriteTrip(t)}); if(id&&t)mountEntityResponsibility({root:$('tripResponsibilitySection'),db:sb,kind:'trip',id,record:t,people:()=>profilesList,userId:()=>session?.user?.id,role:()=>role,showHistory:false,beforeAssign:()=>settleTripDraft(id),onChange:data=>canWrite()||[data.owner_id,data.curator_id].includes(session?.user?.id)?openTrip(id):switchTab('planner','trips'),onError:e=>notify(e.message,'err')}); await serviceOrders.tripParent(t);syncTripSave();
+  await loadWorkbench(id); if(id)mountEntityActivity({root:$('tripActivity'),db:sb,entity:'trip',id,userId:()=>session?.user?.id,people:()=>profilesList,canPin:()=>canWriteTrip(t),onOpenResult:()=>setTripPane('economy')}); if(id&&t)mountEntityResponsibility({root:$('tripResponsibilitySection'),db:sb,kind:'trip',id,record:t,people:()=>profilesList,userId:()=>session?.user?.id,role:()=>role,showHistory:false,beforeAssign:()=>settleTripDraft(id),onChange:data=>canWrite()||[data.owner_id,data.curator_id].includes(session?.user?.id)?openTrip(id):switchTab('planner','trips'),onError:e=>notify(e.message,'err')}); await serviceOrders.tripParent(t);syncTripSave();
   let edit=$('tripEditData');
   if(!edit){
     edit=document.createElement('button');edit.id='tripEditData';edit.type='button';edit.className='btn workflow-edit';edit.innerHTML=journalIcon('edit')+'<span>Изменить</span>';edit.setAttribute('aria-label','Изменить данные');
@@ -6432,7 +6483,9 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
   }
   edit.hidden=!id||ro;
   const planEditor=document.querySelector('.workflow-trip-edit');if(planEditor)planEditor.hidden=tripSavedEditable();
-  document.querySelector('.view-trip')?.toggleAttribute('data-saved-trip',!!id&&!ro);
+  const tripView=document.querySelector('.view-trip');
+  tripView?.toggleAttribute('data-saved-trip',!!id);
+  tripView?.toggleAttribute('data-editable-trip',!!id&&!ro);
   if(includeIds.length){
     // Several tasks can arrive at once from the map selection; each is checked on its own.
     const blocked=!t||!canWriteTrip(t)||!['planned','assigned'].includes(t.status);
@@ -6682,7 +6735,8 @@ $('tpSave').onclick=async ()=>{ if(canWriteTrip()&&!tripGpsSource)seedTripFromOr
     // Если оставить и эту ветку, пробег задвоится:два источника на одно поле.
     // Заодно чинится дыра: инженер закрывает выезд через RPC, saveTrip не
     // вызывается вовсе, и пробег молча переставал бы обновляться.
-    tripPlanDirty=false;tripPresenceDirty=false;await loadFactHours(); await renderTrips(); await openTrip(tid); showToast('План выезда сохранён.');
+    const wasGpsSource=!!tripGpsSource;
+    tripPlanDirty=false;tripPresenceDirty=false;await loadFactHours(); await renderTrips(); if(wasGpsSource)void unassignedTracks.refresh?.(); await openTrip(tid); showToast('План выезда сохранён.');
   }catch(err){ console.error('Сохранение выезда не прошло:', err, '| детали:', err&&(err.details||err.hint||err.code)); $('tripErr').textContent='Ошибка: '+(err.message||err); } finally{ $('tpSave').disabled=false; } };
 async function delTrip(id){ if(!await confirmDialog('Переместить выезд в корзину? Он удалится автоматически через 7 дней.',{danger:true,okText:'В корзину'})) return; const {error}=await sb.from('trips').update({deleted_at:new Date().toISOString()}).eq('id',id); if(error){ notify(error.message,'err'); return; } await renderTrips();
   undoToast('Выезд перемещён в корзину', async ()=>{ const {error:e2}=await sb.rpc('trash_restore',{p_kind:'trips',p_id:id}); if(e2){ notify(e2.message,'err'); return; } await renderTrips(); showToast('Восстановлено'); }); }
@@ -6829,8 +6883,8 @@ async function profileSave(){ const name=$('tpfName').value.trim(); if(!name){ $
   if(prof.def_paid) list.forEach(x=>{ if(x.id!==prof.id) x.def_paid=false; });
   const i=list.findIndex(x=>x.id===prof.id); if(i>=0) list[i]=prof; else list.push(prof);
   const {error}=await sb.from('settings').update({tariff_profiles:list}).eq('id',true); if(error){ $('tpfErr').textContent=error.message; return; }
-  appSettings.tariff_profiles=list; renderProfiles(); profileResetForm(); $('profOverlay').classList.remove('on'); showToast('Профиль сохранён'); }
-async function profileDel(id){ if(!await confirmDialog('Удалить профиль тарифа?',{danger:true,okText:'Удалить'})) return; const list=tpProfiles().filter(x=>x.id!==id); const {error}=await sb.from('settings').update({tariff_profiles:list}).eq('id',true); if(error){ notify(error.message,'err'); return; } appSettings.tariff_profiles=list; renderProfiles(); if(profEditId===id) profileResetForm(); }
+  appSettings.tariff_profiles=list; serviceOrders.invalidateCaches?.(); renderProfiles(); profileResetForm(); $('profOverlay').classList.remove('on'); showToast('Профиль сохранён'); }
+async function profileDel(id){ if(!await confirmDialog('Удалить профиль тарифа?',{danger:true,okText:'Удалить'})) return; const list=tpProfiles().filter(x=>x.id!==id); const {error}=await sb.from('settings').update({tariff_profiles:list}).eq('id',true); if(error){ notify(error.message,'err'); return; } appSettings.tariff_profiles=list; serviceOrders.invalidateCaches?.(); renderProfiles(); if(profEditId===id) profileResetForm(); }
 if($('tpfSave')) $('tpfSave').onclick=profileSave; if($('tpfCancel')) $('tpfCancel').onclick=()=>{ profileResetForm(); $('profOverlay').classList.remove('on'); };
 if($('profCreate')) $('profCreate').onclick=()=>{ profileResetForm(); $('profOverlay').classList.add('on'); setTimeout(()=>{ try{ $('tpfName').focus(); }catch(e){} },40); };
 function settingsNav(sec){
@@ -6838,6 +6892,7 @@ function settingsNav(sec){
  document.querySelectorAll('#settingsNav .son').forEach(button=>{button.classList.toggle('on',button.dataset.sec===sec);button.setAttribute('aria-current',button.dataset.sec===sec?'page':'false');});
  document.querySelectorAll('.settings-body [data-sec-panel]').forEach(panel=>panel.style.display=panel.dataset.secPanel===(parameter?'tariffs':sec)&&(!panel.dataset.settingsOnly||panel.dataset.settingsOnly===sec)?'':'none');
  document.querySelectorAll('[data-settings-section]').forEach(section=>section.hidden=section.dataset.settingsSection!==sec);
+ if(document.querySelector('.view-settings.active')) routeSet('settings/'+sec);
 }
 document.querySelectorAll('#settingsNav .son').forEach(button=>button.onclick=()=>settingsNav(button.dataset.sec));
 $('stSave').onclick=async ()=>{ if(role!=='admin')return; const invalid=document.querySelector('[data-sec-panel="tariffs"] input:invalid');if(invalid){settingsNav(invalid.closest('[data-settings-section]')?.dataset.settingsSection||'day');const details=invalid.closest('details');if(details)details.open=true;invalid.reportValidity();return;}const negative=[...document.querySelectorAll('[data-sec-panel="tariffs"] input[type=number]')].find(el=>Number(el.value)<0);if(negative){settingsNav(negative.closest('[data-settings-section]')?.dataset.settingsSection||'day');notify('Значение не может быть отрицательным','warn');const details=negative.closest('details');if(details)details.open=true;negative.focus();return;}const start=parseFloat($('stDayStart').value),end=parseFloat($('stDayEnd').value); if(!(end>start)){settingsNav('day');notify('Конец рабочего дня должен быть позже начала','warn');return;} const rec={shift_hours:parseFloat($('stShift').value)||8,deviation_pct:parseFloat($('stDev').value)||0,day_start:start,day_end:end,tolerance_h:Math.max(0,parseFloat($('stTolerance').value)||0),currency:$('stCur').value.trim()||'грн',costs:{km:+$('csKm').value||0,hour:+$('csHour').value||0,day:+$('csDay').value||0,night:+$('csNight').value||0},ors_proxy:$('orsProxy').value.trim(),repair_warranty_days:parseInt($('stWarrDays').value)||0,contact_period_days:parseInt($('stContact').value)||0,stay_radius_m:parseInt($('stStayRad').value)||300,stay_min_minutes:parseInt($('stStayMin').value)||10,track_max_kmh:parseFloat($('stTrkKmh').value)||300,track_slack:parseFloat($('stTrkSlack').value)||1.5,depot_radius_m:parseInt($('stDepotRad').value)||5000,depot_exit_margin_m:Math.max(0,parseInt($('stDepotMargin').value)||0),depot_outside_minutes:parseInt($('stDepotOut').value)||60,updated_at:new Date().toISOString()};
@@ -7295,23 +7350,23 @@ async function tripAction(id,kind,engineerName){
   const noVehicle=kind==='start'&&!await tripVehicleKnown(id,row);
   const question=noVehicle?'У выезда не указана машина. GPS машины не попадёт в выезд: поездка запишется в журнал GPS отдельной записью, и её придётся привязать вручную. Всё равно начать выезд?'
     :engineerName?a.q.replace('выезд?', 'выезд '+engineerName+'?'):a.q;
-  if(!await confirmDialog(question,noVehicle?{okText:'Начать без машины',danger:true}:{okText:a.ok})) return;
+  if(!await confirmDialog(question,noVehicle?{okText:'Начать без машины',danger:true}:{okText:a.ok})) return {ok:false,cancelled:true};
   const reason=delegatedOwnerIntervenes(row)?await askInterventionReason():'';
-  if(reason===null)return;
+  if(reason===null)return {ok:false,cancelled:true};
   // Подтверждение — последняя точка, где пробег ещё можно поправить: сразу
   // после него число уходит в одометр машины и в себестоимость. Поэтому
   // считаем факт ЗДЕСЬ, до RPC, и своими руками.
   if(kind==='confirm'&&canWriteTrip(row||null)){
-    if(!await settleFactKm(id)) return;
+    if(!await settleFactKm(id)) return {ok:false,cancelled:true};
   }
   try{
     const { data, error }=reason?await sb.rpc('entity_status_intervene',{p_kind:'trip',p_id:id,p_status:TRIP_NEXT_STATUS[kind],p_reason:reason}):await sb.rpc(TRIP_RPC[kind],{p_trip:id});
     if(error) throw error;
     // Сервер отвечает словом, а не молчанием: не сработало — говорим прямо,
     // а не делаем вид, что всё прошло.
-    if(data==='wrong_status'){ notify('Статус уже изменился — обнови страницу.','err'); }
-    else if(data==='not_found'){ notify('Выезд не найден.','err'); }
-    else showToast(TRIP_SAY[data]||String(data));
+    if(data==='wrong_status'){ notify('Статус уже изменился — обнови страницу.','err'); return {ok:false,status:data}; }
+    if(data==='not_found'){ notify('Выезд не найден.','err'); return {ok:false,status:data}; }
+    showToast(TRIP_SAY[data]||String(data));
     await loadAll(); await loadVehicles(); await loadFactHours();
     // Порядок важен: факт-часы уже перечитаны, значит снимок соберётся
     // с ними, а не с прошлыми.
@@ -7319,12 +7374,15 @@ async function tripAction(id,kind,engineerName){
       if(await refreshTripEcon(id)){ await loadAll(); showToast('Экономика выезда пересчитана'); }
       else notify('Выезд подтверждён, но экономику пересчитать не вышло — открой и сохрани его','warn');
     }
-    if(plannerCur==='mine') renderMine(); else renderTripsView();
+    if(plannerCur==='mine') renderMine();
+    else if(dispCur!=='tracking') renderTripsView();
     loadVehState();
+    notifications.refreshBadge();
     // Детектор отработал внутри trip_finish — показываем сразу, пока инженер
     // ещё помнит день. Через сутки он уже не вспомнит, стоял он у клиента
     // два часа или полтора.
-    if(data==='finished') setTimeout(()=>openStaysModal(id),200);
+    if(data==='finished'&&!document.querySelector('.view-schedule.active')) setTimeout(()=>openStaysModal(id),200);
+    return {ok:true,status:data};
   }catch(e){
     // Нет связи — не теряем действие, а кладём в очередь и сразу двигаем
     // статус в местном снимке: инженер должен видеть, что нажатие
@@ -7333,9 +7391,10 @@ async function tripAction(id,kind,engineerName){
       await snapTripStatus(id,TRIP_NEXT_STATUS[kind]);
       showToast('Нет связи — отправлю, когда появится');
       if(plannerCur==='mine') renderMine();
-      return;
+      return {ok:false,queued:true};
     }
     notify('Ошибка: '+(e.message||e),'err');
+    return {ok:false,error:e};
   }
 }
 // Есть ли у выезда машина. Строки инженерских экранов читаются без
@@ -8658,7 +8717,7 @@ function showVehModal(vid){
   if(trip&&trip.id){ prim.hidden=false; prim.textContent='Открыть выезд'; prim.onclick=()=>{ $('vehOverlay').classList.remove('on'); openTrip(trip.id); }; }
   else if(canWrite()){ prim.hidden=false; prim.textContent='Новый выезд'; prim.onclick=async ()=>{ $('vehOverlay').classList.remove('on'); await openTrip(null); if($('tpVeh')){ $('tpVeh').value=vid; updateVehInfo(); } }; }
   else prim.hidden=true;
-  if($('vehJournal'))$('vehJournal').onclick=()=>{$('vehOverlay').classList.remove('on');switchTab('planner','tracking');};
+  if($('vehJournal'))$('vehJournal').onclick=async()=>{$('vehOverlay').classList.remove('on');if(await switchTab('planner','tracking'))unassignedTracks.setVehicle?.(v.id);};
   const cp=$('vehCopy'); if(cp) cp.onclick=()=>{ const t=(+r.lat).toFixed(6)+', '+(+r.lng).toFixed(6);
     try{ navigator.clipboard.writeText(t); }catch(e){} showToast('Координаты: '+t); };
   const odo=$('vehOdometer'); if(odo) odo.onclick=async ()=>{
@@ -8669,8 +8728,8 @@ function showVehModal(vid){
     if(error){ notify(error.message,'err'); return; }
     await loadVehicles(); showVehModal(v.id); showToast('Одометр обновлён');
   };
-  const start=$('vehTrackStart'); if(start) start.onclick=()=>tripAction(tracking.trip_id,'start');
-  const finish=$('vehTrackFinish'); if(finish) finish.onclick=()=>tripAction(tracking.trip_id,'finish');
+  const start=$('vehTrackStart'); if(start) start.onclick=()=>{$('vehOverlay').classList.remove('on');return tripAction(tracking.trip_id,'start');};
+  const finish=$('vehTrackFinish'); if(finish) finish.onclick=()=>{$('vehOverlay').classList.remove('on');return tripAction(tracking.trip_id,'finish');};
   const cancel=$('vehTrackCancel'); if(cancel) cancel.onclick=async ()=>{
     if(!trip||!canWriteTrip(trip))return;
     if(!await confirmDialog('Отменить подготовленный трек? Телеметрия останется в журнале, но отвяжется от выезда.',{danger:true,okText:'Отменить трек'})) return;

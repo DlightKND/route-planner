@@ -102,10 +102,12 @@ export function mountOrderTripResults({root,order,items,catalog,data,manualResul
  }
  function pending(){return trips.find(t=>t.linked&&['finished','done'].includes(t.status)&&!t.presence?.confirmed&&!t.presence?.no_work);}
  function distributed(){return fields?.rows.reduce((sum,row)=>sum+(nonnegative(row.hours)||0),0)||0;}
+ function hasEnteredHours(){return !!fields?.rows.some(row=>row.hours!==''&&row.hours!=null&&Number.isFinite(Number(row.hours)));}
  function updateMetrics(){
-  const total=root.querySelector('[data-trip-distributed]');if(total)total.textContent=fmt(distributed())+' чел·ч';
-  const tableTotal=root.querySelector('[data-trip-work-total]');if(tableTotal)tableTotal.textContent=fmt(distributed());
-  const explanation=root.querySelector('[data-trip-override]');if(explanation)explanation.hidden=Math.round(distributed()*100)===Math.round(Number(selected.presence?.available||0)*100);
+  const unconfirmedEmpty=!selected?.presence?.confirmed&&!hasEnteredHours();
+  const total=root.querySelector('[data-trip-distributed]');if(total)total.textContent=(unconfirmedEmpty?'—':fmt(distributed()))+' чел·ч';
+  const tableTotal=root.querySelector('[data-trip-work-total]');if(tableTotal)tableTotal.textContent=unconfirmedEmpty?'—':fmt(distributed());
+  const explanation=root.querySelector('[data-trip-override]');if(explanation)explanation.hidden=!selected?.presence?.confirmed||Math.round(distributed()*100)===Math.round(Number(selected.presence?.available||0)*100);
  }
  function extraPartMoney(part){
   const price=part?.unit_cost;
@@ -465,7 +467,7 @@ export function mountOrderTripResults({root,order,items,catalog,data,manualResul
   const context=`<div class="order-trip-context"><dl class="order-trip-metrics">
    <div><dt>На распределении</dt><dd>${metric(available)}</dd></div>
    <div><dt>Распределено</dt><dd ${trip&&!readOnly?'data-trip-distributed':''}>${metric(distributedHours)}</dd></div></dl>
-   ${trip?.presence?.no_work?'<p class="hint">По GPS-записи подтверждено отсутствие работ.</p>':trip&&!trip.presence?.confirmed?buttons('Сверить данные GPS','data-visit-gps'):
+   ${trip?.presence?.no_work?'<p class="hint">По GPS-записи подтверждено отсутствие работ.</p>':manager&&trip&&!trip.presence?.confirmed?buttons('Сверить данные GPS','data-visit-gps'):
     !trip&&manager&&pending()?buttons('Сверить данные GPS','data-visit-gps'):''}</div>`;
   let content='';
   const proposal=trip&&!readOnly?proposedTripHours(items,accepted,available,entries):null;
@@ -635,7 +637,7 @@ export function mountOrderTripResults({root,order,items,catalog,data,manualResul
    line.querySelectorAll('[data-visit-field]').forEach(input=>{input.oninput=()=>{
     const field=input.dataset.visitField;row[field]=input.value;
     if(field==='hours')row.manual=true;
-    if(field==='qty'&&complete&&max>0&&nonnegative(row.qty)===max){row.partial=0;complete.focus();}
+    if(field==='qty'&&complete&&max>0&&nonnegative(row.qty)===max){row.partial=0;}
     refreshRow();
     updateMetrics();persist();
    };});

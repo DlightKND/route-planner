@@ -274,7 +274,8 @@ export function presentDispatcherSection(journal,root=document){
 export function frameNotifications(host){
  const doc=host.ownerDocument,head=host.querySelector('.notice-header');if(!head||host.querySelector(':scope>.workspace-masthead'))return;
  const masthead=element(doc,'header','workspace-masthead'),inner=element(doc,'div','workspace-header-inner'),main=element(doc,'main','workspace-main');
- const action=element(doc,'button','btn');action.type='button';action.textContent='Настроить push';action.onclick=()=>host.querySelector('[data-notice-push]')?.click();head.append(action);
+ const existingPush=host.querySelector('[data-notice-push]');
+ if(existingPush)head.append(existingPush);
  inner.append(head);masthead.append(inner);while(host.firstChild)main.append(host.firstChild);host.append(masthead,main);host.closest('.view')?.classList.add('workspace-inbox');
 }
 

@@ -21,7 +21,7 @@ export function notificationRowsHTML(rows) {
 export async function loadNotificationDecisions(db,uid,role='') {
   const canSeeAll=['admin','logist'].includes(role);
   let ordersQuery=db.from('service_orders').select('id,number,title,status,curator_id').eq('status','review').order('updated_at',{ascending:false}).limit(101);
-  let tripsQuery=db.from('trips').select('id,vehicle_label,date_from,status,curator_id').in('status',['finished','done']).is('deleted_at',null).order('date_from',{ascending:false}).limit(101);
+  let tripsQuery=db.from('trips').select('id,number,vehicle_label,date_from,status,curator_id').in('status',['finished','done']).is('deleted_at',null).order('date_from',{ascending:false}).limit(101);
   if(!canSeeAll){ordersQuery=ordersQuery.eq('curator_id',uid);tripsQuery=tripsQuery.eq('curator_id',uid);}
   const [orders,trips,tripResults]=await Promise.all([
     ordersQuery,
@@ -32,7 +32,7 @@ export async function loadNotificationDecisions(db,uid,role='') {
   if(tripResults.error&&!['PGRST202','42883'].includes(tripResults.error.code))throw tripResults.error;
   const visibleOrders=(orders.data||[]).filter(o=>(canSeeAll||o.curator_id===uid)&&o.status==='review').slice(0,100);
   const visibleTrips=(trips.data||[]).filter(t=>(canSeeAll||t.curator_id===uid)&&['finished','done'].includes(t.status)).slice(0,100);
-  const stays=visibleTrips.length?await db.from('trip_stays').select('id,trip_id,status,stay_to').in('trip_id',visibleTrips.map(t=>t.id)).eq('status','detected').not('stay_to','is',null).limit(1001):{data:[]};
+  const stays=visibleTrips.length?await db.from('trip_stays').select('id,trip_id,status,stay_to').in('trip_id',visibleTrips.map(t=>t.id)).in('status',['detected','engineer_ok']).not('stay_to','is',null).limit(1001):{data:[]};
   if(stays.error)throw stays.error;
   const queue=Array.isArray(tripResults.data)?tripResults.data:[];
   const waiting=new Set(queue.map(row=>row.order_id));
@@ -41,7 +41,7 @@ export async function loadNotificationDecisions(db,uid,role='') {
     mine:result.mine!=null?!!result.mine:(result.curator_id?result.curator_id===uid:true),
     title:`Задание №${result.number} · ${result.title}`,kind:result.standalone?'Приёмка работ без поездки':'Приёмка работ по выезду',
     body:`${result.vehicle_label||'Выезд'} · ${result.date_from||'Без даты'}`,action:result.standalone?'Проверить результат':'Проверить результат выезда'});
-  for(const t of visibleTrips){const pending=(stays.data||[]).filter(s=>s.trip_id===t.id&&s.status==='detected'&&s.stay_to).length;if(pending)items.push({entity_kind:'trip',entity_id:t.id,mine:t.curator_id===uid,title:t.vehicle_label||'Выезд',kind:'Проверка присутствия',body:`Дата выезда: ${t.date_from||'не указана'}. Записей GPS без решения: ${pending}.`,action:'Проверить присутствие'});}
+  for(const t of visibleTrips){const pending=(stays.data||[]).filter(s=>s.trip_id===t.id&&['detected','engineer_ok'].includes(s.status)&&s.stay_to).length;if(pending){const num=t.number!=null?`Выезд №${t.number} · `:'';items.push({entity_kind:'trip',entity_id:t.id,mine:t.curator_id===uid,title:`${num}${t.vehicle_label||'Выезд'}`,kind:'Проверка присутствия',body:`Дата выезда: ${t.date_from||'не указана'}. Записей GPS без решения: ${pending}.`,action:'Проверить присутствие'});}}
   return {items,canFilter:canSeeAll,truncated:(orders.data||[]).length>100||(trips.data||[]).length>100||queue.length>100||(stays.data||[]).length>=1000};
 }
 
@@ -105,9 +105,10 @@ export function createNotifications({db,userId,host,badge,onPush,onOpen,onError,
     count.textContent=String(items.length)+(decisionResult.truncated?'+':'');
     status.textContent=decisionResult.truncated?'Показана часть очереди. Остальные записи доступны в заданиях и выездах.':items.length?'':(showFilters&&decisionScope==='mine'&&allItems.length?'Среди ваших записей нет ожидающих решения. Переключите фильтр на «Все».':'Сейчас нет записей, ожидающих вашей проверки.');
     list.innerHTML=items.map(row=>{
-      const pane={order:'/scope',trip:'/economy'}[row.entity_kind]||'';
-      const visit=row.entity_kind==='order'&&/^[a-f\d-]{36}$/i.test(row.trip_id||'')?'/'+row.trip_id:'';
-      return `<article class="notice-decision-card"><span class="notice-kind">${esc(row.kind)}</span><h3>${esc(row.title)}</h3><p>${esc(row.body)}</p><a class="btn ${row.entity_kind==='order'?'amber':''}" href="${esc(notificationRoute(row)+pane+visit)}" data-decision-open>${esc(row.action)}</a></article>`;
+      const href=row.entity_kind==='trip'
+        ?`#/journal/trip/${row.entity_id}`
+        :notificationRoute(row)+({order:'/scope'}[row.entity_kind]||'')+(row.entity_kind==='order'&&/^[a-f\d-]{36}$/i.test(row.trip_id||'')?'/'+row.trip_id:'');
+      return `<article class="notice-decision-card"><span class="notice-kind">${esc(row.kind)}</span><h3>${esc(row.title)}</h3><p>${esc(row.body)}</p><a class="btn ${row.entity_kind==='order'?'amber':''}" href="${esc(href)}" data-decision-open>${esc(row.action)}</a></article>`;
     }).join('');
     list.querySelectorAll('[data-decision-open]').forEach(a=>a.onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();if(owner===userId())onOpen(a.getAttribute('href'));});
   }

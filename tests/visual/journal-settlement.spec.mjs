@@ -30,15 +30,23 @@ test('GPS journal Сверка tab passes DLIGHT DS 0.7 audit, aligns 50/50 spli
  await auditApplicationDesign(page);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width+1);
 
- // 3. On desktop (>=1101px), timeline card and map card share equal 50/50 widths and equal heights
+ // 3. On desktop (>=1101px), timeline card and map card share equal 50/50 widths/heights AND the settlement pane scrolls vertically
  if(page.viewportSize().width>=1101){
   const boxes=await page.evaluate(()=>{
    const left=document.querySelector('.settlement-timeline-card').getBoundingClientRect();
    const right=document.querySelector('.settlement-map-wrap').getBoundingClientRect();
-   return {lw:left.width,rw:right.width,lh:left.height,rh:right.height};
+   const host=document.querySelector('.journal-trip-settlement');
+   const before=host.scrollTop;
+   host.scrollTop=600;
+   const after=host.scrollTop;
+   host.scrollTop=0;
+   return {lw:left.width,rw:right.width,lh:left.height,rh:right.height,sh:host.scrollHeight,ch:host.clientHeight,before,after};
   });
   expect(Math.abs(boxes.lw-boxes.rw)).toBeLessThanOrEqual(2);
   expect(Math.abs(boxes.lh-boxes.rh)).toBeLessThanOrEqual(2);
+  if(boxes.sh>boxes.ch+8){
+   expect(boxes.after,'Desktop Сверка must scroll vertically').toBeGreaterThan(boxes.before);
+  }
  }
 
  // 4. Inline stop confirmation updates summary live without leaving Сверка
@@ -48,15 +56,31 @@ test('GPS journal Сверка tab passes DLIGHT DS 0.7 audit, aligns 50/50 spli
   await expect(page.locator('[data-settlement-banner]')).toContainText(/Черновик изменений: 1|Несохранённых решений: 1/);
  }
 
- // 5. Deep-link to Разбор трека shows contextual return bar and preserves shared activity feed
+ // 5. Deep-link to Разбор трека shows contextual return bar, zero overlap with list/map, and preserves shared activity feed
  const dissect=page.locator('[data-settlement-dissect-stop]').first();
  if(await dissect.isVisible()){
   await dissect.click();
  }else{
-  await page.locator('[data-settlement-dissect-road]').click();
+  await page.locator('[data-settlement-dissect-road]').last().click();
  }
  await expect(page.locator('[data-journal-return-bar]')).toBeVisible();
  await expect(page.locator('.journal-gps-activity')).toBeVisible();
+ // Also switch to Стоянки inside Разбор трека to verify non-overlapping 50/50 grid
+ const stopsModeBtn=page.locator('[data-journal-mode="stops"]');
+ if(await stopsModeBtn.isVisible()&&await stopsModeBtn.getAttribute('aria-pressed')!=='true'){
+  await stopsModeBtn.click();
+ }
+ if(page.viewportSize().width>=1101&&await page.locator('.journal-trip-stops').isVisible()){
+  const geom=await page.evaluate(()=>{
+   const bar=document.querySelector('[data-journal-return-bar]').getBoundingClientRect();
+   const stops=document.querySelector('.journal-trip-stops').getBoundingClientRect();
+   const map=document.querySelector('.journal-trip-overview').getBoundingClientRect();
+   return {barBottom:bar.bottom,stopsTop:stops.top,mapTop:map.top,stopsW:stops.width,mapW:map.width};
+  });
+  expect(geom.stopsTop,'Return bar must not overlap stop list').toBeGreaterThanOrEqual(geom.barBottom-2);
+  expect(geom.mapTop,'Return bar must not overlap map card').toBeGreaterThanOrEqual(geom.barBottom-2);
+  expect(Math.abs(geom.stopsW-geom.mapW),'Разбор трека columns stay 50/50').toBeLessThanOrEqual(4);
+ }
  await auditApplicationDesign(page);
 
  // 6. Return to Сверка hides return bar cleanly

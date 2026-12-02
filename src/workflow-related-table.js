@@ -119,7 +119,7 @@ export function relatedTripRows(trips,{people,status,visits,linkedTasks,open,ope
   const vehicle=trip.vehicle_label||visit?.label||'Автомобиль не выбран',review=trip.status==='finished'&&!visit?.presence?.confirmed;
   const tasks=linkedTasks(trip.id),hours=visit?.presence?.confirmed?visit.presence.base:null;
   const reference=trip.number||String(trip.id).slice(0,8);
-  const slaText=sla?sla(trip):'';
+  const slaText=sla?sla(trip.id):'';
   return {id:trip.id,label:'выезд · '+vehicle,search:[reference,vehicle,period,...crew].join(' '),review,hours,
    cells:[`${open(trip,'Выезд №'+reference)}<small>${esc(period)}</small>`,
     `<strong>${esc(vehicle)}</strong><small>${esc(crew.join(', ')||'Команда не назначена')}</small>`,

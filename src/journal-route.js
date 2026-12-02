@@ -67,7 +67,7 @@ export function mountJournalRoute(root,{trip,track,stays,leaflet:L,makeBase,onSt
  const button=root.querySelector('[data-route-rebuild]');if(button)button.onclick=async()=>{button.disabled=true;setButtonBusy(button,true);try{await onRebuild();}finally{setButtonBusy(button,false);if(button.isConnected)button.disabled=false;}};
  let map,stopLayer,activeStopId=selectedStopId,roadLayer,roadMarker,pickRoad,routeBounds,fullscreenDialog=null,fullscreenView=null;
  // A timeline floating over the bottom of the map must not cover the route or its stops.
- const overlayPadding=()=>{const overlay=box.closest('.journal-trip-overview,.journal-trip-route,.journal-map-dialog-body')?.querySelector(':scope>.journal-timeline-floating');return overlay?.offsetHeight?overlay.offsetHeight+36:28;};
+ const overlayPadding=()=>{const overlay=box.closest('.journal-trip-overview,.journal-trip-route,.journal-map-dialog-body,.settlement-map-host')?.querySelector(':scope>.journal-timeline-floating');return overlay?.offsetHeight?overlay.offsetHeight+36:28;};
  function fitRoute(){if(map&&routeBounds?.isValid())map.fitBounds(routeBounds,{paddingTopLeft:[28,28],paddingBottomRight:[28,overlayPadding()],maxZoom:15});}
  let drawStops=()=>{};const box=root.querySelector('.journal-route-map'),lines=new Map(),markers=new Map();
  // Leaflet restores window scroll after focus, but not this nested route scroller.
@@ -110,16 +110,23 @@ export function mountJournalRoute(root,{trip,track,stays,leaflet:L,makeBase,onSt
   const tlView=wireJournalTimeline(tlHost);
   floatJournalTimeline(tlHost,true);
   if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
-  fullscreenView=mountJournalRoute(canvas,{trip,track,stays,leaflet:L,makeBase,mini:true,allowFullscreen:false,selectedStopId:activeStopId,jobs,onStop:stayId=>{closeFullscreen();onStop?.(stayId);},onDrive:seg=>{closeFullscreen();onDrive?.(seg);}});
+  const syncFullscreenStop=stayId=>{
+   fullscreenView?.select(stayId);
+   tlHost.querySelectorAll('[data-journal-stop]').forEach(b=>b.classList.toggle('is-selected',b.dataset.journalStop===stayId));
+   tlView.syncSelected?.();
+   onStop?.(stayId);
+  };
+  fullscreenView=mountJournalRoute(canvas,{trip,track,stays,leaflet:L,makeBase,mini:true,allowFullscreen:false,selectedStopId:activeStopId,jobs,onStop:syncFullscreenStop,onDrive:seg=>{onDrive?.(seg);}});
   canvas.querySelector('[data-expand-map]')?.remove();
-  tlHost.querySelectorAll('[data-journal-stop]').forEach(b=>b.onclick=()=>{const sid=b.dataset.journalStop;fullscreenView?.select(sid);closeFullscreen();onStop?.(sid);});
+  tlHost.querySelectorAll('[data-journal-stop]').forEach(b=>b.onclick=()=>syncFullscreenStop(b.dataset.journalStop));
   const closeFullscreen=()=>{tlView.destroy();fullscreenView?.destroy();fullscreenView=null;if(dialog.open&&typeof dialog.close==='function')dialog.close();dialog.remove();fullscreenDialog=null;};
   dialog.querySelector('[data-dialog-close]').onclick=closeFullscreen;
   dialog.addEventListener('cancel',e=>{e.preventDefault();closeFullscreen();});
  }
  function focus(index){const line=lines.get(index);lines.forEach(l=>l.setStyle({weight:l===line?7:TRACK_STYLE.weight}));if(map&&line)map.fitBounds(line.getBounds(),{padding:[40,40],maxZoom:15});root.querySelectorAll('[data-route-issue]').forEach(b=>b.classList.toggle('is-selected',Number(b.dataset.routeIssue)===index));}
+ function clearRoad(){roadLayer?.remove();roadLayer=null;}
  function focusRoad(section){
-  roadLayer?.remove();roadLayer=null;if(!map||!section)return;
+  clearRoad();if(!map||!section)return;
   const parts=sectionGeometry(segments,section);if(!parts.length)return;
   roadLayer=L.polyline(parts.map(part=>part.coords),{color:'#266fe0',weight:7,opacity:.9}).addTo(map);
   roadLayer.on('click',event=>pickRoad?.(event.latlng,parts));
@@ -147,7 +154,7 @@ export function mountJournalRoute(root,{trip,track,stays,leaflet:L,makeBase,onSt
    if(closest)onSelect(closest.time);
   };
  }
- root.querySelectorAll('[data-route-issue]').forEach(b=>b.onclick=()=>focus(Number(b.dataset.routeIssue)));root.querySelectorAll('[data-route-conflict]').forEach(b=>b.onclick=()=>onStop?.(conflicts[Number(b.dataset.routeConflict)].stay.id));root.querySelector('[data-expand-map]')?.addEventListener('click',()=>onExpand?.());
+ root.querySelectorAll('[data-route-issue]').forEach(b=>b.onclick=()=>focus(Number(b.dataset.routeIssue)));root.querySelectorAll('[data-route-conflict]').forEach(b=>b.onclick=()=>onStop?.(conflicts[Number(b.dataset.routeConflict)].stay.id));root.querySelector('[data-expand-map]')?.addEventListener('click',()=>onExpand?onExpand():openFullscreen());
  const observer=map&&typeof ResizeObserver!=='undefined'?new ResizeObserver(()=>map.invalidateSize({pan:false})):null;observer?.observe(box);
  function refreshPresence(){
   drawStops();
@@ -156,7 +163,7 @@ export function mountJournalRoute(root,{trip,track,stays,leaflet:L,makeBase,onSt
   const problems=root.querySelector('[data-route-problems]');if(problems)problems.textContent=problemLabel(amounts.unknown.length+current.length+(amounts.gps==null?1:0));
   const legend=root.querySelector('.journal-route-explainer');for(const conflict of current){const button=root.ownerDocument.createElement('button');button.className='journal-conflict';button.dataset.routeConflict='';button.textContent='Конфликт времени · Остановка '+(stays.indexOf(conflict.stay)+1)+' · '+clock(conflict.from)+'–'+clock(conflict.to);button.onclick=()=>onStop?.(conflict.stay.id);legend.before(button);}
  }
- return {fitRoute(){map?.invalidateSize();fitRoute();},select(id){activeStopId=id;const target=markers.get(id);for(const marker of new Set(markers.values()))marker.getElement()?.classList.toggle('selected',target===marker);if(map&&target&&!map.getBounds().pad(-0.15).contains(target.getLatLng()))map.panTo(target.getLatLng(),{animate:true});},refreshPresence,focus,focusRoad,markRoadCut,destroy(){fullscreenView?.destroy();fullscreenDialog?.remove();box.removeEventListener('mousedown',keepPointerFocus,true);observer?.disconnect();map?.off('zoomend',drawStops);map?.remove();}};
+ return {fitRoute(){map?.invalidateSize();fitRoute();},select(id){activeStopId=id;const target=markers.get(id);for(const marker of new Set(markers.values()))marker.getElement()?.classList.toggle('selected',target===marker);if(map&&target&&!map.getBounds().pad(-0.15).contains(target.getLatLng()))map.panTo(target.getLatLng(),{animate:true});},refreshPresence,focus,focusRoad,clearRoad,openFullscreen,markRoadCut,destroy(){fullscreenView?.destroy();fullscreenDialog?.remove();box.removeEventListener('mousedown',keepPointerFocus,true);observer?.disconnect();map?.off('zoomend',drawStops);map?.remove();}};
 }
 
 // Overview placement (mockup v65): the timeline floats over the bottom of the map, always expanded,

@@ -121,4 +121,80 @@ describe('journal-settlement',()=>{
 
     controller.destroy();
   });
+
+  it('computes road revenue, hides financial KPIs/columns for engineers, and warns when tariffs are missing',()=>{
+    const model=buildSettlementModel({
+      trip:{...baseTrip,tariffs_snapshot:{}},
+      track:{trackKm:50,roadKm:0,segments:[]},
+      stays:baseStays,jobs:baseJobs,orders:baseOrders,roadModel:baseRoadModel
+    });
+    expect(model.totalRoadRevenue).toBe(1250); // 50 km * 25
+    expect(model.tariffsMissing).toBe(false);
+
+    const missingModel=buildSettlementModel({
+      trip:{...baseTrip,tariffs_snapshot:{}},
+      track:{trackKm:50,roadKm:0,segments:[]},
+      stays:baseStays,jobs:baseJobs,orders:baseOrders,roadModel:{sections:baseRoadModel.sections}
+    });
+    expect(missingModel.tariffsMissing).toBe(true);
+
+    const win=new Window();windows.push(win);
+    const root=win.document.createElement('div');win.document.body.append(root);
+    const view=mountJournalSettlement(root,{
+      trip:baseTrip,track:{trackKm:50,roadKm:0,segments:[]},
+      stays:baseStays,jobs:baseJobs,orders:baseOrders,roadModel:baseRoadModel,
+      editable:false,canSeeFinance:false,currency:'грн',leaflet:()=>null,makeTrackBase:()=>null
+    });
+    expect(root.textContent).not.toContain('Приход за дорогу');
+    expect(root.textContent).not.toContain('Оценка себест.');
+    expect(root.textContent).not.toContain('грн');
+    view.destroy();
+  });
+
+  it('builds recovery_acceptance for recovered stays, passes validatePresence, preserves drafts on cancel, and validates non-empty crew',async()=>{
+    const {validatePresence}=await import('../src/core/trip-review.js');
+    const win=new Window();windows.push(win);
+    const root=win.document.createElement('div');win.document.body.append(root);
+    const recoveredStay={
+      id:'s-rec',trip_id:'trip-1',status:'detected',job_id:'j1',minutes_raw:30,
+      crew_ids:['e1'],crew_source:'snapshot',
+      stay_from:'2026-10-21T08:00:00Z',stay_to:'2026-10-21T08:30:00Z',
+      presence_evidence:{
+        version:1,
+        gps_intervals:[{from:'2026-10-21T08:00:00Z',to:'2026-10-21T08:30:00Z'}],
+        recovery_parts:[{key:'rp1',side:'before',minutes:20,from:'2026-10-21T07:40:00Z',to:'2026-10-21T08:00:00Z'}]
+      }
+    };
+    const onAcceptAll=vi.fn(async()=>({confirmed:false,cancelled:true}));
+    const view=mountJournalSettlement(root,{
+      trip:baseTrip,track:{trackKm:50,roadKm:0,segments:[]},
+      stays:[recoveredStay],jobs:baseJobs,orders:baseOrders,roadModel:baseRoadModel,
+      people:[{id:'e1',full_name:'Иван',role:'engineer'},{id:'e2',full_name:'Пётр',role:'engineer'}],
+      editable:true,currency:'грн',leaflet:()=>null,makeTrackBase:()=>null,onAcceptAll
+    });
+
+    // Unchecking the only crew member disables inline confirm and flags zero crew
+    const cb=root.querySelector('[data-settlement-crew="s-rec"][value="e1"]');
+    expect(cb).toBeTruthy();
+    cb.checked=false;
+    cb.onchange();
+    expect(root.querySelector('[data-settlement-approve="s-rec"]').disabled).toBe(true);
+    const cb2=root.querySelector('[data-settlement-crew="s-rec"][value="e1"]');
+    cb2.checked=true;
+    cb2.onchange();
+    expect(root.querySelector('[data-settlement-approve="s-rec"]').disabled).toBe(false);
+
+    // Approve recovered stay -> includes recovery_acceptance & valid minutes_mgr passing validatePresence
+    root.querySelector('[data-settlement-approve="s-rec"]').onclick();
+    await root.querySelector('[data-settlement-primary="accept"]').onclick();
+    expect(onAcceptAll).toHaveBeenCalledTimes(1);
+    const saved=onAcceptAll.mock.calls[0][0].staysToSave[0];
+    expect(saved.recovery_acceptance).toEqual({rp1:20});
+    expect(saved.minutes_mgr).toBe(50);
+    expect(()=>validatePresence([saved])).not.toThrow();
+    // Cancel outcome preserves dirty state so manager does not lose edits
+    expect(view.isDirty()).toBe(true);
+
+    view.destroy();
+  });
 });
