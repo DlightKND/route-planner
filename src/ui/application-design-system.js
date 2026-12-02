@@ -128,13 +128,28 @@ export function installApplicationDesignSystem(root=document) {
   const relayout=()=>{frame=0;const rows=[...dirty];dirty.clear();rows.forEach(layoutActions);};
   const changes=view.MutationObserver?new view.MutationObserver(records=>{records.forEach(record=>{const row=record.target.nodeType===1&&record.target.matches(ACTION_ROWS)?record.target:record.target.parentElement?.closest(ACTION_ROWS);if(row)dirty.add(row);});if(dirty.size&&!frame)frame=view.requestAnimationFrame(relayout);}):null;
   const scanActions=()=>root.querySelectorAll(ACTION_ROWS).forEach(row=>{if(actionRows.has(row)||row.closest('.ds-kit'))return;actionRows.add(row);resize?.observe(row);changes?.observe(row,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','class','disabled']});});
+  const syncRange=el=>{
+    const min=Number(el.min||0),max=Number(el.max||100),value=Number(el.value),fill=max>min?Math.max(0,Math.min(100,(value-min)/(max-min)*100)):0;
+    el.style.setProperty('--ui-range-fill',fill+'%');
+    const controls=el.uiExactControls;
+    if(controls)for(const [control,disabled] of [[controls.input,el.disabled],[controls.decrease,el.disabled||value<=min],[controls.increase,el.disabled||value>=max]])if(control.disabled!==disabled)control.disabled=disabled;
+  };
   let queued=false,disposed=false;
   const schedule=()=>{if(queued||disposed)return;queued=true;root.defaultView.queueMicrotask(()=>{queued=false;if(!disposed){scan();scanActions();}});};
   const observer=new root.defaultView.MutationObserver(schedule);
   observer.observe(root.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','role','disabled','aria-busy']});
+  const onInput=event=>{
+    const target=event.target;
+    if(target?.nodeType===1&&target.matches('input[type=range]'))syncRange(target);
+  };
+  const onChange=event=>{
+    const target=event.target;
+    if(target?.nodeType===1&&target.matches('input[type=range]')){syncRange(target);return;}
+    if(target?.nodeType===1&&target.matches('input[type=checkbox],input[type=radio],select'))schedule();
+  };
   root.addEventListener('click',schedule);
-  root.addEventListener('change',schedule);
-  root.addEventListener('input',schedule);
+  root.addEventListener('change',onChange);
+  root.addEventListener('input',onInput);
   const keydown=event=>{
     const button=event.target.closest('[data-ui=segment]'),group=button?.parentElement;
     if(!group||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
@@ -153,5 +168,5 @@ export function installApplicationDesignSystem(root=document) {
   };
   root.addEventListener('focusin',revealTab);
   scan();scanActions();
-  return {refresh(){scan();scanActions();},destroy(){disposed=true;observer.disconnect();resize?.disconnect();changes?.disconnect();if(frame)view.cancelAnimationFrame(frame);root.removeEventListener('click',schedule);root.removeEventListener('change',schedule);root.removeEventListener('input',schedule);root.removeEventListener('keydown',keydown);root.removeEventListener('focusin',revealTab);}};
+  return {refresh(){scan();scanActions();},destroy(){disposed=true;observer.disconnect();resize?.disconnect();changes?.disconnect();if(frame)view.cancelAnimationFrame(frame);root.removeEventListener('click',schedule);root.removeEventListener('change',onChange);root.removeEventListener('input',onInput);root.removeEventListener('keydown',keydown);root.removeEventListener('focusin',revealTab);}};
 }

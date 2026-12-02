@@ -1,3 +1,11 @@
+import './base-legacy.css';
+import { telHref, navHref, geoSearch, geoReverse } from './app/geocoder.js';
+import { snapSet, snapGet, isNetErr, qAllStrict, qAll, qDrop, qAddEntry, qReplaceJobEntries, qMarkBlocked, qClearBlocked } from './app/offline-store.js';
+import { createStockAdmin } from './app/stock-admin.js';
+import { createWorkCatalogAdmin } from './app/work-catalog-admin.js';
+import { createFleetAdmin } from './app/fleet-admin.js';
+import { createSignaturePad, SIGNATURE_CANCELLED } from './app/signature-pad.js';
+import { createBuildVersionUI } from './app/build-version.js';
 import {plannerWorkDayValues,plannerWorkDayFields,plannerWorkDayReceipt} from './core/planner-workspace.js';
 import {resolveEntityDraft} from './entity-draft-resolution.js';
 import {decisionReason,stopTitle} from './core/gps-journal.js';
@@ -255,7 +263,7 @@ const UA_BOUNDS=[[44.0,22.0],[52.4,40.3]];
 let sb=null, session=null, role=null, profile=null;
 let clients=[], eqByClient={}, catalog=[];
 let pendingLatLng=null, addModeOn=false, editId=null;
-let eqClientId=null, eqEditId=null, cwEditId=null;
+let eqClientId=null, eqEditId=null;
 let eqModels=[], emEditId=null;
 let theme={mode:'dark',accent:'#ffe100'};
 
@@ -353,7 +361,7 @@ function _pdDone(ok){ const ov=$('promptOverlay'); let out=null; if(ok){ if([...
 $('promptYes').onclick=()=>_pdDone(true); $('promptNo').onclick=()=>_pdDone(false);
 $('promptOverlay').addEventListener('click',e=>{ if(e.target===$('promptOverlay')) _pdDone(false); });
 
-window.gotoSettings=()=>{ try{ switchTab('settings'); }catch(e){} };
+window.gotoSettings=()=>{ try{ void switchTab('settings'); }catch(e){ console.warn('gotoSettings:', e); } };
 // Откуда взято число пробега — одним коротким словом рядом с ним.
 // Пустой источник у старых выездов значит «пришло от Wialon».
 function factSrcRu(src){
@@ -375,7 +383,6 @@ $('modeLight').onclick=()=>choosePersonalTheme('light');
 $('profileBtn').onclick=()=>openAccountProfile({profile,user:session.user,trigger:document.activeElement,
   logout:logoutAccount,settings:async()=>{if(await switchTab('settings'))settingsNav('theme');},
   readOrg:async()=>{const {data,error}=await sb.rpc('account_org_read');if(error)throw error;return data;}});
-const SIGNATURE_CANCELLED=Symbol('signature-cancelled');
 const modalUI=installModalShell({
   dirtyIds:['baseOverlay','editOverlay','custOverlay','eqOverlay','catOverlay','stockOverlay','profOverlay','pointOverlay','reschedOverlay','fixOverlay','cfgOverlay','promptOverlay'],
   canDismiss:id=>id!=='authOverlay' && (id!=='cfgOverlay'||!!session?.user),
@@ -524,11 +531,7 @@ function fitUkraine(){ map.fitBounds(UA_BOUNDS,fitPadL(fitPad(20))); }
 // системные приложения, нам остаётся отдать им данные в правильном виде.
 // Из номера выкидываем всё, кроме цифр и ведущего плюса: tel: со скобками
 // и пробелами часть телефонов набирает неверно.
-function telHref(phone){ const t=String(phone||'').trim(); if(!t) return '';
-  const d=t.replace(/[^\d+]/g,'').replace(/(?!^)\+/g,'');
-  return /\d/.test(d)?('tel:'+d):''; }
-function navHref(lat,lng){ if(lat==null||lng==null||isNaN(+lat)||isNaN(+lng)) return '';
-  return 'https://www.google.com/maps/dir/?api=1&destination='+(+lat).toFixed(6)+','+(+lng).toFixed(6)+'&travelmode=driving'; }
+// telHref and navHref live in ./app/geocoder.js.
 let markers=L.layerGroup().addTo(map), eqMarkers=L.layerGroup().addTo(map), tripLayer=L.layerGroup().addTo(map), routeLayer=L.layerGroup().addTo(map), bufferLayer=L.layerGroup().addTo(map), pendingMarker=null, revealedClient=null, wpModeOn=false, markerById={};
 let clientStats={}, profitMode=false, avoidModeOn=false, avoidLayer=L.layerGroup().addTo(map);
 // Живые заявки для ленты на карте (см. loadClientStats).
@@ -2333,7 +2336,7 @@ let maintLevels={};
 async function loadMaintLevels(){ try{ const {data,error}=await sb.from('maintenance_levels').select('*').order('interval_hours'); if(error) throw error; maintLevels={}; (data||[]).forEach(l=>{ (maintLevels[l.model_id]=maintLevels[l.model_id]||[]).push(l); }); }catch(e){ maintLevels={}; console.warn('План ТО не загрузился:',e); } }
 function emLabel(m){ return ((m.manufacturer?m.manufacturer+' ':'')+m.model).trim(); }
 function populateEqModelSelect(){ const sel=$('eqModelId'); if(!sel) return; const cur=sel.value; sel.innerHTML='<option value="">— без модели из справочника —</option>'+eqModels.map(m=>'<option value="'+m.id+'">'+esc(emLabel(m))+'</option>').join(''); sel.value=cur; }
-function renderEqModels(){ const box=$('emList'); if(!box) return; if(!stockCatalog.length) void loadStockCatalog(); if(!catalog.length) void loadCatalog();if(eqModelsError){listLoadError(box,eqModelsError,async()=>{await loadEqModels();renderEqModels();});return;} const q=$('emSearch')?$('emSearch').value.trim().toLowerCase():'';
+function renderEqModels(){ const box=$('emList'); if(!box) return; if(!stockAdmin.list().length) void loadStockCatalog(); if(!catalog.length) void loadCatalog();if(eqModelsError){listLoadError(box,eqModelsError,async()=>{await loadEqModels();renderEqModels();});return;} const q=$('emSearch')?$('emSearch').value.trim().toLowerCase():'';
   const manus=[...new Set(eqModels.map(m=>m.manufacturer).filter(Boolean))].sort();
   const kinds=[...new Set(eqModels.map(m=>m.kind).filter(Boolean))].sort();
   if($('emManuList')) $('emManuList').innerHTML=manus.map(x=>'<option value="'+esc(x)+'">').join('');
@@ -2348,7 +2351,7 @@ function renderEqModels(){ const box=$('emList'); if(!box) return; if(!stockCata
     {key:'plan',label:'План ТО',value:m=>planSummary(maintLevels[m.id],m)||null,render:m=>{ const t=planSummary(maintLevels[m.id],m); return '<button type="button" class="catalog-record-link mp-open" data-emplan="'+esc(m.id)+'">'+(t?esc(t):'<span class="hint">задать план</span>')+'</button>'; }}
   ],actions:[{attribute:'data-emedit',label:'Редактировать',run:editEqModel},{attribute:'data-emplan',label:'План ТО',run:id=>planEditor.open(eqModels.find(m=>m.id===id),document.activeElement)},{attribute:'data-emdel',label:'Удалить модель',danger:true,run:delEqModel}]}); }
 // План ТО модели: уровни заменяются целиком — удалённые удаляются, остальные пишутся по id.
-const planEditor=createMaintenancePlanEditor({esc,works:()=>catalog,stock:()=>stockCatalog,levels:id=>maintLevels[id]||[],label:emLabel,confirm:confirmDialog,
+const planEditor=createMaintenancePlanEditor({esc,works:()=>catalog,stock:()=>stockAdmin.list(),levels:id=>maintLevels[id]||[],label:emLabel,confirm:confirmDialog,
   save:async(modelId,levels)=>{
     const before=maintLevels[modelId]||[],keep=new Set(levels.map(l=>l.id).filter(Boolean)),gone=before.filter(l=>!keep.has(l.id)).map(l=>l.id);
     if(gone.length){ const {error}=await sb.from('maintenance_levels').delete().in('id',gone); if(error) throw error; }
@@ -2367,139 +2370,31 @@ $('emCancel').onclick=()=>{ emReset(); $('emForm').style.display='none'; }; if($
 function editEqModel(id){ const m=eqModels.find(x=>x.id==id); if(!m) return; emEditId=id; $('emManu').value=m.manufacturer||'';$('emKind').value=m.kind||'';$('emModel').value=m.model||'';$('emWarr').value=m.warranty_months||'';$('emInt').value=m.service_interval_hours||'';$('emNotes').value=m.notes||''; $('emFormTitle').textContent='Правка модели'; $('emForm').style.display=''; }
 async function delEqModel(id){ if(!await confirmDialog('Удалить модель из справочника?',{danger:true,okText:'Удалить'})) return; const {error}=await sb.from('equipment_models').delete().eq('id',id); if(error){ notify(error.message,'err'); return; } await loadEqModels(); renderEqModels(); }
 function applyEqModel(){ const m=eqModels.find(x=>x.id==$('eqModelId').value); if(!m) return; if(!$('eqModel').value.trim()) $('eqModel').value=emLabel(m); const inst=$('eqInstalled').value; if(inst && (+m.warranty_months>0) && !$('eqWarranty').value){ const d=new Date(inst); d.setMonth(d.getMonth()+(+m.warranty_months)); if(!isNaN(d)) $('eqWarranty').value=d.toISOString().slice(0,10); } }
-// ---------- catalog ----------
-function parseMaterials(txt){ return txt.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{ const [name,qty,unit]=l.split(';').map(s=>(s||'').trim()); return {name:name||'',qty:parseFloat(qty)||0,unit:unit||''}; }); }
-function fmtMaterials(arr){ return (arr||[]).map(m=>[m.name,m.qty,m.unit].join(';')).join('\n'); }
-function parseManuals(txt){ return txt.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{ const [name,url]=l.split('|').map(s=>(s||'').trim()); return {name:name||url||'',url:url||name||''}; }); }
-function fmtManuals(arr){ return (arr||[]).map(m=>[m.name,m.url].join('|')).join('\n'); }
-let catalogError=null;
-async function loadCatalog(){try{const {data,error}=await sb.from('work_catalog').select('*').order('name');if(error)throw error;catalog=data||[];catalogError=null;}catch(e){catalogError=e;}}
-$('catSearch').oninput=renderCatalog; if($('catFilter')) $('catFilter').onchange=renderCatalog;
-let cwScope='all', cwModelSel=new Set();
-function workModelNames(w){ return ((w&&w.model_ids)||[]).map(id=>{ const m=eqModels.find(x=>x.id===id); return m?emLabel(m):null; }).filter(Boolean); }
-function setCwScope(s){ cwScope=s; document.querySelectorAll('#cwScope [data-cs]').forEach(b=>b.classList.toggle('on',b.dataset.cs===s)); $('cwKindsBox').style.display=(s==='kinds')?'':'none'; $('cwModelsBox').style.display=(s==='models')?'':'none'; if(s==='models') renderCwModelsTree(); }
-function renderCwModelsTree(){ const box=$('cwModelsTree'); if(!box) return; if(!eqModels.length){ box.innerHTML='<div class="hint">Сначала заведи модели в справочнике техники.</div>'; return; }
-  const tree={}; eqModels.forEach(m=>{ const mn=m.manufacturer||'Без производителя'; const kn=m.kind||'Без типа'; tree[mn]=tree[mn]||{}; tree[mn][kn]=tree[mn][kn]||[]; tree[mn][kn].push(m); });
-  let h=''; Object.keys(tree).sort().forEach(mn=>{ h+='<div style="font-weight:600;font-size: var(--fs-3);margin-top: var(--sp-3)">'+esc(mn)+'</div>'; Object.keys(tree[mn]).sort().forEach(kn=>{ h+='<div style="font-family:var(--mono);font-size: var(--fs-1);letter-spacing:.5px;text-transform:uppercase;color:var(--ink-faint);margin: var(--sp-2) 0 var(--sp-1) var(--sp-3)">'+esc(kn)+'</div>'; tree[mn][kn].forEach(m=>{ h+='<label style="display:flex;align-items:center;gap: var(--sp-3);cursor:pointer;font-size: var(--fs-3);padding: var(--sp-1) 0 var(--sp-1) var(--sp-5)"><input type="checkbox" data-cwm="'+m.id+'" '+(cwModelSel.has(m.id)?'checked':'')+' style="width:auto">'+esc(m.model)+'</label>'; }); }); });
-  box.innerHTML=h; box.querySelectorAll('[data-cwm]').forEach(c=>c.onchange=()=>{ if(c.checked) cwModelSel.add(c.dataset.cwm); else cwModelSel.delete(c.dataset.cwm); }); }
-document.querySelectorAll('#cwScope [data-cs]').forEach(b=>b.onclick=()=>setCwScope(b.dataset.cs));
-async function renderCatalog(){
-  if(!catalog.length)await loadCatalog();if(!eqModels.length)await loadEqModels();
-  const q=$('catSearch').value.trim().toLowerCase(),fil=$('catFilter')?.value||'',box=$('catList');
-  if(catalogError){listLoadError(box,catalogError,async()=>{await loadCatalog();renderCatalog();});return;}
-  const applicability=w=>w.model_ids?.length?(workModelNames(w).length?workModelNames(w):['Модель недоступна']):w.applicable_kinds?.length?w.applicable_kinds:['Все модели'];
-  const price=w=>Number(w.price)||Number(w.norm_hours||0)*Number(appSettings.tariffs?.hour||0);
-  const rows=catalog.filter(w=>(!q||(w.name+' '+applicability(w).join(' ')).toLowerCase().includes(q))&&(!fil||fil==='warranty'&&w.warranty_eligible||fil==='paid'&&!w.warranty_eligible||fil==='maint'&&w.is_maintenance));
-  renderCatalogTable(box,{label:'Нормированные работы',scope:role,rows,rowClass:'emrow',rowLabel:w=>w.name,empty:catalog.length?'По запросу ничего не найдено.':'Справочник работ пуст. Добавьте нормированную работу.',columns:[
-    {key:'name',label:'Работа',value:w=>w.name,render:w=>'<button type="button" class="catalog-record-link" data-cwedit="'+esc(w.id)+'">'+esc(w.name)+'</button>'},
-    {key:'hours',label:'Норма, ч',type:'number',value:w=>w.norm_hours},
-    {key:'applicability',label:'Применимость',value:applicability,render:w=>esc(applicability(w).join(', '))},
-    {key:'type',label:'Тип работ',value:w=>[w.warranty_eligible?'Гарантийная':'Платная',...(w.is_maintenance?['ТО / сервис']:[])],render:w=>esc((w.warranty_eligible?'Гарантийная':'Платная')+(w.is_maintenance?' · ТО / сервис':''))},
-    {key:'price',label:'Цена, '+(appSettings.currency||'грн'),type:'number',value:price,render:w=>price(w).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+(!Number(w.price)?'<small>по тарифу</small>':'')}
-  ],actions:[{attribute:'data-cwedit',label:'Редактировать',run:openCw},{attribute:'data-cwdel',label:'Удалить работу',danger:true,run:delCw}]});
-}
-$('catAdd').onclick=()=>openCw(null);
-function openCw(id){ cwEditId=id; const w=id?catalog.find(x=>x.id==id):null;
-  $('catFormTitle').textContent=id?'Правка работы':'Новая работа';
-  $('cwName').value=w?w.name:''; $('cwHours').value=w?w.norm_hours:''; $('cwPrice').value=w?w.price:''; $('cwWarranty').checked=w?!!w.warranty_eligible:true; $('cwMaint').checked=w?!!w.is_maintenance:false;
-  $('cwKinds').value=w&&w.applicable_kinds?w.applicable_kinds.join(', '):''; $('cwMaterials').value=w?fmtMaterials(w.materials):''; $('cwProc').value=w?w.procedure||'':''; $('cwManuals').value=w?fmtManuals(w.manuals):''; $('cwErr').textContent='';
-  cwModelSel=new Set((w&&w.model_ids)?w.model_ids:[]); setCwScope((w&&w.model_ids&&w.model_ids.length)?'models':((w&&w.applicable_kinds&&w.applicable_kinds.length)?'kinds':'all'));
-  $('catOverlay').classList.add('on'); }
-$('cwCancel').onclick=()=>$('catOverlay').classList.remove('on');
-$('cwSave').onclick=async ()=>{ const name=$('cwName').value.trim(); if(!name){ $('cwErr').textContent='Введи название.'; return; }
-  const rec={name,norm_hours:parseFloat($('cwHours').value)||0,price:parseFloat($('cwPrice').value)||0,warranty_eligible:$('cwWarranty').checked,is_maintenance:$('cwMaint').checked,
-    applicable_kinds:(cwScope==='kinds'?$('cwKinds').value.split(',').map(s=>s.trim()).filter(Boolean):[]),model_ids:(cwScope==='models'?[...cwModelSel]:[]),materials:parseMaterials($('cwMaterials').value),procedure:$('cwProc').value.trim(),manuals:parseManuals($('cwManuals').value)};
-  $('cwSave').disabled=true; let error; if(cwEditId){ ({error}=await sb.from('work_catalog').update(rec).eq('id',cwEditId)); } else { ({error}=await sb.from('work_catalog').insert(rec)); } $('cwSave').disabled=false;
-  if(error){ $('cwErr').textContent='Ошибка: '+error.message; return; } $('catOverlay').classList.remove('on'); catalog=[]; serviceOrders.invalidateCaches?.(); await renderCatalog(); };
-async function delCw(id){ if(!await confirmDialog('Удалить работу из справочника?',{danger:true,okText:'Удалить'})) return; const { error }=await sb.from('work_catalog').delete().eq('id',id); if(error){ notify('Ошибка: '+error.message,'err'); return; } catalog=[]; serviceOrders.invalidateCaches?.(); await renderCatalog(); }
+// ---------- catalog (delegated to ./app/work-catalog-admin.js) ----------
+const workCatalogAdmin=createWorkCatalogAdmin({
+  db:()=>sb,$,esc,role:()=>role,currency:()=>appSettings.currency||'грн',
+  hourTariff:()=>appSettings.tariffs?.hour||0,
+  catalog:()=>catalog,setCatalog:list=>{catalog=list;},
+  models:()=>eqModels,loadModels:loadEqModels,modelLabel:emLabel,
+  renderCatalogTable,listLoadError,confirmDialog,notify,
+  onMutated:()=>serviceOrders.invalidateCaches?.()
+});
+workCatalogAdmin.bind();
+const loadCatalog=()=>workCatalogAdmin.load();
+const renderCatalog=()=>workCatalogAdmin.render();
+const openCw=id=>workCatalogAdmin.open(id);
 
-// ---------- material catalog (no on-hand quantities until physical inventory) ----------
-let stockCatalog=[],stockEditId=null;
-async function loadStockCatalog(){
-  const {data,error}=await sb.from('stock_catalog').select('id,name,sku,unit,price,cost,active,current_since,legacy_part_id').order('name');
-  if(error) throw error; stockCatalog=data||[];
-}
-async function renderStockCatalog(){
-  const box=$('stockList'); if(!box)return;
-  try{ if(!stockCatalog.length) await loadStockCatalog(); }
-  catch(e){listLoadError(box,e,renderStockCatalog);return;}
-  const q=$('stockSearch').value.trim().toLowerCase(),showInactive=$('stockShowInactive').checked;
-  const rows=stockCatalog.filter(x=>(showInactive||x.active)&&(!q||(x.name+' '+x.sku).toLowerCase().includes(q)));
-  const mayManage=role==='admin'||role==='logist'; $('stockAdd').hidden=!mayManage;
-  const currency=appSettings.currency||'грн',money=value=>value==null?'—':Number(value).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2}),since=x=>x.current_since?new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Kyiv'}).format(new Date(x.current_since)):null;
-  renderCatalogTable(box,{label:'Материалы и цены',scope:role,rows,rowClass:'eqitem stock-row',rowLabel:x=>x.name,empty:'В этой выборке пока нет позиций.',columns:[
-    {key:'name',label:'Материал / артикул',value:x=>[x.name,x.sku||null],render:x=>'<button type="button" class="catalog-record-link" data-stock-edit="'+esc(x.id)+'">'+esc(x.name)+'</button><small>'+esc(x.sku||'Без артикула')+'</small>'},
-    {key:'unit',label:'Ед.',value:x=>x.unit||null},
-    {key:'cost',label:'Себестоимость, '+currency,type:'number',value:x=>x.cost,render:x=>money(x.cost)},
-    {key:'price',label:'Продажа, '+currency,type:'number',value:x=>x.price,render:x=>money(x.price)},
-    {key:'since',label:'Цены с',type:'date',value:since,render:x=>since(x)?since(x).split('-').reverse().join('.'):'—'},
-    {key:'active',label:'Статус',value:x=>x.active?'Активен':'В архиве',render:x=>x.active?'Активен':'<span class="catalog-archived">В архиве</span>'}
-  ],actions:mayManage?[{attribute:'data-stock-edit',label:'Изменить материал',run:openStockItem}]:[]});
-}
+// ---------- material catalog (delegated to ./app/stock-admin.js) ----------
+const stockAdmin=createStockAdmin({
+  db:()=>sb,$,esc,role:()=>role,currency:()=>appSettings.currency||'грн',
+  renderCatalogTable,listLoadError,showToast,onMutated:()=>serviceOrders.invalidateCaches?.()
+});
+stockAdmin.bind();
+const loadStockCatalog=()=>stockAdmin.load();
+const renderStockCatalog=()=>stockAdmin.render();
+const openStockItem=id=>stockAdmin.open(id);
 
-function openStockItem(id){
-  stockEditId=id; const x=id?stockCatalog.find(r=>r.id===id):null;
-  $('stockFormTitle').textContent=x?'Изменить материал':'Новая позиция';
-  $('stockName').value=x?.name||''; $('stockSku').value=x?.sku||''; $('stockUnit').value=x?.unit||'шт';
-  $('stockPrice').value=x?.price??0; $('stockCost').value=x?.cost??0; $('stockActive').checked=x?.active!==false;
-  $('stockSourceNote').textContent=x?.legacy_part_id?'Эта позиция перенесена из ранее внесённой строки. Изменение справочника не изменит сохранённые значения в заявках.':'';
-  $('stockErr').textContent=''; $('stockOverlay').classList.add('on'); $('stockName').focus();
-}
-$('stockAdd').onclick=()=>openStockItem(null);
-$('stockCancel').onclick=()=>$('stockOverlay').classList.remove('on');
-$('stockSearch').oninput=()=>renderStockCatalog();
-$('stockShowInactive').onchange=()=>renderStockCatalog();
-$('stockSave').onclick=async()=>{
-  const name=$('stockName').value.trim(),sku=$('stockSku').value.trim(),unit=$('stockUnit').value.trim();
-  const priceText=$('stockPrice').value.trim(),costText=$('stockCost').value.trim();
-  const price=Number(priceText),cost=Number(costText);
-  if(!name||!unit){$('stockErr').textContent='Укажи название и единицу измерения.';return;}
-  if(!priceText||!costText||!Number.isFinite(price)||price<0||!Number.isFinite(cost)||cost<0){$('stockErr').textContent='Укажи неотрицательные цену и себестоимость.';return;}
-  if(stockCatalog.some(x=>x.id!==stockEditId&&x.active&&x.name.trim().toLowerCase()===name.toLowerCase()&&x.unit.trim().toLowerCase()===unit.toLowerCase())){$('stockErr').textContent='Активная позиция с таким названием и единицей уже есть.';return;}
-  const rec={name,sku,unit,price,cost,active:$('stockActive').checked}; $('stockSave').disabled=true;
-  const result=stockEditId?await sb.from('stock_catalog').update(rec).eq('id',stockEditId):await sb.from('stock_catalog').insert(rec);
-  $('stockSave').disabled=false;
-  if(result.error){$('stockErr').textContent='Ошибка: '+result.error.message;return;}
-  $('stockOverlay').classList.remove('on');stockCatalog=[];serviceOrders.invalidateCaches?.();await renderStockCatalog();showToast('Позиция сохранена');
-};
-
-// ---------- geocode ----------
-// Nominatim просит не чаще одного запроса в секунду и не любит очередей.
-// Четыре места в приложении ходили туда каждое само по себе, без пауз и
-// без проверки r.ok: при отказе r.json() падал, и любая причина — от опечатки
-// до бана по IP — выглядела одинаковым «Ошибка геокодера».
-//
-// Здесь одна очередь на всё приложение: запросы идут по одному, с паузой,
-// и отказы получают внятный текст.
-const NOMINATIM_GAP_MS = 1100;
-let _geoChain = Promise.resolve(), _geoLast = 0;
-function geoSearch(q, limit){
-  const run = async () => {
-    const wait = NOMINATIM_GAP_MS - (Date.now() - _geoLast);
-    if (wait > 0) await new Promise(r => setTimeout(r, wait));
-    _geoLast = Date.now();
-    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=' + (limit || 5)
-      + '&accept-language=uk,ru,en&q=' + encodeURIComponent(q);
-    const r = await fetch(url, { headers: { 'Accept': 'application/json' } });
-    if (r.status === 429) throw new Error('Геокодер временно ограничил доступ (слишком часто). Подожди минуту.');
-    if (!r.ok) throw new Error('Геокодер ответил ошибкой ' + r.status + '.');
-    const data = await r.json();
-    return Array.isArray(data) ? data : [];
-  };
-  // Цепочка, а не параллель: две подсказки одновременно — уже нарушение.
-  _geoChain = _geoChain.then(run, run);
-  return _geoChain;
-}
-// Адрес места для контекстного меню карты. Та же очередь, что у поиска:
-// Nominatim не разрешает параллельных запросов.
-function geoReverse(lat,lng){
-  const run=async()=>{ const wait=NOMINATIM_GAP_MS-(Date.now()-_geoLast); if(wait>0) await new Promise(r=>setTimeout(r,wait)); _geoLast=Date.now();
-    const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=uk,ru,en&lat='+lat+'&lon='+lng,{headers:{'Accept':'application/json'}});
-    if(!r.ok) return null; const d=await r.json(); const a=d?.address||{};
-    const street=[a.road||a.pedestrian||a.hamlet,a.house_number].filter(Boolean).join(', '); const place=a.city||a.town||a.village||a.municipality||'';
-    return [street,place].filter(Boolean).join(', ')||d?.display_name||null; };
-  _geoChain=_geoChain.then(run,run); return _geoChain;
-}
+// ---------- geocode (queue & fetch live in ./app/geocoder.js) ----------
 $('geoBtn').onclick=geocode; $('geoQuery').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); geocode(); } });
 async function geocode(){ const q=$('geoQuery').value.trim(); const box=$('geoResults'); if(!q){ box.innerHTML=''; return; } box.innerHTML='<div class="hint">Ищу…</div>';
   try{ const data=await geoSearch(q,6);
@@ -4879,7 +4774,7 @@ function defaultProfileId(billable){ const list=appSettings.tariff_profiles||[];
 // Работа из справочника в заявку — путь заявки на ТО. Нормочасы и признак
 // гарантии подставляются так же, как раньше это делал редактор сметы.
 async function addCatalogWork(cw){ if(!cw||!canEditWorks()) return false;
-  let sug={billable:true,reasons:[]}; try{ const {data}=await sb.rpc('suggest_warranty',{p_equipment:$('jbEquip').value||null,p_work:cw.id,p_date:$('jbDate').value||null}); if(data) sug=data; }catch(e){}
+  let sug={billable:true,reasons:[]}; try{ const {data}=await sb.rpc('suggest_warranty',{p_equipment:$('jbEquip').value||null,p_work:cw.id,p_date:$('jbDate').value||null}); if(data) sug=data; }catch(e){ console.warn('suggest_warranty:',e); }
   const bill=sug.billable!==false; curWorks.push({work_id:cw.id,title:cw.name,name:cw.name,hours:+cw.norm_hours||0,override:((+cw.price>0)?String(cw.price):''),billable:bill,reasons:sug.reasons||[],billable_reason:bill?'':(sug.reasons||[]).join(' · ')||'Гарантийный ремонт',profile:defaultProfileId(bill),custom:false});
   requestWorksChanged(); queueJobSave(); return true; }
 function profileById(id){ return id?((appSettings.tariff_profiles||[]).find(p=>p.id===id)||null):null; }
@@ -4922,41 +4817,7 @@ $('jobCancel').onclick=async ()=>{
 //
 // IndexedDB, а не localStorage: там строки, синхронный доступ и лимит
 // в несколько мегабайт, а здесь список выездов с точками.
-const SNAP_DB='dlight-snap', SNAP_STORE='kv', Q_STORE='queue';
-let snapDbP=null;
-function snapDb(){
-  if(snapDbP) return snapDbP;
-  snapDbP=new Promise((res,rej)=>{
-    let rq; try{ rq=indexedDB.open(SNAP_DB,2); }catch(e){ rej(e); return; }
-    rq.onupgradeneeded=()=>{ const db=rq.result;
-      try{ if(!db.objectStoreNames.contains(SNAP_STORE)) db.createObjectStore(SNAP_STORE); }catch(e){}
-      // Очередь с автоключом: порядок отправки должен совпадать с порядком
-      // действий. Инженер сначала берёт заявку в работу, потом закрывает —
-      // наоборот сервер не примет.
-      try{ if(!db.objectStoreNames.contains(Q_STORE)) db.createObjectStore(Q_STORE,{keyPath:'id',autoIncrement:true}); }catch(e){}
-    };
-    rq.onsuccess=()=>res(rq.result);
-    rq.onerror=()=>rej(rq.error||new Error('indexeddb'));
-  }).catch(e=>{ snapDbP=null; throw e; });
-  return snapDbP;
-}
-// at передаётся, когда снимок правится локально: отметка времени должна
-// остаться прежней. Иначе правка в офлайне выдавала бы данные за свежие,
-// и полоса «данные на 08:40» врала бы.
-async function snapSet(key,val,at){
-  try{ const db=await snapDb();
-    await new Promise((res,rej)=>{ const t=db.transaction(SNAP_STORE,'readwrite');
-      t.objectStore(SNAP_STORE).put({at:at||Date.now(),val},key);
-      t.oncomplete=res; t.onerror=()=>rej(t.error); });
-  }catch(e){ /* нет места или приватный режим — снимок не главная функция */ }
-}
-async function snapGet(key){
-  try{ const db=await snapDb();
-    return await new Promise((res,rej)=>{ const t=db.transaction(SNAP_STORE,'readonly');
-      const rq=t.objectStore(SNAP_STORE).get(key);
-      rq.onsuccess=()=>res(rq.result||null); rq.onerror=()=>rej(rq.error); });
-  }catch(e){ return null; }
-}
+// IndexedDB snapshot & queue persistence live in ./app/offline-store.js.
 function snapAge(at){
   if(!at) return '';
   const d=new Date(at), now=new Date();
@@ -4977,77 +4838,26 @@ function offlineBanner(at){
 }
 
 // ---------- очередь записи ----------
-//
-// Второй уровень офлайна. Снимок отвечает на «куда я еду», очередь — на
-// «я это сделал». Без неё инженер без связи видит день, но не может
-// отметить ни одного шага, и вечером восстанавливает всё по памяти.
-//
-// Порядок важен: «взял в работу» должно уйти раньше «завершил», поэтому
-// хранилище с автоключом и строго последовательная отправка.
-//
-// При отказе сервера сохраняем запись на устройстве и останавливаем очередь:
-// дальнейшие действия могут зависеть от отвергнутой записи.
 let qCount=0, qBlocked=null, qDeferred=null, qFlushing=false, qFlushAgain=false, qRetryT=null;
 // Пока связи не было, визит жил под временным id. При отправке сервер
 // выдаёт настоящий, и «уехал» из очереди должен попасть в ту же строку.
 const qLocalIds={},qSuperseded=new Set();
-function isNetErr(e){
-  const m=String((e&&e.message)||e||'').toLowerCase();
-  return !m || m.includes('fetch') || m.includes('network') || m.includes('offline')
-      || m.includes('timeout') || m.includes('соедин');
-}
 async function qPush(kind,payload){
   try{
-    const db=await snapDb();
-    await new Promise((res,rej)=>{ const t=db.transaction(Q_STORE,'readwrite');
-      t.objectStore(Q_STORE).add({kind,payload,at:Date.now()});
-      t.oncomplete=res; t.onerror=()=>rej(t.error); });
+    await qAddEntry(kind,payload);
     await qRefresh();
     return true;
-  }catch(e){ return false; }
-}
-async function qAllStrict(){
-  const db=await snapDb();
-  return await new Promise((res,rej)=>{ const t=db.transaction(Q_STORE,'readonly');
-    const rq=t.objectStore(Q_STORE).getAll();
-    rq.onsuccess=()=>res(rq.result||[]); rq.onerror=()=>rej(rq.error); });
-}
-async function qAll(){
-  try{return await qAllStrict();}catch(e){return [];}
-}
-async function qDrop(id){
-  const db=await snapDb();
-  await new Promise((res,rej)=>{ const t=db.transaction(Q_STORE,'readwrite');
-    t.objectStore(Q_STORE).delete(id); t.oncomplete=res; t.onerror=()=>rej(t.error); });
+  }catch(e){ console.warn('qPush failed:',e); return false; }
 }
 // The new complete snapshot and removal of older snapshots/parts commit in
 // one IndexedDB transaction. If adding fails, the earlier edits remain.
 async function qReplaceJob(jobId,payload,replaceParts){
   try{
-    const db=await snapDb();
-    const superseded=await new Promise((res,rej)=>{
-      const t=db.transaction(Q_STORE,'readwrite'), store=t.objectStore(Q_STORE);
-      const removed=[];
-      const rq=store.getAll();
-      rq.onsuccess=()=>{
-        for(const it of rq.result||[]){
-          if(it.payload?.jobId!==jobId)continue;
-          if(it.kind==='job'||(replaceParts&&it.kind==='part')){
-            store.delete(it.id);
-            removed.push(it.id);
-          }
-        }
-        store.add({kind:'job',payload,at:Date.now()});
-      };
-      rq.onerror=()=>rej(rq.error);
-      t.oncomplete=()=>res(removed);
-      t.onerror=()=>rej(t.error||new Error('Не удалось сохранить очередь'));
-      t.onabort=()=>rej(t.error||new Error('Не удалось сохранить очередь'));
-    });
+    const superseded=await qReplaceJobEntries(jobId,payload,replaceParts);
     superseded.forEach(id=>qSuperseded.add(id));
     await qRefresh();
     return true;
-  }catch(e){return false;}
+  }catch(e){ console.warn('qReplaceJob failed:',e); return false; }
 }
 // A complete atomic job snapshot supersedes older per-material queue events.
 // Mark their ids so the current qFlush batch skips any entries it already read.
@@ -5062,17 +4872,8 @@ async function qDropPartsForJob(jobId){
   if(dropped)await qRefresh();
 }
 async function qBlock(it,error){
-  const db=await snapDb();
   const message=String(error?.message||error).slice(0,500);
-  let exists=false;
-  await new Promise((res,rej)=>{
-    const t=db.transaction(Q_STORE,'readwrite'),store=t.objectStore(Q_STORE);
-    store.get(it.id).onsuccess=e=>{
-      if(!e.target.result)return;
-      exists=true;store.put({...e.target.result,blocked_error:message,blocked_at:Date.now()});
-    };
-    t.oncomplete=res; t.onerror=()=>rej(t.error);
-  });
+  const exists=await qMarkBlocked(it.id,message);
   if(exists)notify('Изменение не принято сервером и осталось на устройстве: '+message,'err');
 }
 async function qRefresh(){
@@ -5108,13 +4909,7 @@ $('qBadge').onclick=async ()=>{
   if(qFlushing)return;
   if(qBlocked){
     try{
-      const db=await snapDb();
-      await new Promise((res,rej)=>{
-        const t=db.transaction(Q_STORE,'readwrite'),store=t.objectStore(Q_STORE);
-        const rq=store.get(qBlocked.id);
-        rq.onsuccess=()=>{if(rq.result){delete rq.result.blocked_error;delete rq.result.blocked_at;store.put(rq.result);}};
-        t.oncomplete=res;t.onerror=()=>rej(t.error);
-      });
+      await qClearBlocked(qBlocked.id);
     }catch(e){notify('Не удалось повторить отправку: '+(e.message||e),'err');return;}
   }
   await qRefresh();await qFlush();
@@ -5134,7 +4929,7 @@ async function qFlush(){
   } finally { qFlushing=false; }
   await qRefresh();
   if(sent) showToast('Отправлено: '+sent+' '+plural(sent,'изменение','изменения','изменений'));
-  if(sent){ try{ await loadAll(); }catch(e){} }
+  if(sent){ try{ await loadAll(); }catch(e){ console.warn('qFlush loadAll:',e); } }
   // Открытая заявка держит В ПАМЯТИ строки с временными id (local-…).
   // После отправки настоящие id знает только очередь, и следующая правка
   // такой строки уехала бы вставкой-двойником. Перечитываем то, что
@@ -5142,7 +4937,7 @@ async function qFlush(){
   if(sent&&jobEditId&&document.querySelector('.view-job.active')){
     try{ await loadJobParts(); await loadJobPhotos();
       if(!(await qAll()).some(it=>it.payload?.jobId===jobEditId))jobSaveState('сохранено');
-    }catch(e){}
+    }catch(e){ console.warn('qFlush refresh job:',e); }
   }
   if(qFlushAgain){qFlushAgain=false;if(navigator.onLine)void qFlush();}
   return sent;
@@ -5430,7 +5225,7 @@ async function loadJobParts(){
   const pending=pendingJobState(await qAll(),jobEditId,jobParts);
   if(pending.hasPendingParts){jobParts=pending.parts;jobPartsComplete=jobPartsComplete||!!pending.payload?.parts_complete;}
   // Каталог нужен, чтобы материалы плана ТО связались с позициями справочника.
-  if(!stockCatalog.length) loadStockCatalog().catch(()=>{});
+  if(!stockAdmin.list().length) loadStockCatalog().catch(e=>console.warn('loadStockCatalog:',e));
 }
 // Запчасти правит тот же, кто правит заявку: менеджер всегда, инженер —
 // свою. Цены сверх этого видит только менеджер, и это уже отдельное правило.
@@ -5462,7 +5257,7 @@ function personName(id){ const p=(profilesList||[]).find(x=>x.id===id); return p
 function partAdd(seed){
   if(!canEditParts()){ notify('Состав материалов нельзя менять после начала выполнения задания','warn'); return; }
   // Подсказка из типовой работы, если такая позиция есть в каталоге, сразу с ним связана.
-  const hit=seed&&seed.name?stockCatalog.find(c=>c.active!==false&&String(c.name).trim().toLowerCase()===String(seed.name).trim().toLowerCase()):null;
+  const hit=seed&&seed.name?stockAdmin.list().find(c=>c.active!==false&&String(c.name).trim().toLowerCase()===String(seed.name).trim().toLowerCase()):null;
   jobParts.push({id:'local-'+Date.now()+'-'+jobParts.length, job_id:jobEditId,
     name:(hit&&hit.name)||(seed&&seed.name)||'', sku:(hit&&hit.sku)||'', qty:(seed&&seed.qty)||1, unit:(hit&&hit.unit)||(seed&&seed.unit)||'шт',
     price:hit&&canWriteJob()?+hit.price||0:0, cost:hit&&canWriteJob()?+hit.cost||0:0, billable:true, created_by:session.user.id,
@@ -5609,85 +5404,14 @@ async function fixDecide(id,st){
 }
 
 
-// ---------- подпись заказчика ----------
-//
-// Документы оформляют с компьютера, то есть в поле подтвердить выполнение
-// было нечем, и между работой и подписью проходили дни — ровно тогда, когда
-// возражения снимаются дешевле всего.
-//
-// Хранится как ещё одна метка в job_photos: тот же приватный бакет, те же
-// правила чтения и та же неизменяемость, что у фото «до/после». Отдельная
-// таблица завела бы второй набор политик, который однажды разошёлся бы
-// с первым.
-let signCtx=null, signDrawing=false, signDirty=false, signResolve=null;
-function signSetup(){
-  const cv=$('signPad'); if(!cv) return null;
-  // Внутренний размер холста подгоняем под экранный, иначе на телефоне
-  // линия рисуется со смещением и «уезжает» от пальца.
-  const r=cv.getBoundingClientRect();
-  const dpr=Math.min(2,window.devicePixelRatio||1);
-  cv.width=Math.max(320,Math.round(r.width*dpr));
-  cv.height=Math.max(160,Math.round(r.height*dpr));
-  const ctx=cv.getContext('2d');
-  ctx.fillStyle='#fff'; ctx.fillRect(0,0,cv.width,cv.height);
-  ctx.strokeStyle='#111'; ctx.lineWidth=Math.max(2,2*dpr);
-  ctx.lineCap='round'; ctx.lineJoin='round';
-  signCtx=ctx; signDirty=false;
-  return ctx;
-}
-function signPoint(e){
-  const cv=$('signPad'), r=cv.getBoundingClientRect();
-  return {x:(e.clientX-r.left)*(cv.width/r.width), y:(e.clientY-r.top)*(cv.height/r.height)};
-}
-(function(){
-  const cv=$('signPad'); if(!cv) return;
-  cv.addEventListener('pointerdown',e=>{ if(!signCtx) return;
-    cv.setPointerCapture(e.pointerId); signDrawing=true; signDirty=true;
-    $('signErr').textContent='';   // начал расписываться — упрёк убираем
-    const p=signPoint(e); signCtx.beginPath(); signCtx.moveTo(p.x,p.y); e.preventDefault(); });
-  cv.addEventListener('pointermove',e=>{ if(!signDrawing||!signCtx) return;
-    const p=signPoint(e); signCtx.lineTo(p.x,p.y); signCtx.stroke(); e.preventDefault(); });
-  ['pointerup','pointercancel','pointerleave'].forEach(ev=>cv.addEventListener(ev,()=>{ signDrawing=false; }));
-  if($('signClear')) $('signClear').onclick=()=>signSetup();
-  if($('signSkip')) $('signSkip').onclick=()=>signDone(null);
-  if($('signCancel')) $('signCancel').onclick=()=>signDone(SIGNATURE_CANCELLED);
-  if($('signOk')) $('signOk').onclick=()=>{
-    if(!signDirty){ $('signErr').textContent='Поле пустое. Распишитесь или выберите «Без подписи».'; return; }
-    $('signPad').toBlob(b=>signDone(b),'image/jpeg',0.85);
-  };
-})();
-function signDone(blob){
-  $('signOverlay').classList.remove('on');
-  const r=signResolve; signResolve=null; if(r) r(blob);
-}
-// Blob = подпись, null = завершить без подписи, SIGNATURE_CANCELLED = отменить завершение.
-function askSignature(clientName){
-  return new Promise(res=>{
-    if(!$('signOverlay')){ res(null); return; }
-    $('signErr').textContent='';
-    $('signWho').textContent=clientName?('Заказчик: '+clientName):'Распишитесь в поле ниже';
-    $('signOverlay').classList.add('on');
-    // Холст меряем уже показанным — у скрытого ширина нулевая.
-    setTimeout(signSetup,30);
-    signResolve=res;
-  });
-}
-// Подпись уходит тем же путём, что фото: сеть — сразу, без связи — в очередь.
-async function saveSignature(blob){
-  if(!blob||!jobEditId) return;
-  const name='sign-'+Date.now()+'.jpg';
-  try{
-    const path='jobs/'+jobEditId+'/'+name;
-    const up=await sb.storage.from('job-photos').upload(path,blob,{contentType:'image/jpeg'});
-    if(up.error) throw up.error;
-    const {error}=await sb.from('job_photos').insert({job_id:jobEditId,path,kind:'signature'});
-    if(error){ try{ await sb.storage.from('job-photos').remove([path]); }catch(e){} throw error; }
-    await loadJobPhotos();
-  }catch(e){
-    if(isNetErr(e)){ await qPush('photo',{jobId:jobEditId,kind:'signature',blob,name}); await loadJobPhotos(); return; }
-    notify('Подпись не сохранилась: '+((e&&e.message)||e),'err');
-  }
-}
+// ---------- подпись заказчика (delegated to ./app/signature-pad.js) ----------
+const signaturePad=createSignaturePad({
+  db:()=>sb,$,jobEditId:()=>jobEditId,isNetErr,qPush,loadJobPhotos,notify
+});
+signaturePad.bind();
+const signDone=blob=>signaturePad.done(blob);
+const askSignature=clientName=>signaturePad.ask(clientName);
+const saveSignature=blob=>signaturePad.save(blob);
 
 // ---------- сохранение заявки ----------
 //
@@ -6763,33 +6487,15 @@ async function loadStaffDays(){
     staffDayMap={}; (data||[]).forEach(x=>{staffDayMap[x.engineer+'|'+x.date]=x;});
   }catch(e){ staffDayMap={}; console.warn('staff_day недоступен',e); }
 }
-let vehicles=[], vhEditId=null;
-async function loadVehicles(){ try{ const {data}=await sb.from('vehicles').select('*').order('name'); vehicles=data||[]; renderVehicles(); }catch(e){ loadFail('список машин',e); } }
-// ── Одометр убран ───────────────────────────────────────────────────────
-// Пробег машины приходил от Wialon и рос как придётся: датчик врал, а
-// триггер прибавлял к нему факт-километраж выездов, посчитанный по тому же
-// треку. Ни одна цифра из этой пары не была проверяемой, а «до ТО 1240 км»
-// выглядело точным знанием — и на него смотрели. Убираем и число, и
-// построенный на нём срок ТО: лучше пусто, чем правдоподобно неверно.
-// Колонки в базе не трогаем — миграция ради удаления мусора того не стоит,
-// а старые значения никому не мешают, пока их никто не показывает.
-function renderVehicles(){ const box=$('vehList'); if(!box) return; box.classList.add('workspace-fleet-table');box.innerHTML=vehicles.length?'<div class="workspace-fleet-heading"><span>Автомобиль</span><span>Номер</span><span>GPS</span><span>Одометр</span><span></span></div>':'<div class="hint">Машин нет. Добавь ниже.</div>';
-  vehicles.forEach(v=>{
-    const d=document.createElement('div'); d.className='pt workspace-fleet-row';
-    d.innerHTML='<div class="nm">'+esc(v.name)+'</div><div>'+esc(v.plate||'Без номера')+'</div><div class="hint">'+(v.wialon_id?'GPS настроен':'Без датчика')+'</div><div class="workspace-fleet-km">'+Math.round(+v.odometer||0).toLocaleString('ru-RU')+' км</div>'+
-      '<div class="acts"><button class="btn sm" data-vhedit="'+v.id+'">Изменить</button><button class="btn sm ghost" data-vhdel="'+v.id+'" aria-label="Удалить автомобиль">×</button></div>';
-    box.appendChild(d); });
-  box.querySelectorAll('[data-vhedit]').forEach(b=>b.onclick=()=>editVehicle(b.dataset.vhedit));
-  box.querySelectorAll('[data-vhdel]').forEach(b=>b.onclick=()=>delVehicle(b.dataset.vhdel)); }
-function vhReset(){ vhEditId=null; $('vhCancel').style.display='none'; $('vhAdd').textContent='Добавить машину'; $('vhName').value='';$('vhPlate').value='';$('vhWialon').value='';$('vhOdometer').value='';$('vhErr').textContent=''; }
-$('vhAdd').onclick=async ()=>{ const name=$('vhName').value.trim(); if(!name){ $('vhErr').textContent='Введи название.'; return; } const odo=Math.max(0,+$('vhOdometer').value||0); const rec={name,plate:$('vhPlate').value.trim(),wialon_id:($('vhWialon').value.trim()||null)};
-  let error; if(vhEditId){ ({error}=await sb.from('vehicles').update(rec).eq('id',vhEditId)); if(!error){ const r=await sb.rpc('vehicle_odometer_set',{p_vehicle:vhEditId,p_value:odo,p_note:'Настройки автопарка'}); error=r.error; } } else { rec.odometer=odo; ({error}=await sb.from('vehicles').insert(rec)); }
-  if(error){ $('vhErr').textContent=error.message; return; } vhReset(); await loadVehicles(); showToast('Автопарк обновлён'); };
-$('vhCancel').onclick=vhReset;
-function editVehicle(id){ const v=vehicles.find(x=>x.id==id); if(!v) return; vhEditId=id; $('vhName').value=v.name;$('vhPlate').value=v.plate||'';$('vhWialon').value=v.wialon_id||'';$('vhOdometer').value=(v.odometer==null?'':v.odometer); $('vhAdd').textContent='Сохранить'; $('vhCancel').style.display=''; }
-async function delVehicle(id){ if(!await confirmDialog('Удалить машину?',{danger:true,okText:'Удалить'})) return; const {error}=await sb.from('vehicles').delete().eq('id',id); if(error){ notify(error.message,'err'); return; } await loadVehicles(); }
-function updateVehInfo(){ const el=$('tpVehInfo'); if(!el) return; const v=vehicles.find(x=>x.id==$('tpVeh').value);
-  el.textContent=v?(v.wialon_id?'С датчиком — трек и факт-пробег считаются по нему.':'Без датчика — факт-пробег вводится вручную.'):''; }
+let vehicles=[];
+const fleetAdmin=createFleetAdmin({
+  db:()=>sb,$,esc,vehicles:()=>vehicles,setVehicles:list=>{vehicles=list;},
+  loadFail,confirmDialog,notify,showToast
+});
+fleetAdmin.bind();
+const loadVehicles=()=>fleetAdmin.load();
+const renderVehicles=()=>fleetAdmin.render();
+const updateVehInfo=()=>fleetAdmin.updateInfo();
 async function loadSettings(){ try{
   // Управленческая часть настроек (себестоимости, тарифы, профили, реквизиты)
   // читается только менеджером. Инженеру политика settings_read её не отдаёт,
@@ -7444,7 +7150,7 @@ async function checkTodayTrip(){
     $('todayStart').onclick=async ()=>{ $('todayOverlay').classList.remove('on'); await tripAction(t.id,'start'); };
     $('todayResched').onclick=()=>{ $('todayOverlay').classList.remove('on'); openReschedModal(t.id); };
     $('todayOverlay').classList.add('on');
-  }catch(e){}
+  }catch(e){ console.warn('checkTodayTrip:',e); }
 }
 if($('todayLater')) $('todayLater').onclick=()=>$('todayOverlay').classList.remove('on');
 
@@ -7464,7 +7170,7 @@ let stayBindMap=null;
 function factClear(){
   FACT_LAYERS.forEach(k=>factG[k].clearLayers());
   factTripId=null; factTrip=null; factRaw=[]; factLast=null;
-  try{ renderMapPanel(); }catch(e){}
+  try{ renderMapPanel(); }catch(e){ console.warn('factClear renderMapPanel:',e); }
 }
 
 function stayBindIcon(stay,index){
@@ -9665,110 +9371,14 @@ if($('tpJobsRoute')) $('tpJobsRoute').onchange=renderTripJobs;
 // показывает ту же разбивку врезкой, а карту план/факт — в карточке маршрута.
 
 
-// ---------- из чего собрана эта версия ----------
-//
-// Файлы ходят между нами по одному, кладутся в репозиторий по одному, и рано
-// или поздно один остаётся не заменённым. Ошибка получается тихая: код новый,
-// модуль ядра старый, поведение не сходится ни с одной из версий, и на её
-// поиск уходит вечер. Отпечаток по содержимому закрывает этот класс ошибок
-// целиком — соврать он не может и обновляться руками не просит.
-//
-// Второй половиной сверяется база. Схему я не вижу и увидеть не могу: SQL
-// выполняется вручную, и пропущенный файл миграции даёт ту же тихую ошибку
-// с другой стороны. Поэтому здесь же проверяется, на месте ли то, чего
-// приложение ждёт от базы. Проверка идёт при ОТКРЫТИИ окна, а не при
-// загрузке: это диагностика, и платить за неё запросами на каждом входе
-// незачем.
-// Если штампа нет, значит сборка шла со старым vite.config.js — говорим это
-// словами, а не прочерком: прочерк человек читает как «ещё не загрузилось».
-const BUILD = (typeof __DL_BUILD__ !== 'undefined')
-  ? __DL_BUILD__
-  : { id: 'без штампа', at: null, parts: [], nostamp: true };
-
-// Что приложение ждёт от базы. Столбец или таблица, которых нет, роняют
-// не себя, а весь запрос целиком — так и пропала бы вся страница настроек,
-// если бы sql/24 не был применён.
-const SCHEMA_MARKS = [
-  { sql: 'sql/16', table: 'job_visits', col: 'id',            what: 'отметки приезда' },
-  { sql: 'sql/17', table: 'job_parts',  col: 'id',            what: 'запчасти' },
-  { sql: 'sql/23', table: 'trips',      col: 'fact_km_source', what: 'источник факт-пробега' },
-  { sql: 'sql/24', table: 'settings',   col: 'track_slack',    what: 'пороги проверки трека' },
-  { sql: 'migration/multi-engineer', table: 'jobs', col: 'engineer_ids', what: 'несколько инженеров' },
-  // Разбор факт-трека пишется в отдельную таблицу и падает молча (console.warn):
-  // без этой строки слепок сборки говорил «всё есть», а карта после
-  // перезагрузки продолжала рисовать прямые вместо дорог.
-  { sql: 'sql/25', table: 'trip_tracks', col: 'trip_id',        what: 'сохранённый разбор трека' },
-  { sql: 'sql/26', table: 'job_parts',   col: 'approved_at',    what: 'подтверждение внесённого' },
-  { sql: 'sql/26', table: 'job_change_requests', col: 'id',     what: 'предложения правок' },
-  // Ручная расстановка этапов в ганте: без колонки перетаскивание молча
-  // не сохранялось бы — этап возвращался бы на автоместо после обновления.
-  { sql: 'sql/27', table: 'trips',      col: 'day_plan',       what: 'ручная расстановка' },
-  { sql: 'sql/27', table: 'settings',   col: 'day_start',      what: 'начало смены' },
-  { sql: '20260911', table: 'vehicle_state', col: 'current_depot_id', what: 'текущее депо машины' },
-  { sql: '20260911', table: 'trip_tracking_sessions', col: 'planned_start_at', what: 'ожидание автоматического старта' },
-  { sql: '20260911', table: 'vehicle_odometer_log', col: 'value_km', what: 'история ручного одометра' }
-];
-
-async function checkSchema(){
-  const out=[];
-  for(const m of SCHEMA_MARKS){
-    try{
-      const {error}=await sb.from(m.table).select(m.col).limit(1);
-      // Отказ по правам — это не «нет столбца». Инженеру половина таблиц
-      // не видна, и записывать это в непринятые миграции было бы враньём.
-      const code=(error&&error.code)||'';
-      if(!error) out.push({...m, state:'есть'});
-      else if(code==='42501'||/permission|denied/i.test(error.message||'')) out.push({...m, state:'не видно (права)'});
-      else out.push({...m, state:'НЕТ', err:(error.message||'').slice(0,80)});
-    }catch(e){ out.push({...m, state:'не проверено'}); }
-  }
-  return out;
-}
-
-function verText(schema){
-  const L=['DLIGHT · сборка '+BUILD.id+(BUILD.at?(' от '+new Date(BUILD.at).toLocaleString('ru')):'')];
-  BUILD.parts.forEach(p=>L.push('  '+p.hash+'  '+String(p.lines).padStart(5)+'  '+p.name));
-  if(schema) { L.push('база:'); schema.forEach(m=>L.push('  '+m.sql+'  '+m.state+'  '+m.what)); }
-  return L.join('\n');
-}
-
-let verSchema=null;
-async function openVersion(){
-  $('verOverlay').classList.add('on');
-  const box=$('verBody');
-  const rows=BUILD.parts.map(p=>'<tr><td class="h">'+esc(p.hash)+'</td><td>'+esc(p.name)
-    +'</td><td class="n">'+p.lines+'</td></tr>').join('');
-  box.innerHTML='<div class="meta" style="margin-bottom: var(--sp-3)">Отпечаток сборки <b style="color:var(--ink)">'+esc(BUILD.id)+'</b>'
-    +(BUILD.at?(' · '+esc(new Date(BUILD.at).toLocaleString('ru'))):'')+'</div>'
-    +'<table class="vt">'+rows+'</table>'
-    +'<div class="meta" style="margin: var(--sp-4) 0 var(--sp-2)">База данных</div>'
-    +'<div id="verSchema" class="hint">проверяю…</div>';
-  if(!sb){ $('verSchema').textContent='нет подключения'; return; }
-  verSchema=await checkSchema();
-  const bad=verSchema.filter(m=>m.state==='НЕТ');
-  $('verSchema').innerHTML='<table class="vt">'+verSchema.map(m=>{
-    const c=m.state==='НЕТ'?'var(--red)':(m.state==='есть'?'var(--green)':'var(--ink-faint)');
-    return '<tr><td class="h">'+esc(m.sql)+'</td><td>'+esc(m.what)+'</td><td class="n" style="color:'+c+'">'+esc(m.state)+'</td></tr>';
-  }).join('')+'</table>'
-    +(bad.length?('<div class="err" style="margin-top: var(--sp-3)">Не применено файлов: '+bad.length
-      +'. Пока они не выполнены, приложение работает не полностью.</div>'):'');
-}
-
-// Рисуем при открытии настроек, а не один раз на старте: так метка не
-// зависит от того, в каком порядке сошлись разметка и скрипт. Прочерк на
-// месте версии как раз и означал, что они разошлись — новый index.html
-// при старом app.js. Ровно тот случай, ради которого всё это и заведено.
-function renderVersionLine(){
-  const el=$('verId'); if(!el) return;
-  el.textContent=BUILD.id+(BUILD.nostamp?' (соберите с новым vite.config.js)':'');
-}
-renderVersionLine();
-if($('verBtn')) $('verBtn').onclick=openVersion;
-if($('verClose')) $('verClose').onclick=()=>$('verOverlay').classList.remove('on');
-if($('verCopy')) $('verCopy').onclick=async()=>{
-  try{ await navigator.clipboard.writeText(verText(verSchema)); showToast('Скопировано'); }
-  catch(e){ notify('Скопировать не вышло — выдели текст руками','warn'); }
-};
+// ---------- из чего собрана эта версия (delegated to ./app/build-version.js) ----------
+const buildVersionUI=createBuildVersionUI({
+  build:typeof __DL_BUILD__!=='undefined'?__DL_BUILD__:null,
+  db:()=>sb,$,esc,showToast,notify
+});
+buildVersionUI.bind();
+const openVersion=()=>buildVersionUI.open();
+const renderVersionLine=()=>buildVersionUI.renderLine();
 
 // ---------- boot ----------
 (async function boot(){

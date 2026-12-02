@@ -35,3 +35,15 @@ it('moves emphasis from opening a catalogue editor to saving it and restores it 
 });
 
 it('preserves planner timeline geometry and flat semantic tabs',()=>{const w=new Window();windows.push(w);const d=w.document;d.body.innerHTML='<button class="pw-plan">Работа</button><button class="pw-plan-hit"></button><button class="pw-fact-hit"></button><button class="pw-cut-line">Разрез</button><button class="pw-crew">Инженер</button><div class="pw-tabs"><button role="tab" aria-selected="true">График</button></div>';controllers.push(installApplicationDesignSystem(d));expect([...d.querySelectorAll('button')].map(el=>el.dataset.ui)).toEqual(['geometry','geometry','geometry','geometry','geometry','tab']);expect(d.querySelector('.pw-plan').dataset.uiVariant).toBeUndefined();expect(d.querySelector('[role=tab]').getAttribute('aria-selected')).toBe('true');});
+
+it('updates range fill directly on input without triggering full DOM rescan on text typing',()=>{
+ const w=new Window();windows.push(w);const d=w.document;
+ d.body.innerHTML='<input type="range" id="r" min="0" max="50" value="10"><input type="text" id="t" value="">';
+ controllers.push(installApplicationDesignSystem(d));
+ const range=d.getElementById('r'),text=d.getElementById('t');
+ expect(range.style.getPropertyValue('--ui-range-fill')).toBe('20%');
+ range.value='25';range.dispatchEvent(new w.Event('input',{bubbles:true}));
+ expect(range.style.getPropertyValue('--ui-range-fill')).toBe('50%');
+ text.value='hello';text.dispatchEvent(new w.Event('input',{bubbles:true}));
+ expect(text.value).toBe('hello');
+});

@@ -608,8 +608,8 @@
       "priority": "P1",
       "source": [
         {
-          "file": "src/app.js",
-          "marker": "renderCwModelsTree"
+          "file": "src/app/work-catalog-admin.js",
+          "marker": "renderModelsTree"
         }
       ],
       "catalogue": {
