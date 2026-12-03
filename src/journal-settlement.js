@@ -489,10 +489,12 @@ export function mountJournalSettlement(root,ctx){
       </button>
       ${selected?`<div class="settlement-issue-body settlement-road-inline">
        <div class="settlement-issue-actions">
-        ${canEditRoad&&model.candidateJobs.length?`<select data-settlement-road-job="${esc(item.roadId)}" aria-label="Заявка для участка дороги"><option value="">Без привязки к заявке</option>${model.candidateJobs.map(j=>`<option value="${esc(j.id)}" ${j.id===singleJobId?'selected':''}>${esc(j.label)}</option>`).join('')}</select><button type="button" class="btn" data-settlement-road-assign="${esc(item.roadId)}">Отнести весь участок</button>`:''}
+        ${canEditRoad&&model.candidateJobs.length?`<select data-settlement-road-job="${esc(item.roadId)}" aria-label="Заявка для участка дороги"><option value="">Без привязки к заявке</option>${model.candidateJobs.map(j=>`<option value="${esc(j.id)}" ${j.id===singleJobId?'selected':''}>${esc(j.label)}</option>`).join('')}</select><button type="button" class="btn" data-settlement-road-assign="${esc(item.roadId)}" ${sec.km==null?'disabled':''}>Отнести весь участок</button>`:''}
         <button type="button" class="btn ghost" data-settlement-dissect-road-id="${esc(item.roadId)}">Делить / ручной км / тарифы →</button>
         ${ctx.editable&&ctx.onRebuild?`<button type="button" class="btn ghost" data-settlement-rebuild>Пересчитать трек</button>`:''}
        </div>
+       ${canEditRoad&&sec.km==null?`<p class="hint">Пробег участка не подтверждён целиком: в треке есть разрыв. Распределите километры вручную через «Делить / ручной км» или пересчитайте трек.</p>`:''}
+       <p class="err" data-settlement-road-error role="alert" hidden></p>
       </div>`:''}
      </li>`;
     }
@@ -662,15 +664,16 @@ export function mountJournalSettlement(root,ctx){
     const sel=root.querySelector(`[data-settlement-road-job="${cssEsc(rid)}"]`);
     if(!sec||!ctx.onSaveRoad)return;
     const targetJob=sel?.value||'';
-    const km=Number(sec.km??sec.measured_km)||0;
-    const shares=targetJob?{[targetJob]:km}:{};
+    if(sec.km==null)return;
+    const km=Math.round(Number(sec.km)*100)/100;
+    const shares=targetJob&&km>0?{[targetJob]:km}:{};
     btn.disabled=true;
     setError('');
     try{
      const updated=await ctx.onSaveRoad(rid,'shares',shares);
      if(updated&&!destroyed){state.roadModel=updated;render();}
     }catch(error){
-     if(!destroyed)setError(error?.message||'Не удалось сохранить привязку дороги');
+     if(!destroyed){const box=btn.closest('.settlement-road-inline')?.querySelector('[data-settlement-road-error]'),msg=error?.message||'Не удалось сохранить привязку дороги';if(box){box.textContent=msg;box.hidden=false;}else setError(msg);}
     }finally{
      if(btn.isConnected)btn.disabled=false;
     }
