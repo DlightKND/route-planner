@@ -56,6 +56,15 @@ function resolveTariffs(trip,roadModel){
  };
 }
 
+// A rejected stop keeps its GPS part: the server never lets minutes_mgr fall
+// below the trusted GPS minutes, so «Не учитывать» declines only the recovery.
+export function rejectedPresence(stay){
+ const bounds=presenceBounds(stay);
+ if(!bounds)return {minutes_mgr:0};
+ const acceptance=Object.fromEntries((stay.presence_evidence?.recovery_parts||[]).map(part=>[part.key,0]));
+ return {minutes_mgr:bounds.gps,recovery_acceptance:acceptance};
+}
+
 export function buildRecoveryPayload(stay){
  const bounds=presenceBounds(stay);
  if(!bounds)return {minutes_mgr:stayMinutes(stay)};
@@ -740,7 +749,7 @@ export function mountJournalSettlement(root,ctx){
     drafts.set(sid,{
      status:'rejected',
      stop_kind:'later',
-     minutes_mgr:0,
+     ...rejectedPresence(stay),
      task_allocations:[]
     });
     pendingJobChoice.delete(sid);
