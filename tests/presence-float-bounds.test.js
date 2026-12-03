@@ -29,3 +29,11 @@ describe('presence bounds tolerate float summation', () => {
     expect(p.minutes_mgr).toBe(23.233);
   });
 });
+
+import { rejectedPresence } from '../src/journal-settlement.js';
+describe('settlement «Не учитывать» on a GPS-backed stop', () => {
+  it('keeps the trusted GPS minutes instead of 0', () => {
+    expect(rejectedPresence(stay({}))).toEqual({ minutes_mgr:13.233, recovery_acceptance:{ p1:0, p2:0 } });
+    expect(rejectedPresence({ id:'x' })).toEqual({ minutes_mgr:0 });
+  });
+});
