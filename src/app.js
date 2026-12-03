@@ -3264,7 +3264,7 @@ function gtWire(key,box){
     const at=+el.dataset.pieceAt,sourceIso=el.dataset.pieceIso;
     let scrollHost=lane.parentElement;while(scrollHost&&!(scrollHost.scrollHeight>scrollHost.clientHeight&&/auto|scroll/.test(getComputedStyle(scrollHost).overflowY)))scrollHost=scrollHost.parentElement;
     const clear=()=>{box.classList.remove('vg-dragging');box.querySelectorAll('.joining').forEach(x=>x.classList.remove('joining'));document.querySelectorAll('[data-transfer-portal],.vg-drop-note').forEach(x=>x.remove());};
-    wireSchedulePieceDrag({el,canMove:()=>gtCanEditBlock(b),onOpen:()=>gtOpenBlock(key,b,el),scrollHost,
+    wireSchedulePieceDrag({el,canMove:()=>gtCanEditBlock(b),onOpen:()=>setTimeout(()=>gtOpenBlock(key,b,el),0),scrollHost,
       maxY:()=>lane.clientHeight-el.offsetHeight,timeOfY:y=>q4(gtLaneTime(lane,y)),
       resolveDrop:({top,event})=>{
         box.classList.add('vg-dragging');
@@ -3293,7 +3293,7 @@ function gtWire(key,box){
       let moved=false,target=null,drop=null;
       const cleanup=()=>{el.classList.remove('dragging');el.style.transform='';if(drop)drop.classList.remove('drop');const tip=lane&&lane.querySelector('.vg-tip');if(tip)tip.hidden=true;document.removeEventListener('pointermove',move,true);document.removeEventListener('pointerup',up,true);document.removeEventListener('pointercancel',cancel,true);document.removeEventListener('keydown',keyDown,true);gtDrag=null;};
       const move=ev=>{if(ev.pointerId!==pid)return;const dy=ev.clientY-y0;if(Math.abs(dy)>4)moved=true;if(!moved)return;if(!movable)return;el.classList.add('dragging');el.style.transform='translateY('+dy+'px)';const hit=document.elementFromPoint(ev.clientX,ev.clientY),cell=hit&&hit.closest('.vg-cell[data-vgday]'),hitLane=cell&&cell.closest('.vg-lane');if(drop)drop.classList.remove('drop');drop=null;target=null;if(cell&&hitLane&&hitLane.dataset.vglane===laneId){const cr=cell.getBoundingClientRect(),top=+cell.dataset.vgtop,bot=+cell.dataset.vgbot;const t=Math.max(top,Math.min(bot,q4(top+(ev.clientY-cr.top)/GT_WEEK_PX_H)));target={iso:cell.dataset.vgday,t};drop=cell;drop.classList.add('drop');const tip=lane.querySelector('.vg-tip');if(tip){tip.hidden=false;tip.textContent=shortDate(target.iso)+' · '+clockLabel(target.t)+(cell.classList.contains('we')?' · выходной откроется выездом':'');tip.style.top=(cell.offsetTop+Math.min(cell.offsetHeight-8,Math.max(8,ev.clientY-cr.top)))+'px';}}};
-      const up=async ev=>{if(ev.pointerId!==pid)return;cleanup();if(!moved){gtOpenBlock(key,b,el);return;}if(!movable){gtPop(key,b,el);notify('Начатый или завершённый выезд нельзя переносить жестом.','warn');return;}if(target)await gtSave(b,target);};
+      const up=async ev=>{if(ev.pointerId!==pid)return;cleanup();if(!moved){setTimeout(()=>gtOpenBlock(key,b,el),0);return;}if(!movable){setTimeout(()=>gtPop(key,b,el),0);notify('Начатый или завершённый выезд нельзя переносить жестом.','warn');return;}if(target)await gtSave(b,target);};
       const cancel=ev=>{if(ev.pointerId===pid)cleanup();};const keyDown=ev=>{if(ev.key==='Escape')cleanup();};
       gtDrag={id:b.id,block:b,element:el};try{el.setPointerCapture(pid);}catch(err){}
       document.addEventListener('pointermove',move,true);document.addEventListener('pointerup',up,true);document.addEventListener('pointercancel',cancel,true);document.addEventListener('keydown',keyDown,true);

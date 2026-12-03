@@ -5,12 +5,15 @@ export async function showJournalOverview(page,mode){
 
 export async function openOrphanOverview(page){
  await page.locator('[data-ut-details]').first().click();
+ const dissect=page.locator('.journal-trip-tabs [data-orphan-pane="stops"]');
+ await page.locator('.journal-orphan-overview, .journal-trip-tabs [data-orphan-pane="stops"]').first().waitFor();
+ if(await dissect.isVisible())await dissect.click();
  await page.locator('.journal-orphan-overview').waitFor();
 }
 
 export async function openJournalPane(page,pane){
  if(pane==='route'){
-  const dissectRoad=page.locator('[data-settlement-dissect-road]');
+  const dissectRoad=page.locator('[data-settlement-dissect-road]').first();
   if(await dissectRoad.isVisible()){await dissectRoad.click();return;}
   // «Просмотреть на карте» now leaves for the main map; the in-record road view is the «Дорога» mode.
   const mode=page.locator('.journal-list-modes:not(.orphan-route-modes) [data-journal-list-mode=route], .orphan-list-modes [data-orphan-pane=route]').first();

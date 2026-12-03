@@ -79,13 +79,14 @@ test('journal header linked trip uses Сверка, Разбор трека and 
  const colors=await page.locator('.rail .nav-i.active').evaluate(el=>({marker:getComputedStyle(el,'::before').backgroundColor,ink:getComputedStyle(el).color,tab:getComputedStyle(document.querySelector('.subtab.active[data-ui=tab]')).borderBottomColor,focus:document.documentElement.style.getPropertyValue('--focus')}));expect(colors.marker).toBe(colors.tab);if(info.project.metadata.theme==='light')expect(colors.marker).toBe('rgb(48, 43, 37)');else expect(colors.marker).toBe('rgb(255, 225, 0)');
  expect(errors).toEqual([]);expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
 });
-test('journal header GPS source uses Разбор трека and Данные sections',async({page},info)=>{
+test('journal header GPS source uses Сверка, Разбор трека and Данные sections',async({page},info)=>{
  const errors=await boot(page,info);
  await page.locator('[data-ut-details]').first().click();
  const tabs=page.locator('.journal-trip-tabs [data-orphan-pane]');
- await expect(tabs).toHaveText(['Разбор трека','Данные']);
+ await expect(tabs).toHaveText(['Сверка','Разбор трека','Данные']);
+ await expect(page.locator('.journal-trip-settlement')).toBeVisible();
  await tabs.last().click();await expect(page.locator('.journal-trip-documents')).toBeVisible();
- await tabs.first().click();await expect(page.locator('.journal-orphan-overview')).toBeVisible();
+ await tabs.nth(1).click();await expect(page.locator('.journal-orphan-overview')).toBeVisible();
  await page.locator('.orphan-list-modes [data-orphan-pane=route]').click();await expect(page.locator('.journal-trip-route')).toBeVisible();
  await shot(page,info,'12-source-sections');
  expect(errors).toEqual([]);expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);

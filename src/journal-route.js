@@ -46,8 +46,11 @@ export function timelineHTML(trip,track,stays){
 }
 export function wireJournalTimeline(root){
  const labels=root.querySelector('.journal-time-labels'),disclosure=root.querySelector('.journal-timeline-disclosure');if(disclosure)disclosure.open=root.dataset.timelineExpanded?root.dataset.timelineExpanded==='true':false;const toggle=e=>{if(e.target===disclosure){if(!root.classList.contains('journal-timeline-floating'))root.dataset.timelineExpanded=String(disclosure.open);fit();}};if(disclosure&&root.classList.contains('journal-timeline-floating'))disclosure.open=true;root.addEventListener('toggle',toggle,true);
- function fit(){if(!labels||!labels.clientWidth)return;const ticks=[...labels.children],last=ticks.at(-1);if(ticks.length<2)return;let edge=ticks[0].getBoundingClientRect().right;const limit=last.getBoundingClientRect().left;
-  for(const tick of ticks.slice(1,-1)){tick.hidden=false;const box=tick.getBoundingClientRect();tick.hidden=box.left<edge+12||box.right>limit-12;if(!tick.hidden)edge=box.right;}
+ function fit(){if(!labels||!labels.clientWidth)return;const ticks=[...labels.children],last=ticks.at(-1);if(ticks.length<2)return;const mid=ticks.slice(1,-1);
+  for(const tick of mid)tick.hidden=false;
+  let edge=ticks[0].getBoundingClientRect().right;const limit=last.getBoundingClientRect().left;
+  const boxes=mid.map(tick=>tick.getBoundingClientRect());
+  mid.forEach((tick,i)=>{const box=boxes[i],hide=box.left<edge+12||box.right>limit-12;tick.hidden=hide;if(!hide)edge=box.right;});
  }
  const observer=labels&&typeof ResizeObserver!=='undefined'?new ResizeObserver(fit):null;observer?.observe(labels);fit();
  const close=e=>{if(e.target.closest('[data-journal-stop]')){const choices=root.querySelector('.journal-timeline-stops');if(choices)choices.open=false;}};root.addEventListener('click',close);
@@ -73,7 +76,7 @@ export function mountJournalRoute(root,{trip,track,stays,leaflet:L,makeBase,onSt
  // Leaflet restores window scroll after focus, but not this nested route scroller.
  const keepPointerFocus=e=>{if(!e.target.closest?.('.journal-map-stop'))return;box.focus({preventScroll:true});e.preventDefault();};box.addEventListener('mousedown',keepPointerFocus,true);
  try{if(!L)throw Error('Карта недоступна');map=L.map(box,{scrollWheelZoom:!mini,dragging:true,zoomControl:false,attributionControl:true});makeBase().addTo(map);const layers=[];
-  const gpsLines=[];segments.forEach((s,i)=>{const coords=routePoints(s);if(!coords.length)return;if(s.kind==='track'){gpsLines.push(coords);return;}const line=L.polyline(coords,trackLineStyle(s.kind)).addTo(map);if(onDrive)line.on('click',()=>onDrive(s));layers.push(line);lines.set(i,line);});
+  const gpsLines=[];segments.forEach((s,i)=>{const coords=routePoints(s);if(!coords.length)return;if(s.kind==='track'){const prev=gpsLines.at(-1),tail=prev?.at(-1),head=coords[0];if(tail&&Math.abs(tail[0]-head[0])<5e-5&&Math.abs(tail[1]-head[1])<5e-5){for(let j=1;j<coords.length;j++)prev.push(coords[j]);}else gpsLines.push(coords.slice());return;}const line=L.polyline(coords,trackLineStyle(s.kind)).addTo(map);if(onDrive)line.on('click',()=>onDrive(s));layers.push(line);lines.set(i,line);});
   if(gpsLines.length){const line=L.polyline(gpsLines,trackLineStyle('track')).addTo(map);if(onDrive)line.on('click',()=>onDrive(null));layers.push(line);}
   const validStops=stays.map((stay,index)=>({stay,index})).filter(({stay})=>stay.lat!=null&&stay.lng!=null&&Number.isFinite(Number(stay.lat))&&Number.isFinite(Number(stay.lng)));
   stopLayer=L.layerGroup().addTo(map);

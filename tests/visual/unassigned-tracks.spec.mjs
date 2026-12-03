@@ -24,6 +24,9 @@ test('GPS register and GPS preview remain usable at each width',async({page},inf
  expect(button.x).toBeGreaterThanOrEqual(0);expect(button.x+button.width).toBeLessThanOrEqual(page.viewportSize().width);expect(button.height).toBeGreaterThanOrEqual(36);
  await openButton.click();
  await expect(page.getByRole('table',{name:'Записи GPS'})).toBeHidden();
+ const orphanOverviewTab=page.locator('.journal-trip-tabs [data-orphan-pane="stops"]');
+ await page.locator('.journal-orphan-overview, .journal-trip-tabs [data-orphan-pane="stops"]').first().waitFor();
+ if(await orphanOverviewTab.isVisible())await orphanOverviewTab.click();
  // The record overview keeps a compact route map beside the stops; the full view opens on the main map.
  const mini=page.locator('.gps-journal-detail .orphan-map .journal-route-map');
  await expect(mini).toBeVisible();
@@ -41,7 +44,7 @@ test('GPS register and GPS preview remain usable at each width',async({page},inf
 });
 test('creates the GPS trip draft without collecting new request details or writing data',async({page},info)=>{
  await open(page,info);await openOrphanOverview(page);
- await page.getByRole('button',{name:'Привязать к выезду',exact:true}).click();await page.locator('#promptOverlay [data-gps-choice=create]').click();
+ await page.getByRole('button',{name:'Связать с выездом',exact:true}).click();await page.locator('#promptOverlay [data-gps-choice=create]').click();
  const overlay=page.locator('#promptOverlay');
  await expect(overlay).toBeVisible();
  await expect(overlay.locator('[data-pf=client],[data-pf=title]')).toHaveCount(0);
@@ -51,7 +54,7 @@ test('creates the GPS trip draft without collecting new request details or writi
  await expect(page.locator('#tpVeh')).toBeDisabled();
  await expect(page.locator('#tpTaskPicker')).toBeVisible();
  await page.locator('#tripCancel').click();
- await expect(page.locator('.journal-orphan-overview')).toBeVisible();
+ await expect(page.locator('.journal-trip-settlement')).toBeVisible();
  await clean(page);
 });
 test('restores unlinked stop choices and carries the decision into the linked visit review',async({page},info)=>{
@@ -63,10 +66,11 @@ test('restores unlinked stop choices and carries the decision into the linked vi
  await expect(stops.getByRole('status')).toContainText('Выбор сохранён');
  await page.reload();if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  await expect(choice).toHaveValue('include');await expect(note).toHaveValue('Объект сверили с инженером');
- await page.getByRole('button',{name:'Привязать к выезду',exact:true}).click();
+ await page.getByRole('button',{name:'Связать с выездом',exact:true}).click();
  await page.locator('[data-pf=trip]').selectOption({index:1});
  await page.locator('[data-pf=reason]').fill('Поездку проверили');
  await page.locator('#promptYes').click();
+ await page.locator('[data-journal-pane=stops]').click();
  const transferred=page.locator('.journal-source-choices').filter({has:page.getByRole('heading',{name:'Выбор до привязки GPS',exact:true})});
  await expect(transferred).toContainText('Объект сверили с инженером');
  await transferred.getByRole('button',{name:'Проверить стоянку'}).click();
@@ -97,10 +101,11 @@ test('prepares a manual visit before linking and confirms it in the trip',async(
  await manual.getByRole('button',{name:'Изменить',exact:true}).click();
  await expect(prompt.locator('[data-pf=from]')).toHaveValue('2026-10-04T10:30');
  await page.locator('#promptNo').click();
- await page.getByRole('button',{name:'Привязать к выезду',exact:true}).click();
+ await page.getByRole('button',{name:'Связать с выездом',exact:true}).click();
  await prompt.locator('[data-pf=trip]').selectOption({index:1});
  await prompt.locator('[data-pf=reason]').fill('Поездку проверили');
  await page.locator('#promptYes').click();
+ await page.locator('[data-journal-pane=stops]').click();
  await expect(manual).toContainText('Ручные посещения до привязки GPS');
  expect(await page.evaluate(()=>window.__visualQA.reads.includes('rpc:gps_manual_visit_draft_confirm'))).toBe(false);
  await manual.getByRole('button',{name:'Проверить посещение'}).click();
@@ -113,7 +118,7 @@ test('prepares a manual visit before linking and confirms it in the trip',async(
 });
 test('offers a finished trip without a vehicle and explains that GPS replaces its empty track',async({page},info)=>{
  await open(page,info,'admin',1,'replace');await openOrphanOverview(page);
- await page.getByRole('button',{name:'Привязать к выезду',exact:true}).click();
+ await page.getByRole('button',{name:'Связать с выездом',exact:true}).click();
  const prompt=page.locator('#promptOverlay'),trips=prompt.locator('[data-pf=trip]');
  await expect(trips.locator('option').last()).toContainText('на проверке · без машины · заменит пустой трек');
  await trips.selectOption({index:1});
@@ -125,26 +130,26 @@ test('offers a finished trip without a vehicle and explains that GPS replaces it
 });
 test('links extra GPS evidence to a completed trip as a separate journal record',async({page},info)=>{
  await open(page,info,'admin',1,'supplement');await openOrphanOverview(page);
- await page.getByRole('button',{name:'Привязать к выезду',exact:true}).click();
+ await page.getByRole('button',{name:'Связать с выездом',exact:true}).click();
  const prompt=page.locator('#promptOverlay'),trips=prompt.locator('[data-pf=trip]');
  await expect(trips.locator('option').last()).toContainText('завершён · дополнительная запись');
  await trips.selectOption({index:1});
  await expect(prompt.locator('.gps-resolution-summary')).toContainText('Пробег, статус и принятые часы выезда сохранятся.');
  await prompt.locator('[data-pf=reason]').fill('Сверка истории поездки');
  await page.locator('#promptYes').click();
- await expect(page.locator('.gps-supplement-note')).toBeVisible();
+ await expect(page.locator('.journal-trip-settlement .gps-supplement-note')).toBeVisible();
  await page.getByRole('button',{name:'К журналу GPS выезда'}).click();
  await expect(page.locator('.journal-trip-head')).toBeVisible();
  await page.locator('[data-journal-pane=documents]').click();
  const supplement=page.locator('.journal-trip-documents').getByRole('link',{name:/Запись №/});
  await expect(supplement).toBeVisible();await supplement.click();
- await expect(page.locator('.gps-supplement-note')).toBeVisible();
+ await expect(page.locator('.journal-trip-settlement .gps-supplement-note')).toBeVisible();
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width+1);
  await clean(page);
 });
 test('previews and confirms supplemental GPS accounting while keeping an odometer reading',async({page},info)=>{
  await open(page,info,'admin',1,'supplement-accounting');await openOrphanOverview(page);
- await page.getByRole('button',{name:'Привязать к выезду',exact:true}).click();
+ await page.getByRole('button',{name:'Связать с выездом',exact:true}).click();
  const prompt=page.locator('#promptOverlay');
  await prompt.locator('[data-pf=trip]').selectOption({index:1});
  await prompt.locator('[data-pf=reason]').fill('Уточнение данных поездки');
@@ -159,11 +164,11 @@ test('previews and confirms supplemental GPS accounting while keeping an odomete
  expect(await page.evaluate(()=>window.__visualQA.supplementWrites)).toEqual([]);
  await apply.click();
  await page.locator('#confirmYes').click();
- await expect(page.locator('.journal-trip-route')).toBeVisible();
+ await expect(page.locator('.journal-trip-settlement')).toBeVisible();
  expect(await page.evaluate(()=>window.__visualQA.supplementWrites.length)).toBe(1);
  await page.locator('[data-journal-pane=documents]').click();
  await page.locator('.journal-trip-documents').getByRole('link',{name:/Запись №/}).click();
- await expect(page.locator('.gps-supplement-note')).toContainText('Запись учтена в основном треке');
+ await expect(page.locator('.journal-trip-settlement .gps-supplement-note')).toContainText('Запись учтена в основном треке');
  await expect(apply).toHaveCount(0);
  await clean(page);
 });
@@ -183,7 +188,7 @@ test('prepares a road cut before GPS linking and applies it with the trip road e
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  await expect(road.locator('[data-road-row]')).toHaveCount(2);
  await page.getByRole('button',{name:'Разбор трека',exact:true}).click();
- await page.getByRole('button',{name:'Привязать к выезду',exact:true}).click();
+ await page.getByRole('button',{name:'Связать с выездом',exact:true}).click();
  const prompt=page.locator('#promptOverlay');
  await prompt.locator('[data-pf=trip]').selectOption({index:1});
  await prompt.locator('[data-pf=reason]').fill('Поездка и дорога проверены');
@@ -199,7 +204,7 @@ test('prepares a road cut before GPS linking and applies it with the trip road e
  await clean(page);
 });
 test('charge shows the cost basis and requires a separate amount confirmation',async({page},info)=>{
- await open(page,info);await openOrphanOverview(page);await page.getByRole('button',{name:'Привязать к выезду',exact:true}).click();await page.locator('#promptOverlay [data-gps-choice=charge]').click();
+ await open(page,info);await openOrphanOverview(page);await page.getByRole('button',{name:'Связать с выездом',exact:true}).click();await page.locator('#promptOverlay [data-gps-choice=charge]').click();
  await expect(page.locator('.gps-resolution-summary')).toContainText('12,5');await page.locator('[data-pf=engineer]').selectOption('00000000-0000-4000-8000-000000000002');
  await page.locator('[data-pf=reason]').fill('Подтверждённая личная поездка');await page.locator('#promptYes').click();
  await expect(page.locator('#confirmOverlay')).toBeVisible();await expect(page.locator('#confirmOverlay')).toContainText('1 500');
@@ -207,7 +212,7 @@ test('charge shows the cost basis and requires a separate amount confirmation',a
 });
 test('engineer sees own charge without manager resolution controls',async({page},info)=>{
  await open(page,info,'engineer');await expect(page.locator('[data-ut-card]')).toContainText('Списание инженеру');
- await expect(page.getByRole('button',{name:'Привязать к выезду',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Посмотреть трек'})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:'Связать с выездом',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Посмотреть трек'})).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Отменить списание'})).toHaveCount(0);
  await page.locator('[data-journal-exit]').click();await expect(page.locator('#tripAdd')).toBeHidden();await expect(page.locator('#tripTrash')).toBeHidden();
  await clean(page);

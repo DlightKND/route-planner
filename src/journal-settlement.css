@@ -8,7 +8,7 @@
 .unified-gps-journal .gps-journal-detail {
   --journal-split-cols: minmax(0, 1fr) minmax(0, 1fr);
   --journal-split-gap: 16px;
-  --journal-pane-h: clamp(500px, calc(100dvh - 300px), 640px);
+  --journal-pane-h: clamp(620px, calc(100dvh - 260px), 680px);
 }
 
 /* Contextual return bar in Разбор трека when entered from Сверка */

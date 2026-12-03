@@ -429,7 +429,7 @@ export function mountJournalSettlement(root,ctx){
   const tariffWarn=root.querySelector('[data-settlement-tariff-warn]');
   if(canSeeFinance&&model.tariffsMissing&&(model.totalKm>0||model.totalPersonHours>0)){
    tariffWarn.hidden=false;
-   tariffWarn.innerHTML=`<span>Тарифы не настроены — суммы рассчитаны как 0 ${esc(model.currency)}.</span><button type="button" class="btn ghost sm" data-settlement-dissect-road>Настроить тарифы →</button>`;
+   tariffWarn.innerHTML=`<span>Тарифы не настроены — суммы рассчитаны как 0 ${esc(model.currency)}.</span><button type="button" class="btn ghost sm" data-settlement-tariff-cta>Настроить тарифы →</button>`;
   }else{
    tariffWarn.hidden=true;
    tariffWarn.innerHTML='';
@@ -756,7 +756,7 @@ export function mountJournalSettlement(root,ctx){
   root.querySelectorAll('[data-settlement-dissect-stop]').forEach(btn=>{
    btn.onclick=()=>ctx.onOpenDissection?.({pane:'stops',stopId:btn.dataset.settlementDissectStop,reason:'Точная настройка стоянки и состава экипажа'});
   });
-  root.querySelectorAll('[data-settlement-dissect-road]').forEach(btn=>{
+  root.querySelectorAll('[data-settlement-dissect-road],[data-settlement-tariff-cta]').forEach(btn=>{
    btn.onclick=()=>ctx.onOpenDissection?.({pane:'route',reason:'Настройка участков дороги и распределения км'});
   });
   root.querySelectorAll('[data-settlement-dissect-road-id]').forEach(btn=>{
@@ -833,6 +833,7 @@ export function mountJournalSettlement(root,ctx){
    render();
   },
   select(stopId){
+   if(activeEventId===stopId)return;
    mapView?.clearRoad?.();
    activeEventId=stopId;
    render();

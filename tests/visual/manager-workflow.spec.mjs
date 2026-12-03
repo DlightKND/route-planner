@@ -713,9 +713,9 @@ test('M18: the works tab adds a work to an editable task and edits the task term
  await clean(page,errors);
 });
 
-test('M19: a running task keeps the add-work action hidden and edits only period and team',async({page},info)=>{
+test('M19: a running task allows adding work on execution and edits only period and team',async({page},info)=>{
  const errors=await boot(page,info,{stage:'in_progress',route:'order/'+order+'/scope'});
- await expect(page.locator('#orderTripResults [data-work-add]')).toHaveCount(0);
+ await expect(page.locator('#orderTripResults [data-work-add]')).toHaveCount(1);
  await page.locator('#orderEditData').click();
  const editor=page.getByRole('dialog',{name:'Изменить задание'});await expect(editor).toBeVisible();
  await expect(editor.locator('#orderPlanTitle')).toHaveCount(0);await expect(editor.locator('#orderPlanFrom')).toBeVisible();
