@@ -51,7 +51,7 @@ beforeAll(async()=>{
   await db.exec(file('./fixtures/order-photo-storage.sql'));
   await db.exec(file('../supabase/migrations/20261120150932_order_result_photos.sql'));
   await db.exec(file('../supabase/migrations/20261128090000_order_work_sessions.sql'));
-  await db.exec(file('../supabase/migrations/20261202120000_gps_settlement_and_work_review.sql'));
+  await db.exec(file('../supabase/migrations/20261203133034_gps_settlement_and_work_review.sql'));
 },30000);
 
 afterAll(async()=>{await db?.close();});
