@@ -6,7 +6,7 @@ import { presenceHTML, historyHTML, removedHTML, tripCostReviewHTML } from '../s
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES+'/playwright');
 const source=readFileSync(new URL('../index.html',import.meta.url),'utf8');
-const styles=[...source.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map(m=>m[1]).join('\n')+readFileSync(new URL('../src/trip-workbench.css',import.meta.url),'utf8');
+const styles=readFileSync(new URL('../src/base-legacy.css',import.meta.url),'utf8')+readFileSync(new URL('../src/trip-workbench.css',import.meta.url),'utf8');
 const card=source.slice(source.indexOf('<div class="view view-trip">'),source.indexOf('<div class="view view-catalog">'));
 const out=process.argv[2];if(!out)throw new Error('Pass output directory');mkdirSync(out,{recursive:true});
 const profiles=[{id:'e1',role:'engineer',full_name:'Инженер 1'},{id:'e2',role:'engineer',full_name:'Инженер 2'}];

@@ -324,7 +324,8 @@ it('saves canonical quantities and an after-snapshot atomically without financia
   const [event]=await read('order',30);
   expect(event.actor_id).toBe(id(3));expect(event.actual_date).toBe('2026-10-05');expect(event.id).toBe(result.event_id);
   expect(event.snapshot).toMatchObject({title:'Диагностика',status:'in_progress',note:'Диагностика выполнена',items:[{done_qty:1,planned_qty:2,title:'Осмотр',unit:'ч'}]});
-  expect(JSON.stringify(event)).not.toMatch(/revenue|cost|price|tariff|1234|2500|request_digest|operation_id/);
+  // Strip random UUIDs first: a generated id can legitimately contain "1234"/"2500" and make this check flaky.
+  expect(JSON.stringify(event).replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,'<uuid>')).not.toMatch(/revenue|cost|price|tariff|1234|2500|request_digest|operation_id/);
   const [history]=await q('select snapshot from service_order_history where order_id=$1',[id(30)]);
   expect(history.snapshot.items[0].done_qty).toBe(0);
 });

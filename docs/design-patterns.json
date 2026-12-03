@@ -498,8 +498,8 @@
       "priority": "P0",
       "source": [
         {
-          "file": "src/app.js",
-          "marker": "async function addJobPhotos("
+          "file": "src/app/job-photos.js",
+          "marker": "async function add("
         }
       ],
       "catalogue": {
@@ -608,8 +608,8 @@
       "priority": "P1",
       "source": [
         {
-          "file": "src/app.js",
-          "marker": "renderCwModelsTree"
+          "file": "src/app/work-catalog-admin.js",
+          "marker": "renderModelsTree"
         }
       ],
       "catalogue": {
@@ -1136,8 +1136,8 @@
       "priority": "P0",
       "source": [
         {
-          "file": "src/app.js",
-          "marker": "async function purgeTrash("
+          "file": "src/app/trash-modal.js",
+          "marker": "async function purge("
         }
       ],
       "catalogue": {

@@ -1,3 +1,28 @@
+import './styles.css';
+import { telHref, navHref, geoSearch, geoReverse } from './app/geocoder.js';
+import { snapSet, snapGet, isNetErr, qAllStrict, qAll, qDrop, qAddEntry, qReplaceJobEntries, qMarkBlocked, qClearBlocked } from './app/offline-store.js';
+import { createStockAdmin } from './app/stock-admin.js';
+import { createWorkCatalogAdmin } from './app/work-catalog-admin.js';
+import { createFleetAdmin } from './app/fleet-admin.js';
+import { createSignaturePad, SIGNATURE_CANCELLED } from './app/signature-pad.js';
+import { createBuildVersionUI } from './app/build-version.js';
+import { createTrashModal } from './app/trash-modal.js';
+import { createChangeRequestsUI } from './app/change-requests-modal.js';
+import { createTariffProfilesAdmin } from './app/tariff-profiles-admin.js';
+import { createUsersAdmin } from './app/users-admin.js';
+import { createRescheduleUI } from './app/reschedule-modal.js';
+import { createEquipmentModelsAdmin, emLabel } from './app/equipment-models-admin.js';
+import { createAvoidZones } from './app/avoid-zones.js';
+import { ensureTurf } from './app/lazy-libs.js';
+import { ORS_DIR, withLegs, sumLeg, mergeFeatures, createOrsRouting } from './app/ors-routing.js';
+import { createRouteBuilder } from './app/route-builder.js';
+import { createRouteCorridor } from './app/route-corridor.js';
+import { createBasePicker } from './app/base-picker.js';
+import { createTripMiniMap } from './app/trip-mini-map.js';
+import { createTodayTripModal } from './app/today-trip-modal.js';
+import { PH_LABEL, shrinkImage, createJobPhotosUI } from './app/job-photos.js';
+import { createClientEditModal } from './app/client-edit-modal.js';
+import { createEquipmentModal } from './app/equipment-modal.js';
 import {plannerWorkDayValues,plannerWorkDayFields,plannerWorkDayReceipt} from './core/planner-workspace.js';
 import {resolveEntityDraft} from './entity-draft-resolution.js';
 import {decisionReason,stopTitle} from './core/gps-journal.js';
@@ -12,7 +37,6 @@ import { readPersonalScheduleTrips } from './personal-schedule.js';
 import {createJournalTrips} from './journal-trips.js';
 import {journalIcon} from './journal-icons.js';
 import { createUnassignedTracks } from './unassigned-tracks.js';
-import './unassigned-tracks.css';
 import { installModalShell, protectNativeForm } from './modal-shell.js';
 import { openAccountProfile, roleName, initials } from './account-profile.js';
 import {TRACK_STYLE,SPEED_MAX,SPEED_RAMP,speedColor,trackLineStyle} from './core/track-style.js';
@@ -28,8 +52,6 @@ import {compactTrackSegments,compactIntervals} from './core/track-compact.js';
 import * as core from './core/index.js';
 import { presenceSummary, validatePresence, remainingStops, presenceDaily, sameEditablePlan } from './core/trip-review.js';
 import { removedHTML, readPresenceForm, tripCostReviewHTML } from './trip-workbench.js';
-import './trip-workbench.css';
-import './service-orders.css';
 import { createServiceOrders } from './service-orders.js';
 import { mountEntityActivity } from './entity-activity.js';
 import {mountEntityActions,openEntityPanel,entityFieldValue} from './entity-actions.js';
@@ -40,19 +62,8 @@ import { mountEntityResponsibility } from './entity-responsibility.js';
 import { loadEntityPeople } from './entity-people.js';
 import { configureTripPlanStatus } from './trip-plan-status.js';
 import { createEntityTabs } from './entity-tabs.js';
-import './visual-system.css';
-import './entity-activity.css';
-import './entity-pages.css';
-import './operations-design.css';
 import { installOperationsUI } from './operations-ui.js';
-import './workspace-ui.css';
-import './customer-page.css';
-import './maintenance-plan.css';
 import {renderCatalogTable} from './catalog-table.js';
-import './catalog-table.css';
-import './review-workspaces.css';
-import './unified-journal.css';
-import './ui/application-design-system.css';
 import {installApplicationDesignSystem} from './ui/application-design-system.js';
 import {metaDate,metaPeriod,crewLabel,metadataList,rememberNumbers,requestLabel,tripLabel} from './workflow-meta.js';
 import {frameGpsResolutionPrompt,restoreGpsResolutionPrompt,framePresenceWorkspace,installWorkspaceStructure,presentRequestWorkspace,setOverviewState,setOverviewSecondary,setCatalogWorkspace,setSettingsWorkspace,presentDispatcherSection} from './workspace-ui.js';
@@ -65,9 +76,6 @@ import {mountRoadAccounting} from './journal-road-accounting.js';
 import {readRoadModel} from './journal-road.js';
 import {mountEntityFinance} from './scoped-finance.js';
 import {wireKanbanDrag as wireKanban} from './kanban-drag.js';
-import './scoped-finance.css';
-import './workflow-related-table.css';
-import './payment-terms.css';
 import { dashboardSummaryHTML } from './dashboard-summary.js';
 import { createNotifications, loadNotificationDecisions } from './notifications.js';
 import { installEngineerPickers } from './engineer-picker.js';
@@ -81,11 +89,6 @@ import { createReferenceDirectory } from './reference-directory.js';
 import { flushQueueItems, assertReplayableJobSnapshot } from './core/offline-queue.js';
 import { pendingJobState, queuedJobDraftIssue } from './core/offline-job.js';
 import {createPlannerWorkspace} from './planner-workspace.js';
-import './planner-workspace.css';
-import './planner-approved.css';
-import './planner-integration.css';
-import './mockup-v65.css';
-import './journal-settlement.css';
 
 installEngineerPickers();
 
@@ -195,45 +198,7 @@ const $=id=>document.getElementById(id);
 const JOB_FINANCE_SELECT='service_orders!service_orders_job_id_fkey(id,job_id,seed_request_id,status,service_order_items(*))';
 
 
-// ── Ленивая загрузка тяжёлых библиотек ──────────────────────────────────────
-// turf (~500 КБ) висел тегом <script> в index.html и выполнялся ДО первой
-// строки app.js — то есть приложение не начинало работать, пока библиотека
-// не приедет. Нужна она только для маршрутов и экономики: инженеру в поле
-// со слабой связью это полмегабайта ожидания ни за что.
-//
-// Здесь же грузился exceljs (~900 КБ) — ради выгрузки акта по шаблону xlsx.
-// Генерация документов из приложения убрана, вместе с ней ушёл и exceljs.
-//
-// Хэши integrity перенесены из index.html дословно: проверка целостности
-// осталась ровно та же, изменился только момент загрузки.
-const LIBS={
-  turf:{ src:'https://unpkg.com/@turf/turf@6.5.0/turf.min.js',
-         integrity:'sha384-82q0nm29xZzIo5BMtDYnh2/NxeO6FoaK1S/0nF84w3cEsqbBfun3JdMyDVYWfVY5',
-         global:'turf', label:'библиотеку геометрии (turf)' },
-};
-const _libP={};
-function loadLib(key){
-  const c=LIBS[key];
-  if(window[c.global]) return Promise.resolve(window[c.global]);
-  if(_libP[key]) return _libP[key];
-  _libP[key]=new Promise((resolve,reject)=>{
-    const el=document.createElement('script');
-    el.src=c.src; el.integrity=c.integrity;
-    el.crossOrigin='anonymous'; el.referrerPolicy='no-referrer';
-    el.onload=()=>{ if(window[c.global]) resolve(window[c.global]);
-      else { _libP[key]=null; reject(new Error(c.label+': файл получен, но объект не появился')); } };
-    // Обнуляем обещание, чтобы следующая попытка началась заново, а не
-    // получила навсегда отвергнутое. Иначе один провал сети выключал бы
-    // маршрутизацию до перезагрузки страницы.
-    el.onerror=()=>{ _libP[key]=null; reject(new Error('Не удалось загрузить '+c.label+'. Проверь соединение и повтори.')); };
-    document.head.appendChild(el);
-  });
-  return _libP[key];
-}
-const ensureTurf=()=>loadLib('turf');
-// Прогрев: не блокирует запуск, но к моменту, когда человек дойдёт до карты,
-// turf обычно уже на месте. Места, где от него зависит ПРАВИЛЬНОСТЬ цифр,
-// всё равно ждут его явно через await — на прогрев там не полагаемся.
+// ── Ленивая загрузка тяжёлых библиотек (delegated to ./app/lazy-libs.js) ───
 ensureTurf().catch(()=>{});
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 // ── Подключение к проекту ───────────────────────────────────────────────────
@@ -255,8 +220,8 @@ const UA_BOUNDS=[[44.0,22.0],[52.4,40.3]];
 let sb=null, session=null, role=null, profile=null;
 let clients=[], eqByClient={}, catalog=[];
 let pendingLatLng=null, addModeOn=false, editId=null;
-let eqClientId=null, eqEditId=null, cwEditId=null;
-let eqModels=[], emEditId=null;
+let eqClientId=null, eqEditId=null;
+let eqModels=[];
 let theme={mode:'dark',accent:'#ffe100'};
 
 // ---------- theme ----------
@@ -353,7 +318,7 @@ function _pdDone(ok){ const ov=$('promptOverlay'); let out=null; if(ok){ if([...
 $('promptYes').onclick=()=>_pdDone(true); $('promptNo').onclick=()=>_pdDone(false);
 $('promptOverlay').addEventListener('click',e=>{ if(e.target===$('promptOverlay')) _pdDone(false); });
 
-window.gotoSettings=()=>{ try{ switchTab('settings'); }catch(e){} };
+window.gotoSettings=()=>{ try{ void switchTab('settings'); }catch(e){ console.warn('gotoSettings:', e); } };
 // Откуда взято число пробега — одним коротким словом рядом с ним.
 // Пустой источник у старых выездов значит «пришло от Wialon».
 function factSrcRu(src){
@@ -375,7 +340,6 @@ $('modeLight').onclick=()=>choosePersonalTheme('light');
 $('profileBtn').onclick=()=>openAccountProfile({profile,user:session.user,trigger:document.activeElement,
   logout:logoutAccount,settings:async()=>{if(await switchTab('settings'))settingsNav('theme');},
   readOrg:async()=>{const {data,error}=await sb.rpc('account_org_read');if(error)throw error;return data;}});
-const SIGNATURE_CANCELLED=Symbol('signature-cancelled');
 const modalUI=installModalShell({
   dirtyIds:['baseOverlay','editOverlay','custOverlay','eqOverlay','catOverlay','stockOverlay','profOverlay','pointOverlay','reschedOverlay','fixOverlay','cfgOverlay','promptOverlay'],
   canDismiss:id=>id!=='authOverlay' && (id!=='cfgOverlay'||!!session?.user),
@@ -524,11 +488,7 @@ function fitUkraine(){ map.fitBounds(UA_BOUNDS,fitPadL(fitPad(20))); }
 // системные приложения, нам остаётся отдать им данные в правильном виде.
 // Из номера выкидываем всё, кроме цифр и ведущего плюса: tel: со скобками
 // и пробелами часть телефонов набирает неверно.
-function telHref(phone){ const t=String(phone||'').trim(); if(!t) return '';
-  const d=t.replace(/[^\d+]/g,'').replace(/(?!^)\+/g,'');
-  return /\d/.test(d)?('tel:'+d):''; }
-function navHref(lat,lng){ if(lat==null||lng==null||isNaN(+lat)||isNaN(+lng)) return '';
-  return 'https://www.google.com/maps/dir/?api=1&destination='+(+lat).toFixed(6)+','+(+lng).toFixed(6)+'&travelmode=driving'; }
+// telHref and navHref live in ./app/geocoder.js.
 let markers=L.layerGroup().addTo(map), eqMarkers=L.layerGroup().addTo(map), tripLayer=L.layerGroup().addTo(map), routeLayer=L.layerGroup().addTo(map), bufferLayer=L.layerGroup().addTo(map), pendingMarker=null, revealedClient=null, wpModeOn=false, markerById={};
 let clientStats={}, profitMode=false, avoidModeOn=false, avoidLayer=L.layerGroup().addTo(map);
 // Живые заявки для ленты на карте (см. loadClientStats).
@@ -1999,68 +1959,28 @@ $('geoOpen').onclick=()=>{ const box=$('geoBox'); box.hidden=!box.hidden; $('geo
 // обработчик один — по классу, а не по идентификатору.
 document.querySelectorAll('.js-point-create').forEach(b=>b.onclick=()=>{ resetForm(); openPointModal(); });
 function toggleAdd(on){ addModeOn=on; $('addMode').classList.toggle('active',on); $('modeTag').classList.toggle('on',on); $('addHint').style.display=on?'block':'none'; map.getContainer().style.cursor=on?'crosshair':''; }
-// Кружок на карте только показывает объезд. Правят его в панели «Маршрут»:
-// три кнопки в каждой всплывашке — это тот же орган в двух местах, и они
-// неизбежно разъедутся.
-// Объезды общие для всей компании. Временное перекрытие (ремонт моста)
-// получает срок: после него объезд перестаёт влиять на маршруты, но остаётся
-// в списке, пока его не уберут.
-function avoidActive(z,today=todayISO()){ return !z.until||z.until>=today; }
-function activeAvoidZones(){ const today=todayISO(); return (appSettings.avoid_zones||[]).filter(z=>avoidActive(z,today)); }
-function renderAvoidZones(){ if(!avoidLayer) return; avoidLayer.clearLayers(); activeAvoidZones().forEach((z,i)=>{ const circ=L.circle([z.lat,z.lng],{radius:z.r||150,color:'#ef4444',fillColor:'#ef4444',fillOpacity:.12,weight:2,dashArray:'5 5'}); circ.bindPopup('<strong>Объезд '+(i+1)+'</strong> <span style="color:var(--ink-dim)">· '+(z.r||150)+' м</span><br><span style="color:var(--ink-faint);font-size:12px">радиус меняется в панели «Маршрут»</span>'); avoidLayer.addLayer(circ); }); }
-async function saveAvoidZones(){ try{ const {error}=await sb.from('settings').update({avoid_zones:appSettings.avoid_zones||[]}).eq('id',true); if(error) notify('Не удалось сохранить объезды: '+error.message,'err'); }catch(e){ notify('Не удалось сохранить объезды','err'); } }
-function addAvoidZone(ll){ if(!canWrite()) return; appSettings.avoid_zones=appSettings.avoid_zones||[]; appSettings.avoid_zones.push({id:'az'+Date.now().toString(36),lat:ll.lat,lng:ll.lng,r:150,by:personShort(session?.user?.id)||null,at:todayISO(),until:null}); saveAvoidZones(); renderAvoidZones(); renderAvoidList(); toggleAvoid(false); if(avoidAreaKm2()>180) notify('Объездов много (суммарно ~'+avoidAreaKm2().toFixed(0)+' км²). Сервер ORS может отклонить запрос — уменьши радиусы.','warn'); else showToast('Объезд добавлен'); }
-function avoidRadius(id,delta){ if(!canWrite()) return; const z=(appSettings.avoid_zones||[]).find(x=>x.id===id); if(!z) return; z.r=Math.max(50,Math.min(3000,(z.r||150)+delta)); saveAvoidZones(); renderAvoidZones(); renderAvoidList(); }
-function avoidDel(id){ if(!canWrite()) return; appSettings.avoid_zones=(appSettings.avoid_zones||[]).filter(x=>x.id!==id); saveAvoidZones(); renderAvoidZones(); renderAvoidList(); map.closePopup(); }
-function avoidPolygons(){ const zs=activeAvoidZones(); if(!zs.length||typeof turf==='undefined') return null; const coords=[]; zs.forEach(z=>{ try{ const c=turf.circle([z.lng,z.lat],(z.r||150)/1000,{units:'kilometers',steps:20}); if(c&&c.geometry) coords.push(c.geometry.coordinates); }catch(e){} }); return coords.length?{type:'MultiPolygon',coordinates:coords}:null; }
-// Постановка объезда — ОДИНОЧНОЕ действие, а не режим.
-//
-// Раньше это был флажок: включил — и каждый клик по карте ставил «кирпич»,
-// пока не вспомнишь выключить. Забытый режим ставил их пачками, а каждый
-// лишний объезд удорожает расчёт у ORS (полигоны уходят в запрос) и может
-// вовсе завалить его по площади. Теперь: нажал «отметить», ткнул в одно
-// место — режим сам погас.
-function toggleAvoid(on){
-  avoidModeOn=on;
-  const h=$('avoidHint'); if(h) h.style.display=on?'block':'none';
-  const b=$('avoidAdd'); if(b){ b.classList.toggle('active',on); b.textContent=on?'Отмена':'+ Отметить на карте'; }
-  if(on&&addModeOn) toggleAdd(false);
-  if(on&&wpModeOn){ wpModeOn=false; const w=$('rWpMode'); if(w) w.classList.remove('active'); }
-  map.getContainer().style.cursor=on?'crosshair':'';
-}
-if($('avoidAdd')) $('avoidAdd').onclick=()=>toggleAvoid(!avoidModeOn);
-
-// Список объездов в панели. Радиус меняется здесь же, а не во всплывашке
-// на карте: чтобы попасть в неё, надо сперва найти кружок глазами.
-function renderAvoidList(){
-  const box=$('avoidList'); const n=(appSettings.avoid_zones||[]).length, active=activeAvoidZones().length;
-  const cnt=$('avoidN'); if(cnt) cnt.textContent=active?String(active):'';
-  const chip=$('chipAvoid'); if(chip) chip.classList.toggle('has',n>0);
-  if(!box) return;
-  if(!n){ box.innerHTML='<div class="hint" style="margin:0">Объездов нет. Маршрут пойдёт как проложит роутер. Отмеченный объезд действует для всех маршрутов компании.</div>'; return; }
-  const today=todayISO();
-  box.innerHTML='<p class="hint avoid-scope">Объезды действуют для всех маршрутов компании.</p>'+(appSettings.avoid_zones||[]).map((z,i)=>{
-    const on=avoidActive(z,today), who=[z.by,z.at?shortDate(z.at):''].filter(Boolean).join(' · ');
-    return '<div class="avrow'+(on?'':' expired')+'" data-az="'+esc(z.id)+'">'
-    +'<span class="nm">Объезд '+(i+1)+(on?'':' · истёк')+(who?'<small>'+esc(who)+'</small>':'')+'</span>'
-    +'<span class="r">'+(z.r||150)+' м</span>'
-    +'<span class="avstep"><button type="button" data-azr="'+esc(z.id)+'" data-d="-50" aria-label="Уменьшить радиус">−</button>'
-    +'<button type="button" data-azr="'+esc(z.id)+'" data-d="50" aria-label="Увеличить радиус">+</button></span>'
-    +'<label class="avuntil">до <input type="date" data-azu="'+esc(z.id)+'" value="'+esc(z.until||'')+'" aria-label="Объезд '+(i+1)+' действует до"></label>'
-    +'<button type="button" class="avx" data-azd="'+esc(z.id)+'" title="Убрать" aria-label="Убрать объезд '+(i+1)+'">×</button></div>'; }).join('');
-  const area=avoidAreaKm2();
-  if(area>180) box.innerHTML+='<div class="err">Суммарная площадь ~'+area.toFixed(0)+' км². Сервер маршрутов может отклонить запрос — уменьши радиусы.</div>';
-  box.querySelectorAll('[data-azr]').forEach(b=>b.onclick=()=>avoidRadius(b.dataset.azr,+b.dataset.d));
-  box.querySelectorAll('[data-azd]').forEach(b=>b.onclick=()=>avoidDel(b.dataset.azd));
-  box.querySelectorAll('[data-azu]').forEach(el=>el.onchange=()=>{ if(!canWrite()) return; const z=(appSettings.avoid_zones||[]).find(x=>x.id===el.dataset.azu); if(!z) return; z.until=el.value||null; saveAvoidZones(); renderAvoidZones(); renderAvoidList(); });
-  // Нажатие по строке — показать этот объезд на карте: иначе среди
-  // десятка кружков не понять, какой из них правишь.
-  box.querySelectorAll('[data-az]').forEach(r=>r.onclick=e=>{
-    if(e.target.closest('button,input,label')) return;
-    const z=(appSettings.avoid_zones||[]).find(x=>x.id===r.dataset.az); if(!z) return;
-    map.setView([z.lat,z.lng],Math.max(map.getZoom(),14));
-  });
-}
+// ---------- avoid zones (delegated to ./app/avoid-zones.js) ----------
+const avoidZones=createAvoidZones({
+  db:()=>sb,$,esc,
+  getZones:()=>appSettings.avoid_zones||[],
+  setZones:list=>{appSettings.avoid_zones=list;},
+  getAvoidMode:()=>avoidModeOn,
+  setAvoidMode:on=>{avoidModeOn=on;},
+  onEnableAvoidMode:()=>{if(addModeOn)toggleAdd(false);if(wpModeOn){wpModeOn=false;const w=$('rWpMode');if(w)w.classList.remove('active');}},
+  avoidLayer:()=>avoidLayer,leaflet:()=>L,map:()=>map,
+  turf:()=>typeof turf!=='undefined'?turf:null,
+  canWrite,todayISO,shortDate,personShort,userId:()=>session?.user?.id,
+  notify,showToast
+});
+avoidZones.bind();
+const activeAvoidZones=()=>avoidZones.active();
+const renderAvoidZones=()=>avoidZones.renderMap();
+const renderAvoidList=()=>avoidZones.renderList();
+const toggleAvoid=on=>avoidZones.toggle(on);
+const addAvoidZone=ll=>avoidZones.add(ll);
+const avoidPolygons=()=>avoidZones.polygons();
+const avoidHits=stops=>avoidZones.hits(stops);
+const avoidAreaKm2=()=>avoidZones.areaKm2();
 if($('layersBtn')) $('layersBtn').onclick=(e)=>{ e.stopPropagation();
   const p=$('layersPop'); if(!p) return; const on=p.classList.toggle('on');
   $('layersBtn').classList.toggle('on',on);
@@ -2092,414 +2012,97 @@ $('saveBtn').onclick=async ()=>{ const name=$('fName').value.trim(); if(!name){ 
   if(error){ $('formErr').textContent='Ошибка: '+error.message; return; } const wasBase=$('fBase').checked, at={...pendingLatLng}, thenJob=afterPointSave==='job'&&!wasBase; afterPointSave=null; resetForm(); $('pointOverlay').classList.remove('on'); await loadAll(); showToast(wasBase?'Депо сохранено':'Точка сохранена');
   // «Новая заявка здесь» из меню карты: клиента только что создали — сразу заявка.
   if(thenJob){ const c=clients.find(x=>x.name===name&&Math.abs(x.lat-at.lat)<1e-7&&Math.abs(x.lng-at.lng)<1e-7); if(c) newJobForClient(c.id); } };
-// ---------- client dialog ----------
-// Окно клиента: контакты, договор, место на карте. Координаты руками не
-// вводятся — только перестановкой на карте или поиском по адресу; сдвиг
-// больше 2 км переспрашиваем. Тип «Депо» недоступен клиенту с заявками
-// или техникой (то же проверяет база).
-let editPlace=null, editOrig=null, moveMarker=null;
-const ACTIVE_JOB=j=>j&&!j.deleted_at&&!['done','cancelled'].includes(j.status);
-function clientLoad(id){ const eq=(eqByClient[id]||[]).length; const st=clientStats[id]; if(st) return {eq,open:st.open||0,any:st.jobs||0}; const reqs=(jobs||[]).filter(j=>j.client_id===id&&!j.deleted_at); return {eq,open:reqs.filter(ACTIVE_JOB).length,any:reqs.length}; }
-function countWord(n,one,few,many){ return n+' '+plural(n,one,few,many); }
-function setEditKind(kind){
-  document.querySelectorAll('#eKind [data-edit-kind]').forEach(b=>{ const on=b.dataset.editKind===kind; b.classList.toggle('on',on); b.setAttribute('aria-checked',String(on)); });
-  $('eKind').dataset.kind=kind;
-}
-function paintEditSwatches(){ const v=String($('eColor').value).toLowerCase(); document.querySelectorAll('#editOverlay [data-swatch]').forEach(b=>{ const on=b.dataset.swatch===v; b.classList.toggle('on',on); b.setAttribute('aria-checked',String(on)); }); }
-function editShiftKm(){ return editPlace&&editOrig?haversineKm(editOrig,editPlace):0; }
-function paintEditPlace(){
-  const p=editPlace||editOrig; $('eCoords').value=p?(Number(p.lat).toFixed(5)+', '+Number(p.lng).toFixed(5)):'не задано';
-  const km=editShiftKm(); const sh=$('eShift');
-  sh.hidden=!(editPlace&&km>=0.01); if(!sh.hidden) sh.textContent='Новое место: сдвиг '+(km<1?Math.round(km*1000)+' м':km.toFixed(1).replace('.',',')+' км')+' — сохранится по кнопке «Сохранить».';
-}
-window.editClient=function(id){ const c=clients.find(x=>x.id==id); if(!c||!canWrite()) return; editId=id; map.closePopup();
-  editOrig=(c.lat!=null&&c.lng!=null)?{lat:+c.lat,lng:+c.lng}:null; editPlace=null;
-  $('eName').value=c.name; $('eDesc').value=c.description||''; $('ePhone').value=c.phone||''; $('eContact').value=c.contact_person||''; $('eAddress').value=c.address||''; $('eAccess').value=c.access_notes||'';
-  $('eColor').value=c.color||'#9aa1ad'; paintEditSwatches();
-  $('eProfile').innerHTML='<option value="">— не задан (по умолчанию платный) —</option>'+(appSettings.tariff_profiles||[]).map(p=>'<option value="'+p.id+'">'+esc(p.name)+'</option>').join(''); $('eProfile').value=c.default_profile||''; $('eSigner').value=c.signer||'';
-  const load=clientLoad(id); const busy=!c.is_base&&(load.eq>0||load.any>0);
-  setEditKind(c.is_base?'base':'client');
-  const baseBtn=document.querySelector('#eKind [data-edit-kind="base"]'); baseBtn.disabled=busy;
-  $('eKindHint').textContent=busy?'Депо нельзя: у клиента '+[load.any?countWord(load.any,'заявка','заявки','заявок'):'',load.eq?'техника':''].filter(Boolean).join(' и '):'';
-  $('eSummary').textContent=c.is_base?'Депо':[countWord(load.eq,'ед. техники','ед. техники','ед. техники'),countWord(load.open,'открытая заявка','открытые заявки','открытых заявок')].join(' · ');
-  $('eGeoBox').hidden=true; $('eGeoOpen').setAttribute('aria-expanded','false'); $('eGeo').value=c.address||''; $('eGeoRes').innerHTML='';
-  refDir.customerOptions($('eCustomer'),{selected:c.customer_id||''}).then(()=>modalUI.markClean('editOverlay'));
-  paintEditPlace(); $('editOverlay').classList.add('on'); };
-document.querySelectorAll('#eKind [data-edit-kind]').forEach(b=>b.onclick=()=>{ if(!b.disabled) setEditKind(b.dataset.editKind); });
-document.querySelectorAll('#editOverlay [data-swatch]').forEach(b=>b.onclick=()=>{ $('eColor').value=b.dataset.swatch; paintEditSwatches(); });
-$('eColor').addEventListener('input',paintEditSwatches);
-$('eGeoOpen').onclick=()=>{ const box=$('eGeoBox'); box.hidden=!box.hidden; $('eGeoOpen').setAttribute('aria-expanded',String(!box.hidden)); if(!box.hidden) $('eGeo').focus(); };
-$('eGeo').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); $('eGeoBtn').click(); } });
-$('eGeoBtn').onclick=async ()=>{ const q=$('eGeo').value.trim(); const box=$('eGeoRes'); if(!q){ box.innerHTML=''; return; } box.innerHTML='<div class="hint">Ищу…</div>';
-  try{ const data=await geoSearch(q,5); if(!data.length){ box.innerHTML='<div class="hint">Не найдено. Уточните адрес или переставьте точку на карте.</div>'; return; } box.innerHTML='';
-    data.forEach(it=>{ const d=document.createElement('button'); d.type='button'; d.className='pt geo-result'; d.innerHTML='<div class="nm" style="font-size: var(--fs-3);font-weight:500">'+esc(it.display_name)+'</div>';
-      d.onclick=()=>{ editPlace={lat:+it.lat,lng:+it.lon}; box.innerHTML=''; $('eGeoBox').hidden=true; $('eGeoOpen').setAttribute('aria-expanded','false'); if(!$('eAddress').value.trim()) $('eAddress').value=$('eGeo').value.trim(); paintEditPlace(); }; box.appendChild(d); }); }
-  catch(e){ box.innerHTML='<div class="err">'+esc(e.message||'Ошибка геокодера.')+'</div>'; } };
-// Перестановка: окно прячется (поля остаются как есть), точку тянут, «Готово» возвращает.
-function endMove(){ if(moveMarker){ map.removeLayer(moveMarker); moveMarker=null; } $('moveBar').hidden=true; $('editOverlay').classList.add('on'); paintEditPlace(); }
-$('eMove').onclick=()=>{ const p=editPlace||editOrig||map.getCenter(); $('editOverlay').classList.remove('on'); switchTab('map');
-  moveMarker=L.marker([p.lat,p.lng],{draggable:true,autoPan:true,keyboard:true,title:'Новое место клиента',icon:L.divIcon({className:'move-pin',html:'<span></span>',iconSize:[28,28],iconAnchor:[14,14]})}).addTo(map);
-  map.setView([p.lat,p.lng],Math.max(map.getZoom(),14),{animate:false});
-  $('moveMsg').textContent='Перетащите точку клиента на новое место'; $('moveBar').hidden=false; $('moveDone').focus(); };
-$('moveDone').onclick=()=>{ if(moveMarker){ const ll=moveMarker.getLatLng(); editPlace={lat:ll.lat,lng:ll.lng}; } endMove(); };
-$('moveCancel').onclick=endMove;
-$('eCancel').onclick=()=>$('editOverlay').classList.remove('on');
-$('eDelete').onclick=()=>{ const id=editId; $('editOverlay').classList.remove('on'); delClient(id); };
-$('eSave').onclick=async ()=>{ const name=$('eName').value.trim(); if(!name){ $('eName').reportValidity(); return; }
-  const km=editShiftKm();
-  if(editPlace&&km>2&&!await confirmDialog('Точка клиента сдвигается на '+km.toFixed(1).replace('.',',')+' км. Сохранить новое место?',{title:'Новое место клиента',okText:'Сохранить место'})) return;
-  const place=editPlace||editOrig; const base=$('eKind').dataset.kind==='base';
-  const rec={name,description:$('eDesc').value.trim(),phone:($('ePhone').value.trim()||null),contact_person:($('eContact').value.trim()||null),address:($('eAddress').value.trim()||null),access_notes:($('eAccess').value.trim()||null),color:$('eColor').value,is_base:base,default_profile:($('eProfile').value||null),signer:($('eSigner').value.trim()||null)};
-  if(!$('eCustomer').disabled){ try{ rec.customer_id=base?null:await refDir.resolveCustomer($('eCustomer').value,name); }catch(e){ notify('Клиент не создан: '+e.message,'err'); return; } }
-  if(place){ rec.lat=place.lat; rec.lng=place.lng; }
-  $('eSave').disabled=true; const { error }=await sb.from('clients').update(rec).eq('id',editId); $('eSave').disabled=false;
-  if(error){ notify('Ошибка: '+error.message,'err'); return; } editPlace=null; $('editOverlay').classList.remove('on'); await loadAll(); showToast('Изменения сохранены'); };
-// Удаление клиента: при активных заданиях база откажет, поэтому сначала
-// спрашиваем, какие задания мешают, и показываем их списком.
-const TASK_STATUS_RU={draft:'черновик',assigned:'назначено',in_progress:'в работе',paused:'на паузе',review:'на проверке'};
-function showDeleteBlockers({title,text,rows}){
-  const panel=document.createElement('div'); panel.className='delete-blockers';
-  panel.innerHTML='<p>'+esc(text)+'</p><ul>'+rows.map((r,i)=>'<li><span><strong>№'+esc(r.number)+'</strong> · '+esc(r.title||'Задание')+'<small>'+esc([TASK_STATUS_RU[r.status]||r.status,r.trip_from?('в выезде '+shortDate(r.trip_from)):'не запланировано'].join(' · '))+'</small></span><button type="button" class="btn" data-blocker="'+i+'">Открыть</button></li>').join('')+'</ul>'
-    +'<div class="row modal-actions"><button type="button" class="btn amber grow" data-blocker-ok>Понятно</button></div>';
-  const dialog=openEntityPanel({title,panel,trigger:document.activeElement,dispose:true});
-  panel.querySelector('[data-blocker-ok]').onclick=()=>dialog?.close();
-  panel.querySelectorAll('[data-blocker]').forEach(b=>b.onclick=()=>{ dialog?.close(); serviceOrders.open(rows[+b.dataset.blocker].id); });
-}
-async function delClient(id){ const c=clients.find(x=>x.id==id); if(!c) return;
-  const {data:blockers,error:bErr}=await sb.rpc('client_active_tasks',{p_id:id});
-  if(bErr){ notify('Не удалось проверить задания клиента: '+bErr.message,'err'); return; }
-  if(blockers&&blockers.length){ showDeleteBlockers({title:'Удалить клиента нельзя',text:'У «'+c.name+'» '+countWord(blockers.length,'активное задание','активных задания','активных заданий')+'. Отмените или завершите их — после этого клиента можно удалить.',rows:blockers}); return; }
-  const load=clientLoad(id);
-  const what=[load.eq?countWord(load.eq,'ед. техники','ед. техники','ед. техники'):'',load.any?countWord(load.any,'заявка','заявки','заявок')+(load.open?'':' (все закрыты)'):''].filter(Boolean).join(' и ');
-  if(!await confirmDialog((what?'Вместе с ним уйдут '+what+'. ':'')+'Завершённые задания и акты останутся в журнале. Сразу после удаления его можно отменить.',{title:'Удалить «'+c.name+'»?',danger:true,okText:'Удалить клиента'})) return;
-  const { data, error }=await sb.rpc('soft_delete_client',{p_id:id}); if(error){ notify('Ошибка: '+error.message,'err'); return; }
-  await loadAll();
-  undoToast('Клиент удалён'+(what?' · '+what:''), async ()=>{ const {error:e2}=await sb.rpc('restore_deleted',{p_ts:data}); if(e2){ notify(e2.message,'err'); return; } await loadAll(); showToast('Восстановлено'); }); }
+// ---------- client dialog (delegated to ./app/client-edit-modal.js) ----------
+const clientEditModal=createClientEditModal({
+  db:()=>sb,$,esc,map:()=>map,leaflet:()=>L,
+  clients:()=>clients,eqByClient:()=>eqByClient,clientStats:()=>clientStats,jobs:()=>jobs,
+  tariffProfiles:()=>appSettings.tariff_profiles||[],
+  editId:()=>editId,setEditId:id=>{editId=id;},
+  refDir:()=>refDir,modalUI:()=>modalUI,
+  canWrite,plural,haversineKm,shortDate,geoSearch,switchTab,
+  openEntityPanel,openOrder:id=>serviceOrders.open(id),
+  confirmDialog,notify,showToast,undoToast,loadAll
+});
+clientEditModal.bind();
+window.editClient=id=>clientEditModal.edit(id);
+const delClient=id=>clientEditModal.remove(id);
+const countWord=(n,one,few,many)=>clientEditModal.countWord(n,one,few,many);
 
-// ---------- equipment ----------
-// Окно «Техника»: состояние ТО видно плашкой; дата ТО ставится только
-// закрытием заявки с работой «ТО» (register_equipment_visit) — кнопки,
-// которая писала её напрямую, больше нет. Правка и удаление — в «⋯».
-function eqPaneMode(form){ $('eqFormPane').hidden=!form; $('eqList').hidden=form; $('eqSummary').hidden=form; $('eqListActions').hidden=form; $('eqFormActions').hidden=!form||!canWrite(); }
-let eqClientJobs=[];
-async function loadEqClientJobs(cid){ const {data,error}=await sb.from('jobs').select('id,number,status,equipment_id,scheduled_date,created_at,client_id,deleted_at').eq('client_id',cid).is('deleted_at',null).not('equipment_id','is',null);
-  if(error){ console.warn('equipment jobs',error); return; } if(cid===eqClientId){ eqClientJobs=data||[]; if($('eqOverlay').classList.contains('on')&&!$('eqList').hidden) renderEqList(); } }
-window.openEquip=function(clientId){ eqClientId=clientId; eqEditId=null; eqClientJobs=[]; map.closePopup();
-  $('eqTitle').textContent='Техника'; $('eqAdd').hidden=!canWrite(); populateEqModelSelect(); clearEqForm(); renderEqList(); $('eqOverlay').classList.add('on'); loadEqClientJobs(clientId); };
-$('eqClose').onclick=()=>$('eqOverlay').classList.remove('on');
-function fmtDate(d){ return d?d:''; }
-function warrantyBadge(e){ if(!e.factory_warranty_until) return ''; const today=todayISO();
-  return e.factory_warranty_until>=today?'<span class="pill good">гар. до '+esc(e.factory_warranty_until)+'</span>':'<span class="pill warn">гар. истекла '+esc(e.factory_warranty_until)+'</span>'; }
-function mhLine(e){ const rs=readingsByEq[e.id]||[]; const sv=eqService(e);
-  if(!rs.length&&!sv) return '<div class="m" style="color:var(--ink-faint)">моточасы не заведены — «+ замер»</div>';
-  const bits=[]; const last=rs.length?rs[rs.length-1]:null;
-  if(last) bits.push('счётчик '+Math.round(+last.moto_hours)+' мч ('+last.taken_on+')');
-  if(sv&&sv.rate>0){ bits.push('темп '+sv.rate.toFixed(1)+' мч/сут'+(sv.src==='client'?' (по клиенту)':''));
-    // Срок ТО — плашкой в шапке карточки (eqStatus); здесь только счётчик и темп.
-  }
-  else if(sv) bits.push('темп не измерен (нужно 2 замера) — грубая оценка');
-  else if(rs.length<2) bits.push('нужен ещё замер для темпа');
-  return '<div class="m">'+bits.join(' · ')+'</div>'; }
-// Состояние ТО одной строкой: просрочено / скоро / в порядке.
-function eqStatus(e){ const sv=eqService(e); if(!sv) return null;
-  const what=sv.level?.name&&sv.level.name!=='ТО'?sv.level.name:'ТО', at=sv.dueHours!=null&&sv.rate>0?' при '+Math.round(sv.dueHours)+' мч':'';
-  if(sv.days!=null&&(sv.rate>0||sv.byCalendar)){ if(sv.days<=0) return {tone:'bad',text:what+at+' просрочено'+(sv.days<0?' на '+Math.abs(sv.days)+' дн':'')};
-    if(sv.days<=14) return {tone:'warn',text:what+at+' через '+sv.days+' дн'}; return {tone:'good',text:'в порядке · '+what+at+' через '+sv.days+' дн'}; }
-  if(sv.since!=null&&sv.since>=sv.interval) return {tone:'bad',text:what+' просрочено (оценка)'};
-  return {tone:'good',text:what+': ~'+Math.round(sv.since||0)+' из '+Math.round(sv.interval)+' мч'}; }
-function eqOpenJobs(e){ return eqClientJobs.filter(j=>j.equipment_id===e.id&&ACTIVE_JOB(j)); }
-function eqHistory(e){ const who=id=>{ const p=(profilesList||[]).find(x=>x.id===id); return p?personLabel(p):''; };
-  const lvlName=id=>Object.values(maintLevels).flat().find(l=>l.id===id)?.name||'ТО';
-  const ev=(readingsByEq[e.id]||[]).map(r=>({d:r.taken_on,t:(r.kind==='service'?lvlName(r.maintenance_level_id)+' · ':'Замер ')+Math.round(+r.moto_hours)+' мч',w:who(r.created_by)}));
-  eqClientJobs.filter(j=>j.equipment_id===e.id&&j.status==='done').forEach(j=>ev.push({d:j.scheduled_date||String(j.created_at||'').slice(0,10),t:'Визит · '+requestLabel(j,j.id),job:j.id}));
-  if(e.last_service&&!ev.some(x=>x.d===e.last_service&&/^ТО/.test(x.t))) ev.push({d:e.last_service,t:'ТО'});
-  return ev.filter(x=>x.d).sort((a,b)=>b.d.localeCompare(a.d)).slice(0,5); }
-async function addReading(eqId){ const e=(eqByClient[eqClientId]||[]).find(x=>x.id===eqId); if(!e) return;
-  const rs=readingsByEq[eqId]||[]; const last=rs.length?rs[rs.length-1]:null;
-  const r=await promptDialog('Замер моточасов',[
-    {key:'mh',type:'number',inputmode:'decimal',min:0,label:'Моточасы по счётчику'+(last?(' (прошлый замер: '+Math.round(+last.moto_hours)+' мч от '+last.taken_on+')'):''),value:''},
-    {key:'d',type:'date',label:'Дата',value:todayISO()}],{okText:'Записать показание'});
-  if(!r) return; const mh=parseFloat(String(r.mh).replace(',','.')); if(isNaN(mh)||mh<0){ notify('Введи моточасы числом.','err'); return; }
-  if(last&&mh<(+last.moto_hours)&&!(await confirmDialog('Показание '+Math.round(mh)+' мч меньше прошлого ('+Math.round(+last.moto_hours)+' мч). Счётчик меняли или это опечатка?',{okText:'Всё верно'}))) return;
-  const rec={equipment_id:eqId,taken_on:(r.d||todayISO()),moto_hours:mh,kind:'reading'};
-  const {error}=await sb.from('equipment_readings').upsert(rec,{onConflict:'equipment_id,taken_on'});
-  if(error){ notify('Ошибка: '+error.message,'err'); return; }
-  await reloadEquip(); showToast('Замер записан'); }
-// Заявка на ТО: новая заявка с этой техникой и работой «ТО» из каталога.
-// Задание из неё создаётся обычным путём — в ленте «Задания» или в заявке.
-async function newMaintenanceJob(cid,eid){ if(!canWrite()) return; $('eqOverlay').classList.remove('on'); map.closePopup();
-  await openJob(null,cid,eid); const e=(eqByClient[cid]||[]).find(x=>x.id===eid);
-  // Есть план ТО — работы и материалы уровня, который наступает.
-  const lvl=e?eqService(e)?.level:null;
-  if(lvl&&((lvl.works||[]).length||(lvl.materials||[]).length)){
-    const added=[];
-    const skipped=[];
-    for(const w of lvl.works||[]){ const cw=catalog.find(x=>x.id===w.work_id); if(!cw) continue; if(!(+cw.norm_hours>0)){ skipped.push(cw.name); continue; } if(await addCatalogWork(cw)) added.push(cw.name); }
-    for(const m of lvl.materials||[]){ partAdd({name:m.name,qty:+m.qty||1,unit:m.unit||''}); }
-    if($('jbNotes')&&!$('jbNotes').value.trim()){ $('jbNotes').value=lvl.name+(e.model?' · '+e.model:''); $('jbNotes').dispatchEvent(new window.Event('input',{bubbles:true})); }
-    showToast('Заявка на '+lvl.name+': '+[added.length?added.length+' '+plural(added.length,'работа','работы','работ'):'',(lvl.materials||[]).length?(lvl.materials.length+' '+plural(lvl.materials.length,'материал','материала','материалов')):''].filter(Boolean).join(' и ')+' из плана ТО');
-    if(skipped.length) notify('Без нормы часов не добавлены: '+skipped.join(', ')+'. Добавьте их в задании.','warn');
-    return; }
-  const fits=w=>!e||(w.model_ids?.length?w.model_ids.includes(e.model_id):(!w.applicable_kinds?.length||w.applicable_kinds.includes(e.kind)));
-  const w=catalog.find(w=>w.is_maintenance&&fits(w))||catalog.find(w=>w.is_maintenance);
-  if(w&&+w.norm_hours>0&&await addCatalogWork(w)) showToast('Заявка на ТО: работа «'+w.name+'» добавлена');
-  else if(w) notify('У работы «'+w.name+'» нет нормы часов — добавьте её в задании.','warn');
-  else notify('В справочнике нет работы с пометкой «ТО / сервис» — добавьте работу в задании.','warn'); }
-window.newMaintenanceJob=newMaintenanceJob;
-// Отметить проведённое ТО: моточасы по счётчику и уровень ТО. Следующее ТО
-// система считает от этих моточасов по плану ТО модели.
-async function recordServiceDialog(e,{jobId=null,title='Отметить ТО'}={}){
-  if(!e) return false;
-  const m=e.model_id?eqModels.find(x=>x.id==e.model_id):null, plan=planLevels(m,m?maintLevels[m.id]||[]:[]).filter(l=>l.id), f=eqService(e);
-  const rs=readingsByEq[e.id]||[], last=rs.length?rs[rs.length-1]:null, today=todayISO();
-  const fields=[{key:'d',type:'date',label:'Дата ТО',value:today,max:today,required:true},
-    {key:'mh',type:'number',inputmode:'decimal',min:0,required:true,label:'Моточасы по счётчику'+(last?' (прошлый замер: '+Math.round(+last.moto_hours)+' мч, '+shortDate(last.taken_on)+')':'')}];
-  if(plan.length) fields.push({key:'level',type:'select',label:'Уровень ТО',value:f?.level?.id||plan[0].id,options:plan.map(l=>({value:l.id,label:l.name+' · каждые '+Number(l.interval_hours)+' мч'}))});
-  fields.push({key:'note',label:'Заметка (необязательно)',value:''});
-  const r=await promptDialog(title+' · '+(e.model||'техника'),fields,{okText:'Отметить ТО'}); if(!r) return false;
-  const mh=parseFloat(String(r.mh).replace(',','.')); if(!(mh>=0)){ notify('Введите моточасы числом.','err'); return false; }
-  const {error}=await sb.rpc('record_equipment_service',{p_equipment:e.id,p_date:r.d||today,p_moto_hours:mh,p_level:r.level||null,p_job:jobId,p_note:(r.note||'').trim()||null});
-  if(error){ notify('ТО не отмечено: '+error.message,'err'); return false; }
-  if(!e.last_service||(r.d||today)>e.last_service) e.last_service=r.d||today;
-  await loadReadings(); render(); customerPage.refresh();
-  const next=eqService(e);
-  showToast('ТО отмечено'+(next?.dueHours!=null?' · следующее '+(next.level?.name||'ТО')+' при '+Math.round(next.dueHours)+' мч':''));
-  return true;
-}
-window.recordServiceDialog=recordServiceDialog;
-// Отчёт по заданию с работой «ТО» принят или передан — сразу просим моточасы,
-// чтобы следующее ТО считалось от них.
-async function afterOrderResult(o){
-  notifications.refreshBadge();
-  try{
-    const items=(o?.service_order_items||[]).filter(i=>i.kind==='work'&&!i.request_finance_void_event_id);
-    const maint=items.some(i=>catalog.find(w=>w.id===i.work_catalog_id)?.is_maintenance||/(^|\s)ТО(\b|-|\s|$)/.test(String(i.title||'')));
-    if(!maint||!o.job_id) return;
-    const {data,error}=await sb.from('jobs').select('equipment_id').eq('id',o.job_id).maybeSingle(); if(error) throw error;
-    const e=Object.values(eqByClient).flat().find(x=>x.id===data?.equipment_id); if(!e) return;
-    await recordServiceDialog(e,{jobId:o.job_id,title:'ТО выполнено — отметьте моточасы'});
-  }catch(err){ console.warn('Отметка ТО после отчёта не открылась:',err); }
-}
-function renderEqList(){ const box=$('eqList'); const list=eqByClient[eqClientId]||[]; const c=clients.find(x=>x.id===eqClientId);
-  $('eqSummary').textContent=(c?c.name+' · ':'')+countWord(list.length,'единица','единицы','единиц');
-  box.innerHTML=list.length?'':'<div class="hint">Техники пока нет.</div>';
-  list.forEach(e=>{ const d=document.createElement('article'); d.className='eqitem eq-card'; const st=eqStatus(e); const open=eqOpenJobs(e); const hist=eqHistory(e);
-    const work=open.length?'<button type="button" class="btn eq-job-link" data-eqjob="'+esc(open[0].id)+'"><span class="dot" aria-hidden="true"></span>'+esc(requestLabel(open[0],open[0].id))+(open.length>1?' и ещё '+(open.length-1):'')+'</button>'
-      :(canWriteJob()?'<button type="button" class="btn'+(st&&st.tone!=='good'?' amber':'')+'" data-eqto="'+e.id+'">Заявка на ТО</button>':'');
-    d.innerHTML='<div class="eq-card-head"><h4>'+esc(e.model)+(e.kind?' <span class="eq-kind">· '+esc(e.kind)+'</span>':'')+'</h4>'+(canWrite()?'<details class="eq-more"><summary class="btn" aria-label="Ещё действия: '+esc(e.model)+'"><span aria-hidden="true">⋯</span></summary><div class="eq-menu"><button type="button" class="btn ghost" data-eqedit="'+e.id+'">Редактировать</button><button type="button" class="btn ghost red" data-eqdel="'+e.id+'">Удалить технику</button></div></details>':'')+(st?'<span class="eq-state '+st.tone+'">'+esc(st.text)+'</span>':'')+'</div>'
-      +'<div class="m">'+[e.serial?'S/N '+esc(e.serial):'',e.installed_on?'уст. '+esc(e.installed_on):'',warrantyBadge(e)].filter(Boolean).join(' · ')+'</div>'
-      +(e.notes?'<div class="m">'+esc(e.notes)+'</div>':'')+mhLine(e)
-      +'<div class="eq-card-acts"><button type="button" class="btn" data-mhr="'+e.id+'">+ замер</button><button type="button" class="btn" data-eqsvc="'+e.id+'">Отметить ТО</button>'+work+'</div>'
-      +(hist.length?'<details class="eq-history"><summary>История</summary><ol>'+hist.map(h=>'<li><span class="d">'+esc(shortDate(h.d))+'</span><span class="t">'+(h.job?'<button type="button" class="link" data-eqjob="'+esc(h.job)+'">'+esc(h.t)+'</button>':esc(h.t))+'</span><span class="w">'+esc(h.w||'')+'</span></li>').join('')+'</ol></details>':'');
-    box.appendChild(d); });
-  box.querySelectorAll('[data-mhr]').forEach(b=>b.onclick=()=>addReading(b.dataset.mhr));
-  box.querySelectorAll('[data-eqsvc]').forEach(b=>b.onclick=async()=>{ const e=list.find(x=>x.id===b.dataset.eqsvc); if(e&&await recordServiceDialog(e)) renderEqList(); });
-  box.querySelectorAll('[data-eqto]').forEach(b=>b.onclick=()=>newMaintenanceJob(eqClientId,b.dataset.eqto));
-  box.querySelectorAll('[data-eqjob]').forEach(b=>b.onclick=()=>{ $('eqOverlay').classList.remove('on'); openJob(b.dataset.eqjob); });
-  box.querySelectorAll('[data-eqedit]').forEach(b=>b.onclick=()=>startEqEdit(b.dataset.eqedit));
-  box.querySelectorAll('[data-eqdel]').forEach(b=>b.onclick=()=>delEq(b.dataset.eqdel)); }
-function clearEqForm(){ eqPaneMode(false); eqEditId=null; $('eqModel').value='';$('eqKind').value='';$('eqSerial').value='';$('eqInstalled').value='';$('eqWarranty').value='';$('eqNotes').value='';$('eqLat').value='';$('eqLng').value='';$('eqGeo').value='';$('eqGeoRes').innerHTML='';$('eqErr').textContent=''; if($('eqModelId')) $('eqModelId').value=''; $('eqFormTitle').textContent='Добавить технику'; }
-function startEqEdit(id){ const e=(eqByClient[eqClientId]||[]).find(x=>x.id==id); if(!e) return; eqEditId=id;
-  $('eqModel').value=e.model||'';$('eqKind').value=e.kind||'';$('eqSerial').value=e.serial||'';$('eqInstalled').value=e.installed_on||'';$('eqWarranty').value=e.factory_warranty_until||'';$('eqNotes').value=e.notes||'';$('eqLat').value=e.lat!=null?e.lat:'';$('eqLng').value=e.lng!=null?e.lng:'';$('eqGeo').value='';$('eqGeoRes').innerHTML=''; if($('eqModelId')) $('eqModelId').value=e.model_id||'';
-  $('eqFormTitle').textContent='Правка: '+(e.model||'техника'); eqPaneMode(true); modalUI.markClean('eqOverlay'); $('eqModel').focus({preventScroll:true}); }
-$('eqAdd').onclick=()=>{ clearEqForm(); eqPaneMode(true); modalUI.markClean('eqOverlay'); $('eqModelId').focus({preventScroll:true}); };
-$('eqFormCancel').onclick=()=>{ clearEqForm(); modalUI.markClean('eqOverlay'); }; if($('eqModelId')) $('eqModelId').onchange=applyEqModel;
-$('eqGeoBtn').onclick=async ()=>{ const q=$('eqGeo').value.trim(); const box=$('eqGeoRes'); if(!q){ box.innerHTML=''; return; } box.innerHTML='<div class="hint">Ищу…</div>';
-  try{ const data=await geoSearch(q,5); if(!data.length){ box.innerHTML='<div class="hint">Не найдено.</div>'; return; } box.innerHTML='';
-    data.forEach(it=>{ const d=document.createElement('button');d.type='button'; d.className='pt geo-result'; d.innerHTML='<div class="nm" style="font-size: var(--fs-3);font-weight:500">'+esc(it.display_name)+'</div>';
-      d.onclick=()=>{ $('eqLat').value=(+it.lat).toFixed(6); $('eqLng').value=(+it.lon).toFixed(6); box.innerHTML='<div class="hint ok">Координаты заданы.</div>'; }; box.appendChild(d); }); }catch(e){ box.innerHTML='<div class="err">'+esc(e.message||'Ошибка геокодера.')+'</div>'; } };
-$('eqSave').onclick=async ()=>{ const model=$('eqModel').value.trim(); if(!model){ $('eqErr').textContent='Введи модель.'; return; }
-  const num=v=>{ const t=String(v||'').trim().replace(',','.'); return t===''?null:Number(t); }; const lat=num($('eqLat').value), lng=num($('eqLng').value);
-  if((lat==null)!==(lng==null)||(lat!=null&&(!isFinite(lat)||!isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180))){ $('eqErr').textContent='Координаты: укажите широту и долготу числами — или оставьте обе пустыми.'; return; }
-  const rec={client_id:eqClientId,model,kind:$('eqKind').value.trim(),serial:$('eqSerial').value.trim(),installed_on:$('eqInstalled').value||null,factory_warranty_until:$('eqWarranty').value||null,notes:$('eqNotes').value.trim(),model_id:$('eqModelId').value||null,lat,lng};
-  $('eqSave').disabled=true; let error; if(eqEditId){ ({error}=await sb.from('equipment').update(rec).eq('id',eqEditId)); } else { ({error}=await sb.from('equipment').insert(rec)); } $('eqSave').disabled=false;
-  if(error){ $('eqErr').textContent='Ошибка: '+error.message; return; } await reloadEquip(); clearEqForm(); showToast('Техника сохранена'); };
-// Удаление техники — серверной функцией: при открытых заявках она откажет
-// и назовёт их. Отмена — тем же штампом, что у клиента.
-async function delEq(id){ const e=Object.values(eqByClient).flat().find(x=>x.id===id); if(!e) return;
-  const open=eqOpenJobs(e);
-  if(open.length){ notify('Удалить нельзя: на технику открыты '+open.map(j=>requestLabel(j,j.id)).join(', ')+'. Закройте или отмените их.','err'); return; }
-  if(!await confirmDialog('«'+(e.model||'Техника')+'» пропадёт из списка клиента. Закрытые заявки и замеры останутся. Сразу после удаления его можно отменить.',{title:'Удалить технику?',danger:true,okText:'Удалить технику'})) return;
-  const { data, error }=await sb.rpc('soft_delete_equipment',{p_id:id}); if(error){ notify('Ошибка: '+error.message,'err'); return; }
-  await reloadEquip();
-  undoToast('Техника удалена', async ()=>{ const {error:e2}=await sb.rpc('restore_deleted',{p_ts:data}); if(e2){ notify(e2.message,'err'); return; } await reloadEquip(); showToast('Восстановлено'); }); }
-async function reloadEquip(){ const { data }=await sb.from('equipment').select('*').is('deleted_at',null).order('created_at'); eqByClient={}; (data||[]).forEach(e=>{ (eqByClient[e.client_id]=eqByClient[e.client_id]||[]).push(e); }); await loadReadings(); renderEqList(); render(); customerPage.refresh?.(); refDir.renderCustomers?.(); }
+// ---------- equipment (delegated to ./app/equipment-modal.js) ----------
+const equipmentModal=createEquipmentModal({
+  db:()=>sb,$,esc,map:()=>map,
+  clients:()=>clients,eqByClient:()=>eqByClient,setEqByClient:m=>{eqByClient=m;},
+  readingsByEq:()=>readingsByEq,profiles:()=>profilesList,
+  catalog:()=>catalog,eqModels:()=>eqModels,maintLevels:()=>maintLevels,
+  getClientId:()=>eqClientId,setClientId:id=>{eqClientId=id;},
+  getEditId:()=>eqEditId,setEditId:id=>{eqEditId=id;},
+  modalUI:()=>modalUI,
+  canWrite,canWriteJob,todayISO,shortDate,plural,countWord,
+  eqService,planLevels,personLabel,requestLabel,
+  loadReadings,render,
+  onReloaded:()=>{customerPage.refresh?.();refDir.renderCustomers?.();},
+  refreshCustomerPage:()=>customerPage.refresh?.(),
+  refreshNotificationsBadge:()=>notifications.refreshBadge(),
+  populateEqModelSelect:()=>populateEqModelSelect(),
+  applyEqModel:()=>applyEqModel(),
+  openJob,addCatalogWork,partAdd,geoSearch,
+  promptDialog,confirmDialog,notify,showToast,undoToast
+});
+equipmentModal.bind();
+window.openEquip=cid=>equipmentModal.open(cid);
+window.newMaintenanceJob=(cid,eid)=>equipmentModal.newMaintenanceJob(cid,eid);
+window.recordServiceDialog=(e,opts)=>equipmentModal.recordServiceDialog(e,opts);
+const newMaintenanceJob=window.newMaintenanceJob;
+const recordServiceDialog=window.recordServiceDialog;
+const afterOrderResult=o=>equipmentModal.afterOrderResult(o);
+const startEqEdit=id=>equipmentModal.startEdit(id);
+const reloadEquip=()=>equipmentModal.reload();
+const eqStatus=e=>equipmentModal.eqStatus(e);
 
-let eqModelsError=null;
-async function loadEqModels(){try{const {data,error}=await sb.from('equipment_models').select('*').order('manufacturer');if(error)throw error;eqModels=data||[];eqModelsError=null;populateEqModelSelect();}catch(e){eqModelsError=e;loadFail('модели техники',e);}
-  await loadMaintLevels();}
-// План ТО моделей: уровни по моточасам с работами и материалами.
+// ---------- equipment models & maintenance levels (delegated to ./app/equipment-models-admin.js) ----------
 let maintLevels={};
-async function loadMaintLevels(){ try{ const {data,error}=await sb.from('maintenance_levels').select('*').order('interval_hours'); if(error) throw error; maintLevels={}; (data||[]).forEach(l=>{ (maintLevels[l.model_id]=maintLevels[l.model_id]||[]).push(l); }); }catch(e){ maintLevels={}; console.warn('План ТО не загрузился:',e); } }
-function emLabel(m){ return ((m.manufacturer?m.manufacturer+' ':'')+m.model).trim(); }
-function populateEqModelSelect(){ const sel=$('eqModelId'); if(!sel) return; const cur=sel.value; sel.innerHTML='<option value="">— без модели из справочника —</option>'+eqModels.map(m=>'<option value="'+m.id+'">'+esc(emLabel(m))+'</option>').join(''); sel.value=cur; }
-function renderEqModels(){ const box=$('emList'); if(!box) return; if(!stockCatalog.length) void loadStockCatalog(); if(!catalog.length) void loadCatalog();if(eqModelsError){listLoadError(box,eqModelsError,async()=>{await loadEqModels();renderEqModels();});return;} const q=$('emSearch')?$('emSearch').value.trim().toLowerCase():'';
-  const manus=[...new Set(eqModels.map(m=>m.manufacturer).filter(Boolean))].sort();
-  const kinds=[...new Set(eqModels.map(m=>m.kind).filter(Boolean))].sort();
-  if($('emManuList')) $('emManuList').innerHTML=manus.map(x=>'<option value="'+esc(x)+'">').join('');
-  if($('emKindList')) $('emKindList').innerHTML=kinds.map(x=>'<option value="'+esc(x)+'">').join('');
-  const list=eqModels.filter(m=>!q||emLabel(m).toLowerCase().includes(q)||(m.kind||'').toLowerCase().includes(q));
-  renderCatalogTable(box,{label:'Модели техники',scope:role,rows:list,rowClass:'emrow',rowLabel:m=>emLabel(m),empty:eqModels.length?'По запросу ничего не найдено.':'Моделей пока нет. Добавьте первую модель.',columns:[
-    {key:'manufacturer',label:'Производитель',value:m=>m.manufacturer||null},
-    {key:'kind',label:'Тип техники',value:m=>m.kind||null},
-    {key:'model',label:'Модель',value:m=>m.model,render:m=>'<button type="button" class="catalog-record-link" data-emedit="'+esc(m.id)+'">'+esc(m.model)+'</button>'},
-    {key:'warranty',label:'Гарантия, мес',type:'number',value:m=>m.warranty_months},
-    {key:'service',label:'ТО, моточасы',type:'number',value:m=>maintLevels[m.id]?.length?Math.min(...maintLevels[m.id].map(l=>l.interval_hours)):m.service_interval_hours},
-    {key:'plan',label:'План ТО',value:m=>planSummary(maintLevels[m.id],m)||null,render:m=>{ const t=planSummary(maintLevels[m.id],m); return '<button type="button" class="catalog-record-link mp-open" data-emplan="'+esc(m.id)+'">'+(t?esc(t):'<span class="hint">задать план</span>')+'</button>'; }}
-  ],actions:[{attribute:'data-emedit',label:'Редактировать',run:editEqModel},{attribute:'data-emplan',label:'План ТО',run:id=>planEditor.open(eqModels.find(m=>m.id===id),document.activeElement)},{attribute:'data-emdel',label:'Удалить модель',danger:true,run:delEqModel}]}); }
-// План ТО модели: уровни заменяются целиком — удалённые удаляются, остальные пишутся по id.
-const planEditor=createMaintenancePlanEditor({esc,works:()=>catalog,stock:()=>stockCatalog,levels:id=>maintLevels[id]||[],label:emLabel,confirm:confirmDialog,
-  save:async(modelId,levels)=>{
-    const before=maintLevels[modelId]||[],keep=new Set(levels.map(l=>l.id).filter(Boolean)),gone=before.filter(l=>!keep.has(l.id)).map(l=>l.id);
-    if(gone.length){ const {error}=await sb.from('maintenance_levels').delete().in('id',gone); if(error) throw error; }
-    for(const l of levels){ const rec={model_id:modelId,name:l.name,interval_hours:l.interval_hours,interval_months:l.interval_months,works:l.works,materials:l.materials,notes:l.notes,updated_at:new Date().toISOString()};
-      const {error}=l.id?await sb.from('maintenance_levels').update(rec).eq('id',l.id):await sb.from('maintenance_levels').insert(rec); if(error) throw error; }
-    await loadMaintLevels();
-  },
-  saved:()=>{ renderEqModels(); render(); customerPage.refresh(); showToast('План ТО сохранён'); }});
+const eqModelsAdmin=createEquipmentModelsAdmin({
+  db:()=>sb,$,esc,role:()=>role,
+  models:()=>eqModels,setModels:list=>{eqModels=list;},
+  maintLevels:()=>maintLevels,setMaintLevels:map=>{maintLevels=map;},
+  works:()=>catalog,stock:()=>stockAdmin.list(),
+  ensureRelatedCatalogs:()=>{if(!stockAdmin.list().length)void loadStockCatalog();if(!catalog.length)void loadCatalog();},
+  createMaintenancePlanEditor,planSummary,renderCatalogTable,
+  listLoadError,loadFail,confirmDialog,notify,showToast,
+  onPlanSaved:()=>{render();customerPage.refresh();showToast('План ТО сохранён');}
+});
+eqModelsAdmin.bind();
+const loadEqModels=()=>eqModelsAdmin.load();
+const loadMaintLevels=()=>eqModelsAdmin.loadMaintLevels();
+const renderEqModels=()=>eqModelsAdmin.render();
+const populateEqModelSelect=()=>eqModelsAdmin.populateSelect();
+const planEditor=eqModelsAdmin.planEditor;
+function applyEqModel(){ return eqModelsAdmin.applyToEquipForm(); }
+// ---------- catalog (delegated to ./app/work-catalog-admin.js) ----------
+const workCatalogAdmin=createWorkCatalogAdmin({
+  db:()=>sb,$,esc,role:()=>role,currency:()=>appSettings.currency||'грн',
+  hourTariff:()=>appSettings.tariffs?.hour||0,
+  catalog:()=>catalog,setCatalog:list=>{catalog=list;},
+  models:()=>eqModels,loadModels:loadEqModels,modelLabel:emLabel,
+  renderCatalogTable,listLoadError,confirmDialog,notify,
+  onMutated:()=>serviceOrders.invalidateCaches?.()
+});
+workCatalogAdmin.bind();
+const loadCatalog=()=>workCatalogAdmin.load();
+const renderCatalog=()=>workCatalogAdmin.render();
+const openCw=id=>workCatalogAdmin.open(id);
 
-function emReset(){ emEditId=null; $('emManu').value='';$('emKind').value='';$('emModel').value='';$('emWarr').value='';$('emInt').value='';$('emNotes').value='';$('emErr').textContent=''; $('emFormTitle').textContent='Добавить модель'; }
-$('emShowAdd').onclick=()=>{ emReset(); $('emForm').style.display=''; $('emManu').focus(); };
-$('emSave').onclick=async ()=>{ const model=$('emModel').value.trim(); if(!model){ $('emErr').textContent='Введи модель.'; return; } const rec={manufacturer:$('emManu').value.trim(),kind:$('emKind').value.trim(),model,warranty_months:parseInt($('emWarr').value)||0,service_interval_hours:+$('emInt').value||0,notes:$('emNotes').value.trim()};
-  let error; if(emEditId){ ({error}=await sb.from('equipment_models').update(rec).eq('id',emEditId)); } else { ({error}=await sb.from('equipment_models').insert(rec)); }
-  if(error){ $('emErr').textContent=error.message; return; } emReset(); $('emForm').style.display='none'; await loadEqModels(); renderEqModels(); showToast('Модель сохранена'); };
-$('emCancel').onclick=()=>{ emReset(); $('emForm').style.display='none'; }; if($('emSearch')) $('emSearch').oninput=renderEqModels;
-function editEqModel(id){ const m=eqModels.find(x=>x.id==id); if(!m) return; emEditId=id; $('emManu').value=m.manufacturer||'';$('emKind').value=m.kind||'';$('emModel').value=m.model||'';$('emWarr').value=m.warranty_months||'';$('emInt').value=m.service_interval_hours||'';$('emNotes').value=m.notes||''; $('emFormTitle').textContent='Правка модели'; $('emForm').style.display=''; }
-async function delEqModel(id){ if(!await confirmDialog('Удалить модель из справочника?',{danger:true,okText:'Удалить'})) return; const {error}=await sb.from('equipment_models').delete().eq('id',id); if(error){ notify(error.message,'err'); return; } await loadEqModels(); renderEqModels(); }
-function applyEqModel(){ const m=eqModels.find(x=>x.id==$('eqModelId').value); if(!m) return; if(!$('eqModel').value.trim()) $('eqModel').value=emLabel(m); const inst=$('eqInstalled').value; if(inst && (+m.warranty_months>0) && !$('eqWarranty').value){ const d=new Date(inst); d.setMonth(d.getMonth()+(+m.warranty_months)); if(!isNaN(d)) $('eqWarranty').value=d.toISOString().slice(0,10); } }
-// ---------- catalog ----------
-function parseMaterials(txt){ return txt.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{ const [name,qty,unit]=l.split(';').map(s=>(s||'').trim()); return {name:name||'',qty:parseFloat(qty)||0,unit:unit||''}; }); }
-function fmtMaterials(arr){ return (arr||[]).map(m=>[m.name,m.qty,m.unit].join(';')).join('\n'); }
-function parseManuals(txt){ return txt.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{ const [name,url]=l.split('|').map(s=>(s||'').trim()); return {name:name||url||'',url:url||name||''}; }); }
-function fmtManuals(arr){ return (arr||[]).map(m=>[m.name,m.url].join('|')).join('\n'); }
-let catalogError=null;
-async function loadCatalog(){try{const {data,error}=await sb.from('work_catalog').select('*').order('name');if(error)throw error;catalog=data||[];catalogError=null;}catch(e){catalogError=e;}}
-$('catSearch').oninput=renderCatalog; if($('catFilter')) $('catFilter').onchange=renderCatalog;
-let cwScope='all', cwModelSel=new Set();
-function workModelNames(w){ return ((w&&w.model_ids)||[]).map(id=>{ const m=eqModels.find(x=>x.id===id); return m?emLabel(m):null; }).filter(Boolean); }
-function setCwScope(s){ cwScope=s; document.querySelectorAll('#cwScope [data-cs]').forEach(b=>b.classList.toggle('on',b.dataset.cs===s)); $('cwKindsBox').style.display=(s==='kinds')?'':'none'; $('cwModelsBox').style.display=(s==='models')?'':'none'; if(s==='models') renderCwModelsTree(); }
-function renderCwModelsTree(){ const box=$('cwModelsTree'); if(!box) return; if(!eqModels.length){ box.innerHTML='<div class="hint">Сначала заведи модели в справочнике техники.</div>'; return; }
-  const tree={}; eqModels.forEach(m=>{ const mn=m.manufacturer||'Без производителя'; const kn=m.kind||'Без типа'; tree[mn]=tree[mn]||{}; tree[mn][kn]=tree[mn][kn]||[]; tree[mn][kn].push(m); });
-  let h=''; Object.keys(tree).sort().forEach(mn=>{ h+='<div style="font-weight:600;font-size: var(--fs-3);margin-top: var(--sp-3)">'+esc(mn)+'</div>'; Object.keys(tree[mn]).sort().forEach(kn=>{ h+='<div style="font-family:var(--mono);font-size: var(--fs-1);letter-spacing:.5px;text-transform:uppercase;color:var(--ink-faint);margin: var(--sp-2) 0 var(--sp-1) var(--sp-3)">'+esc(kn)+'</div>'; tree[mn][kn].forEach(m=>{ h+='<label style="display:flex;align-items:center;gap: var(--sp-3);cursor:pointer;font-size: var(--fs-3);padding: var(--sp-1) 0 var(--sp-1) var(--sp-5)"><input type="checkbox" data-cwm="'+m.id+'" '+(cwModelSel.has(m.id)?'checked':'')+' style="width:auto">'+esc(m.model)+'</label>'; }); }); });
-  box.innerHTML=h; box.querySelectorAll('[data-cwm]').forEach(c=>c.onchange=()=>{ if(c.checked) cwModelSel.add(c.dataset.cwm); else cwModelSel.delete(c.dataset.cwm); }); }
-document.querySelectorAll('#cwScope [data-cs]').forEach(b=>b.onclick=()=>setCwScope(b.dataset.cs));
-async function renderCatalog(){
-  if(!catalog.length)await loadCatalog();if(!eqModels.length)await loadEqModels();
-  const q=$('catSearch').value.trim().toLowerCase(),fil=$('catFilter')?.value||'',box=$('catList');
-  if(catalogError){listLoadError(box,catalogError,async()=>{await loadCatalog();renderCatalog();});return;}
-  const applicability=w=>w.model_ids?.length?(workModelNames(w).length?workModelNames(w):['Модель недоступна']):w.applicable_kinds?.length?w.applicable_kinds:['Все модели'];
-  const price=w=>Number(w.price)||Number(w.norm_hours||0)*Number(appSettings.tariffs?.hour||0);
-  const rows=catalog.filter(w=>(!q||(w.name+' '+applicability(w).join(' ')).toLowerCase().includes(q))&&(!fil||fil==='warranty'&&w.warranty_eligible||fil==='paid'&&!w.warranty_eligible||fil==='maint'&&w.is_maintenance));
-  renderCatalogTable(box,{label:'Нормированные работы',scope:role,rows,rowClass:'emrow',rowLabel:w=>w.name,empty:catalog.length?'По запросу ничего не найдено.':'Справочник работ пуст. Добавьте нормированную работу.',columns:[
-    {key:'name',label:'Работа',value:w=>w.name,render:w=>'<button type="button" class="catalog-record-link" data-cwedit="'+esc(w.id)+'">'+esc(w.name)+'</button>'},
-    {key:'hours',label:'Норма, ч',type:'number',value:w=>w.norm_hours},
-    {key:'applicability',label:'Применимость',value:applicability,render:w=>esc(applicability(w).join(', '))},
-    {key:'type',label:'Тип работ',value:w=>[w.warranty_eligible?'Гарантийная':'Платная',...(w.is_maintenance?['ТО / сервис']:[])],render:w=>esc((w.warranty_eligible?'Гарантийная':'Платная')+(w.is_maintenance?' · ТО / сервис':''))},
-    {key:'price',label:'Цена, '+(appSettings.currency||'грн'),type:'number',value:price,render:w=>price(w).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+(!Number(w.price)?'<small>по тарифу</small>':'')}
-  ],actions:[{attribute:'data-cwedit',label:'Редактировать',run:openCw},{attribute:'data-cwdel',label:'Удалить работу',danger:true,run:delCw}]});
-}
-$('catAdd').onclick=()=>openCw(null);
-function openCw(id){ cwEditId=id; const w=id?catalog.find(x=>x.id==id):null;
-  $('catFormTitle').textContent=id?'Правка работы':'Новая работа';
-  $('cwName').value=w?w.name:''; $('cwHours').value=w?w.norm_hours:''; $('cwPrice').value=w?w.price:''; $('cwWarranty').checked=w?!!w.warranty_eligible:true; $('cwMaint').checked=w?!!w.is_maintenance:false;
-  $('cwKinds').value=w&&w.applicable_kinds?w.applicable_kinds.join(', '):''; $('cwMaterials').value=w?fmtMaterials(w.materials):''; $('cwProc').value=w?w.procedure||'':''; $('cwManuals').value=w?fmtManuals(w.manuals):''; $('cwErr').textContent='';
-  cwModelSel=new Set((w&&w.model_ids)?w.model_ids:[]); setCwScope((w&&w.model_ids&&w.model_ids.length)?'models':((w&&w.applicable_kinds&&w.applicable_kinds.length)?'kinds':'all'));
-  $('catOverlay').classList.add('on'); }
-$('cwCancel').onclick=()=>$('catOverlay').classList.remove('on');
-$('cwSave').onclick=async ()=>{ const name=$('cwName').value.trim(); if(!name){ $('cwErr').textContent='Введи название.'; return; }
-  const rec={name,norm_hours:parseFloat($('cwHours').value)||0,price:parseFloat($('cwPrice').value)||0,warranty_eligible:$('cwWarranty').checked,is_maintenance:$('cwMaint').checked,
-    applicable_kinds:(cwScope==='kinds'?$('cwKinds').value.split(',').map(s=>s.trim()).filter(Boolean):[]),model_ids:(cwScope==='models'?[...cwModelSel]:[]),materials:parseMaterials($('cwMaterials').value),procedure:$('cwProc').value.trim(),manuals:parseManuals($('cwManuals').value)};
-  $('cwSave').disabled=true; let error; if(cwEditId){ ({error}=await sb.from('work_catalog').update(rec).eq('id',cwEditId)); } else { ({error}=await sb.from('work_catalog').insert(rec)); } $('cwSave').disabled=false;
-  if(error){ $('cwErr').textContent='Ошибка: '+error.message; return; } $('catOverlay').classList.remove('on'); catalog=[]; serviceOrders.invalidateCaches?.(); await renderCatalog(); };
-async function delCw(id){ if(!await confirmDialog('Удалить работу из справочника?',{danger:true,okText:'Удалить'})) return; const { error }=await sb.from('work_catalog').delete().eq('id',id); if(error){ notify('Ошибка: '+error.message,'err'); return; } catalog=[]; serviceOrders.invalidateCaches?.(); await renderCatalog(); }
+// ---------- material catalog (delegated to ./app/stock-admin.js) ----------
+const stockAdmin=createStockAdmin({
+  db:()=>sb,$,esc,role:()=>role,currency:()=>appSettings.currency||'грн',
+  renderCatalogTable,listLoadError,showToast,onMutated:()=>serviceOrders.invalidateCaches?.()
+});
+stockAdmin.bind();
+const loadStockCatalog=()=>stockAdmin.load();
+const renderStockCatalog=()=>stockAdmin.render();
+const openStockItem=id=>stockAdmin.open(id);
 
-// ---------- material catalog (no on-hand quantities until physical inventory) ----------
-let stockCatalog=[],stockEditId=null;
-async function loadStockCatalog(){
-  const {data,error}=await sb.from('stock_catalog').select('id,name,sku,unit,price,cost,active,current_since,legacy_part_id').order('name');
-  if(error) throw error; stockCatalog=data||[];
-}
-async function renderStockCatalog(){
-  const box=$('stockList'); if(!box)return;
-  try{ if(!stockCatalog.length) await loadStockCatalog(); }
-  catch(e){listLoadError(box,e,renderStockCatalog);return;}
-  const q=$('stockSearch').value.trim().toLowerCase(),showInactive=$('stockShowInactive').checked;
-  const rows=stockCatalog.filter(x=>(showInactive||x.active)&&(!q||(x.name+' '+x.sku).toLowerCase().includes(q)));
-  const mayManage=role==='admin'||role==='logist'; $('stockAdd').hidden=!mayManage;
-  const currency=appSettings.currency||'грн',money=value=>value==null?'—':Number(value).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2}),since=x=>x.current_since?new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Kyiv'}).format(new Date(x.current_since)):null;
-  renderCatalogTable(box,{label:'Материалы и цены',scope:role,rows,rowClass:'eqitem stock-row',rowLabel:x=>x.name,empty:'В этой выборке пока нет позиций.',columns:[
-    {key:'name',label:'Материал / артикул',value:x=>[x.name,x.sku||null],render:x=>'<button type="button" class="catalog-record-link" data-stock-edit="'+esc(x.id)+'">'+esc(x.name)+'</button><small>'+esc(x.sku||'Без артикула')+'</small>'},
-    {key:'unit',label:'Ед.',value:x=>x.unit||null},
-    {key:'cost',label:'Себестоимость, '+currency,type:'number',value:x=>x.cost,render:x=>money(x.cost)},
-    {key:'price',label:'Продажа, '+currency,type:'number',value:x=>x.price,render:x=>money(x.price)},
-    {key:'since',label:'Цены с',type:'date',value:since,render:x=>since(x)?since(x).split('-').reverse().join('.'):'—'},
-    {key:'active',label:'Статус',value:x=>x.active?'Активен':'В архиве',render:x=>x.active?'Активен':'<span class="catalog-archived">В архиве</span>'}
-  ],actions:mayManage?[{attribute:'data-stock-edit',label:'Изменить материал',run:openStockItem}]:[]});
-}
-
-function openStockItem(id){
-  stockEditId=id; const x=id?stockCatalog.find(r=>r.id===id):null;
-  $('stockFormTitle').textContent=x?'Изменить материал':'Новая позиция';
-  $('stockName').value=x?.name||''; $('stockSku').value=x?.sku||''; $('stockUnit').value=x?.unit||'шт';
-  $('stockPrice').value=x?.price??0; $('stockCost').value=x?.cost??0; $('stockActive').checked=x?.active!==false;
-  $('stockSourceNote').textContent=x?.legacy_part_id?'Эта позиция перенесена из ранее внесённой строки. Изменение справочника не изменит сохранённые значения в заявках.':'';
-  $('stockErr').textContent=''; $('stockOverlay').classList.add('on'); $('stockName').focus();
-}
-$('stockAdd').onclick=()=>openStockItem(null);
-$('stockCancel').onclick=()=>$('stockOverlay').classList.remove('on');
-$('stockSearch').oninput=()=>renderStockCatalog();
-$('stockShowInactive').onchange=()=>renderStockCatalog();
-$('stockSave').onclick=async()=>{
-  const name=$('stockName').value.trim(),sku=$('stockSku').value.trim(),unit=$('stockUnit').value.trim();
-  const priceText=$('stockPrice').value.trim(),costText=$('stockCost').value.trim();
-  const price=Number(priceText),cost=Number(costText);
-  if(!name||!unit){$('stockErr').textContent='Укажи название и единицу измерения.';return;}
-  if(!priceText||!costText||!Number.isFinite(price)||price<0||!Number.isFinite(cost)||cost<0){$('stockErr').textContent='Укажи неотрицательные цену и себестоимость.';return;}
-  if(stockCatalog.some(x=>x.id!==stockEditId&&x.active&&x.name.trim().toLowerCase()===name.toLowerCase()&&x.unit.trim().toLowerCase()===unit.toLowerCase())){$('stockErr').textContent='Активная позиция с таким названием и единицей уже есть.';return;}
-  const rec={name,sku,unit,price,cost,active:$('stockActive').checked}; $('stockSave').disabled=true;
-  const result=stockEditId?await sb.from('stock_catalog').update(rec).eq('id',stockEditId):await sb.from('stock_catalog').insert(rec);
-  $('stockSave').disabled=false;
-  if(result.error){$('stockErr').textContent='Ошибка: '+result.error.message;return;}
-  $('stockOverlay').classList.remove('on');stockCatalog=[];serviceOrders.invalidateCaches?.();await renderStockCatalog();showToast('Позиция сохранена');
-};
-
-// ---------- geocode ----------
-// Nominatim просит не чаще одного запроса в секунду и не любит очередей.
-// Четыре места в приложении ходили туда каждое само по себе, без пауз и
-// без проверки r.ok: при отказе r.json() падал, и любая причина — от опечатки
-// до бана по IP — выглядела одинаковым «Ошибка геокодера».
-//
-// Здесь одна очередь на всё приложение: запросы идут по одному, с паузой,
-// и отказы получают внятный текст.
-const NOMINATIM_GAP_MS = 1100;
-let _geoChain = Promise.resolve(), _geoLast = 0;
-function geoSearch(q, limit){
-  const run = async () => {
-    const wait = NOMINATIM_GAP_MS - (Date.now() - _geoLast);
-    if (wait > 0) await new Promise(r => setTimeout(r, wait));
-    _geoLast = Date.now();
-    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=' + (limit || 5)
-      + '&accept-language=uk,ru,en&q=' + encodeURIComponent(q);
-    const r = await fetch(url, { headers: { 'Accept': 'application/json' } });
-    if (r.status === 429) throw new Error('Геокодер временно ограничил доступ (слишком часто). Подожди минуту.');
-    if (!r.ok) throw new Error('Геокодер ответил ошибкой ' + r.status + '.');
-    const data = await r.json();
-    return Array.isArray(data) ? data : [];
-  };
-  // Цепочка, а не параллель: две подсказки одновременно — уже нарушение.
-  _geoChain = _geoChain.then(run, run);
-  return _geoChain;
-}
-// Адрес места для контекстного меню карты. Та же очередь, что у поиска:
-// Nominatim не разрешает параллельных запросов.
-function geoReverse(lat,lng){
-  const run=async()=>{ const wait=NOMINATIM_GAP_MS-(Date.now()-_geoLast); if(wait>0) await new Promise(r=>setTimeout(r,wait)); _geoLast=Date.now();
-    const r=await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=uk,ru,en&lat='+lat+'&lon='+lng,{headers:{'Accept':'application/json'}});
-    if(!r.ok) return null; const d=await r.json(); const a=d?.address||{};
-    const street=[a.road||a.pedestrian||a.hamlet,a.house_number].filter(Boolean).join(', '); const place=a.city||a.town||a.village||a.municipality||'';
-    return [street,place].filter(Boolean).join(', ')||d?.display_name||null; };
-  _geoChain=_geoChain.then(run,run); return _geoChain;
-}
+// ---------- geocode (queue & fetch live in ./app/geocoder.js) ----------
 $('geoBtn').onclick=geocode; $('geoQuery').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); geocode(); } });
 async function geocode(){ const q=$('geoQuery').value.trim(); const box=$('geoResults'); if(!q){ box.innerHTML=''; return; } box.innerHTML='<div class="hint">Ищу…</div>';
   try{ const data=await geoSearch(q,6);
@@ -2620,66 +2223,13 @@ async function renderJobs(){ await ensureRefs(); renderJobChips();
   wireJobCards(box); wireKanbanDrag(box,dropJob,id=>{const j=jobs.find(j=>j.id===id);return !!j&&canWriteJob(j);},JOB_STATUS_ORDER.map(s=>[s,ST[s]])); await serviceOrders.attachJobs(box); }
 $('jobSearch').oninput=renderJobs; if($('jobEngFilter')) $('jobEngFilter').onchange=renderJobs; if($('mineDone')) $('mineDone').onchange=renderMine; $('jobAdd').onclick=()=>{ if(canWrite()) openJob(null); };
 
-// ── Корзина заявок и выездов ───────────────────────────────────────────
-// Обычное удаление остаётся мягким: запись сразу исчезает из рабочих
-// экранов, но семь дней доступна здесь. Окончательное удаление идёт через
-// SECURITY DEFINER RPC, чтобы каскад и проверка роли были едиными для UI и
-// автоматической серверной очистки.
-let trashKind='jobs';
-function trashLabel(row){
-  if(trashKind==='jobs') return (row.clients&&row.clients.name)||'Заявка без клиента';
-  const pts=(row.route_stops||[]).filter(s=>s&&s.name&&!['start','place','wp'].includes(s.type));
-  return pts.length?pts.map(s=>String(s.name).split(' · ')[0]).slice(0,2).join(', '):tripPeriod(row.date_from,row.date_to);
-}
-function trashMeta(row){
-  const left=trashDaysLeft(row.deleted_at), deleted=new Date(row.deleted_at);
-  const when=isNaN(deleted)?'':deleted.toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'});
-  const ttl=left===0?'будет удалено при ближайшей очистке':('осталось '+left+' '+plural(left,'день','дня','дней'));
-  if(trashKind==='jobs') return [row.equipment&&row.equipment.model,when,ttl].filter(Boolean).join(' · ');
-  return [tripPeriod(row.date_from,row.date_to),row.vehicle_label,when,ttl].filter(Boolean).join(' · ');
-}
-async function renderTrash(){
-  const box=$('trashList'), err=$('trashErr'); if(!box) return;
-  err.textContent=''; box.innerHTML='<div class="hint">Загружаю…</div>';
-  $('trashTitle').textContent=trashKind==='jobs'?'Корзина заявок':'Корзина выездов';
-  $('trashTabs').querySelectorAll('[data-trash-kind]').forEach(b=>b.classList.toggle('on',b.dataset.trashKind===trashKind));
-  let q=trashKind==='jobs'
-    ? sb.from('jobs').select('id,deleted_at,status,clients(name),equipment(model)').not('deleted_at','is',null)
-    : sb.from('trips').select('id,deleted_at,date_from,date_to,vehicle_label,route_stops').not('deleted_at','is',null);
-  const {data,error}=await q.order('deleted_at',{ascending:false});
-  if(error){ box.innerHTML=''; err.textContent=error.message; return; }
-  const rows=data||[];
-  box.innerHTML=rows.length?rows.map(r=>'<div class="trash-row"><div><div class="trash-name">'+esc(trashLabel(r))+'</div><div class="trash-meta">'+esc(trashMeta(r))+'</div></div><div class="trash-actions"><button class="btn sm" data-trash-restore="'+r.id+'">Восстановить</button><button class="btn sm red" data-trash-purge="'+r.id+'">Удалить навсегда</button></div></div>').join('')
-    : '<div class="hint">Корзина пуста.</div>';
-  box.querySelectorAll('[data-trash-restore]').forEach(b=>b.onclick=()=>restoreTrash(b.dataset.trashRestore));
-  box.querySelectorAll('[data-trash-purge]').forEach(b=>b.onclick=()=>purgeTrash(b.dataset.trashPurge));
-}
-async function openTrash(kind){ if(!canWrite()) return; trashKind=kind||'jobs'; $('trashOverlay').classList.add('on'); await renderTrash(); }
-async function restoreTrash(id){
-  const {error}=await sb.rpc('trash_restore',{p_kind:trashKind,p_id:id});
-  if(error){ $('trashErr').textContent=error.message; return; }
-  showToast(trashKind==='jobs'?'Заявка восстановлена':'Выезд восстановлен');
-  await renderTrash(); if(trashKind==='jobs') await renderJobs(); else await renderTrips();
-}
-async function purgeTrash(id){
-  if(!await confirmDialog('Удалить запись без возможности восстановления? Все связанные данные также будут удалены.',{danger:true,okText:'Удалить навсегда'})) return;
-  $('trashErr').textContent='';
-  if(trashKind==='jobs'){
-    const {data,error}=await sb.from('job_photos').select('path').eq('job_id',id);
-    if(error){ $('trashErr').textContent=error.message; return; }
-    const paths=(data||[]).map(x=>x.path).filter(Boolean);
-    if(paths.length){ const {error:storageError}=await sb.storage.from('job-photos').remove(paths);
-      if(storageError){ $('trashErr').textContent='Не удалось удалить файлы: '+storageError.message; return; } }
-  }
-  const {error}=await sb.rpc('trash_delete_forever',{p_kind:trashKind,p_id:id});
-  if(error){ $('trashErr').textContent=error.message; return; }
-  showToast('Удалено безвозвратно'); await renderTrash();
-}
-$('jobTrash').onclick=()=>openTrash('jobs');
-$('orderTrash').onclick=()=>openTrash('jobs');
-$('tripTrash').onclick=()=>openTrash('trips');
-$('trashClose').onclick=()=>$('trashOverlay').classList.remove('on');
-$('trashTabs').querySelectorAll('[data-trash-kind]').forEach(b=>b.onclick=()=>{ trashKind=b.dataset.trashKind; renderTrash(); });
+// ── Корзина заявок и выездов (delegated to ./app/trash-modal.js) ───────
+const trashModal=createTrashModal({
+  db:()=>sb,$,esc,canWrite,tripPeriod,trashDaysLeft,plural,
+  confirmDialog,showToast,renderJobs,renderTrips
+});
+trashModal.bind();
+const openTrash=kind=>trashModal.open(kind);
 // ── Лента внимания ──────────────────────────────────────────────────────────
 // Плоский список одинаковых строк не выглядит отсортированным: цвет полоски
 // у всех один, а приоритет закодирован числом, которое надо читать и
@@ -4879,7 +4429,7 @@ function defaultProfileId(billable){ const list=appSettings.tariff_profiles||[];
 // Работа из справочника в заявку — путь заявки на ТО. Нормочасы и признак
 // гарантии подставляются так же, как раньше это делал редактор сметы.
 async function addCatalogWork(cw){ if(!cw||!canEditWorks()) return false;
-  let sug={billable:true,reasons:[]}; try{ const {data}=await sb.rpc('suggest_warranty',{p_equipment:$('jbEquip').value||null,p_work:cw.id,p_date:$('jbDate').value||null}); if(data) sug=data; }catch(e){}
+  let sug={billable:true,reasons:[]}; try{ const {data}=await sb.rpc('suggest_warranty',{p_equipment:$('jbEquip').value||null,p_work:cw.id,p_date:$('jbDate').value||null}); if(data) sug=data; }catch(e){ console.warn('suggest_warranty:',e); }
   const bill=sug.billable!==false; curWorks.push({work_id:cw.id,title:cw.name,name:cw.name,hours:+cw.norm_hours||0,override:((+cw.price>0)?String(cw.price):''),billable:bill,reasons:sug.reasons||[],billable_reason:bill?'':(sug.reasons||[]).join(' · ')||'Гарантийный ремонт',profile:defaultProfileId(bill),custom:false});
   requestWorksChanged(); queueJobSave(); return true; }
 function profileById(id){ return id?((appSettings.tariff_profiles||[]).find(p=>p.id===id)||null):null; }
@@ -4922,41 +4472,7 @@ $('jobCancel').onclick=async ()=>{
 //
 // IndexedDB, а не localStorage: там строки, синхронный доступ и лимит
 // в несколько мегабайт, а здесь список выездов с точками.
-const SNAP_DB='dlight-snap', SNAP_STORE='kv', Q_STORE='queue';
-let snapDbP=null;
-function snapDb(){
-  if(snapDbP) return snapDbP;
-  snapDbP=new Promise((res,rej)=>{
-    let rq; try{ rq=indexedDB.open(SNAP_DB,2); }catch(e){ rej(e); return; }
-    rq.onupgradeneeded=()=>{ const db=rq.result;
-      try{ if(!db.objectStoreNames.contains(SNAP_STORE)) db.createObjectStore(SNAP_STORE); }catch(e){}
-      // Очередь с автоключом: порядок отправки должен совпадать с порядком
-      // действий. Инженер сначала берёт заявку в работу, потом закрывает —
-      // наоборот сервер не примет.
-      try{ if(!db.objectStoreNames.contains(Q_STORE)) db.createObjectStore(Q_STORE,{keyPath:'id',autoIncrement:true}); }catch(e){}
-    };
-    rq.onsuccess=()=>res(rq.result);
-    rq.onerror=()=>rej(rq.error||new Error('indexeddb'));
-  }).catch(e=>{ snapDbP=null; throw e; });
-  return snapDbP;
-}
-// at передаётся, когда снимок правится локально: отметка времени должна
-// остаться прежней. Иначе правка в офлайне выдавала бы данные за свежие,
-// и полоса «данные на 08:40» врала бы.
-async function snapSet(key,val,at){
-  try{ const db=await snapDb();
-    await new Promise((res,rej)=>{ const t=db.transaction(SNAP_STORE,'readwrite');
-      t.objectStore(SNAP_STORE).put({at:at||Date.now(),val},key);
-      t.oncomplete=res; t.onerror=()=>rej(t.error); });
-  }catch(e){ /* нет места или приватный режим — снимок не главная функция */ }
-}
-async function snapGet(key){
-  try{ const db=await snapDb();
-    return await new Promise((res,rej)=>{ const t=db.transaction(SNAP_STORE,'readonly');
-      const rq=t.objectStore(SNAP_STORE).get(key);
-      rq.onsuccess=()=>res(rq.result||null); rq.onerror=()=>rej(rq.error); });
-  }catch(e){ return null; }
-}
+// IndexedDB snapshot & queue persistence live in ./app/offline-store.js.
 function snapAge(at){
   if(!at) return '';
   const d=new Date(at), now=new Date();
@@ -4977,77 +4493,26 @@ function offlineBanner(at){
 }
 
 // ---------- очередь записи ----------
-//
-// Второй уровень офлайна. Снимок отвечает на «куда я еду», очередь — на
-// «я это сделал». Без неё инженер без связи видит день, но не может
-// отметить ни одного шага, и вечером восстанавливает всё по памяти.
-//
-// Порядок важен: «взял в работу» должно уйти раньше «завершил», поэтому
-// хранилище с автоключом и строго последовательная отправка.
-//
-// При отказе сервера сохраняем запись на устройстве и останавливаем очередь:
-// дальнейшие действия могут зависеть от отвергнутой записи.
 let qCount=0, qBlocked=null, qDeferred=null, qFlushing=false, qFlushAgain=false, qRetryT=null;
 // Пока связи не было, визит жил под временным id. При отправке сервер
 // выдаёт настоящий, и «уехал» из очереди должен попасть в ту же строку.
 const qLocalIds={},qSuperseded=new Set();
-function isNetErr(e){
-  const m=String((e&&e.message)||e||'').toLowerCase();
-  return !m || m.includes('fetch') || m.includes('network') || m.includes('offline')
-      || m.includes('timeout') || m.includes('соедин');
-}
 async function qPush(kind,payload){
   try{
-    const db=await snapDb();
-    await new Promise((res,rej)=>{ const t=db.transaction(Q_STORE,'readwrite');
-      t.objectStore(Q_STORE).add({kind,payload,at:Date.now()});
-      t.oncomplete=res; t.onerror=()=>rej(t.error); });
+    await qAddEntry(kind,payload);
     await qRefresh();
     return true;
-  }catch(e){ return false; }
-}
-async function qAllStrict(){
-  const db=await snapDb();
-  return await new Promise((res,rej)=>{ const t=db.transaction(Q_STORE,'readonly');
-    const rq=t.objectStore(Q_STORE).getAll();
-    rq.onsuccess=()=>res(rq.result||[]); rq.onerror=()=>rej(rq.error); });
-}
-async function qAll(){
-  try{return await qAllStrict();}catch(e){return [];}
-}
-async function qDrop(id){
-  const db=await snapDb();
-  await new Promise((res,rej)=>{ const t=db.transaction(Q_STORE,'readwrite');
-    t.objectStore(Q_STORE).delete(id); t.oncomplete=res; t.onerror=()=>rej(t.error); });
+  }catch(e){ console.warn('qPush failed:',e); return false; }
 }
 // The new complete snapshot and removal of older snapshots/parts commit in
 // one IndexedDB transaction. If adding fails, the earlier edits remain.
 async function qReplaceJob(jobId,payload,replaceParts){
   try{
-    const db=await snapDb();
-    const superseded=await new Promise((res,rej)=>{
-      const t=db.transaction(Q_STORE,'readwrite'), store=t.objectStore(Q_STORE);
-      const removed=[];
-      const rq=store.getAll();
-      rq.onsuccess=()=>{
-        for(const it of rq.result||[]){
-          if(it.payload?.jobId!==jobId)continue;
-          if(it.kind==='job'||(replaceParts&&it.kind==='part')){
-            store.delete(it.id);
-            removed.push(it.id);
-          }
-        }
-        store.add({kind:'job',payload,at:Date.now()});
-      };
-      rq.onerror=()=>rej(rq.error);
-      t.oncomplete=()=>res(removed);
-      t.onerror=()=>rej(t.error||new Error('Не удалось сохранить очередь'));
-      t.onabort=()=>rej(t.error||new Error('Не удалось сохранить очередь'));
-    });
+    const superseded=await qReplaceJobEntries(jobId,payload,replaceParts);
     superseded.forEach(id=>qSuperseded.add(id));
     await qRefresh();
     return true;
-  }catch(e){return false;}
+  }catch(e){ console.warn('qReplaceJob failed:',e); return false; }
 }
 // A complete atomic job snapshot supersedes older per-material queue events.
 // Mark their ids so the current qFlush batch skips any entries it already read.
@@ -5062,17 +4527,8 @@ async function qDropPartsForJob(jobId){
   if(dropped)await qRefresh();
 }
 async function qBlock(it,error){
-  const db=await snapDb();
   const message=String(error?.message||error).slice(0,500);
-  let exists=false;
-  await new Promise((res,rej)=>{
-    const t=db.transaction(Q_STORE,'readwrite'),store=t.objectStore(Q_STORE);
-    store.get(it.id).onsuccess=e=>{
-      if(!e.target.result)return;
-      exists=true;store.put({...e.target.result,blocked_error:message,blocked_at:Date.now()});
-    };
-    t.oncomplete=res; t.onerror=()=>rej(t.error);
-  });
+  const exists=await qMarkBlocked(it.id,message);
   if(exists)notify('Изменение не принято сервером и осталось на устройстве: '+message,'err');
 }
 async function qRefresh(){
@@ -5108,13 +4564,7 @@ $('qBadge').onclick=async ()=>{
   if(qFlushing)return;
   if(qBlocked){
     try{
-      const db=await snapDb();
-      await new Promise((res,rej)=>{
-        const t=db.transaction(Q_STORE,'readwrite'),store=t.objectStore(Q_STORE);
-        const rq=store.get(qBlocked.id);
-        rq.onsuccess=()=>{if(rq.result){delete rq.result.blocked_error;delete rq.result.blocked_at;store.put(rq.result);}};
-        t.oncomplete=res;t.onerror=()=>rej(t.error);
-      });
+      await qClearBlocked(qBlocked.id);
     }catch(e){notify('Не удалось повторить отправку: '+(e.message||e),'err');return;}
   }
   await qRefresh();await qFlush();
@@ -5134,7 +4584,7 @@ async function qFlush(){
   } finally { qFlushing=false; }
   await qRefresh();
   if(sent) showToast('Отправлено: '+sent+' '+plural(sent,'изменение','изменения','изменений'));
-  if(sent){ try{ await loadAll(); }catch(e){} }
+  if(sent){ try{ await loadAll(); }catch(e){ console.warn('qFlush loadAll:',e); } }
   // Открытая заявка держит В ПАМЯТИ строки с временными id (local-…).
   // После отправки настоящие id знает только очередь, и следующая правка
   // такой строки уехала бы вставкой-двойником. Перечитываем то, что
@@ -5142,7 +4592,7 @@ async function qFlush(){
   if(sent&&jobEditId&&document.querySelector('.view-job.active')){
     try{ await loadJobParts(); await loadJobPhotos();
       if(!(await qAll()).some(it=>it.payload?.jobId===jobEditId))jobSaveState('сохранено');
-    }catch(e){}
+    }catch(e){ console.warn('qFlush refresh job:',e); }
   }
   if(qFlushAgain){qFlushAgain=false;if(navigator.onLine)void qFlush();}
   return sent;
@@ -5220,173 +4670,16 @@ async function qSendOne(it){
 window.addEventListener('online',()=>{ qFlush(); });
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) qFlush(); });
 
-// ---------- фото к заявке ----------
-//
-// В настройках зашита гарантия на ремонт, а доказательной базы под неё не
-// было ни одной. Снимок «до» отвечает на «оно уже было сломано», «после» —
-// на «вы не сделали», «дефект» — на «деталь была бракованной».
-//
-// Главное решение здесь не про интерфейс, а про размер: снимок с телефона
-// весит 3–12 МБ, и в поле на слабой связи он просто не уходит. Ужимаем до
-// 1600 px по длинной стороне и JPEG 0.8 — это ~250 КБ, разницы на экране
-// не видно, а отправка перестаёт быть лотереей. Перекодирование заодно
-// срезает EXIF: координаты съёмки в архиве нам не нужны, место заявки
-// и так известно.
-const PH_MAX=1600, PH_Q=0.8, PH_TARGET=600*1024;
-const PH_LABEL={before:'до',after:'после',defect:'дефект',signature:'подпись'};
-let jobPhotos=[], jobPhotosQ=[], phBusy=0, phUrls=[];
-function phState(txt,bad){ const el=$('jbPhotoState'); if(!el) return;
-  el.textContent=txt||''; el.className='ph-state'+(bad?' bad':''); }
-async function shrinkImage(file){
-  // createImageBitmap с imageOrientation учитывает поворот из EXIF —
-  // без него снятое вертикально приезжает лёжа.
-  let bmp;
-  try{ bmp=await createImageBitmap(file,{imageOrientation:'from-image'}); }
-  catch(e){ bmp=await createImageBitmap(file); }
-  // Ограничиваем не только сторону, но и БАЙТЫ. Мелкая деталь — трещина,
-  // шильдик — сжимается плохо, и снимок «по стороне 1600» иногда весит
-  // за мегабайт. На слабой связи это снова лотерея, поэтому при перевесе
-  // сначала опускаем качество, потом сторону.
-  const steps=[[PH_MAX,PH_Q],[PH_MAX,0.6],[1200,0.6]];
-  let blob=null;
-  for(const [side,q] of steps){
-    const k=Math.min(1,side/Math.max(bmp.width,bmp.height));
-    const w=Math.round(bmp.width*k), h=Math.round(bmp.height*k);
-    const cv=document.createElement('canvas'); cv.width=w; cv.height=h;
-    cv.getContext('2d').drawImage(bmp,0,0,w,h);
-    blob=await new Promise(res=>cv.toBlob(res,'image/jpeg',q));
-    if(!blob) break;
-    if(blob.size<=PH_TARGET) break;
-  }
-  if(bmp.close) bmp.close();
-  if(!blob) throw new Error('не удалось пережать снимок');
-  return blob;
-}
-async function loadJobPhotos(){
-  const box=$('jbPhotoList'); if(!box) return;
-  jobPhotos=[]; jobPhotosQ=[];
-  if(!jobEditId){ box.innerHTML=''; phState('Снимки можно добавить после создания заявки'); return; }
-  // Отложенные снимки этой заявки — из очереди. Показываем вместе
-  // с отправленными: инженер сфотографировал, значит снимок есть,
-  // и он должен его видеть, а не гадать, сохранилось ли.
-  jobPhotosQ=(await qAll())
-    .filter(i=>i.kind==='photo'&&i.payload&&i.payload.jobId===jobEditId)
-    .map(i=>({qid:i.id,kind:i.payload.kind,blob:i.payload.blob,pending:true}));
-  let netFail=false;
-  try{
-    const {data,error}=await sb.from('job_photos').select('id,path,kind,created_by,created_at')
-      .eq('job_id',jobEditId).order('created_at');
-    if(error) throw error;
-    jobPhotos=data||[];
-  }catch(e){
-    // Нет связи — показываем то, что есть на устройстве. Иначе (нет таблицы,
-    // нет прав) говорим прямо, а не рисуем пустую сетку, будто снимков нет.
-    if(!isNetErr(e)){ box.innerHTML=''; phState('Фото недоступны: '+(e.message||e),true); return; }
-    netFail=true;
-  }
-  await renderJobPhotos();
-  phState((jobPhotos.length||jobPhotosQ.length)?'':(netFail?'Нет связи — снимки покажу позже':'Снимков нет'));
-  foldSums();
-}
-async function renderJobPhotos(){
-  const box=$('jbPhotoList'); if(!box) return;
-  // Ссылки на локальные файлы освобождаем при каждой перерисовке: иначе
-  // за смену их накопятся десятки, и браузер будет держать все снимки
-  // в памяти.
-  phUrls.forEach(u=>{ try{ URL.revokeObjectURL(u); }catch(e){} }); phUrls=[];
-  if(!jobPhotos.length&&!jobPhotosQ.length){ box.innerHTML=''; return; }
-  // Бакет приватный: адреса подписываются на час. Публичный положил бы
-  // снимки чужой техники на угадываемый адрес навсегда.
-  let urls={};
-  try{
-    const {data}=await sb.storage.from('job-photos').createSignedUrls(jobPhotos.map(p=>p.path),3600);
-    (data||[]).forEach(r=>{ if(r&&r.path&&r.signedUrl) urls[r.path]=r.signedUrl; });
-  }catch(e){ /* без ссылок покажем плитки-заглушки, а не пустоту */ }
-  const mayDel=p=>role==='admin'||(p.created_by===session.user.id&&$('jbStatus').value!=='done');
-  const sent=jobPhotos.map(p=>'<div class="ph-item">'
-    +(urls[p.path]?('<img src="'+esc(urls[p.path])+'" alt="'+esc(PH_LABEL[p.kind]||'')+'" data-phv="'+esc(urls[p.path])+'">')
-                  :'<div class="ph-wait">нет доступа</div>')
-    +'<span class="ph-tag">'+esc(PH_LABEL[p.kind]||p.kind)+'</span>'
-    +(mayDel(p)?('<button class="ph-del" type="button" data-phd="'+p.id+'" aria-label="Удалить снимок">×</button>'):'')
-    +'</div>').join('');
-  // Отложенные снимки — те же плитки, но из локального файла и с пометкой.
-  // Удаление такой плитки убирает её из очереди: на сервере её ещё нет.
-  const waiting=jobPhotosQ.map(p=>{
-    let u=''; try{ u=URL.createObjectURL(p.blob); phUrls.push(u); }catch(e){}
-    return '<div class="ph-item pending">'
-      +(u?('<img src="'+esc(u)+'" alt="'+esc(PH_LABEL[p.kind]||'')+'" data-phv="'+esc(u)+'">'):'<div class="ph-wait">файл</div>')
-      +'<span class="ph-tag">'+esc(PH_LABEL[p.kind]||p.kind)+' · ждёт</span>'
-      +'<button class="ph-del" type="button" data-phq="'+p.qid+'" aria-label="Убрать снимок из очереди">×</button>'
-      +'</div>'; }).join('');
-  box.innerHTML=sent+waiting;
-  box.querySelectorAll('[data-phv]').forEach(im=>im.onclick=()=>{
-    $('phViewImg').src=im.dataset.phv; $('phView').hidden=false; });
-  box.querySelectorAll('[data-phd]').forEach(b=>b.onclick=()=>delJobPhoto(b.dataset.phd));
-  box.querySelectorAll('[data-phq]').forEach(b=>b.onclick=async ()=>{
-    if(!await confirmDialog('Убрать снимок из очереди? Он ещё не отправлен и будет потерян.',{danger:true,okText:'Убрать'})) return;
-    await qDrop(+b.dataset.phq); await qRefresh(); await loadJobPhotos(); });
-}
-async function addJobPhotos(files,kind){
-  if(!jobEditId||!files||!files.length) return;
-  // По одному, а не пачкой: на слабой связи параллельные отправки мешают
-  // друг другу и все разом отваливаются по таймауту.
-  for(let i=0;i<files.length;i++){
-    phBusy=i+1;
-    phState(files.length>1?('Отправляю '+(i+1)+' из '+files.length+'…'):'Отправляю снимок…');
-    try{
-      const blob=await shrinkImage(files[i]);
-      const path='jobs/'+jobEditId+'/'+Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.jpg';
-      const up=await sb.storage.from('job-photos').upload(path,blob,{contentType:'image/jpeg'});
-      if(up.error) throw up.error;
-      // Файл без строки — мусор, которого приложение не увидит: если
-      // запись не прошла, убираем и файл.
-      const {error}=await sb.from('job_photos').insert({job_id:jobEditId,path,kind});
-      if(error){ try{ await sb.storage.from('job-photos').remove([path]); }catch(e2){} throw error; }
-    }catch(e){
-      // Нет связи — снимок не теряем: он и делается ровно там, где связи
-      // обычно нет. Кладём в очередь вместе с файлом; плитка появится
-      // сразу, с пометкой «ждёт отправки».
-      if(isNetErr(e)){
-        let ok=false;
-        try{
-          const blob=await shrinkImage(files[i]);
-          ok=await qPush('photo',{jobId:jobEditId,kind,blob,
-            name:Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.jpg'});
-        }catch(e2){ ok=false; }
-        if(ok) continue;
-        phState('Нет связи и не удалось отложить снимок',true); phBusy=0; return;
-      }
-      phBusy=0;
-      const left=files.length-i-1;
-      phState('Не отправлено: '+(e.message||e)+(left?(' · осталось '+left+', попробуй ещё раз'):''),true);
-      await loadJobPhotos(); phState('Не отправлено: '+(e.message||e),true);
-      return;
-    }
-  }
-  phBusy=0; phState('');
-  await loadJobPhotos();
-}
-async function delJobPhoto(id){
-  const p=jobPhotos.find(x=>x.id===id); if(!p) return;
-  if(!await confirmDialog('Удалить снимок «'+(PH_LABEL[p.kind]||p.kind)+'»?',{danger:true,okText:'Удалить'})) return;
-  try{
-    const {error}=await sb.from('job_photos').delete().eq('id',id);
-    if(error) throw error;
-    try{ await sb.storage.from('job-photos').remove([p.path]); }catch(e){}
-    await loadJobPhotos();
-  }catch(e){ phState('Не удалось удалить: '+(e.message||e),true); }
-}
-(function(){
-  const add=$('jbPhotoAdd'), inp=$('jbPhotoFile'); if(!add||!inp) return;
-  let kind='defect';
-  add.querySelectorAll('[data-ph]').forEach(b=>b.onclick=()=>{
-    if(!jobEditId){ phState('Сначала создай заявку',true); return; }
-    kind=b.dataset.ph; inp.value=''; inp.click(); });
-  inp.onchange=()=>{ const files=[...(inp.files||[])]; inp.value=''; addJobPhotos(files,kind); };
-  if($('phClose')) $('phClose').onclick=()=>{ $('phView').hidden=true; $('phViewImg').src=''; };
-  if($('phView')) $('phView').onclick=e=>{ if(e.target===$('phView')){ $('phView').hidden=true; $('phViewImg').src=''; } };
-
-})();
+// ---------- фото к заявке (delegated to ./app/job-photos.js) ----------
+let jobPhotos=[];
+const jobPhotosUI=createJobPhotosUI({
+  db:()=>sb,$,esc,
+  jobEditId:()=>jobEditId,role:()=>role,userId:()=>session?.user?.id,
+  getPhotos:()=>jobPhotos,setPhotos:list=>{jobPhotos=list;},
+  qAll,qPush,qDrop,qRefresh,isNetErr,confirmDialog,foldSums
+});
+jobPhotosUI.bind();
+const loadJobPhotos=()=>jobPhotosUI.load();
 
 // ---------- запчасти и материалы ----------
 //
@@ -5430,7 +4723,7 @@ async function loadJobParts(){
   const pending=pendingJobState(await qAll(),jobEditId,jobParts);
   if(pending.hasPendingParts){jobParts=pending.parts;jobPartsComplete=jobPartsComplete||!!pending.payload?.parts_complete;}
   // Каталог нужен, чтобы материалы плана ТО связались с позициями справочника.
-  if(!stockCatalog.length) loadStockCatalog().catch(()=>{});
+  if(!stockAdmin.list().length) loadStockCatalog().catch(e=>console.warn('loadStockCatalog:',e));
 }
 // Запчасти правит тот же, кто правит заявку: менеджер всегда, инженер —
 // свою. Цены сверх этого видит только менеджер, и это уже отдельное правило.
@@ -5462,7 +4755,7 @@ function personName(id){ const p=(profilesList||[]).find(x=>x.id===id); return p
 function partAdd(seed){
   if(!canEditParts()){ notify('Состав материалов нельзя менять после начала выполнения задания','warn'); return; }
   // Подсказка из типовой работы, если такая позиция есть в каталоге, сразу с ним связана.
-  const hit=seed&&seed.name?stockCatalog.find(c=>c.active!==false&&String(c.name).trim().toLowerCase()===String(seed.name).trim().toLowerCase()):null;
+  const hit=seed&&seed.name?stockAdmin.list().find(c=>c.active!==false&&String(c.name).trim().toLowerCase()===String(seed.name).trim().toLowerCase()):null;
   jobParts.push({id:'local-'+Date.now()+'-'+jobParts.length, job_id:jobEditId,
     name:(hit&&hit.name)||(seed&&seed.name)||'', sku:(hit&&hit.sku)||'', qty:(seed&&seed.qty)||1, unit:(hit&&hit.unit)||(seed&&seed.unit)||'шт',
     price:hit&&canWriteJob()?+hit.price||0:0, cost:hit&&canWriteJob()?+hit.cost||0:0, billable:true, created_by:session.user.id,
@@ -5482,212 +4775,26 @@ async function partSave(p){
   jobSaveState('не сохранено · загрузите полный состав запчастей и повторите сохранение','bad');
   return;
 }
-// ── Предложение правки ──────────────────────────────────────────────────
-// Подтверждённое инженер не меняет. Но и молчать ему нельзя: ошибка в часах
-// или в артикуле стоит денег. Предложение — письмо менеджеру, привязанное к
-// заявке и к строке, о которой речь.
-let fixTarget=null;
-function openFixModal(kind,row){
-  if(!jobEditId) return;
-  fixTarget={target:kind,target_id:(row&&row.id)||null,
-    label:kind==='part'?('запчасть «'+String((row&&row.name)||'').trim()+'»')
-      :(kind==='work'?'работы по заявке':'заявка')};
-  const el=$('fixWhat'); if(el) el.value='';
-  const t=$('fixSubj'); if(t) t.textContent=fixTarget.label;
-  $('fixOverlay').classList.add('on');
-}
-async function fixSend(){
-  const what=($('fixWhat')?$('fixWhat').value:'').trim();
-  if(!what){ notify('Напиши, что нужно изменить.','warn'); return; }
-  if(!fixTarget||!jobEditId) return;
-  try{
-    const {error}=await sb.from('job_change_requests').insert({
-      job_id:jobEditId,target:fixTarget.target,target_id:fixTarget.target_id,what:what});
-    if(error) throw error;
-    $('fixOverlay').classList.remove('on'); showToast('Отправлено менеджеру');
-    await loadFixes();
-  }catch(e){ notify('Не отправилось: '+((e&&e.message)||e),'err'); }
-}
-let jobFixes=[],jobFinanceVoidEvents=[],jobFinanceCorrectionLinks=[];
-async function loadFixes(){
-  jobFixes=[];jobFinanceVoidEvents=[];jobFinanceCorrectionLinks=[];
-  if(jobEditId){
-    try{
-      const {data}=await sb.from('job_change_requests').select('*')
-        .eq('job_id',jobEditId).order('created_at',{ascending:false});
-      jobFixes=data||[];
-    }catch(e){ jobFixes=[]; }
-    if(canWriteJob())try{
-      const {data,error}=await sb.from('request_finance_void_events')
-        .select('id,item_id,actor_id,reason,original_snapshot,created_at')
-        .eq('job_id',jobEditId).order('created_at',{ascending:false});
-      if(error)throw error;jobFinanceVoidEvents=data||[];
-      if(jobFinanceVoidEvents.length){
-        const {data:links,error:linkError}=await sb.from('request_finance_correction_links')
-          .select('event_id,replacement_item_id,actor_id,linked_at')
-          .in('event_id',jobFinanceVoidEvents.map(e=>e.id));
-        if(linkError)throw linkError;jobFinanceCorrectionLinks=links||[];
-      }
-    }catch(e){jobFinanceVoidEvents=[];}
-  }
-  renderFixes();if($('jobPendingDecisions')){const count=jobFixes.filter(x=>x.status==='open').length;$('jobPendingDecisions').hidden=!count;$('jobPendingDecisions').textContent='Ожидают согласования: '+count+' · открыть';}
-}
-function renderFixes(){
-  const box=$('jbFixes'); if(!box) return;
-  const card=$('jbFixCard');
-  const open=jobFixes.filter(f=>f.status==='open');
-  const show=canWriteJob()?jobFixes:open;
-  // Инженеру карточка нужна и пустой — когда правка ему уже закрыта, это
-  // единственный способ сказать, что в заявке ошибка.
-  const frozen=!canWriteJob()&&!!jobEditId&&(!canEditWorks()||!canEditParts());
-  if(card) card.style.display=(show.length||frozen||jobFinanceVoidEvents.length)?'':'none';
-  box.innerHTML='';
-  if(frozen){
-    const a=document.createElement('div'); a.className='fix-a';
-    a.innerHTML='<button class="btn sm ghost" id="jbFixNew">Предложить правку</button>';
-    box.appendChild(a);
-    const nb=$('jbFixNew'); if(nb) nb.onclick=()=>openFixModal('job',null);
-  }
-  show.slice(0,20).forEach(f=>{
-    const d=document.createElement('div'); d.className='fixrow'+(f.status!=='open'?' done':'');
-    d.innerHTML='<div class="fix-h"><span class="fix-who">'+esc(personName(f.created_by))+'</span>'
-      +'<span class="fix-d">'+esc(shortDate(String(f.created_at).slice(0,10)))+'</span>'
-      +(f.status==='open'?'':('<span class="fix-st">'+(f.status==='accepted'?'принято':'отклонено')+'</span>'))+'</div>'
-      +'<div class="fix-w">'+esc(f.what)+'</div>'
-      +((canWriteJob()&&f.status==='open')?('<div class="fix-a">'
-        +'<button class="btn sm amber" data-fok="'+f.id+'">Принято</button>'
-        +'<button class="btn sm ghost" data-fno="'+f.id+'">Отклонить</button></div>'):'');
-    box.appendChild(d);
-  });
-  jobFinanceVoidEvents.forEach(e=>{
-    const s=e.original_snapshot||{},d=document.createElement('div');d.className='fixrow done';
-    const eventLinks=jobFinanceCorrectionLinks.filter(l=>l.event_id===e.id);
-    const linkedIds=new Set(jobFinanceCorrectionLinks.map(l=>l.replacement_item_id));
-    const isWork=s.kind==='work';
-    const candidates=(isWork?curWorks:jobParts).filter(r=>{
-      const id=r.canonical_task_item_id;
-      return id&&!r.legacy_task_item_id&&!r.voided&&!linkedIds.has(id);
-    });
-    const qty=s.planned_qty??'—',unit=s.unit||'',money=s.kind==='material'
-      ? ' · цена '+Number(s.unit_price_snapshot||0).toLocaleString('ru-RU')+' · закупка '+Number(s.unit_cost_snapshot||0).toLocaleString('ru-RU')
-      : ' · выручка '+Number(s.financial_revenue_snapshot||0).toLocaleString('ru-RU')+' · себестоимость '+Number(s.financial_cost_snapshot||0).toLocaleString('ru-RU');
-    d.innerHTML='<div class="fix-h"><span class="fix-who">'+esc(personName(e.actor_id))+'</span><span class="fix-d">'+esc(String(e.created_at||'').slice(0,10))+'</span><span class="fix-st">аннулирована</span></div>'
-      +'<div class="fix-w">'+esc(s.title||'Финансовая строка')+' · '+esc(qty)+' '+esc(unit)+esc(money)+'</div><div class="hint">Причина: '+esc(e.reason)+'</div>'
-      +(eventLinks.length?eventLinks.map(l=>'<div class="hint">Связана замена: '+esc(replacementLabel(l.replacement_item_id))+'</div>').join(''):'')
-      +(canWriteJob()&&candidates.length?'<div class="fix-a"><button class="btn sm ghost" data-finance-correction="'+esc(e.id)+'">Связать замену</button></div>':'');
-    box.appendChild(d);
-  });
-  box.querySelectorAll('[data-fok]').forEach(b=>b.onclick=()=>fixDecide(b.dataset.fok,'accepted'));
-  box.querySelectorAll('[data-fno]').forEach(b=>b.onclick=()=>fixDecide(b.dataset.fno,'declined'));
-  box.querySelectorAll('[data-finance-correction]').forEach(b=>b.onclick=()=>linkFinanceCorrection(b.dataset.financeCorrection));
-}
-function replacementLabel(id){
-  const row=[...curWorks,...jobParts].find(r=>r.canonical_task_item_id===id);
-  return row?(row.name||row.title||'Строка')+' · '+String(id).slice(0,8):String(id).slice(0,8);
-}
-async function linkFinanceCorrection(eventId){
-  const ev=jobFinanceVoidEvents.find(e=>e.id===eventId);if(!ev||!canWriteJob())return;
-  const s=ev.original_snapshot||{},isWork=s.kind==='work',linked=new Set(jobFinanceCorrectionLinks.map(l=>l.replacement_item_id));
-  const options=(isWork?curWorks:jobParts).filter(r=>r.canonical_task_item_id&&!r.legacy_task_item_id&&!r.voided&&!linked.has(r.canonical_task_item_id))
-    .map(r=>({value:r.canonical_task_item_id,label:(r.name||r.title||'Строка')+' · '+String(r.canonical_task_item_id).slice(0,8)}));
-  if(!options.length)return;
-  const picked=await promptDialog('Связать исправленную строку',[{key:'replacement',label:'Новая строка того же типа',type:'select',options}],{okText:'Связать'});
-  if(!picked)return;
-  try{
-    const {error}=await sb.rpc('job_request_finance_link_correction',{p_event:eventId,p_replacement:picked.replacement});
-    if(error)throw error;await loadFixes();showToast('Замена связана с аннулированием');
-  }catch(e){notify('Не удалось связать замену: '+((e&&e.message)||e),'err');}
-}
-async function fixDecide(id,st){
-  if(!canWriteJob()) return;
-  try{
-    const {error}=await sb.from('job_change_requests')
-      .update({status:st,decided_by:session.user.id,decided_at:new Date().toISOString()}).eq('id',id);
-    if(error) throw error;
-    await loadFixes();
-  }catch(e){ notify('Не записалось: '+((e&&e.message)||e),'err'); }
-}
+// ── Предложение правки (delegated to ./app/change-requests-modal.js) ────
+const changeRequestsUI=createChangeRequestsUI({
+  db:()=>sb,$,esc,jobEditId:()=>jobEditId,userId:()=>session?.user?.id,
+  canWriteJob,canEditWorks,canEditParts,
+  curWorks:()=>curWorks,jobParts:()=>jobParts,
+  personName,shortDate,notify,showToast,promptDialog
+});
+changeRequestsUI.bind();
+const openFixModal=(kind,row)=>changeRequestsUI.open(kind,row);
+const loadFixes=()=>changeRequestsUI.load();
 
 
-// ---------- подпись заказчика ----------
-//
-// Документы оформляют с компьютера, то есть в поле подтвердить выполнение
-// было нечем, и между работой и подписью проходили дни — ровно тогда, когда
-// возражения снимаются дешевле всего.
-//
-// Хранится как ещё одна метка в job_photos: тот же приватный бакет, те же
-// правила чтения и та же неизменяемость, что у фото «до/после». Отдельная
-// таблица завела бы второй набор политик, который однажды разошёлся бы
-// с первым.
-let signCtx=null, signDrawing=false, signDirty=false, signResolve=null;
-function signSetup(){
-  const cv=$('signPad'); if(!cv) return null;
-  // Внутренний размер холста подгоняем под экранный, иначе на телефоне
-  // линия рисуется со смещением и «уезжает» от пальца.
-  const r=cv.getBoundingClientRect();
-  const dpr=Math.min(2,window.devicePixelRatio||1);
-  cv.width=Math.max(320,Math.round(r.width*dpr));
-  cv.height=Math.max(160,Math.round(r.height*dpr));
-  const ctx=cv.getContext('2d');
-  ctx.fillStyle='#fff'; ctx.fillRect(0,0,cv.width,cv.height);
-  ctx.strokeStyle='#111'; ctx.lineWidth=Math.max(2,2*dpr);
-  ctx.lineCap='round'; ctx.lineJoin='round';
-  signCtx=ctx; signDirty=false;
-  return ctx;
-}
-function signPoint(e){
-  const cv=$('signPad'), r=cv.getBoundingClientRect();
-  return {x:(e.clientX-r.left)*(cv.width/r.width), y:(e.clientY-r.top)*(cv.height/r.height)};
-}
-(function(){
-  const cv=$('signPad'); if(!cv) return;
-  cv.addEventListener('pointerdown',e=>{ if(!signCtx) return;
-    cv.setPointerCapture(e.pointerId); signDrawing=true; signDirty=true;
-    $('signErr').textContent='';   // начал расписываться — упрёк убираем
-    const p=signPoint(e); signCtx.beginPath(); signCtx.moveTo(p.x,p.y); e.preventDefault(); });
-  cv.addEventListener('pointermove',e=>{ if(!signDrawing||!signCtx) return;
-    const p=signPoint(e); signCtx.lineTo(p.x,p.y); signCtx.stroke(); e.preventDefault(); });
-  ['pointerup','pointercancel','pointerleave'].forEach(ev=>cv.addEventListener(ev,()=>{ signDrawing=false; }));
-  if($('signClear')) $('signClear').onclick=()=>signSetup();
-  if($('signSkip')) $('signSkip').onclick=()=>signDone(null);
-  if($('signCancel')) $('signCancel').onclick=()=>signDone(SIGNATURE_CANCELLED);
-  if($('signOk')) $('signOk').onclick=()=>{
-    if(!signDirty){ $('signErr').textContent='Поле пустое. Распишитесь или выберите «Без подписи».'; return; }
-    $('signPad').toBlob(b=>signDone(b),'image/jpeg',0.85);
-  };
-})();
-function signDone(blob){
-  $('signOverlay').classList.remove('on');
-  const r=signResolve; signResolve=null; if(r) r(blob);
-}
-// Blob = подпись, null = завершить без подписи, SIGNATURE_CANCELLED = отменить завершение.
-function askSignature(clientName){
-  return new Promise(res=>{
-    if(!$('signOverlay')){ res(null); return; }
-    $('signErr').textContent='';
-    $('signWho').textContent=clientName?('Заказчик: '+clientName):'Распишитесь в поле ниже';
-    $('signOverlay').classList.add('on');
-    // Холст меряем уже показанным — у скрытого ширина нулевая.
-    setTimeout(signSetup,30);
-    signResolve=res;
-  });
-}
-// Подпись уходит тем же путём, что фото: сеть — сразу, без связи — в очередь.
-async function saveSignature(blob){
-  if(!blob||!jobEditId) return;
-  const name='sign-'+Date.now()+'.jpg';
-  try{
-    const path='jobs/'+jobEditId+'/'+name;
-    const up=await sb.storage.from('job-photos').upload(path,blob,{contentType:'image/jpeg'});
-    if(up.error) throw up.error;
-    const {error}=await sb.from('job_photos').insert({job_id:jobEditId,path,kind:'signature'});
-    if(error){ try{ await sb.storage.from('job-photos').remove([path]); }catch(e){} throw error; }
-    await loadJobPhotos();
-  }catch(e){
-    if(isNetErr(e)){ await qPush('photo',{jobId:jobEditId,kind:'signature',blob,name}); await loadJobPhotos(); return; }
-    notify('Подпись не сохранилась: '+((e&&e.message)||e),'err');
-  }
-}
+// ---------- подпись заказчика (delegated to ./app/signature-pad.js) ----------
+const signaturePad=createSignaturePad({
+  db:()=>sb,$,jobEditId:()=>jobEditId,isNetErr,qPush,loadJobPhotos,notify
+});
+signaturePad.bind();
+const signDone=blob=>signaturePad.done(blob);
+const askSignature=clientName=>signaturePad.ask(clientName);
+const saveSignature=blob=>signaturePad.save(blob);
 
 // ---------- сохранение заявки ----------
 //
@@ -6763,33 +5870,15 @@ async function loadStaffDays(){
     staffDayMap={}; (data||[]).forEach(x=>{staffDayMap[x.engineer+'|'+x.date]=x;});
   }catch(e){ staffDayMap={}; console.warn('staff_day недоступен',e); }
 }
-let vehicles=[], vhEditId=null;
-async function loadVehicles(){ try{ const {data}=await sb.from('vehicles').select('*').order('name'); vehicles=data||[]; renderVehicles(); }catch(e){ loadFail('список машин',e); } }
-// ── Одометр убран ───────────────────────────────────────────────────────
-// Пробег машины приходил от Wialon и рос как придётся: датчик врал, а
-// триггер прибавлял к нему факт-километраж выездов, посчитанный по тому же
-// треку. Ни одна цифра из этой пары не была проверяемой, а «до ТО 1240 км»
-// выглядело точным знанием — и на него смотрели. Убираем и число, и
-// построенный на нём срок ТО: лучше пусто, чем правдоподобно неверно.
-// Колонки в базе не трогаем — миграция ради удаления мусора того не стоит,
-// а старые значения никому не мешают, пока их никто не показывает.
-function renderVehicles(){ const box=$('vehList'); if(!box) return; box.classList.add('workspace-fleet-table');box.innerHTML=vehicles.length?'<div class="workspace-fleet-heading"><span>Автомобиль</span><span>Номер</span><span>GPS</span><span>Одометр</span><span></span></div>':'<div class="hint">Машин нет. Добавь ниже.</div>';
-  vehicles.forEach(v=>{
-    const d=document.createElement('div'); d.className='pt workspace-fleet-row';
-    d.innerHTML='<div class="nm">'+esc(v.name)+'</div><div>'+esc(v.plate||'Без номера')+'</div><div class="hint">'+(v.wialon_id?'GPS настроен':'Без датчика')+'</div><div class="workspace-fleet-km">'+Math.round(+v.odometer||0).toLocaleString('ru-RU')+' км</div>'+
-      '<div class="acts"><button class="btn sm" data-vhedit="'+v.id+'">Изменить</button><button class="btn sm ghost" data-vhdel="'+v.id+'" aria-label="Удалить автомобиль">×</button></div>';
-    box.appendChild(d); });
-  box.querySelectorAll('[data-vhedit]').forEach(b=>b.onclick=()=>editVehicle(b.dataset.vhedit));
-  box.querySelectorAll('[data-vhdel]').forEach(b=>b.onclick=()=>delVehicle(b.dataset.vhdel)); }
-function vhReset(){ vhEditId=null; $('vhCancel').style.display='none'; $('vhAdd').textContent='Добавить машину'; $('vhName').value='';$('vhPlate').value='';$('vhWialon').value='';$('vhOdometer').value='';$('vhErr').textContent=''; }
-$('vhAdd').onclick=async ()=>{ const name=$('vhName').value.trim(); if(!name){ $('vhErr').textContent='Введи название.'; return; } const odo=Math.max(0,+$('vhOdometer').value||0); const rec={name,plate:$('vhPlate').value.trim(),wialon_id:($('vhWialon').value.trim()||null)};
-  let error; if(vhEditId){ ({error}=await sb.from('vehicles').update(rec).eq('id',vhEditId)); if(!error){ const r=await sb.rpc('vehicle_odometer_set',{p_vehicle:vhEditId,p_value:odo,p_note:'Настройки автопарка'}); error=r.error; } } else { rec.odometer=odo; ({error}=await sb.from('vehicles').insert(rec)); }
-  if(error){ $('vhErr').textContent=error.message; return; } vhReset(); await loadVehicles(); showToast('Автопарк обновлён'); };
-$('vhCancel').onclick=vhReset;
-function editVehicle(id){ const v=vehicles.find(x=>x.id==id); if(!v) return; vhEditId=id; $('vhName').value=v.name;$('vhPlate').value=v.plate||'';$('vhWialon').value=v.wialon_id||'';$('vhOdometer').value=(v.odometer==null?'':v.odometer); $('vhAdd').textContent='Сохранить'; $('vhCancel').style.display=''; }
-async function delVehicle(id){ if(!await confirmDialog('Удалить машину?',{danger:true,okText:'Удалить'})) return; const {error}=await sb.from('vehicles').delete().eq('id',id); if(error){ notify(error.message,'err'); return; } await loadVehicles(); }
-function updateVehInfo(){ const el=$('tpVehInfo'); if(!el) return; const v=vehicles.find(x=>x.id==$('tpVeh').value);
-  el.textContent=v?(v.wialon_id?'С датчиком — трек и факт-пробег считаются по нему.':'Без датчика — факт-пробег вводится вручную.'):''; }
+let vehicles=[];
+const fleetAdmin=createFleetAdmin({
+  db:()=>sb,$,esc,vehicles:()=>vehicles,setVehicles:list=>{vehicles=list;},
+  loadFail,confirmDialog,notify,showToast
+});
+fleetAdmin.bind();
+const loadVehicles=()=>fleetAdmin.load();
+const renderVehicles=()=>fleetAdmin.render();
+const updateVehInfo=()=>fleetAdmin.updateInfo();
 async function loadSettings(){ try{
   // Управленческая часть настроек (себестоимости, тарифы, профили, реквизиты)
   // читается только менеджером. Инженеру политика settings_read её не отдаёт,
@@ -6857,36 +5946,18 @@ function renderSettings(){
   $('stDepotRad').value=(s.depot_radius_m==null?5000:s.depot_radius_m); $('stDepotMargin').value=(s.depot_exit_margin_m==null?300:s.depot_exit_margin_m); $('stDepotOut').value=(s.depot_outside_minutes==null?60:s.depot_outside_minutes);
   const dt=s.default_theme||{}; $('dtMode').value=dt.mode||'dark'; $('orsProxy').value=s.ors_proxy||''; $('stWarrDays').value=(s.repair_warranty_days==null?90:s.repair_warranty_days); $('stContact').value=s.contact_period_days||0;captureSettingsDraft();syncSettingsSavebar();
   renderProfiles(); renderVehicles(); renderUsersAdmin(); renderVersionLine(); }
-let profEditId=null;
-function tpProfiles(){ return appSettings.tariff_profiles||[]; }
-function renderProfiles(){ const box=$('tpList'); if(!box) return; const list=tpProfiles();
-  if(!list.length){ box.innerHTML='<div class="hint">Профилей нет. Добавь первый — например «Производство» (флажок гарантии) и «Клиент» (флажок платного).</div>'; return; }
-  box.innerHTML=list.map(p=>{ const wp=p.work_paid||{}, ww=p.work_warr||{}, rd=p.road||{}; const badges=(p.def_warranty?'<span class="pill warn">гарантия по умолч.</span>':'')+(p.def_paid?'<span class="pill good">платно по умолч.</span>':'');
-    return '<div class="card" style="padding: var(--sp-3);margin-top: var(--sp-3)"><h3 style="font-size: var(--fs-4)">'+esc(p.name||'—')+' '+badges+'</h3>'+
-      '<div class="meta">платно '+(+wp.rate||0)+'/ч · гарантия '+(+ww.rate||0)+'/ч · км '+(+rd.km_rate||0)+' · сутки '+(+rd.day_rate||0)+' · ночь '+(+rd.night_rate||0)+'</div>'+
-      '<div class="acts"><button class="btn sm" data-pedit="'+p.id+'">Редактировать</button><button class="btn sm ghost" data-pdel="'+p.id+'" title="Удалить">×</button></div></div>'; }).join('');
-  box.querySelectorAll('[data-pedit]').forEach(b=>b.onclick=()=>profileEdit(b.dataset.pedit));
-  box.querySelectorAll('[data-pdel]').forEach(b=>b.onclick=()=>profileDel(b.dataset.pdel)); }
-function profileResetForm(){ profEditId=null; if($('tpFormTitle')) $('tpFormTitle').textContent='Новый тариф'; if($('tpfSave')) $('tpfSave').textContent='Добавить тариф'; if($('tpfCancel')) $('tpfCancel').style.display='';
-  ['tpfName','tpfPaidRate','tpfWarrRate','tpfDepotRate','tpfKmRate','tpfDayRate','tpfNightRate','tpfReq'].forEach(id=>{ const el=$(id); if(el) el.value=''; });
-  if($('tpfDefWarr')) $('tpfDefWarr').checked=false; if($('tpfDefPaid')) $('tpfDefPaid').checked=false; if($('tpfErr')) $('tpfErr').textContent=''; }
-function profileEdit(id){ const p=tpProfiles().find(x=>x.id===id); if(!p) return; profEditId=id; $('tpFormTitle').textContent='Тариф: '+(p.name||''); $('tpfSave').textContent='Сохранить'; $('tpfCancel').style.display='';
-  const wp=p.work_paid||{}, ww=p.work_warr||{}, wd=p.work_depot||{}, rd=p.road||{}; const sv=(id,v)=>{ $(id).value=(v==null?'':v); };
-  sv('tpfName',p.name); sv('tpfPaidRate',wp.rate); sv('tpfWarrRate',ww.rate);sv('tpfDepotRate',wd.rate);
-  sv('tpfKmRate',rd.km_rate); sv('tpfDayRate',rd.day_rate); sv('tpfNightRate',rd.night_rate);
-  sv('tpfReq',p.requisites); $('tpfDefWarr').checked=!!p.def_warranty; $('tpfDefPaid').checked=!!p.def_paid; $('profOverlay').classList.add('on'); setTimeout(()=>{ try{ $('tpfName').focus(); }catch(e){} },40); }
-async function profileSave(){ const name=$('tpfName').value.trim(); if(!name){ $('tpfErr').textContent='Укажи название.'; return; }
-  const num=id=>{ const v=parseFloat($(id).value); return isNaN(v)?0:v; };
-  const prof={ id:profEditId||('tp'+Date.now().toString(36)), name, work_paid:{rate:num('tpfPaidRate')}, work_warr:{rate:num('tpfWarrRate')}, work_depot:{rate:num('tpfDepotRate')}, road:{km_rate:num('tpfKmRate'),day_rate:num('tpfDayRate'),night_rate:num('tpfNightRate')}, requisites:$('tpfReq').value.trim(), def_warranty:$('tpfDefWarr').checked, def_paid:$('tpfDefPaid').checked };
-  let list=tpProfiles().slice();
-  if(prof.def_warranty) list.forEach(x=>{ if(x.id!==prof.id) x.def_warranty=false; });
-  if(prof.def_paid) list.forEach(x=>{ if(x.id!==prof.id) x.def_paid=false; });
-  const i=list.findIndex(x=>x.id===prof.id); if(i>=0) list[i]=prof; else list.push(prof);
-  const {error}=await sb.from('settings').update({tariff_profiles:list}).eq('id',true); if(error){ $('tpfErr').textContent=error.message; return; }
-  appSettings.tariff_profiles=list; serviceOrders.invalidateCaches?.(); renderProfiles(); profileResetForm(); $('profOverlay').classList.remove('on'); showToast('Профиль сохранён'); }
-async function profileDel(id){ if(!await confirmDialog('Удалить профиль тарифа?',{danger:true,okText:'Удалить'})) return; const list=tpProfiles().filter(x=>x.id!==id); const {error}=await sb.from('settings').update({tariff_profiles:list}).eq('id',true); if(error){ notify(error.message,'err'); return; } appSettings.tariff_profiles=list; serviceOrders.invalidateCaches?.(); renderProfiles(); if(profEditId===id) profileResetForm(); }
-if($('tpfSave')) $('tpfSave').onclick=profileSave; if($('tpfCancel')) $('tpfCancel').onclick=()=>{ profileResetForm(); $('profOverlay').classList.remove('on'); };
-if($('profCreate')) $('profCreate').onclick=()=>{ profileResetForm(); $('profOverlay').classList.add('on'); setTimeout(()=>{ try{ $('tpfName').focus(); }catch(e){} },40); };
+// Delegated to ./app/tariff-profiles-admin.js
+const tariffProfilesAdmin=createTariffProfilesAdmin({
+  db:()=>sb,$,esc,
+  getProfiles:()=>appSettings.tariff_profiles||[],
+  setProfiles:list=>{appSettings.tariff_profiles=list;},
+  confirmDialog,notify,showToast,
+  onMutated:()=>serviceOrders.invalidateCaches?.()
+});
+tariffProfilesAdmin.bind();
+const tpProfiles=()=>appSettings.tariff_profiles||[];
+const renderProfiles=()=>tariffProfilesAdmin.render();
+const profileResetForm=()=>tariffProfilesAdmin.resetForm();
 function settingsNav(sec){
  if(role!=='admin')sec='theme';setSettingsWorkspace(sec);const parameter=['day','tariffs','gps','diagnostics'].includes(sec);
  document.querySelectorAll('#settingsNav .son').forEach(button=>{button.classList.toggle('on',button.dataset.sec===sec);button.setAttribute('aria-current',button.dataset.sec===sec?'page':'false');});
@@ -6899,42 +5970,13 @@ $('stSave').onclick=async ()=>{ if(role!=='admin')return; const invalid=document
   if(!hasDayStart) delete rec.day_start;
   const submittedValues=settingsDraftValues(),generation=settingsGeneration;$('stSave').disabled=true;$('stCancel').disabled=true;$('stStatus').textContent='Сохраняю…';let error;try{({error}=await sb.from('settings').update(rec).eq('id',true));}catch(e){error=e;}finally{$('stSave').disabled=false;$('stCancel').disabled=false;}if(error){ $('stStatus').innerHTML='<span class="err">'+esc(error.message)+'</span>'; return; } settingsParamsDirty=generation!==settingsGeneration;appSettings=Object.assign(appSettings,rec);$('stStatus').textContent=settingsParamsDirty?'Сохранён предыдущий вариант · новые изменения не сохранены':'';settingsBaseline=submittedValues;syncSettingsSavebar(); };
 $('dtSave').onclick=async ()=>{ if(role!=='admin')return; const dt={mode:$('dtMode').value,accent:'#ffe100'}; const {error}=await sb.from('settings').update({default_theme:dt}).eq('id',true); if(error){ $('dtStatus').innerHTML='<span class="err">'+esc(error.message)+'</span>'; return; } settingsThemeDirty=false;appSettings.default_theme=dt; $('dtStatus').innerHTML='<span class="ok">Сохранено</span>'; };
-async function renderUsersAdmin(){
-  const box=$('usersList');
-  const [profileResult,orgResult]=await Promise.all([
-    sb.from('profiles').select('id,full_name,role,active').order('full_name'),
-    sb.from('employee_org').select('profile_id,manager_id,job_title')
-  ]);
-  if(profileResult.error||orgResult.error){ box.innerHTML='<div class="err">'+esc((profileResult.error||orgResult.error).message)+'</div>'; return; }
-  profilesList=profileResult.data||[]; const orgByProfile=new Map((orgResult.data||[]).map(x=>[x.profile_id,x])); box.innerHTML='';
-  if(!profilesList.length){ box.innerHTML='<div class="empty">Учётных записей пока нет.</div>'; return; }
-  const roleLabel={admin:'админ',logist:'логист',engineer:'инженер'};
-  profilesList.forEach(p=>{ const org=orgByProfile.get(p.id)||{}; const d=document.createElement('div'); d.className='eqitem urow staff-row';
-    const managerOptions=profilesList.filter(m=>m.id!==p.id&&m.active).map(m=>'<option value="'+m.id+'">'+esc(m.full_name||roleLabel[m.role]||'Сотрудник')+'</option>').join('');
-    const inactiveManager=org.manager_id&&!profilesList.some(m=>m.id===org.manager_id&&m.active)
-      ?'<option value="'+org.manager_id+'" selected disabled>Текущий руководитель неактивен</option>':'';
-    d.innerHTML='<label class="staff-field"><span>Сотрудник'+(p.active?'':' · неактивен')+'</span><input type="text" value="'+esc(p.full_name||'')+'" data-un="'+p.id+'" placeholder="Имя" autocomplete="off"></label>'+
-      '<label class="staff-field"><span>Должность</span><input type="text" value="'+esc(org.job_title||'')+'" data-title="'+p.id+'" maxlength="120" placeholder="Например, старший инженер"></label>'+
-      '<label class="staff-field"><span>Прямой руководитель</span><select data-manager="'+p.id+'"><option value="">Без руководителя</option>'+inactiveManager+managerOptions+'</select></label>'+
-      '<label class="staff-field"><span>Роль в приложении</span><select data-ur="'+p.id+'"><option value="admin">админ</option><option value="logist">логист</option><option value="engineer">инженер</option></select></label>'+
-      '<div class="staff-save"><button class="btn sm" data-us="'+p.id+'">Сохранить</button></div>';
-    const fields=d.innerHTML;d.classList.add('workspace-person-row');d.innerHTML='<div class="workspace-person-summary"><div class="workspace-person-avatar" aria-hidden="true">'+esc(initials(p.full_name))+'</div><div><strong>'+esc(p.full_name||'Сотрудник')+'</strong><p class="hint">'+esc(org.job_title||'Должность не указана')+'</p></div><span class="design-status">'+esc(roleLabel[p.role]||p.role)+'</span></div><details class="workspace-person-editor"><summary data-user-edit="'+p.id+'">Изменить доступ и профиль</summary><div class="staff-form">'+fields+'</div></details>';
-    box.appendChild(d); d.querySelector('[data-ur]').value=p.role; d.querySelector('[data-manager]').value=org.manager_id||'';
-  });
-  box.querySelectorAll('[data-us]').forEach(b=>b.onclick=async ()=>{
-    const id=b.dataset.us,row=b.closest('.staff-row'),name=row.querySelector('[data-un]').value.trim(),r=row.querySelector('[data-ur]').value;
-    const title=row.querySelector('[data-title]').value.trim(),manager=row.querySelector('[data-manager]').value||null;
-    if(!name){ notify('Укажи имя сотрудника','warn'); row.querySelector('[data-un]').focus(); return; }
-    b.disabled=true;
-    const {error}=await sb.rpc('employee_org_save',{p_profile:id,p_full_name:name,p_role:r,p_job_title:title,p_manager:manager});
-    b.disabled=false;
-    if(error){ notify(error.message,'err'); return; }
-    const profile=profilesList.find(x=>x.id===id); if(profile){ profile.full_name=name; profile.role=r; }
-    orgByProfile.set(id,{profile_id:id,manager_id:manager,job_title:title});delete row.dataset.dirty;b.textContent='Сохранено';
-    setTimeout(()=>{ if(b.isConnected)b.textContent='Сохранить'; },1200);
-    if(id===session.user.id){ role=r; applyTabs(); }
-  });
-}
+// Delegated to ./app/users-admin.js
+const usersAdmin=createUsersAdmin({
+  db:()=>sb,$,esc,initials,profiles:()=>profilesList,setProfiles:list=>{profilesList=list;},
+  userId:()=>session?.user?.id,notify,
+  onSelfRoleChanged:r=>{role=r;applyTabs();}
+});
+const renderUsersAdmin=()=>usersAdmin.render();
 
 // ---------- пуш-уведомления ----------
 // Ключ публичный по определению: он и так уезжает в браузер каждого
@@ -7094,95 +6136,20 @@ let reschedByTrip={};
 let tripCache={};
 function getTrip(id){ return (trips||[]).find(x=>x.id==id) || tripCache[id] || null; }
 
-async function loadRescheds(){
-  try{
-    const { data, error }=await sb.from('trip_reschedules')
-      .select('*, profiles:req_by(full_name)').eq('status','pending');
-    if(error) throw error;
-    reschedByTrip={}; (data||[]).forEach(r=>reschedByTrip[r.trip_id]=r);
-  }catch(e){ reschedByTrip={}; loadFail('просьбы о переносе',e); }
-}
-
-let rsTripId=null;
-async function openReschedModal(tid){
-  const t=getTrip(tid); if(!t){ notify('Выезд не найден — обнови страницу.','err'); return; }
-  if(canWriteTrip(t)){
-    if(tripEditId!==tid||!document.querySelector('.view-trip.active'))await openTrip(tid);
-    if(tripEditId!==tid||!document.querySelector('.view-trip.active'))return;
-    const planDialog=openTripPlanFields();let hint=$('tripDateEditHint');if(!hint){hint=document.createElement('p');hint.id='tripDateEditHint';hint.className='hint';hint.setAttribute('role','status');$('tpFrom').closest('.row').before(hint);}hint.textContent='Измените даты, укажите причину и нажмите «'+(planDialog?'Сохранить изменения':'Сохранить план')+'». Периоды заданий и SLA заявки проверяются отдельно.';planDialog?.addEventListener('close',()=>hint.remove(),{once:true});$('tpFrom').scrollIntoView?.({block:'center'});$('tpFrom').focus({preventScroll:true});return;
-  }
-  rsTripId=tid;
-  const span=(t.date_from&&t.date_to)?((new Date(t.date_to)-new Date(t.date_from))/86400000+1):1;
-  $('reschedInfo').textContent='Сейчас: '+(t.date_from||'—')+(t.date_to&&t.date_to!==t.date_from?(' — '+t.date_to):'')+' · '+span+' дн.';
-  $('rsFrom').value=t.date_from||''; $('rsTo').value=''; $('rsReason').value=''; $('rsErr').textContent='';
-  $('rsWarn').textContent=(span>1)
-    ? 'Оставишь окончание пустым — выезд останется '+span+'-дневным, конец сдвинется сам.'
-    : '';
-  $('reschedOverlay').classList.add('on');
-}
-if($('rsCancel')) $('rsCancel').onclick=()=>$('reschedOverlay').classList.remove('on');
-if($('fixCancel')) $('fixCancel').onclick=()=>$('fixOverlay').classList.remove('on');
-if($('fixSend')) $('fixSend').onclick=fixSend;
-
-if($('rsSend')) $('rsSend').onclick=async ()=>{
-  const from=$('rsFrom').value; const to=$('rsTo').value||null;
-  if(!from){ $('rsErr').textContent='Задай новую дату начала.'; return; }
-  if(to && to<from){ $('rsErr').textContent='Окончание раньше начала.'; return; }
-  try{
-    const { data, error }=await sb.rpc('trip_reschedule_request',
-      {p_trip:rsTripId,p_from:from,p_to:to,p_reason:$('rsReason').value.trim()});
-    if(error) throw error;
-    if(data==='wrong_status'){ $('rsErr').textContent='Выезд уже начат — перенести нельзя.'; return; }
-    $('reschedOverlay').classList.remove('on');
-    showToast('Запрос на перенос отправлен менеджеру');
-    await loadRescheds(); if(plannerCur==='mine') renderMine();
-  }catch(e){ $('rsErr').textContent=e.message||String(e); }
-};
-
-async function reschedDecide(rid,ok){
-  // promptDialog отдаёт объект по ключам полей и null при отмене.
-  let note='';
-  if(!ok){
-    const res=await promptDialog('Отклонить перенос',[{key:'note',label:'Причина (можно пусто)',type:'textarea'}],{okText:'Отклонить'});
-    if(res===null) return;              // передумал — ничего не делаем
-    note=(res.note||'').trim();
-  }
-  try{
-    const { data, error }=await sb.rpc('trip_reschedule_decide',{p_req:rid,p_ok:ok,p_note:note||''});
-    if(error) throw error;
-    if(data==='already_decided'){ notify('Решение уже принято — обнови страницу.','err'); }
-    else showToast(ok?'Перенос утверждён':'Перенос отклонён');
-    await loadAll(); await loadRescheds();
-    if(plannerCur==='mine') renderMine(); else renderTripsView();
-  }catch(e){ notify('Ошибка: '+(e.message||e),'err'); }
-}
-
-async function reschedCancel(rid){
-  try{
-    const { error }=await sb.rpc('trip_reschedule_cancel',{p_req:rid});
-    if(error) throw error;
-    showToast('Просьба отозвана');
-    await loadRescheds(); if(plannerCur==='mine') renderMine();
-  }catch(e){ notify('Ошибка: '+(e.message||e),'err'); }
-}
-
-// Плашка висящего переноса в карточке выезда.
-function reschedBanner(t){
-  const r=reschedByTrip[t.id]; if(!r) return '';
-  const who=(r.profiles&&r.profiles.full_name)?r.profiles.full_name:'инженер';
-  const dates=esc(r.new_from)+((r.new_to&&r.new_to!==r.new_from)?(' — '+esc(r.new_to)):'');
-  let h='<div class="ds" style="border-left:3px solid var(--accent);padding-left: var(--sp-3);margin-top: var(--sp-3)">'+
-        '<b>⏳ Просьба перенести на '+dates+'</b>'+
-        (r.reason?('<br><span style="color:var(--ink-dim)">'+esc(r.reason)+'</span>'):'')+
-        '<br><span class="hint" style="margin: 0">'+esc(who)+'</span>';
-  if(canWriteTrip()){
-    h+='<div class="row" style="margin-top: var(--sp-3)"><button class="btn sm amber" data-rok="'+r.id+'">Утвердить</button>'+
-       '<button class="btn sm ghost" data-rno="'+r.id+'">Отклонить</button></div>';
-  } else {
-    h+='<div class="row" style="margin-top: var(--sp-3)"><button class="btn sm ghost" data-rcancel="'+r.id+'">Отозвать</button></div>';
-  }
-  return h+'</div>';
-}
+// Delegated to ./app/reschedule-modal.js
+const rescheduleUI=createRescheduleUI({
+  db:()=>sb,$,esc,byTrip:()=>reschedByTrip,setByTrip:m=>{reschedByTrip=m;},
+  getTrip,canWriteTrip,tripEditId:()=>tripEditId,openTrip,openTripPlanFields,
+  loadFail,notify,showToast,promptDialog,loadAll,
+  onAfterEngineerMutation:()=>{if(plannerCur==='mine')renderMine();},
+  onAfterDecision:()=>{if(plannerCur==='mine')renderMine();else renderTripsView();}
+});
+rescheduleUI.bind();
+const loadRescheds=()=>rescheduleUI.load();
+const openReschedModal=tid=>rescheduleUI.open(tid);
+const reschedDecide=(rid,ok)=>rescheduleUI.decide(rid,ok);
+const reschedCancel=rid=>rescheduleUI.cancel(rid);
+const reschedBanner=t=>rescheduleUI.banner(t);
 
 // ---------- стоянки -> факт-часы ----------
 // Факт-часы кэшируем на клиенте, а не храним в trips: единственный источник
@@ -7416,37 +6383,13 @@ async function snapTripStatus(id,st){
   await snapSet('mine',s.val,s.at);
 }
 
-// ---------- модалка «сегодня выезд» ----------
-// Пуша пока нет (этап 5), поэтому ловим момент открытия приложения.
-// Инженер всё равно его открывает, чтобы работать.
-let todayShown=false;
-async function checkTodayTrip(){
-  if(todayShown) return; 
-  try{
-    const today=todayISO();
-    let q=sb.from('trips').select('*, vehicles(name,plate)').is('deleted_at',null)
-      .in('status',['planned','assigned']).lte('date_from',today);
-    // Multiple assignees are filtered after loading; legacy lead_engineer remains supported.
-    const { data }=await q.order('date_from');
-    const list=(data||[]).filter(t=>((t.date_to||t.date_from)>=today || t.date_from<=today)&& (canWriteTrip(t)||assignedTo(t,session.user.id,'lead_engineer')));
-    if(!list.length) return;
-    todayShown=true;
-
-    const t=list[0];
-    const veh=t.vehicles?(t.vehicles.name+(t.vehicles.plate?(' · '+t.vehicles.plate):'')):(t.vehicle_label||'машина не назначена');
-    const late=t.date_from<today;
-    $('todayTitle').textContent=late?'Выезд просрочен':'Сегодня выезд';
-    let h='<div class="meta">'+esc(tripPeriod(t.date_from,t.date_to))+' · '+esc(veh)+'</div>';
-    if(late) h+='<div class="ds" style="color:var(--red)">Дата выезда уже прошла, а он так и не начат.</div>';
-    if(list.length>1) h+='<div class="hint">И ещё '+(list.length-1)+' — остальные в «Моём дне».</div>';
-    h+='<div class="row" style="margin-top: var(--sp-4)"><button class="btn amber grow" id="todayStart">▶ Начать выезд</button><button class="btn grow" id="todayResched">📅 Перенести</button></div>';
-    $('todayBody').innerHTML=h;
-    $('todayStart').onclick=async ()=>{ $('todayOverlay').classList.remove('on'); await tripAction(t.id,'start'); };
-    $('todayResched').onclick=()=>{ $('todayOverlay').classList.remove('on'); openReschedModal(t.id); };
-    $('todayOverlay').classList.add('on');
-  }catch(e){}
-}
-if($('todayLater')) $('todayLater').onclick=()=>$('todayOverlay').classList.remove('on');
+// ---------- модалка «сегодня выезд» (delegated to ./app/today-trip-modal.js) ----------
+const todayTripModal=createTodayTripModal({
+  db:()=>sb,$,esc,todayISO,userId:()=>session?.user?.id,
+  canWriteTrip,assignedTo,tripPeriod,tripAction,openReschedModal
+});
+todayTripModal.bind();
+const checkTodayTrip=()=>todayTripModal.check();
 
 // ---------- факт-трек на карте ----------
 // Факт-трек живёт не одним слоем, а пятью: иначе их нельзя включать и
@@ -7464,7 +6407,7 @@ let stayBindMap=null;
 function factClear(){
   FACT_LAYERS.forEach(k=>factG[k].clearLayers());
   factTripId=null; factTrip=null; factRaw=[]; factLast=null;
-  try{ renderMapPanel(); }catch(e){}
+  try{ renderMapPanel(); }catch(e){ console.warn('factClear renderMapPanel:',e); }
 }
 
 function stayBindIcon(stay,index){
@@ -8790,7 +7733,7 @@ if($('vehBtn')) $('vehBtn').onclick=()=>{
 // ---------- map route planner ----------
 // Tasks of the trip whose route is being edited on the map: [{id,number,title,status,clientId,jobId,hours}].
 let plannerOrders=null, plannerOrdersInitial=[];
-let rStops=[], rLegStops=[], rStart=null, rRoute={km:0,driveH:0,geometry:null,legs:[]}, rVariants=[], rVarSel=0, bufferKm=0, isoMin=0, places=[], plannerTripId=null, plannerTripRevision=0, baseMode='start', baseAfter=null, endDeclined=false, rBusy=false;
+let rStops=[], rLegStops=[], rStart=null, rRoute={km:0,driveH:0,geometry:null,legs:[]}, rVariants=[], rVarSel=0, bufferKm=0, isoMin=0, places=[], plannerTripId=null, plannerTripRevision=0, endDeclined=false, rBusy=false;
 async function loadPlaces(){ places=clients.filter(c=>c.is_base); }
 let plannerRouteTrip=null,plannerRemainingRoute=null,plannerRouteDirty=false,routeEditRevision=0,rSavingPlan=false;
 function routeStopsAll(){ return (rStart?[{...rStart,type:'start',description:rStart.description||''}]:[]).concat(rStops); }
@@ -9023,482 +7966,84 @@ $('rWpAdd').onclick=async ()=>{ const q=$('rWp').value.trim(); const box=$('rWpR
   try{ const data=await geoSearch(q,5); if(!data.length){ box.innerHTML='<div class="hint">Не найдено.</div>'; return; } box.innerHTML='';
     data.forEach(it=>{ const d=document.createElement('button');d.type='button'; d.className='pt geo-result'; d.innerHTML='<div class="nm" style="font-size: var(--fs-3);font-weight:500">'+esc(it.display_name)+'</div>'; d.onclick=()=>{ rStops.push({type:'wp',name:it.display_name.split(',')[0],lat:+it.lat,lng:+it.lon}); $('rWp').value=''; box.innerHTML=''; renderRoutePanel(); resetBuilt(); }; box.appendChild(d); }); }catch(e){ box.innerHTML='<div class="err">'+esc(e.message||'Ошибка геокодера.')+'</div>'; } };
 $('rClear').onclick=()=>{ rStops=[]; rStart=null; endDeclined=false; $('rBuf').value=0; bufferKm=0; $('rBufVal').textContent='0 км'; $('rIso').value=0; isoMin=0; $('rIsoVal').textContent='0 мин'; tripLayer.clearLayers(); renderRoutePanel(); resetBuilt();if(!plannerTripId)plannerRouteDirty=false; };
-function openBasePicker(mode,after){ baseMode=mode; baseAfter=after||null; $('baseTitle').textContent=(mode==='start'?'Старт — депо':'Финиш — депо'); $('baseSub').textContent=(mode==='start'?'Выбери депо старта или создай новое. «Не нужно» — стартом станет первая точка маршрута.':'Выбери депо для финиша или откажись.'); renderBaseList(); $('baseNew').value=''; $('baseNewRes').innerHTML=''; $('baseOverlay').classList.add('on'); }
-function renderBaseList(){ const box=$('baseList'); box.innerHTML=places.length?'':'<div class="hint">Депо пока нет. Создай новое ниже.</div>';
-  places.forEach(p=>{ const d=document.createElement('div'); d.className='pt'; const cars=depotCars(p.id).filter(x=>x.depot_state==='inside');
-    const names=cars.map(r=>{ const v=vehicles.find(x=>x.id===r.vehicle_id); return v?(v.name+(v.plate?' · '+v.plate:'')):'Машина'; });
-    d.innerHTML='<div style="display:flex;gap: var(--sp-3);align-items:center"><span class="grow" style="cursor:pointer" data-bpick="'+p.id+'"><b>'+esc(p.name)+'</b>'+(p.description?'<div class="hint" style="margin: 0">'+esc(p.description)+'</div>':'')+'<div class="hint" style="margin: var(--sp-1) 0 0">'+cars.length+' '+plural(cars.length,'машина','машины','машин')+(names.length?' · '+esc(names.join(', ')):'')+'</div></span><button class="btn sm ghost" data-bedit="'+p.id+'">Редактировать</button></div>'; box.appendChild(d); });
-  box.querySelectorAll('[data-bpick]').forEach(el=>el.onclick=()=>{ const p=places.find(x=>x.id==el.dataset.bpick); if(p) chooseBase(p); });
-  box.querySelectorAll('[data-bedit]').forEach(b=>b.onclick=async ()=>{ const p=places.find(x=>x.id==b.dataset.bedit); if(!p) return; const r=await promptDialog('Депо',[{key:'name',label:'Название',value:p.name},{key:'desc',label:'Описание',value:p.description||'',type:'textarea'}]); if(!r) return; const {error}=await sb.from('clients').update({name:((r.name||'').trim()||p.name),description:(r.desc||'').trim()}).eq('id',p.id); if(error){ notify(error.message,'err'); return; } await loadAll(); renderBaseList(); }); }
-function chooseBase(p){ const o={name:p.name,lat:p.lat,lng:p.lng,placeId:p.id,description:p.description||''}; if(baseMode==='start'){ rStart=o; } else { rStops.push(Object.assign({type:'place'},o)); } $('baseOverlay').classList.remove('on'); renderRoutePanel(); resetBuilt(); const a=baseAfter; baseAfter=null; if(typeof a==='function') a(true); }
-$('baseSkip').onclick=()=>{ if(baseMode==='end') endDeclined=true; $('baseOverlay').classList.remove('on'); const a=baseAfter; baseAfter=null; if(typeof a==='function') a(false); };
-let baseNewHits=[];
-function baseNewReset(){ baseNewHits=[]; $('baseNewPick').hidden=true; $('baseNewList').innerHTML=''; $('baseNewSave').hidden=true; }
-$('baseNew').addEventListener('input',baseNewReset);
-$('baseNew').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); $('baseNewAdd').click(); } });
-$('baseNewAdd').onclick=async ()=>{ const q=$('baseNew').value.trim(); baseNewReset(); if(!q){ $('baseNewRes').innerHTML='<div class="hint">Укажи адрес для поиска координат.</div>'; return; } $('baseNewAdd').disabled=true; $('baseNewRes').innerHTML='<div class="hint">Ищу…</div>';
-  try{ const data=await geoSearch(q,5); if(!data.length){ $('baseNewRes').innerHTML='<div class="hint">Адрес не найден. Уточните город или улицу.</div>'; return; }
-    $('baseNewRes').innerHTML=''; baseNewHits=data.map(it=>({name:it.display_name,lat:+it.lat,lng:+it.lon}));
-    const first=baseNewHits[0];
-    $('baseNewList').innerHTML=baseNewHits.map((h,i)=>{ const km=i?haversineKm(first,h):0; return '<label class="base-pick-row"><input type="radio" name="baseNewHit" value="'+i+'"'+(i?'':' checked')+'><span>'+esc(h.name)+(i&&km>=1?'<small>'+Math.round(km)+' км от первого</small>':'')+'</span></label>'; }).join('');
-    $('baseNewPick').hidden=false; $('baseNewSave').hidden=false;
-    if(!$('baseNewName').value.trim()) $('baseNewName').placeholder='название: '+first.name.split(',')[0];
-  }catch(e){ $('baseNewRes').innerHTML='<div class="err">Ошибка: '+esc(e.message||e)+'</div>'; } finally{ $('baseNewAdd').disabled=false; } };
-$('baseNewSave').onclick=async ()=>{ const pick=document.querySelector('input[name="baseNewHit"]:checked'); const it=baseNewHits[+(pick?.value??-1)]; if(!it) return;
-  const nm=$('baseNewName').value.trim()||it.name.split(',')[0]; const ds=$('baseNewDesc').value.trim();
-  $('baseNewSave').disabled=true;
-  try{ const ins=await sb.from('clients').insert({name:nm,description:ds,lat:it.lat,lng:it.lng,address:it.name,is_base:true,color:'#27d3c4'}).select().single(); if(ins.error){ $('baseNewRes').innerHTML='<div class="err">'+esc(ins.error.message)+'</div>'; return; }
-    $('baseNew').value='';$('baseNewName').value='';$('baseNewDesc').value=''; baseNewReset(); await loadAll(); chooseBase(ins.data); }
-  finally{ $('baseNewSave').disabled=false; } };
+// Delegated to ./app/base-picker.js
+const basePicker=createBasePicker({
+  db:()=>sb,$,esc,places:()=>places,vehicles:()=>vehicles,depotCars,plural,
+  promptDialog,notify,loadAll,geoSearch,haversineKm,
+  setStart:o=>{rStart=o;},
+  pushPlaceStop:s=>{rStops.push(s);},
+  setEndDeclined:v=>{endDeclined=v;},
+  renderRoutePanel,resetBuilt
+});
+basePicker.bind();
+const openBasePicker=(mode,after)=>basePicker.open(mode,after);
 $('rBuild').onclick=()=>{ const stops=routeStopsAll(); if(stops.length<2){ $('rStatus').textContent='Нужно минимум 2 точки.'; return; } if(orsKeyMissing()){ orsMissing($('rStatus')); return; }
   // Одна кнопка на два пути: с включённым чипом она сперва подбирает
   // порядок, потом строит (optimizeOrder сам вызывает doBuildRoute).
   if(optOn) optimizeOrder(); else doBuildRoute(); };
-async function avoidMatrix(pts,onProg){ await ensureTurf();
-  const n=pts.length, ap=avoidPolygons(), pref=$('rPref').value;
-  const M=Array.from({length:n},()=>new Array(n).fill(0)); let done=0, total=n*(n-1)/2;
-  for(let i=0;i<n;i++) for(let j=i+1;j<n;j++){
-    let d=0;
-    // Без зон объезда options не отправляем — с avoid_polygons:null
-    // ORS отвечает внутренней ошибкой 2099.
-    const pr=[[pts[i].lng,pts[i].lat],[pts[j].lng,pts[j].lat]];
-    try{ const gj=await orsPost(ORS_DIR, ap?{coordinates:pr,preference:pref,options:{avoid_polygons:ap}}:{coordinates:pr,preference:pref});
-      const f=(gj.features||[])[0]; d=+(((f&&f.properties&&f.properties.summary)||{}).distance)||0; }
-    catch(e){ if(!isAvoidLimit(e.raw)) throw e;
-      const gj=await orsPost(ORS_DIR,{coordinates:[[pts[i].lng,pts[i].lat],[pts[j].lng,pts[j].lat]],preference:pref});
-      d=+(((((gj.features||[])[0])||{}).properties||{}).summary||{}).distance||0; }
-    M[i][j]=M[j][i]=d; done++; if(onProg) onProg(done,total); }
-  return M; }
+// ---------- ORS client, leg stitching & payer road-km (delegated to ./app/ors-routing.js) ----------
+let orsProgress=null;
+const orsRouting=createOrsRouting({
+  orsProxy:()=>appSettings.ors_proxy,
+  supabaseUrl:()=>loadCfg().url,
+  accessToken:()=>(session&&session.access_token)||'',
+  requestRouteProxy,
+  getProgress:()=>orsProgress,
+  setProgress:fn=>{orsProgress=fn;},
+  kmBetween,avoidHits,ensureTurf,orsKeyMissing,
+  routeStart:()=>rStart||tripStart,
+  routePref:()=>($('rPref')&&$('rPref').value)||'recommended',
+  avoidPolygons,
+  viaStops:()=>(rStops||[]).filter(s=>s.type==='place'||s.type==='wp'),
+  jobRoadPayer,jobPoint,
+  plannerRoute:()=>rRoute,
+  tripRoute:()=>tripRoute,
+  notify
+});
+const orsPost=(url,body)=>orsRouting.post(url,body);
+const legWithAvoid=(a,b,pref,ap,prog)=>orsRouting.legWithAvoid(a,b,pref,ap,prog);
+const computeRoadKmByPayer=(linkedJobs,mainJobId,prog)=>orsRouting.computeRoadKmByPayer(linkedJobs,mainJobId,prog);
 
-async function optimizeOrder(){ if(rBusy) return; if(orsKeyMissing()){ orsMissing($('rStatus')); return; }
-  try{ await ensureTurf(); }catch(e){ $('rStatus').innerHTML='<span class="err">'+esc(e.message)+'</span>'; return; }
-  const visits=[]; rStops.forEach((s,i)=>{ if(s.type!=='place') visits.push({i,lng:s.lng,lat:s.lat}); });
-  if(visits.length<2){ $('rStatus').textContent='Нужно минимум 2 точки выезда для оптимизации.'; return; }
-  let startCoord, fixedStartIdx=null, jobsSrc=visits.slice();
-  if(rStart){ startCoord=[rStart.lng,rStart.lat]; } else { fixedStartIdx=visits[0].i; startCoord=[visits[0].lng,visits[0].lat]; jobsSrc=visits.slice(1); }
-  if(!jobsSrc.length){ $('rStatus').textContent='Нечего оптимизировать.'; return; }
-  const placeStops=rStops.filter(s=>s.type==='place'); const endBase=placeStops.length?placeStops[placeStops.length-1]:null;
-  const endCoord=endBase?[endBase.lng,endBase.lat]:(rStart?[rStart.lng,rStart.lat]:null);
-  const veh={id:1,profile:'driving-car',start:startCoord}; if(endCoord) veh.end=endCoord;
-  const body={jobs:jobsSrc.map(o=>({id:o.i,location:[o.lng,o.lat]})),vehicles:[veh]};
-  const ap=avoidPolygons();
-  if(ap){ const pts=[{lat:startCoord[1],lng:startCoord[0]}].concat(jobsSrc.map(o=>({lat:o.lat,lng:o.lng})));
-    let endIdx=null; if(endBase){ pts.push({lat:endBase.lat,lng:endBase.lng}); endIdx=pts.length-1; }
-    const pairs=pts.length*(pts.length-1)/2;
-    if(pairs>28){ $('rStatus').innerHTML='<span class="err">Точек многовато ('+pts.length+') для оптимизации с объездами: понадобилось бы '+pairs+' запросов к ORS. Убери часть точек или оптимизируй без объездов.</span>'; return; }
-    rBusy=true; $('rBuild').disabled=true;
-    try{ $('rStatus').textContent='Считаю расстояния с учётом объездов…';
-      const M=await avoidMatrix(pts,(d,t)=>{ $('rStatus').textContent='Считаю расстояния с учётом объездов… '+d+'/'+t; });
-      const res=tspOrder(M,endIdx);
-      const orderedVisit=res.order.slice(1).filter(i=>i!==endIdx).map(i=>rStops[jobsSrc[i-1].i]).filter(Boolean);
-      const fixedStart=(fixedStartIdx!=null)?rStops[fixedStartIdx]:null;
-      rStops=[].concat(fixedStart?[fixedStart]:[], orderedVisit, placeStops); renderRoutePanel(); resetBuilt();
-      $('rStatus').textContent='Порядок оптимизирован с учётом объездов (~'+(res.len/1000).toFixed(0)+' км), строю маршрут…';
-      rBusy=false; updateRouteActions(); await doBuildRoute(); return;
-    }catch(e){ $('rStatus').innerHTML='<span class="err">Ошибка оптимизации: '+esc(e.message||e)+'</span>'; return; }
-    finally{ rBusy=false; updateRouteActions(); } }
-  $('rStatus').textContent='Оптимизирую порядок…'; rBusy=true; $('rBuild').disabled=true;
-  try{ const data=await orsPost('https://api.openrouteservice.org/optimization',body); const route=data.routes&&data.routes[0]; if(!route) throw new Error('оптимизатор не нашёл решения');
-    const orderIds=route.steps.filter(st=>st.type==='job').map(st=>st.job); const orderedVisit=orderIds.map(id=>rStops[id]).filter(Boolean); const fixedStart=(fixedStartIdx!=null)?rStops[fixedStartIdx]:null;
-    rStops=[].concat(fixedStart?[fixedStart]:[], orderedVisit, placeStops); renderRoutePanel(); resetBuilt(); $('rStatus').textContent='Порядок оптимизирован, строю маршрут…';
-    rBusy=false; updateRouteActions(); await doBuildRoute(); return;
-  }catch(e){ $('rStatus').innerHTML='<span class="err">Ошибка оптимизации: '+esc(e.message||e)+'</span>'; } finally{ rBusy=false; updateRouteActions(); } }
+// ---------- route corridor & nearby work (delegated to ./app/route-corridor.js) ----------
+const routeCorridor=createRouteCorridor({
+  $,esc,leaflet:()=>L,turf:()=>typeof turf!=='undefined'?turf:null,
+  bufferLayer:()=>bufferLayer,themeAccent:()=>theme.accent,ringColor,
+  routeGeometry:()=>rRoute&&rRoute.geometry,
+  getBufferKm:()=>bufferKm,setBufferKm:v=>{bufferKm=v;},
+  getIsoMin:()=>isoMin,setIsoMin:v=>{isoMin=v;},
+  routeEditRevision:()=>routeEditRevision,
+  routeStopsAll,stopClientId,routeHasClient,
+  clients:()=>clients,eqByClient:()=>eqByClient,
+  plannerOrders:()=>plannerOrders,mapWork:()=>mapWork,mapTasks:()=>mapTasks,
+  canWrite,ensureTurf,orsKeyMissing,orsMissing,orsPost,
+  eqAlert,urgencyRank,urgBadge,hoursText,requestLabel,plural,
+  addClientToRoute:cid=>window.addClientToRoute(cid),
+  addEquipToRoute:(cid,eid)=>window.addEquipToRoute(cid,eid),
+  pushClientStop,addPlannerOrder,renderRoutePanel,resetBuilt,
+  seedRequestTask,newJobForClient,showToast
+});
+routeCorridor.bind();
+const renderNearby=()=>routeCorridor.renderNearby();
 
-function avoidHits(stops){ const zs=activeAvoidZones(); if(!zs.length||typeof turf==='undefined') return []; const out=[];
-  stops.forEach(s=>{ zs.forEach(z=>{ try{ if(turf.distance([z.lng,z.lat],[s.lng,s.lat],{units:'kilometers'})*1000<=(z.r||150)) out.push(s.name||'точка'); }catch(e){} }); }); return [...new Set(out)]; }
-function avoidAreaKm2(){ return activeAvoidZones().reduce((a,z)=>a+Math.PI*Math.pow((z.r||150)/1000,2),0); }
-function orsErrMsg(status,t){ let msg=t; try{ const j=JSON.parse(t); if(j&&j.error) msg=(typeof j.error==='string')?j.error:(j.error.message||JSON.stringify(j.error)); }catch(e){}
-  msg=String(msg||'').slice(0,180);
-  if(status===429) return 'превышен лимит запросов ORS (на бесплатном ключе ~40 в минуту). Подожди минуту и повтори.';
-  // 401/403 приходят от НАШЕГО прокси, а не от ORS: он проверяет сессию через
-  // is_staff() и отказывает неактивным. Его текст точнее любого нашего домысла,
-  // поэтому показываем сообщение прокси, а не гадаем про ключ.
-  if(status===401||status===403) return msg || ('доступ к маршрутизации закрыт ('+status+').');
-  if(isAvoidLimit(t)) return 'ORS не применяет объезды к маршрутам длиннее 150 км (лимит бесплатного сервера).';
-  if(/routable|could not be found|not found/i.test(msg)) return 'ORS не смог привязать точку к дороге. Обычно причина — точка далеко от дорог или попала в зону объезда. ('+msg+')';
-  if(/no route|route could not/i.test(msg)) return 'маршрут не найден — возможно, зоны объезда перекрыли единственную дорогу. ('+msg+')';
-  if(/polygon|avoid/i.test(msg)) return 'сервер отклонил зоны объезда: '+msg;
-  return 'ORS '+status+': '+msg; }
-function isAvoidLimit(raw){ const s=String(raw||''); return /avoid areas/i.test(s)&&/must not be greater/i.test(s); }
-// Лимит бесплатного ключа ORS — около 40 запросов в минуту. Матрица объездов
-// и километраж по плательщикам легко дают несколько десятков подряд, и раньше
-// это упиралось в 429 на середине: сообщение показывалось, а посчитанное
-// терялось целиком. Теперь запросы сами притормаживают, не доходя до отказа.
-const ORS_MAX_PER_MIN=35;            // с запасом от 40
-let orsReqCount=0;                   // счётчик для показа прогресса
-let orsProgress=null;                // куда писать «ждём» во время долгих операций
-const _orsCalls=[];
-async function orsThrottle(){
-  for(;;){
-    const t=Date.now();
-    while(_orsCalls.length && t-_orsCalls[0]>60000) _orsCalls.shift();
-    if(_orsCalls.length<ORS_MAX_PER_MIN){ _orsCalls.push(t); return; }
-    const wait=Math.max(250, 60000-(t-_orsCalls[0])+50);
-    if(orsProgress) orsProgress('ORS разрешает 40 запросов в минуту — продолжу через '+Math.ceil(wait/1000)+' с');
-    await new Promise(r=>setTimeout(r,Math.min(wait,5000)));
-  }
-}
-
-async function orsPost(url,body){ const px=(appSettings.ors_proxy||'').trim(); let r;
-  await orsThrottle(); orsReqCount++;
-  // Прямой режим убран: ключ ORS живёт только в секрете Edge Function.
-  if(!px) throw new Error('Маршрутизация не настроена: не задан адрес прокси ORS в настройках.');
-  if(px){ const path=url.replace('https://api.openrouteservice.org/',''); const tok=(session&&session.access_token)||'';
-    r=await requestRouteProxy(px,loadCfg().url,tok,{path,body}); }
-  if(r.ok) return await r.json();
-  let t=''; try{ t=await r.text(); }catch(e){}
-  // Причина отказа ORS лежит в теле ответа. Без вывода в консоль виден только
-  // голый «400», а понять, что именно не так (лимит координат, слишком сложные
-  // зоны объезда, точка вне дорожной сети), невозможно.
-  console.error('ORS '+r.status+' на '+url.replace('https://api.openrouteservice.org/','')
-    +' · координат: '+((body&&body.coordinates&&body.coordinates.length)||0)
-    +' · зоны объезда: '+((body&&body.options&&body.options.avoid_polygons)?'да':'нет')
-    +'\n'+t.slice(0,600));
-  const err=new Error(orsErrMsg(r.status,t)); err.raw=t; err.status=r.status; throw err; }
-const ORS_DIR='https://api.openrouteservice.org/v2/directions/driving-car/geojson';
-// ── Плечи маршрута ──────────────────────────────────────────────────────
-//
-// ORS отдаёт их сам: в ответе на ОДИН запрос с несколькими точками лежит
-// properties.segments — по отрезку на каждую пару соседних точек, с
-// расстоянием и временем. Отдельных запросов это не стоит ни одного.
-//
-// Плечи нужны графику: чтобы разложить выезд по дням, мало общего времени
-// дороги — надо знать, сколько ехать ДО точки и сколько обратно. Общее
-// время делится пополам только у выезда в одну точку; у выезда депо → А →
-// Б → депо половина — это выдумка.
-// Плечи кладутся в снимок расчёта: там уже лежат общий километраж и общее
-// время дороги, и плечи — их разбивка. Отдельная колонка потребовала бы
-// миграции ради того же самого.
-function withLegs(e,legs){ return Object.assign({},e,{legs:(legs||[]).map(l=>({km:+(+l.km).toFixed(2),h:+(+l.h).toFixed(3),a:l.a||'',b:l.b||''}))}); }
-function legsOf(f){
-  // Маршрут, собранный из участков, кладёт готовые плечи сам: там дроблёное
-  // плечо — это несколько segments, а плечо графику нужно одно, между точками.
-  const own=(f&&f.properties&&f.properties.dlLegs)||null;
-  if(own&&own.length) return own.map(l=>({km:+l.km||0,h:+l.h||0}));
-  const segs=(f&&f.properties&&f.properties.segments)||null;
-  if(segs&&segs.length) return segs.map(g=>({km:(+g.distance||0)/1000,h:(+g.duration||0)/3600}));
-  const sm=(f&&f.properties&&f.properties.summary)||null;
-  return sm?[{km:(+sm.distance||0)/1000,h:(+sm.duration||0)/3600}]:[];
-}
-function sumLeg(f){ const sm=(f&&f.properties&&f.properties.summary)||{}; return {km:(+sm.distance||0)/1000,h:(+sm.duration||0)/3600}; }
-// Плечо привязывается к точкам, а не к порядковому номеру: между построением
-// и сохранением список точек может измениться (совпадающие подряд отбрасываются
-// при построении), и график, читающий плечи по индексу, свяжет дорогу не с той
-// заявкой. Ключ точки — координаты с той же точностью, что и везде в проекте.
-function ptKey(p){ return p&&p.lat!=null&&p.lng!=null?((+p.lat).toFixed(5)+','+(+p.lng).toFixed(5)):''; }
-function pairLegs(legs,stops){ return (legs||[]).map((l,i)=>Object.assign({},l,{a:ptKey(stops&&stops[i]),b:ptKey(stops&&stops[i+1])})); }
-function mergeFeatures(fs){ let line=[],dist=0,dur=0,segs=[];
-  fs.forEach((f,i)=>{ const sm=(f.properties&&f.properties.summary)||{}; dist+=(+sm.distance||0); dur+=(+sm.duration||0);
-    // Склейка идёт по плечам, а не по итогам: маршрут, построенный
-    // по участкам (когда объезды не влезли в один запрос), обязан
-    // отдать те же плечи, что и построенный целиком.
-    const ss=(f.properties&&f.properties.segments)||null;
-    if(ss&&ss.length) segs=segs.concat(ss); else segs.push({distance:+sm.distance||0,duration:+sm.duration||0});
-    const c=(f.geometry&&f.geometry.coordinates)||[]; line=line.concat(i?c.slice(1):c); });
-  return {type:'Feature',properties:{summary:{distance:dist,duration:dur},segments:segs},geometry:{type:'LineString',coordinates:line}}; }
-// Расставляем промежуточные точки по РЕАЛЬНОЙ линии дороги через каждые chunkKm.
-// Точку, попавшую внутрь зоны объезда, пропускаем и идём дальше по линии —
-// иначе ORS не сможет к ней подъехать.
-function sampleVias(line,chunkKm){ const vias=[]; let acc=0;
-  for(let i=1;i<line.length;i++){
-    acc+=kmBetween({lng:line[i-1][0],lat:line[i-1][1]},{lng:line[i][0],lat:line[i][1]});
-    if(acc>=chunkKm){ const p={lat:line[i][1],lng:line[i][0],name:'отрезок'};
-      if(!avoidHits([p]).length){ vias.push(p); acc=0; } } }
-  // если последняя точка вплотную к финишу — она бесполезна
-  if(vias.length){ const last=vias[vias.length-1], end={lat:line[line.length-1][1],lng:line[line.length-1][0]};
-    if(kmBetween(last,end)<15) vias.pop(); }
-  return vias; }
-async function legWithAvoid(a,b,pref,ap,prog){ const pair=[[a.lng,a.lat],[b.lng,b.lat]];
-  // Зон объезда нет → options вообще не отправляем. Раньше уходило
-  // options:{avoid_polygons:null}, и ORS падал с внутренней ошибкой 2099:
-  // параметр обхода присутствует, а значения нет. Так же строит маршрут
-  // и doBuildRoute — там тело собирается без options, когда ap пустой.
-  const bodyOf=coords=>ap?{coordinates:coords,preference:pref,options:{avoid_polygons:ap}}
-                        :{coordinates:coords,preference:pref};
-  try{ const gj=await orsPost(ORS_DIR,bodyOf(pair));
-    const f=(gj.features||[])[0]; if(!f) throw new Error('ORS вернул пустой участок.'); return {feature:f}; }
-  catch(e){ if(!isAvoidLimit(e.raw)) throw e; }
-  // плечо длиннее 150 км: берём геометрию дороги и дробим её на отрезки
-  if(prog) prog('Плечо «'+(a.name||'?')+' → '+(b.name||'?')+'» длиннее 150 км — дроблю на отрезки…');
-  const plain=await orsPost(ORS_DIR,{coordinates:pair,preference:pref});
-  const pf=(plain.features||[])[0]; const line=(pf&&pf.geometry&&pf.geometry.coordinates)||[];
-  const vias=sampleVias(line,100);
-  if(!vias.length) return {feature:pf,noAvoid:true};
-  const pts=[a].concat(vias,[b]); const parts=[]; let noAvoid=false;
-  for(let i=0;i<pts.length-1;i++){ const p=[[pts[i].lng,pts[i].lat],[pts[i+1].lng,pts[i+1].lat]];
-    let f=null;
-    try{ const gj=await orsPost(ORS_DIR,bodyOf(p)); f=(gj.features||[])[0]; }
-    catch(e){ if(!isAvoidLimit(e.raw)) throw e; const gj=await orsPost(ORS_DIR,{coordinates:p,preference:pref}); f=(gj.features||[])[0]; noAvoid=true; }
-    if(!f||!f.geometry) throw new Error('ORS вернул пустой отрезок.'); parts.push(f); if(prog) prog('Дроблю плечо на отрезки… '+(i+1)+'/'+(pts.length-1)); }
-  return {feature:mergeFeatures(parts),noAvoid,split:pts.length-1}; }
-
-// ── Километраж по плательщикам по РЕАЛЬНЫМ маршрутам ────────────────────────
-// Считается один раз при построении/сохранении маршрута и кладётся в
-// trips.road_km_by_payer. Экономика потом читает готовое, поэтому расчёт
-// денег остаётся мгновенным и не ходит в сеть.
-//
-// Две схемы (SPEC-road-km.md):
-//   circuit  — основная заявка не отмечена: каждому плательщику свой круг
-//              Депо → его точки → Депо по дорогам.
-//   marginal — основная отмечена: её плательщик несёт базу Депо→A→Депо,
-//              остальные платят только крюк Депо→X→A→Депо минус база.
-//
-// Промежуточные точки (place/wp) экономической строки не имеют, но входят
-// в геометрию каждого круга — они обслуживают всю поездку.
-
-// Длина маршрута через последовательность точек, в километрах.
-//
-// Устойчивость важнее точности: ORS иногда отдаёт 500 (код 2099 — внутренняя
-// ошибка сервера) на вполне корректном участке. Раньше один такой участок
-// ронял весь расчёт километража. Теперь сбойный участок заменяется прямой
-// линией, а результат помечается приблизительным — лучше слегка заниженная
-// цифра по одному плечу, чем отсутствие цифры вовсе.
-async function routeKmThrough(pts, pref, ap, prog, stat){
-  if(!pts || pts.length<2) return 0;
-  const valid=p=>p && isFinite(+p.lat) && isFinite(+p.lng)
-    && Math.abs(+p.lat)<=90 && Math.abs(+p.lng)<=180 && !(+p.lat===0 && +p.lng===0);
-  let m=0;
-  for(let i=0;i<pts.length-1;i++){
-    const a=pts[i], b=pts[i+1];
-    if(!valid(a)||!valid(b)){ console.warn('Километраж: пропущен участок с некорректной точкой',a,b); continue; }
-    // Нулевое плечо (точка совпадает со следующей) ORS не переваривает.
-    const straight=kmBetween(a,b,window.turf);
-    if(straight<0.03){ continue; }
-    try{
-      // Код 2099 у ORS — внутренняя ошибка сервера, часто временная.
-      // Пробуем ещё раз с паузой, прежде чем сдаваться на прямую.
-      let r=null;
-      for(let att=0; att<3; att++){
-        try{ r=await legWithAvoid(a,b,pref,ap,prog); break; }
-        catch(err){
-          const transient=(err&&(err.status>=500||/2099/.test(String(err.raw||''))));
-          if(!transient || att===2) throw err;
-          if(prog) prog('ORS не ответил, повтор '+(att+2)+'/3…');
-          await new Promise(res=>setTimeout(res,700*(att+1)));
-        }
-      }
-      const sm=(r.feature&&r.feature.properties&&r.feature.properties.summary)||{};
-      m+=(+sm.distance||0);
-    }catch(e){
-      // Один участок не построился — берём прямую и идём дальше.
-      console.warn('Километраж: участок '+(a.name||'?')+' → '+(b.name||'?')
-        +' не построен ('+((e&&e.message)||e)+'), взята прямая '+straight.toFixed(1)+' км',
-        {from:[a.lat,a.lng],to:[b.lat,b.lng]});
-      m+=straight*1000;
-      if(stat) stat.approx=true;
-    }
-  }
-  return m/1000;
-}
-
-// Промежуточные точки маршрута (не заявки) — их проезжают в любом случае.
-function viaStopsOnly(){
-  return (rStops||[]).filter(s=>s.type==='place'||s.type==='wp');
-}
-
-async function computeRoadKmByPayer(linkedJobs, mainJobId, prog){
-  // Стартовая точка: из планировщика (rStart) либо из открытого выезда
-  // (tripStart). Без неё считать не от чего.
-  const start=rStart||tripStart;
-  if(!start){ console.warn('Километраж: нет стартовой точки (депо) — пропускаю'); return null; }
-  try{ await ensureTurf(); }catch(e){ console.warn('Километраж: turf не загрузился — пропускаю',e); return null; }
-  if(orsKeyMissing()){ console.warn('Километраж: маршрутизация не настроена — пропускаю'); return null; }
-  const pref=($('rPref')&&$('rPref').value)||'recommended';
-  const ap=avoidPolygons();
-  const vias=viaStopsOnly();
-
-  // Группируем заявки по плательщику; заявки без профиля в экономику не идут.
-  const groups={};
-  (linkedJobs||[]).forEach(j=>{
-    const pid=jobRoadPayer(j); if(!pid) return;      // без плательщика — мимо
-    const pt=jobPoint(j); if(!pt) return;
-    (groups[pid]=groups[pid]||[]).push({...pt,name:(j.clients&&j.clients.name)||'точка',job:j});
-  });
-  const payers=Object.keys(groups);
-  if(!payers.length) return null;
-
-  const stat={approx:false};
-  // Счётчик запросов виден человеку: расчёт может занять десятки обращений
-  // к ORS, и без цифры это выглядит как зависшая кнопка.
-  const startedAt=orsReqCount;
-  const say=m=>{ if(prog) prog(m+' (запросов к ORS: '+(orsReqCount-startedAt)+')'); };
-  const prevProgress=orsProgress; orsProgress=m=>{ if(prog) prog(m); };
-  console.info('Километраж: старт',{
-    заявок:(linkedJobs||[]).length,
-    плательщиков:'считаю…',
-    основная:mainJobId||'нет',
-    км_маршрута_планировщик:(rRoute&&rRoute.km)||0,
-    км_маршрута_выезд:(tripRoute&&tripRoute.km)||0,
-    старт_точка:start?[start.lat,start.lng]:null
-  });
-  const out={ mode:'circuit', main_job:null, base_km:null, total_route_km:null,
-              payers:{}, computed_at:new Date().toISOString(), stale:false, approx:false };
-  try{
-    // ── Один плательщик: весь маршрут и есть его круг ─────────────────────
-    // Километраж уже посчитан при построении маршрута (rRoute.km / tripRoute.km),
-    // причём по реальным дорогам. Гонять ORS повторно незачем — это лишние
-    // запросы и лишний риск нарваться на сбой сервиса.
-    const builtKm=(rRoute&&rRoute.km)||(tripRoute&&tripRoute.km)||0;
-    if(payers.length===1 && builtKm>0){
-      const only=payers[0];
-      out.payers[only]={km:Math.round(builtKm*10)/10,kind:'circuit'};
-      out.total_route_km=Math.round(builtKm*10)/10;
-      out.mode='circuit';
-      console.info('Километраж: один плательщик, взят готовый маршрут',out.payers);
-      return out;
-    }
-
-    const mainJob=mainJobId?(linkedJobs||[]).find(j=>j.id===mainJobId):null;
-    const mainPid=mainJob?jobRoadPayer(mainJob):null;
-    const mainPt=mainJob?jobPoint(mainJob):null;
-
-    if(mainJob && mainPid && mainPt){
-      // ── маржинальная схема ────────────────────────────────────────────────
-      out.mode='marginal'; out.main_job=mainJobId;
-      const A={...mainPt,name:'основная'};
-      const base=await routeKmThrough([start,...vias,A,start],pref,ap,prog,stat);
-      out.base_km=Math.round(base*10)/10;
-      out.payers[mainPid]={km:out.base_km,kind:'base'};
-
-      for(const pid of payers){
-        if(pid===mainPid) continue;
-        // Крюк ради этого плательщика: через все его точки, потом к основной.
-        say('Считаю крюк плательщика');
-        const withX=await routeKmThrough([start,...vias,...groups[pid],A,start],pref,ap,prog,stat);
-        // Отсечка нулём: если точка была по пути, скидки за это не бывает.
-        const detour=Math.max(0,withX-base);
-        out.payers[pid]={km:Math.round(detour*10)/10,kind:'detour'};
-      }
-      out.total_route_km=Math.round(base*10)/10;
-    } else {
-      // ── каждому свой круг ─────────────────────────────────────────────────
-      for(const pid of payers){
-        say('Считаю круг плательщика');
-        const km=await routeKmThrough([start,...vias,...groups[pid],start],pref,ap,prog,stat);
-        out.payers[pid]={km:Math.round(km*10)/10,kind:'circuit'};
-      }
-      out.total_route_km=(rRoute&&rRoute.km)?Math.round(rRoute.km*10)/10:null;
-    }
-    console.info('Километраж: посчитано',{режим:out.mode,база:out.base_km,плательщики:out.payers,
-      приблизительно:stat.approx,запросов_к_ORS:orsReqCount-startedAt});
-    out.approx=stat.approx;
-    if(stat.approx) notify('Часть плеч ORS не построил — километраж приблизительный.','warn');
-    return out;
-  }catch(e){
-    // ORS недоступен — не обнуляем, помечаем. Экономика продолжит работать
-    // на прежних числах, а не покажет нули.
-    const why=(e&&(e.message||e.raw||e))+'';
-    console.error('Километраж по плательщикам не пересчитан:',e,'\nСТЕК:',e&&e.stack);
-    notify('Километраж не пересчитан: '+why.slice(0,140),'warn');
-    return null;
-  } finally { orsProgress=prevProgress; }
-}
-
-async function doBuildRoute(){ if(rBusy) return; const stops=dedupeStops(routeStopsAll());
-  if(stops.length<2){ $('rStatus').textContent='Нужно минимум 2 разные точки (совпадающие подряд пропускаются).'; return; }
-  if(orsKeyMissing()){ orsMissing($('rStatus')); return; }
-  // Без turf avoidPolygons вернёт null, и маршрут построится БЕЗ зон объезда,
-  // ничего об этом не сказав. Поэтому ждём явно, а не надеемся на прогрев.
-  try{ await ensureTurf(); }catch(e){ $('rStatus').innerHTML='<span class="err">'+esc(e.message)+'</span>'; return; }
-  const hits=avoidHits(stops); if(hits.length){ $('rStatus').innerHTML='<span class="err">В зоне объезда: '+esc(hits.join(', '))+'. ORS не построит маршрут к точке внутри «кирпича» — уменьши радиус или убери зону.</span>'; return; }
-  rBusy=true; $('rBuild').disabled=true; $('rStatus').textContent='Считаю…';
-  const pref=$('rPref').value; const coords=stops.map(s=>[s.lng,s.lat]); const ap=avoidPolygons(); rLegStops=stops;
-  try{
-    if(!ap){ const body={coordinates:coords,preference:pref}; if(stops.length===2) body.alternative_routes={target_count:3,weight_factor:1.6,share_factor:0.6};
-      const gj=await orsPost(ORS_DIR,body); rVariants=(gj.features||[]).filter(f=>f&&f.geometry); rVarSel=0;
-      if(!rVariants.length) throw new Error('ORS вернул пустой маршрут.'); applyRVariant(); renderRVariants(); return; }
-    try{ const gj=await orsPost(ORS_DIR,{coordinates:coords,preference:pref,options:{avoid_polygons:ap}});
-      rVariants=(gj.features||[]).filter(f=>f&&f.geometry); rVarSel=0;
-      if(!rVariants.length) throw new Error('ORS вернул пустой маршрут.'); applyRVariant(); renderRVariants(); return;
-    }catch(e){ if(!isAvoidLimit(e.raw)) throw e; }
-    $('rStatus').textContent='Маршрут длиннее 150 км — строю по участкам, чтобы объезды работали…';
-    const legs=[], skipped=[]; let splits=0;
-    for(let i=0;i<stops.length-1;i++){
-      const res=await legWithAvoid(stops[i],stops[i+1],pref,ap,m=>{ $('rStatus').textContent=m; });
-      legs.push(res.feature); if(res.split) splits+=res.split;
-      if(res.noAvoid) skipped.push((stops[i].name||'?')+' → '+(stops[i+1].name||'?')); }
-    const merged=mergeFeatures(legs); merged.properties.dlLegs=legs.map(sumLeg);
-    rVariants=[merged]; rVarSel=0; applyRVariant(); renderRVariants();
-    if(skipped.length) $('rStatus').innerHTML+='<div class="hint" style="color:var(--red);margin-top: var(--sp-2)">Объезды не применены: '+esc(skipped.join(' · '))+'</div>';
-    else $('rStatus').innerHTML+='<span class="hint" style="margin: 0"> · по участкам</span>';
-  }catch(e){ $('rStatus').innerHTML='<span class="err">Ошибка: '+esc(e.message||e)+'</span>'; } finally{ rBusy=false; updateRouteActions(); } }
-function applyRVariant(){ const f=rVariants[rVarSel]; if(!f) return; routeEditRevision++;plannerRouteDirty=true; const sum=(f.properties&&f.properties.summary)||{}; rRoute={km:(+sum.distance||0)/1000,driveH:(+sum.duration||0)/3600,geometry:f.geometry,legs:pairLegs(legsOf(f),rLegStops)}; $('rStatus').innerHTML='<span class="ok">'+rRoute.km.toFixed(1)+' км · '+rRoute.driveH.toFixed(1)+' ч</span>'+((appSettings.avoid_zones||[]).length?('<span class="hint" style="margin: 0"> · объезды: '+appSettings.avoid_zones.length+'</span>'):''); drawStops(); rBuildBuffer();  renderNearby(); }
-function renderRVariants(){ const box=$('rVariants'); if(rVariants.length<2){ box.innerHTML=''; return; } box.innerHTML='';
-  rVariants.forEach((f,i)=>{ const sum=(f.properties&&f.properties.summary)||{}; const b=document.createElement('button'); b.className='btn sm'+(i===rVarSel?' amber':''); b.style.cssText='margin: 0 var(--sp-3) var(--sp-3) 0'; b.textContent='№'+(i+1)+' · '+((+sum.distance||0)/1000).toFixed(1)+'км · '+Math.round((+sum.duration||0)/60)+'мин'; b.onclick=()=>{ rVarSel=i; applyRVariant(); renderRVariants(); }; box.appendChild(b); }); }
-$('corDist').onclick=()=>{ $('corDist').classList.add('on'); $('corTime').classList.remove('on'); $('corDistBox').style.display=''; $('corTimeBox').style.display='none'; bufferLayer.clearLayers(); $('rCorridor').innerHTML=''; rBuildBuffer(); };
-$('corTime').onclick=()=>{ $('corTime').classList.add('on'); $('corDist').classList.remove('on'); $('corTimeBox').style.display=''; $('corDistBox').style.display='none'; bufferLayer.clearLayers(); $('rCorridor').innerHTML=''; };
-$('rBuf').oninput=e=>{ bufferKm=+e.target.value; $('rBufVal').textContent=bufferKm+' км'; rBuildBuffer(); };
-$('rIso').oninput=e=>{ isoMin=+e.target.value; $('rIsoVal').textContent=isoMin+' мин'; };
-$('rIsoBuild').onclick=buildIsochrone;
-async function rBuildBuffer(){ if(!rRoute.geometry||bufferKm<=0){ bufferLayer.clearLayers(); $('rCorridor').innerHTML=''; return; }
-  try{ await ensureTurf(); }catch(e){ $('rCorridor').innerHTML='<div class="err">'+esc(e.message)+'</div>'; return; }
-  let poly; try{ poly=turf.buffer(turf.feature(rRoute.geometry),bufferKm,{units:'kilometers'}); }catch(e){ return; }
-  applyCorridor([poly]); }
-async function buildIsochrone(){ if(!rRoute.geometry){ $('rCorridor').innerHTML='<div class="hint">Сначала построй маршрут.</div>'; return; } if(isoMin<=0){ bufferLayer.clearLayers(); $('rCorridor').innerHTML=''; return; } if(orsKeyMissing()){ orsMissing($('rCorridor')); return; }
-  const coords=rRoute.geometry.coordinates||[]; const n=coords.length; if(n<2) return; const k=Math.min(5,n); const locs=[]; for(let i=0;i<k;i++){ locs.push(coords[Math.round(i*(n-1)/(k-1||1))]); }
-  $('rCorridor').innerHTML='<div class="hint">Строю изохрону…</div>';
-  try{ await ensureTurf(); }catch(e){ $('rCorridor').innerHTML='<div class="err">'+esc(e.message)+'</div>'; return; }
-  try{ const gj=await orsPost('https://api.openrouteservice.org/v2/isochrones/driving-car',{locations:locs,range:[isoMin*60],range_type:'time'});
-    const polys=(gj.features||[]); if(!polys.length){ $('rCorridor').innerHTML='<div class="hint">Изохрона пуста.</div>'; return; } applyCorridor(polys);
-  }catch(e){ $('rCorridor').innerHTML='<div class="err">Ошибка: '+esc(e.message||e)+'</div>'; } }
-function applyCorridor(polys){ bufferLayer.clearLayers(); $('rCorridor').innerHTML=''; if(!polys||!polys.length) return;
-  polys.forEach(p=>{ try{ L.geoJSON(p,{style:{color:theme.accent,weight:1.5,fillColor:theme.accent,fillOpacity:.08,dashArray:'4 6'}}).addTo(bufferLayer); }catch(e){} });
-  const inside=(lng,lat)=>polys.some(p=>{ try{ return turf.booleanPointInPolygon(turf.point([lng,lat]),p); }catch(e){ return false; } });
-  const inClients=clients.filter(c=>!routeHasClient(c.id)&&inside(c.lng,c.lat));
-  const inEquip=[]; clients.forEach(c=>(eqByClient[c.id]||[]).forEach(e=>{ if(e.lat!=null&&e.lng!=null&&inside(e.lng,e.lat)){ inEquip.push({c,e}); L.polyline([[c.lat,c.lng],[e.lat,e.lng]],{color:theme.accent,weight:2,opacity:.7,dashArray:'2 4'}).addTo(bufferLayer); L.circleMarker([e.lat,e.lng],{radius:5,color:ringColor(),fillColor:theme.accent,fillOpacity:.75,weight:2}).addTo(bufferLayer); } }));
-  const box=$('rCorridor');
-  if(!inClients.length&&!inEquip.length){ box.innerHTML='<div class="hint">В коридоре нет новых точек.</div>'; return; }
-  box.innerHTML='';
-  if(inClients.length){ const hd=document.createElement('div'); hd.className='hint'; hd.style.margin='0 0 4px'; hd.innerHTML='Клиенты ('+inClients.length+') · <a id="rAddAllC" style="color:var(--cyan);cursor:pointer">добавить всех</a>'; box.appendChild(hd);
-    inClients.slice(0,40).forEach(c=>{ const d=document.createElement('div'); d.className='pt'; d.innerHTML='<div class="nm"><span class="dot" style="background:'+esc(c.color||'#9aa1ad')+'"></span>'+esc(c.name)+'</div><div class="acts"><button class="btn sm" data-radd="'+c.id+'">+ в маршрут</button></div>'; box.appendChild(d); }); }
-  if(inEquip.length){ const hd=document.createElement('div'); hd.className='hint'; hd.style.margin='8px 0 4px'; hd.textContent='Техника в коридоре ('+inEquip.length+')'; box.appendChild(hd);
-    inEquip.slice(0,40).forEach(o=>{ const d=document.createElement('div'); d.className='pt'; d.innerHTML='<div class="nm"><span class="dot" style="background:'+esc(o.c.color||'#9aa1ad')+'"></span>'+esc(o.c.name)+' · '+esc(o.e.model||'')+'</div><div class="acts"><button class="btn sm" data-readd="'+o.c.id+'|'+o.e.id+'">+ в маршрут</button></div>'; box.appendChild(d); }); }
-  box.querySelectorAll('[data-radd]').forEach(b=>b.onclick=()=>addClientToRoute(b.dataset.radd));
-  box.querySelectorAll('[data-readd]').forEach(b=>b.onclick=()=>{ const a=b.dataset.readd.split('|'); addEquipToRoute(a[0],a[1]); });
-  const aa=$('rAddAllC'); if(aa) aa.onclick=()=>{ inClients.forEach(c=>pushClientStop(c)); renderRoutePanel(); resetBuilt(); }; }
-// Попутные: работа в N км от построенного маршрута. Сверху — задания без
-// выезда (по срочности), затем заявки без задания, затем клиенты, у которых
-// подходит ТО. Клиентов без работы не показываем: они не повод заезжать.
-async function renderNearby(){
-  const sec=$('rNearbySection'),box=$('rNearby'); if(!sec||!box) return;
-  const geom=rRoute&&rRoute.geometry;
-  if(!geom||!canWrite()){ sec.hidden=true; box.innerHTML=''; return; }
-  sec.hidden=false;
-  const km=+$('rNearKm').value||15, rev=routeEditRevision;
-  try{ await ensureTurf(); }catch(e){ box.innerHTML='<p class="hint">Не удалось загрузить расчёт расстояний.</p>'; return; }
-  if(rev!==routeEditRevision||rRoute.geometry!==geom) return;
-  const line=turf.feature(geom), inRoute=new Set(routeStopsAll().map(stopClientId).filter(Boolean)), taken=new Set((plannerOrders||[]).map(o=>o.id));
-  const rows=[];
-  clients.forEach(c=>{
-    if(c.is_base||inRoute.has(c.id)||c.lat==null||c.lng==null) return;
-    let d=Infinity; try{ d=turf.pointToLineDistance(turf.point([c.lng,c.lat]),line,{units:'kilometers'}); }catch(e){ return; }
-    if(!(d<=km)) return;
-    const w=mapWork[c.id]||{tasks:[],requests:[]};
-    const open=w.tasks.filter(r=>!r.trip&&!taken.has(r.id));
-    const due=(eqByClient[c.id]||[]).filter(e=>eqAlert(e).service).length;
-    if(!open.length&&!w.requests.length&&!due) return;
-    const rank=open.length?Math.min(...open.map(r=>urgencyRank(r.urgency.level))):9;
-    rows.push({c,d,open,requests:w.requests,due,rank});
-  });
-  rows.sort((a,b)=>a.rank-b.rank||(b.open.length?1:0)-(a.open.length?1:0)||a.d-b.d);
-  bufferLayer.clearLayers();
-  try{ L.geoJSON(turf.buffer(line,km,{units:'kilometers'}),{interactive:false,style:{color:theme.accent,weight:1,fillColor:theme.accent,fillOpacity:.07,dashArray:'4 6'}}).addTo(bufferLayer); }catch(e){}
-  if(!rows.length){ box.innerHTML='<p class="hint">В '+km+' км от маршрута нет работы.</p>'; return; }
-  box.innerHTML=rows.slice(0,30).map(({c,d,open,requests,due})=>{
-    const what=open.length?open.slice(0,2).map(r=>'№'+r.number+' · '+(r.urgency.level==='cold'?'без срока':urgBadge(r.urgency))+(r.hours?(' · '+hoursText(r.hours)):'')).join('; ')+(open.length>2?(' · ещё '+(open.length-2)):'')
-      :requests.length?(requestLabel(requests[0],requests[0].id)+' без задания'):('подходит ТО: '+due+' '+plural(due,'единица','единицы','единиц'));
-    const act=open.length?'<button type="button" class="btn sm" data-near-add="'+esc(c.id)+'">'+(plannerOrders?'+ в выезд':'+ в маршрут')+'</button>'
-      :requests.length?'<button type="button" class="btn sm" data-near-seed="'+esc(requests[0].id)+'">Создать задание</button>'
-      :'<button type="button" class="btn sm ghost" data-near-job="'+esc(c.id)+'">Создать заявку</button>';
-    return '<div class="map-nearby-row'+(open.length?' urg-'+open[0].urgency.level:'')+'"><div><strong>'+esc(c.name)+'</strong><span>'+esc(what)+'</span><small>≈ '+(Math.round(d*10)/10).toLocaleString('ru-RU')+' км от маршрута</small></div>'+act+'</div>';
-  }).join('');
-  box.querySelectorAll('[data-near-add]').forEach(b=>b.onclick=()=>{ const c=clients.find(x=>x.id===b.dataset.nearAdd); if(!c) return;
-    pushClientStop(c); if(plannerOrders) mapTasks.filter(r=>r.clientId===c.id&&!r.trip).forEach(r=>addPlannerOrder(r.id));
-    renderRoutePanel(); resetBuilt(); showToast('«'+c.name+'» добавлен в маршрут. Перестрой маршрут.'); });
-  box.querySelectorAll('[data-near-seed]').forEach(b=>b.onclick=()=>seedRequestTask(b.dataset.nearSeed,b).then(()=>renderNearby()));
-  box.querySelectorAll('[data-near-job]').forEach(b=>b.onclick=()=>newJobForClient(b.dataset.nearJob));
-}
-if($('rNearKm')) $('rNearKm').onchange=()=>renderNearby();
+// ---------- route builder & optimizer (delegated to ./app/route-builder.js) ----------
+const routeBuilder=createRouteBuilder({
+  $,esc,
+  getBusy:()=>rBusy,setBusy:v=>{rBusy=v;},
+  getStops:()=>rStops,setStops:list=>{rStops=list;},
+  getStart:()=>rStart,
+  getLegStops:()=>rLegStops,setLegStops:list=>{rLegStops=list;},
+  getVariants:()=>rVariants,setVariants:list=>{rVariants=list;},
+  getVarSel:()=>rVarSel,setVarSel:v=>{rVarSel=v;},
+  setRoute:r=>{rRoute=r;},
+  markEdited:()=>{routeEditRevision++;plannerRouteDirty=true;},
+  avoidZoneCount:()=>(appSettings.avoid_zones||[]).length,
+  routeStopsAll,dedupeStops,orsKeyMissing,orsMissing,ensureTurf,
+  avoidHits,avoidPolygons,orsPost,legWithAvoid,tspOrder,
+  renderRoutePanel,resetBuilt,drawStops,updateRouteActions,
+  onRouteApplied:()=>{routeCorridor.buildBuffer();routeCorridor.renderNearby();}
+});
+const doBuildRoute=()=>routeBuilder.build();
+const optimizeOrder=()=>routeBuilder.optimizeOrder();
 async function seedTaskForRoute(jobId){const {data,error}=await sb.rpc('service_order_seed_task',{p_job:jobId});if(error)throw error;return data;}
 $('rSaveTrip').onclick=async()=>{
   if(rSavingPlan||rBusy)return;
@@ -9596,179 +8141,26 @@ $('rSaveTrip').onclick=async()=>{
 
 
 
-// Обзор маршрута использует те же сохранённые GPS-данные, что и основная карта.
-let tripMapGeneration=0;
-async function drawTripMap(trip,stays=[]){
- const generation=++tripMapGeneration,wrap=$('tpMapWrap');
- const maps=window._miniMaps||={};
- maps.tpMap?.remove();maps.tpMap=null;
- wrap.hidden=true;
- if(!trip){renderRouteStops();return;}
- const stops=(trip.route_stops||[]).filter(stop=>stop?.lat!=null&&stop?.lng!=null);
- const plan=trip.route_geometry?.coordinates?.length
-  ?trip.route_geometry.coordinates.map(([lng,lat])=>[lat,lng])
-  :stops.map(stop=>[Number(stop.lat),Number(stop.lng)]);
- const measured=await loadFactTrack(trip.id,trip).catch(()=>null);
- if(generation!==tripMapGeneration||tripEditId!==trip.id)return;
- const track=measured?.measure;
- const visits=(trip.started_at?stays:[]).filter(stay=>stay.stay_to&&stay.status!=='rejected'&&stay.lat!=null&&stay.lng!=null)
-  .map((stay,index)=>({name:stopTitle(stay,tripJobsAll,index),lat:Number(stay.lat),lng:Number(stay.lng),from:stay.stay_from,to:stay.stay_to}));
- const recorded=visits.length>0;
- const points=recorded?visits:stops;
- renderRouteStops(points,{recorded,trip});
- $('tpStayMap').hidden=!track&&!stays.length;
- const lines=new Map();
- for(const segment of track?.segments||[]){
-  const coords=segment.line?.length>1
-   ?segment.line.map(([lng,lat])=>[lat,lng])
-   :segment.fromPt&&segment.toPt?[[segment.fromPt.lat,segment.fromPt.lng],[segment.toPt.lat,segment.toPt.lng]]:[];
-  if(coords.length<2)continue;
-  const speed=segment.kind==='track'?segKmh(segment):null;
-  const style=trackLineStyle(segment.kind,{speed});
-  const key=style.color+':'+style.dashArray;
-  if(!lines.has(key))lines.set(key,{style,segments:[]});
-  lines.get(key).segments.push(coords);
- }
- if(!lines.size&&track?.points?.length>1){
-  const style=trackLineStyle('track');
-  lines.set(style.color,{style,segments:[track.points.map(point=>[point.lat,point.lng])]});
- }
- if(!lines.size&&!plan.length&&!points.length)return;
- wrap.hidden=false;
- try{
-  const preview=L.map('tpMap',{scrollWheelZoom:false,zoomControl:false});
-  maps.tpMap=preview;
-  const base=makeBase(baseKey())||makeBase('map-'+(theme.mode==='dark'?'dark':'light'));
-  base?.addTo(preview);
-  const layers=[];
-  if(!recorded&&plan.length>1)layers.push(L.polyline(plan,{...trackLineStyle('track'),dashArray:'9 7'}).addTo(preview));
-  for(const {style,segments} of lines.values())layers.push(L.polyline(segments,style).addTo(preview));
-  points.forEach((point,index)=>{
-   const icon=L.divIcon({className:'workflow-route-marker',html:String(index+1),iconSize:[24,24],iconAnchor:[12,12]});
-   const marker=L.marker([Number(point.lat),Number(point.lng)],{icon,title:point.name||'Точка '+(index+1)}).addTo(preview);
-   marker.on('click',()=>selectTripRoutePoint(index,{fromMap:true}));
-   layers.push(marker);
-  });
-  const bounds=L.featureGroup(layers).getBounds();
-  const fit=()=>{if(bounds.isValid())preview.fitBounds(bounds,{paddingTopLeft:[26,26],paddingBottomRight:[64,32],maxZoom:15});};
-  $('tpMapZoomIn').onclick=()=>preview.zoomIn();
-  $('tpMapZoomOut').onclick=()=>preview.zoomOut();
-  $('tpMapFit').onclick=fit;
-  fit();
-  requestAnimationFrame(()=>preview.invalidateSize({pan:false}));
- }catch{
-  maps.tpMap?.remove();maps.tpMap=null;wrap.hidden=true;
- }
-}
+// Обзор маршрута использует те же сохранённые GPS-данные, что и основная карта (delegated to ./app/trip-mini-map.js).
+const tripMiniMap=createTripMiniMap({
+  $,leaflet:()=>L,makeBase,baseKey,themeMode:()=>theme.mode,
+  tripEditId:()=>tripEditId,tripJobsAll:()=>tripJobsAll,
+  loadFactTrack,stopTitle,renderRouteStops,segKmh,trackLineStyle,selectTripRoutePoint
+});
+const drawTripMap=(trip,stays)=>tripMiniMap.draw(trip,stays);
 if($('tpJobsRoute')) $('tpJobsRoute').onchange=renderTripJobs;
 // [сборка] showTripEcon удалён вместе с окном экономики: страница выезда
 // показывает ту же разбивку врезкой, а карту план/факт — в карточке маршрута.
 
 
-// ---------- из чего собрана эта версия ----------
-//
-// Файлы ходят между нами по одному, кладутся в репозиторий по одному, и рано
-// или поздно один остаётся не заменённым. Ошибка получается тихая: код новый,
-// модуль ядра старый, поведение не сходится ни с одной из версий, и на её
-// поиск уходит вечер. Отпечаток по содержимому закрывает этот класс ошибок
-// целиком — соврать он не может и обновляться руками не просит.
-//
-// Второй половиной сверяется база. Схему я не вижу и увидеть не могу: SQL
-// выполняется вручную, и пропущенный файл миграции даёт ту же тихую ошибку
-// с другой стороны. Поэтому здесь же проверяется, на месте ли то, чего
-// приложение ждёт от базы. Проверка идёт при ОТКРЫТИИ окна, а не при
-// загрузке: это диагностика, и платить за неё запросами на каждом входе
-// незачем.
-// Если штампа нет, значит сборка шла со старым vite.config.js — говорим это
-// словами, а не прочерком: прочерк человек читает как «ещё не загрузилось».
-const BUILD = (typeof __DL_BUILD__ !== 'undefined')
-  ? __DL_BUILD__
-  : { id: 'без штампа', at: null, parts: [], nostamp: true };
-
-// Что приложение ждёт от базы. Столбец или таблица, которых нет, роняют
-// не себя, а весь запрос целиком — так и пропала бы вся страница настроек,
-// если бы sql/24 не был применён.
-const SCHEMA_MARKS = [
-  { sql: 'sql/16', table: 'job_visits', col: 'id',            what: 'отметки приезда' },
-  { sql: 'sql/17', table: 'job_parts',  col: 'id',            what: 'запчасти' },
-  { sql: 'sql/23', table: 'trips',      col: 'fact_km_source', what: 'источник факт-пробега' },
-  { sql: 'sql/24', table: 'settings',   col: 'track_slack',    what: 'пороги проверки трека' },
-  { sql: 'migration/multi-engineer', table: 'jobs', col: 'engineer_ids', what: 'несколько инженеров' },
-  // Разбор факт-трека пишется в отдельную таблицу и падает молча (console.warn):
-  // без этой строки слепок сборки говорил «всё есть», а карта после
-  // перезагрузки продолжала рисовать прямые вместо дорог.
-  { sql: 'sql/25', table: 'trip_tracks', col: 'trip_id',        what: 'сохранённый разбор трека' },
-  { sql: 'sql/26', table: 'job_parts',   col: 'approved_at',    what: 'подтверждение внесённого' },
-  { sql: 'sql/26', table: 'job_change_requests', col: 'id',     what: 'предложения правок' },
-  // Ручная расстановка этапов в ганте: без колонки перетаскивание молча
-  // не сохранялось бы — этап возвращался бы на автоместо после обновления.
-  { sql: 'sql/27', table: 'trips',      col: 'day_plan',       what: 'ручная расстановка' },
-  { sql: 'sql/27', table: 'settings',   col: 'day_start',      what: 'начало смены' },
-  { sql: '20260911', table: 'vehicle_state', col: 'current_depot_id', what: 'текущее депо машины' },
-  { sql: '20260911', table: 'trip_tracking_sessions', col: 'planned_start_at', what: 'ожидание автоматического старта' },
-  { sql: '20260911', table: 'vehicle_odometer_log', col: 'value_km', what: 'история ручного одометра' }
-];
-
-async function checkSchema(){
-  const out=[];
-  for(const m of SCHEMA_MARKS){
-    try{
-      const {error}=await sb.from(m.table).select(m.col).limit(1);
-      // Отказ по правам — это не «нет столбца». Инженеру половина таблиц
-      // не видна, и записывать это в непринятые миграции было бы враньём.
-      const code=(error&&error.code)||'';
-      if(!error) out.push({...m, state:'есть'});
-      else if(code==='42501'||/permission|denied/i.test(error.message||'')) out.push({...m, state:'не видно (права)'});
-      else out.push({...m, state:'НЕТ', err:(error.message||'').slice(0,80)});
-    }catch(e){ out.push({...m, state:'не проверено'}); }
-  }
-  return out;
-}
-
-function verText(schema){
-  const L=['DLIGHT · сборка '+BUILD.id+(BUILD.at?(' от '+new Date(BUILD.at).toLocaleString('ru')):'')];
-  BUILD.parts.forEach(p=>L.push('  '+p.hash+'  '+String(p.lines).padStart(5)+'  '+p.name));
-  if(schema) { L.push('база:'); schema.forEach(m=>L.push('  '+m.sql+'  '+m.state+'  '+m.what)); }
-  return L.join('\n');
-}
-
-let verSchema=null;
-async function openVersion(){
-  $('verOverlay').classList.add('on');
-  const box=$('verBody');
-  const rows=BUILD.parts.map(p=>'<tr><td class="h">'+esc(p.hash)+'</td><td>'+esc(p.name)
-    +'</td><td class="n">'+p.lines+'</td></tr>').join('');
-  box.innerHTML='<div class="meta" style="margin-bottom: var(--sp-3)">Отпечаток сборки <b style="color:var(--ink)">'+esc(BUILD.id)+'</b>'
-    +(BUILD.at?(' · '+esc(new Date(BUILD.at).toLocaleString('ru'))):'')+'</div>'
-    +'<table class="vt">'+rows+'</table>'
-    +'<div class="meta" style="margin: var(--sp-4) 0 var(--sp-2)">База данных</div>'
-    +'<div id="verSchema" class="hint">проверяю…</div>';
-  if(!sb){ $('verSchema').textContent='нет подключения'; return; }
-  verSchema=await checkSchema();
-  const bad=verSchema.filter(m=>m.state==='НЕТ');
-  $('verSchema').innerHTML='<table class="vt">'+verSchema.map(m=>{
-    const c=m.state==='НЕТ'?'var(--red)':(m.state==='есть'?'var(--green)':'var(--ink-faint)');
-    return '<tr><td class="h">'+esc(m.sql)+'</td><td>'+esc(m.what)+'</td><td class="n" style="color:'+c+'">'+esc(m.state)+'</td></tr>';
-  }).join('')+'</table>'
-    +(bad.length?('<div class="err" style="margin-top: var(--sp-3)">Не применено файлов: '+bad.length
-      +'. Пока они не выполнены, приложение работает не полностью.</div>'):'');
-}
-
-// Рисуем при открытии настроек, а не один раз на старте: так метка не
-// зависит от того, в каком порядке сошлись разметка и скрипт. Прочерк на
-// месте версии как раз и означал, что они разошлись — новый index.html
-// при старом app.js. Ровно тот случай, ради которого всё это и заведено.
-function renderVersionLine(){
-  const el=$('verId'); if(!el) return;
-  el.textContent=BUILD.id+(BUILD.nostamp?' (соберите с новым vite.config.js)':'');
-}
-renderVersionLine();
-if($('verBtn')) $('verBtn').onclick=openVersion;
-if($('verClose')) $('verClose').onclick=()=>$('verOverlay').classList.remove('on');
-if($('verCopy')) $('verCopy').onclick=async()=>{
-  try{ await navigator.clipboard.writeText(verText(verSchema)); showToast('Скопировано'); }
-  catch(e){ notify('Скопировать не вышло — выдели текст руками','warn'); }
-};
+// ---------- из чего собрана эта версия (delegated to ./app/build-version.js) ----------
+const buildVersionUI=createBuildVersionUI({
+  build:typeof __DL_BUILD__!=='undefined'?__DL_BUILD__:null,
+  db:()=>sb,$,esc,showToast,notify
+});
+buildVersionUI.bind();
+const openVersion=()=>buildVersionUI.open();
+const renderVersionLine=()=>buildVersionUI.renderLine();
 
 // ---------- boot ----------
 (async function boot(){
