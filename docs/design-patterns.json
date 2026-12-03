@@ -498,8 +498,8 @@
       "priority": "P0",
       "source": [
         {
-          "file": "src/app.js",
-          "marker": "async function addJobPhotos("
+          "file": "src/app/job-photos.js",
+          "marker": "async function add("
         }
       ],
       "catalogue": {

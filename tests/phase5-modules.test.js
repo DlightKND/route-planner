@@ -4,6 +4,8 @@ import { isNetErr } from '../src/app/offline-store.js';
 import { emLabel } from '../src/app/equipment-models-admin.js';
 import { avoidActive, createAvoidZones } from '../src/app/avoid-zones.js';
 import { createRescheduleUI } from '../src/app/reschedule-modal.js';
+import { isAvoidLimit, orsErrMsg, withLegs, legsOf, sumLeg, ptKey, pairLegs, mergeFeatures } from '../src/app/ors-routing.js';
+import { ACTIVE_JOB } from '../src/app/client-edit-modal.js';
 
 describe('Phase 5 extracted app modules', () => {
   it('round-trips catalog materials and manuals cleanly', () => {
@@ -72,5 +74,34 @@ describe('Phase 5 extracted app modules', () => {
     expect(mgr.banner({ id: 't1' })).toContain('data-rno="r1"');
     expect(eng.banner({ id: 't1' })).toContain('data-rcancel="r1"');
     expect(eng.banner({ id: 't2' })).toBe('');
+  });
+
+  it('classifies ORS errors and merges/pairs multi-leg route features accurately', () => {
+    expect(isAvoidLimit('Route with avoid areas must not be greater than 150 km')).toBe(true);
+    expect(isAvoidLimit('No routable point')).toBe(false);
+    expect(orsErrMsg(429, '')).toContain('лимит запросов ORS');
+    expect(orsErrMsg(403, '{"error":"staff only"}')).toBe('staff only');
+    expect(orsErrMsg(400, '{"error":{"message":"Route with avoid areas must not be greater than 150"}}')).toContain('150 км');
+
+    const f1 = { properties: { summary: { distance: 12000, duration: 900 } }, geometry: { coordinates: [[36.0, 50.0], [36.1, 50.1]] } };
+    const f2 = { properties: { summary: { distance: 8000, duration: 600 } }, geometry: { coordinates: [[36.1, 50.1], [36.2, 50.2]] } };
+    const merged = mergeFeatures([f1, f2]);
+    expect(merged.geometry.coordinates).toEqual([[36.0, 50.0], [36.1, 50.1], [36.2, 50.2]]);
+    expect(sumLeg(merged)).toEqual({ km: 20, h: 1500 / 3600 });
+
+    const stops = [{ lat: 50, lng: 36 }, { lat: 50.1, lng: 36.1 }, { lat: 50.2, lng: 36.2 }];
+    const paired = pairLegs(legsOf(merged), stops);
+    expect(paired).toHaveLength(2);
+    expect(paired[0].a).toBe(ptKey(stops[0]));
+    expect(paired[1].b).toBe(ptKey(stops[2]));
+    expect(withLegs({ total: 20 }, paired).legs[0]).toEqual({ km: 12, h: 0.25, a: '50.00000,36.00000', b: '50.10000,36.10000' });
+  });
+
+  it('identifies active vs closed/deleted jobs consistently', () => {
+    expect(ACTIVE_JOB({ status: 'open', deleted_at: null })).toBe(true);
+    expect(ACTIVE_JOB({ status: 'in_progress', deleted_at: null })).toBe(true);
+    expect(ACTIVE_JOB({ status: 'done', deleted_at: null })).toBe(false);
+    expect(ACTIVE_JOB({ status: 'cancelled', deleted_at: null })).toBe(false);
+    expect(ACTIVE_JOB({ status: 'open', deleted_at: '2026-01-01T00:00:00Z' })).toBe(false);
   });
 });
