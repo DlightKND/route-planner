@@ -178,8 +178,8 @@ html#dlight-ui[data-ui-system] .unified-gps-journal .journal-trip-detail:not(.jo
 /* Floating map timeline (mockup v65): legend on top, band, ticks and caption over the bottom of the map.
    The map and the timeline share one grid cell, so the overlay survives map re-renders. */
 html#dlight-ui[data-ui-system] .view .journal-trip-overview:has(>.journal-timeline-floating) { grid-template-columns:minmax(0,1fr);align-content:start; }
-@media(min-width:761px){ html#dlight-ui[data-ui-system] .view .journal-trip-overview:has(>.journal-timeline-floating) { display:grid!important; } }
-@media(max-width:760px){ html#dlight-ui[data-ui-system] .view .journal-trip-detail:not([data-journal-map-mode=list])>.journal-trip-overview:has(>.journal-timeline-floating) { display:grid!important; } }
+@media(min-width:761px){ html#dlight-ui[data-ui-system] .view .journal-trip-overview:not([hidden]):has(>.journal-timeline-floating) { display:grid!important; } }
+@media(max-width:760px){ html#dlight-ui[data-ui-system] .view .journal-trip-detail:not([data-journal-map-mode=list])>.journal-trip-overview:not([hidden]):has(>.journal-timeline-floating) { display:grid!important; } }
 html#dlight-ui[data-ui-system] .view .journal-trip-overview:has(>.journal-timeline-floating)>.journal-overview-map { grid-area:1/1; }
 html#dlight-ui[data-ui-system] .view .journal-trip-overview>.journal-timeline-host.journal-timeline-floating {
  grid-area:1/1;align-self:end;position:relative;z-index:700;margin:0 12px 22px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-sm,8px);background:var(--panel);color:var(--ink);box-shadow:var(--shadow-md,none);
