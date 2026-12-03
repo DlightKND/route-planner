@@ -38,8 +38,8 @@ export function validatePresence(stays) {
     const minutes = Number(stay.minutes_mgr);
     const bounds=presenceBounds(stay);
     if(bounds){
-      if(!Number.isFinite(minutes)||minutes<bounds.min||minutes>bounds.max)throw new Error('Достоверная GPS-часть неизменяема. Корректируй только достройку.');
-      for(const part of stay.presence_evidence.recovery_parts||[]){const selected=stay.recovery_acceptance?.[part.key];if(selected==null||!Number.isFinite(Number(selected))||Number(selected)<0||Number(selected)>part.minutes)throw new Error('Проверь длительность восстановленной части.');}
+      if(!Number.isFinite(minutes)||minutes<bounds.min-0.0005||minutes>bounds.max+0.0005)throw new Error('Достоверная GPS-часть неизменяема. Корректируй только достройку.');
+      for(const part of stay.presence_evidence.recovery_parts||[]){const selected=stay.recovery_acceptance?.[part.key];if(selected==null||!Number.isFinite(Number(selected))||Number(selected)<0||Number(selected)>Number(part.minutes)+0.0005)throw new Error('Проверь длительность восстановленной части.');}
     }
 
     if (!Number.isFinite(from) || !Number.isFinite(to) || to < from || stay.minutes_mgr == null || !Number.isFinite(minutes) || minutes < 0 || minutes > (to - from) / 60000 + 1) {

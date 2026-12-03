@@ -70,7 +70,7 @@ export function buildRecoveryPayload(stay){
   acceptance[part.key]=val;
   extra+=val;
  }
- const minutes=Math.min(bounds.max,Math.max(bounds.min,round2(bounds.min+extra)));
+ const minutes=Math.min(bounds.max,Math.max(bounds.min,Math.round((bounds.min+extra)*1000)/1000));
  return {minutes_mgr:minutes,recovery_acceptance:acceptance};
 }
 

@@ -105,7 +105,7 @@ export function readPresenceForm(root, originals, stayId = null) {
     });
     const parts=[...row.querySelectorAll('[data-recovery-part]')],bounds=presenceBounds(s);
     const recovery_acceptance=Object.fromEntries(parts.map(input=>[input.dataset.recoveryPart,input.value===''?null:Number(input.value)]));
-    const total=bounds?bounds.gps+parts.reduce((sum,input)=>sum+Number(input.value||0),0):get('minutes_mgr').value===''?null:Number(get('minutes_mgr').value);
+    const total=bounds?Math.round((bounds.gps+parts.reduce((sum,input)=>sum+Number(input.value||0),0))*1000)/1000:get('minutes_mgr').value===''?null:Number(get('minutes_mgr').value);
     return {...s,stop_kind:row.dataset.stopKind,...(bounds?{recovery_acceptance}:{}),job_id:get('job_id').value||null,minutes_mgr:total,
       crew_ids:[...get('crew_ids').selectedOptions].map(o=>o.value),status:get('status').value,
       ...(row.querySelector('.wb-task-share-list')?{task_allocations}: {})};
@@ -140,7 +140,7 @@ export function wirePresenceRecovery(root){
   if(!event.target.matches('[data-recovery-part]'))return;
   const row=event.target.closest('[data-presence-id]'),parts=[...row.querySelectorAll('[data-recovery-part]')],total=row.querySelector('[data-presence="minutes_mgr"]');
   const invalid=parts.some(x=>x.value===''||!Number.isFinite(Number(x.value))||Number(x.value)<0||Number(x.value)>Number(x.max));
-  total.value=invalid?'':String(Number(total.min)+parts.reduce((sum,x)=>sum+Number(x.value),0));
+  total.value=invalid?'':String(Math.round((Number(total.min)+parts.reduce((sum,x)=>sum+Number(x.value),0))*1000)/1000);
   row.querySelector('[data-presence-total]').textContent=invalid?'Проверь восстановленные интервалы':'Итого: '+n(total.value)+' мин · GPS-часть неизменяема';
  });
 }
