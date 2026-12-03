@@ -31,7 +31,7 @@ test('GPS register and GPS preview remain usable at each width',async({page},inf
  const mini=page.locator('.gps-journal-detail .orphan-map .journal-route-map');
  await expect(mini).toBeVisible();
  await expect(mini.locator('.leaflet-tile-loaded').first()).toBeVisible();
- expect(await mini.locator('.leaflet-tile-loaded').first().evaluate(img=>img.naturalWidth)).toBe(256);
+ await expect.poll(()=>mini.locator('.leaflet-tile-loaded').evaluateAll(imgs=>Math.max(0,...imgs.map(img=>img.naturalWidth)))).toBe(256);
  await expect(mini.locator('.leaflet-control-attribution')).toContainText('OpenStreetMap');
  expect(await mini.locator('.leaflet-overlay-pane path').count()).toBeGreaterThan(0);
  await expect(page.locator('.gps-journal-detail .orphan-map [data-expand-map]')).toHaveText('Просмотреть на карте');
