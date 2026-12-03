@@ -410,6 +410,7 @@ for(const role of ['logist','engineer','admin'])for(const source of scenes.filte
       await expect(active.locator('#tpTabPresence')).toHaveCount(0);
       await active.locator('#tpTabEconomy').click();
       await active.locator('#tpReviewPresence').click();
+      await page.locator('[data-journal-pane=stops]').click();
       await expect(page.locator('.view-planner.active .presence-review-workspace')).toBeVisible();
       await page.locator('[data-review-stop]').first().click();
       await expect(page.locator('.presence-review-detail')).toBeVisible();
