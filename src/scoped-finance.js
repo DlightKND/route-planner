@@ -261,7 +261,7 @@ export function mountEntityFinance(root,{db,scope,id,current,hideEconomy=false,f
   return disclosure('allocation','Распределить расходы',`<p class="hint">Расходы выезда делятся между заданиями по принятым часам и пробегу.</p><div class="scoped-finance-allocation">${trips.map((trip,i)=>button(i,trips.length===1?'Распределить расходы':tripLabel(trip,trip.id)+(trip.date?' · '+metaDate(trip.date):''))).join('')}</div>`);
  }
  function tripContributions(works,trips){
-  const byTrip=trips.map(trip=>knownSum(works.flatMap(work=>(work.sources||[]).filter(source=>source.trip===trip.id).map(source=>amount(source.hours)))));
+  const byTrip=trips.map(trip=>knownSum(works.flatMap(work=>(work.sources||[]).filter(source=>(source.trip||source.id)===trip.id).map(source=>amount(source.hours)))));
   return `<section class="scoped-finance-work"><header><h3>Вклад по выездам</h3></header>
    <div class="scoped-finance-scroll"><table aria-label="Вклад по выездам"><thead><tr><th>Выезд</th><th>Принято, чел·ч</th><th>Результат</th></tr></thead>
     <tbody>${trips.map((trip,i)=>{const heading=tripLabel(trip,trip.id),sub=[metaDate(trip.date),trip.title].filter(Boolean).join(' · ');return `<tr><th scope="row"><button type="button" class="btn ghost scoped-finance-trip-link" data-finance-trip="${i}">${esc(heading)}</button>${sub?`<small class="hint">${esc(sub)}</small>`:''}</th><td>${units(byTrip[i])}</td>
@@ -277,6 +277,7 @@ export function mountEntityFinance(root,{db,scope,id,current,hideEconomy=false,f
    <td>${section.mode==='plan'?units(section.km):'—'}</td><td>${section.mode==='fact'?units(section.km):'—'}</td></tr>`):
    trips.map((row,index)=>{
     const title=esc(tripLabel(row,row.id)),sub=[metaDate(row.date),row.title].filter(Boolean).map(esc).join(' · '),key='finance-mileage-'+scope+'-'+id+'-'+row.id,expanded=disclosures.has(key);
+    const wholePlan=row.whole_plan_km??(row.whole?row.plan_km:null);
     return `<tr><th scope="row"><button type="button" class="btn ghost scoped-finance-trip-link" data-finance-trip="${index}">${title}</button>${sub?`<small class="hint">${sub}</small>`:''}</th>
      <td>${units(row.plan_km)}</td><td>${units(row.actual)}</td><td><button type="button" class="btn ghost" data-finance-mileage-toggle
      aria-controls="${esc(key)}" aria-expanded="${expanded}" aria-label="Пробег выезда · ${title}">${journalIcon('chevron')}</button></td></tr>
@@ -284,7 +285,7 @@ export function mountEntityFinance(root,{db,scope,id,current,hideEconomy=false,f
      <header class="scoped-finance-work-detail-head"><h4>Пробег выезда</h4>
      ${onGPS?`<button type="button" class="btn ghost" data-finance-gps="${esc(row.id)}">Журнал GPS</button>`:''}</header>
      <table aria-label="Детали пробега"><thead><tr><th scope="col">Показатель</th><th scope="col">План, км</th><th scope="col">Факт, км</th></tr></thead>
-      <tbody><tr><th scope="row">Пробег всего</th><td>${units(row.plan_km)}</td><td>${units(row.fact_km??(row.whole||row.plan_km!=null?row.actual:null))}</td></tr>
+      <tbody><tr><th scope="row">Пробег всего</th><td>${units(wholePlan)}</td><td>${units(row.fact_km??(row.whole||row.plan_km!=null?row.actual:null))}</td></tr>
       ${row.whole?'':`<tr><th scope="row">${scope==='job'?'Пробег по заявке':'Пробег по заданию'}</th><td>${units(row.plan_km)}</td><td>${units(row.actual)}</td></tr>`}</tbody>
      </table></td></tr>`;
    });
@@ -301,7 +302,8 @@ export function mountEntityFinance(root,{db,scope,id,current,hideEconomy=false,f
    if(!groups.has(key))groups.set(key,[]);
    groups.get(key).push(row);
   }
-  const attention=row=>Number(row.pending_count)>0||Number(row.fact_hours)>Number(row.plan_hours);
+  const hasExcess=row=>row.fact_hours!=null&&row.plan_hours!=null&&Number(row.fact_hours)>Number(row.plan_hours);
+  const attention=row=>Number(row.pending_count)>0||hasExcess(row);
   const planHours=row=>row.plan_in_scope===false?null:amount(row.plan_hours);
   const accepted=row=>`${units(row.fact_qty)} из ${units(row.snapshot_qty)} ${esc(row.unit||'')}`;
   const flagged=[...groups.values()].filter(works=>works.some(attention)).length;
@@ -315,9 +317,9 @@ export function mountEntityFinance(root,{db,scope,id,current,hideEconomy=false,f
      ${grouped?'':'<th scope="col">Принятый объём</th><th scope="col">Состояние</th>'}<th scope="col"><span class="sr-only">Источники</span></th></tr></thead><tbody>
     ${[...groups].map(([key,works])=>{
      const [row]=works,plan=knownSum(works.map(planHours)),fact=knownSum(works.map(work=>amount(work.fact_hours)));
-     const complete=work=>Number(work.fact_qty)>=Number(work.snapshot_qty);
-     const excess=Number(row.fact_hours)>Number(row.plan_hours),pending=Number(row.pending_count)>0;
-     const status=excess?'Перерасход +'+units(round(row.fact_hours-row.plan_hours)):
+     const complete=work=>work.fact_qty!=null&&work.snapshot_qty!=null&&Number(work.snapshot_qty)>0&&Number(work.fact_qty)>=Number(work.snapshot_qty);
+     const excess=hasExcess(row),pending=Number(row.pending_count)>0;
+     const status=excess?'Перерасход +'+units(round(Number(row.fact_hours)-Number(row.plan_hours))):
       pending?'На приёмке':complete(row)?'Выполнена':row.fact_hours==null?'Ожидает факта':'В работе';
      const number='Задание №'+esc(row.number),detailId='finance-work-'+esc(scope)+'-'+esc(key);
      const search=[row.number,row.order_title,...works.map(work=>work.title)].join(' ').toLocaleLowerCase('ru');
@@ -330,9 +332,8 @@ export function mountEntityFinance(root,{db,scope,id,current,hideEconomy=false,f
         <tfoot><tr><th scope="row">Итого</th><td>${units(plan)}</td><td>${units(fact)}</td><td></td></tr></tfoot></table>`:
       `<h4>Источники результата</h4>${row.sources?.length?
        `<table aria-label="Источники результата"><thead><tr><th scope="col">Выезд</th><th scope="col">Факт, чел·ч</th><th scope="col">Принято</th></tr></thead>
-       <tbody>${row.sources.map(source=>
-       `<tr><th scope="row"><button type="button" class="btn ghost" data-finance-source="${esc(source.trip)}">${esc(tripLabel({id:source.trip,number:source.trip_number},source.trip))}</button><small class="hint">${esc(String(source.at||'').slice(0,10))}</small></th>
-        <td>${units(source.hours)}</td><td>${units(source.qty)} ${esc(row.unit||'')}</td></tr>`).join('')}</tbody>
+       <tbody>${row.sources.map(source=>{const srcTrip=source.trip||source.id,srcAt=source.at||source.date||'';return `<tr><th scope="row">${srcTrip?`<button type="button" class="btn ghost" data-finance-source="${esc(srcTrip)}">${esc(tripLabel({id:srcTrip,number:source.trip_number},srcTrip))}</button>`:'Без выезда'}<small class="hint">${esc(String(srcAt).slice(0,10))}</small></th>
+        <td>${units(source.hours)}</td><td>${units(source.qty)} ${esc(row.unit||'')}</td></tr>`;}).join('')}</tbody>
        <tfoot><tr><th scope="row">Итого</th><td>${units(row.fact_hours)}</td><td></td></tr></tfoot></table>`:
        '<p class="hint">Принятых результатов пока нет.</p>'}`;
      return `<tr data-finance-work-row data-attention="${works.some(attention)}" data-search="${esc(search)}" data-plan="${plan??''}" data-fact="${fact??''}">

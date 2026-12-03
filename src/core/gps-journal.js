@@ -64,9 +64,14 @@ export function presenceRoadConflicts(stay,track){
 }
 export function tripReviewIssues(trip){
  const r=trip.review||{},issues=[];
+ const unresolved=Math.max(0,Number(r.total||0)-Number(r.done||0));
+ if(unresolved>0)issues.push({kind:'stops',count:unresolved,label:'Не проверено стоянок: '+unresolved});
  if(r.conflicts)issues.push({kind:'route',count:Number(r.conflicts),label:'Конфликты времени: '+Number(r.conflicts)});
- if(r.gaps)issues.push({kind:'route',count:typeof r.gaps==='number'?r.gaps:null,label:typeof r.gaps==='number'?'Участки без дорожного подтверждения: '+r.gaps:'Есть неизмеренные разрывы GPS'});
- if(r.missingTrack)issues.push({kind:'route',count:1,label:'Трек отсутствует · нужна проверка'});
+ if(trip.status!=='done'){
+  if(r.gaps)issues.push({kind:'route',count:typeof r.gaps==='number'?r.gaps:null,label:typeof r.gaps==='number'?'Участки без дорожного подтверждения: '+r.gaps:'Есть неизмеренные разрывы GPS'});
+  if(r.missingTrack)issues.push({kind:'route',count:1,label:'Трек отсутствует · нужна проверка'});
+ }
+ if(trip.status==='finished'&&!issues.length)issues.push({kind:'confirm',count:1,label:'Ожидает принятия выезда'});
  return issues;
 }
 export const tripAttention=trip=>tripReviewIssues(trip).length>0;

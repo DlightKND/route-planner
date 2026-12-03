@@ -113,14 +113,14 @@ test('design state: schedule ellipsis leaves room for the stop action',async({pa
  await capture(page,info,'summary-schedule-stop',errors);await group.locator('[data-gtools]').click();await expect(page.locator('.gpop-workspace')).toBeVisible();
 });
 test('design state: presence evidence and decision stay separate',async({page},info)=>{
- const errors=await start(page,info,'trip/'+fixtureIDs.trip);await page.locator('#tpTabEconomy').click();await page.locator('#tpReviewPresence').click();
+ const errors=await start(page,info,'trip/'+fixtureIDs.trip);await page.locator('#tpTabEconomy').click();await page.locator('#tpReviewPresence').click();await page.locator('[data-journal-pane=stops]').click();
  const workspace=page.locator('.presence-review-workspace');await expect(workspace).toBeVisible();
  await expect(workspace.locator('.presence-review-sidebar')).toBeVisible();await expect(workspace.locator('.presence-review-detail')).toBeHidden();await capture(page,info,'presence-list',errors);await workspace.locator('[data-review-stop]').first().click();await expect(workspace.locator('.presence-review-detail')).toBeVisible();
  await capture(page,info,'presence-review',errors);
 });
 test('design state: GPS resolution separates the operation, parameters and saved facts',async({page},info)=>{
  const errors=await start(page,info,'planner/tracking',{role:'admin',unassignedJourney:true});
- await openOrphanOverview(page);await page.getByRole('button',{name:'Привязать к выезду',exact:true}).click();await page.locator('#promptOverlay [data-gps-choice=create]').click();const overlay=page.locator('#promptOverlay');
+ await openOrphanOverview(page);await page.getByRole('button',{name:'Связать с выездом',exact:true}).click();await page.locator('#promptOverlay [data-gps-choice=create]').click();const overlay=page.locator('#promptOverlay');
  await expect(overlay.locator('.gps-resolution-workspace')).toBeVisible();await expect(overlay.locator('[data-gps-choice]')).toHaveCount(3);
  await overlay.locator('[data-pf=reason]').fill('Основание создания выезда');await expect(overlay.locator('#promptYes')).toBeInViewport();await expect(overlay.locator('#promptNo')).toBeInViewport();await capture(page,info,'gps-resolution',errors);
  await overlay.locator('[data-gps-choice=charge]').click();await expect(overlay.locator('[data-pf=km]')).toBeVisible();await expect(overlay.locator('.gps-resolution-summary')).toContainText('12,5');
@@ -141,7 +141,7 @@ test('design state: current decisions remain separate from incoming notification
  const errors=await start(page,info,'notifications',{decisionQueue:true});const queue=page.locator('.notice-decisions');
  await expect(queue.locator('.notice-decision-card')).toHaveCount(2);await expect(queue).toContainText('Проверка результата');await expect(queue).toContainText('Проверка присутствия');
  await expect(page.locator('.notice-incoming .notice-toolbar')).toBeVisible();await capture(page,info,'notifications-decisions',errors);
- await queue.getByRole('link',{name:'Проверить результат',exact:true}).click();await expect(page.locator('[data-open-result-review]')).toBeVisible();await page.goBack();await queue.getByRole('link',{name:'Проверить присутствие',exact:true}).click();await expect(page.locator('#tpReviewPresence')).toBeVisible();expect(await page.evaluate(()=>window.__visualQA.entityWrites)).toEqual([]);
+ await queue.getByRole('link',{name:'Проверить результат',exact:true}).click();await expect(page.locator('[data-open-result-review]')).toBeVisible();await page.goBack();await queue.getByRole('link',{name:'Проверить присутствие',exact:true}).click();await expect(page.locator('.journal-trip-head')).toBeVisible();expect(await page.evaluate(()=>window.__visualQA.entityWrites)).toEqual([]);
 });
 async function expandMapSheet(page){if(page.viewportSize().width<=760)await page.locator('#sideHandle').click();}
 test('design state: map work and directory have one scope navigation and working filters',async({page},info)=>{

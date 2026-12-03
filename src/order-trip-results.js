@@ -102,10 +102,24 @@ export function mountOrderTripResults({root,order,items,catalog,data,manualResul
  }
  function pending(){return trips.find(t=>t.linked&&['finished','done'].includes(t.status)&&!t.presence?.confirmed&&!t.presence?.no_work);}
  function distributed(){return fields?.rows.reduce((sum,row)=>sum+(nonnegative(row.hours)||0),0)||0;}
+ function hasEnteredHours(){return !!fields?.rows.some(row=>row.hours!==''&&row.hours!=null&&Number.isFinite(Number(row.hours)));}
  function updateMetrics(){
-  const total=root.querySelector('[data-trip-distributed]');if(total)total.textContent=fmt(distributed())+' чел·ч';
-  const tableTotal=root.querySelector('[data-trip-work-total]');if(tableTotal)tableTotal.textContent=fmt(distributed());
-  const explanation=root.querySelector('[data-trip-override]');if(explanation)explanation.hidden=Math.round(distributed()*100)===Math.round(Number(selected.presence?.available||0)*100);
+  const unconfirmedEmpty=!selected?.presence?.confirmed&&!hasEnteredHours();
+  const total=root.querySelector('[data-trip-distributed]');if(total)total.textContent=(unconfirmedEmpty?'—':fmt(distributed()))+' чел·ч';
+  const tableTotal=root.querySelector('[data-trip-work-total]');if(tableTotal)tableTotal.textContent=unconfirmedEmpty?'—':fmt(distributed());
+  const explanation=root.querySelector('[data-trip-override]');if(explanation)explanation.hidden=!selected?.presence?.confirmed||Math.round(distributed()*100)===Math.round(Number(selected.presence?.available||0)*100);
+ }
+ function extraPartMoney(part){
+  const price=part?.unit_cost;
+  if(price==null||price===''||!Number.isFinite(Number(price)))return '';
+  const unitPrice=Number(price),sum=Math.round(Number(part.qty||0)*unitPrice*100)/100;
+  return ' · '+fmt(unitPrice)+' грн/ед. (чек) = '+fmt(sum)+' грн';
+ }
+ function extraPartsReceiptSummary(extraParts){
+  const priced=(extraParts||[]).filter(part=>Number(part?.qty)>0&&part?.unit_cost!=null&&part?.unit_cost!==''&&Number.isFinite(Number(part.unit_cost)));
+  if(!priced.length)return '';
+  const total=Math.round(priced.reduce((sum,part)=>sum+Number(part.qty)*Number(part.unit_cost),0)*100)/100;
+  return `<div class="order-trip-extra-summary" data-extra-parts-summary><strong>Внеплановые запчасти по чеку</strong><span>${priced.length} поз. · итого ${fmt(total)} грн</span></div>`;
  }
  function visibleRows(result){
   const rows=result?.items||[];
@@ -116,7 +130,7 @@ export function mountOrderTripResults({root,order,items,catalog,data,manualResul
    const parts=rows.filter(part=>parentOf(part)===row.id&&Number(part.qty)>0).concat(
     (result.extra_parts||[]).filter(part=>part.work_id===row.id&&Number(part.qty)>0)).map(part=>{
     const current=items.find(item=>item.id===part.id);
-    return esc((part.title??current?.title)+' · '+fmt(part.qty)+' '+(part.unit??current?.unit??''));
+    return esc((part.title??current?.title)+' · '+fmt(part.qty)+' '+(part.unit??current?.unit??'')+extraPartMoney(part));
    });
    return '<tr><th scope="row">'+esc(row.title??item.title)+'</th><td>'+esc(fmt(row.qty)+' '+(row.unit??item.unit??''))+'</td>'
     +'<td>'+esc((row.kind??item.kind)==='material'?'—':fmt(row.hours))+'</td><td>'+ (parts.join('<br>')||'—')+'</td><td>'+esc(row.note||'—')
@@ -126,7 +140,7 @@ export function mountOrderTripResults({root,order,items,catalog,data,manualResul
  function tableResult(result){
   const total=Number(result?.hours??result?.items?.reduce((sum,row)=>sum+Number(row.hours||0),0))||0;
   return '<div class="order-trip-result-scroll" role="region" aria-label="Результат по работам" tabindex="0"><table class="workflow-related-table"><thead><tr><th scope="col">Позиция</th><th scope="col">Объём</th><th scope="col">Факт, чел·ч</th><th scope="col">Запчасти</th><th scope="col">Комментарий</th></tr></thead><tbody>'
-   +visibleRows(result)+'</tbody><tfoot><tr><th scope="row">Итого, чел·ч</th><td></td><td>'+fmt(total)+'</td><td></td><td></td></tr></tfoot></table></div>';
+   +visibleRows(result)+'</tbody><tfoot><tr><th scope="row">Итого, чел·ч</th><td></td><td>'+fmt(total)+'</td><td></td><td></td></tr></tfoot></table></div>'+extraPartsReceiptSummary(result?.extra_parts);
  }
  function notePreview(note){const text=String(note??'').replace(/\s+/g,' ').trim();return !text?'—':text.length>72?text.slice(0,72).trimEnd()+'…':text;}
  function workRow(item,hours,note,details,complete=false){
@@ -233,8 +247,8 @@ export function mountOrderTripResults({root,order,items,catalog,data,manualResul
    ${picker}${showAdd?`<div class="order-trip-part-picker">${buttons('Добавить запчасть','data-extra-part-add')}</div>`:''}${canAssign?'<p class="hint order-trip-part-status" role="status" hidden></p>':''}</details>`;
  }
  function extraPartRow(part,editable){
-  const title=esc(part.title),unit=esc(part.unit),id=esc(part.id);
-  return `<tr ${editable?'data-extra-part="'+id+'"':''}><th scope="row">${title}<span class="hint">${unit}</span></th><td>0</td>
+  const title=esc(part.title),unit=esc(part.unit),id=esc(part.id),money=esc(extraPartMoney(part));
+  return `<tr ${editable?'data-extra-part="'+id+'"':''}><th scope="row">${title}<span class="hint">${unit}${money}</span></th><td>0</td>
    <td>${editable?`<input type="text" inputmode="decimal" data-visit-field="qty" data-extra-part-qty aria-label="Факт использования: ${title}" value="${esc(part.qty)}">`:fmt(part.qty)}</td>
    <td>${editable?`<details class="order-trip-part-actions"><summary aria-label="Действия с запчастью «${title}»">⋯</summary><div>${buttons('Изменить','data-extra-part-edit','ghost')}${buttons('Убрать','data-extra-part-remove','ghost')}</div></details>`:''}</td></tr>`;
  }
@@ -244,7 +258,7 @@ export function mountOrderTripResults({root,order,items,catalog,data,manualResul
   panel.innerHTML=`<label>Название<input name="title" maxlength="500" required value="${esc(part?.title)}"></label>
    <label>Единица измерения<input name="unit" maxlength="40" required value="${esc(part?.unit??'шт.')}"></label>
    <label>Использовано<input name="qty" type="text" inputmode="decimal" required value="${esc(part?.qty??1)}"></label>
-   <label>Цена за единицу, грн<input name="cost" type="text" inputmode="decimal" required value="${esc(part?.unit_cost??0)}"></label>`;
+   <label>Цена за единицу, грн (по чеку)<input name="cost" type="text" inputmode="decimal" required value="${esc(part?.unit_cost??0)}"></label>`;
   root.append(panel);
   const focusPart=id=>root.querySelector('[data-extra-part="'+id+'"] input')?.focus();
   const dialog=openEntityPanel({title:part?'Изменить запчасть':'Добавить запчасть',panel,trigger,dispose:true,saveLabel:part?'Сохранить':'Добавить',
@@ -453,7 +467,7 @@ export function mountOrderTripResults({root,order,items,catalog,data,manualResul
   const context=`<div class="order-trip-context"><dl class="order-trip-metrics">
    <div><dt>На распределении</dt><dd>${metric(available)}</dd></div>
    <div><dt>Распределено</dt><dd ${trip&&!readOnly?'data-trip-distributed':''}>${metric(distributedHours)}</dd></div></dl>
-   ${trip?.presence?.no_work?'<p class="hint">По GPS-записи подтверждено отсутствие работ.</p>':trip&&!trip.presence?.confirmed?buttons('Сверить данные GPS','data-visit-gps'):
+   ${trip?.presence?.no_work?'<p class="hint">По GPS-записи подтверждено отсутствие работ.</p>':manager&&trip&&!trip.presence?.confirmed?buttons('Сверить данные GPS','data-visit-gps'):
     !trip&&manager&&pending()?buttons('Сверить данные GPS','data-visit-gps'):''}</div>`;
   let content='';
   const proposal=trip&&!readOnly?proposedTripHours(items,accepted,available,entries):null;
@@ -557,7 +571,11 @@ export function mountOrderTripResults({root,order,items,catalog,data,manualResul
    group.querySelectorAll('[data-extra-part]').forEach(row=>{
     const part=fields.extra_parts.find(value=>value.id===row.dataset.extraPart);
     const qty=row.querySelector('[data-extra-part-qty]'),edit=row.querySelector('[data-extra-part-edit]');
-    qty.oninput=()=>{part.qty=qty.value;persist();};
+    qty.oninput=()=>{
+     part.qty=qty.value;persist();
+     const hint=row.querySelector('th .hint');
+     if(hint)hint.textContent=(part.unit??'')+extraPartMoney({...part,qty:nonnegative(qty.value)||0});
+    };
     edit.onclick=()=>editExtraPart(group,edit,part);
     row.querySelector('[data-extra-part-remove]').onclick=()=>{
      fields.extra_parts=fields.extra_parts.filter(value=>value!==part);
@@ -619,7 +637,7 @@ export function mountOrderTripResults({root,order,items,catalog,data,manualResul
    line.querySelectorAll('[data-visit-field]').forEach(input=>{input.oninput=()=>{
     const field=input.dataset.visitField;row[field]=input.value;
     if(field==='hours')row.manual=true;
-    if(field==='qty'&&complete&&max>0&&nonnegative(row.qty)===max){row.partial=0;complete.focus();}
+    if(field==='qty'&&complete&&max>0&&nonnegative(row.qty)===max){row.partial=0;}
     refreshRow();
     updateMetrics();persist();
    };});

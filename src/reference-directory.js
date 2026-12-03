@@ -127,7 +127,7 @@ export function createReferenceDirectory(ctx){
   ].map(([k,v,html])=>'<div><dt>'+esc(k)+'</dt><dd>'+(html?v:esc(v))+'</dd></div>').join('');
   $('eqCardFacts').querySelector('[data-eqcard-point]')?.addEventListener('click',()=>{closeEquipmentCard();ctx.openPoint(p.id);});
   $('eqCardFacts').querySelector('[data-eqcard-customer]')?.addEventListener('click',()=>{closeEquipmentCard();openCustomer(c.id);});
-  $('eqCardEdit').hidden=!ctx.canWrite();$('eqCardJob').hidden=!ctx.canWrite()||!f;
+  $('eqCardEdit').hidden=!ctx.canWrite();$('eqCardJob').hidden=!ctx.canWrite()||!f;if($('eqCardService'))$('eqCardService').hidden=!ctx.canWrite();
   $('eqCardHistory').innerHTML='<p class="hint" role="status">Загружаем историю…</p>';
   $('eqCardOverlay').classList.add('on');
   await paintHistory(e);

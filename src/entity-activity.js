@@ -2,7 +2,7 @@ import {setButtonBusy} from './ui/button-state.js';
 import {mountEntityActions} from './entity-actions.js';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CONFIG={gpsTrip:{comments:'gps_record_comments',owner:'trip_id'},gpsTrack:{comments:'gps_record_comments',owner:'track_id'},job:{comments:'job_comments',owner:'job_id',history:'job_history'},order:{comments:'service_order_comments',owner:'order_id',history:'service_order_history'},trip:{comments:'trip_comments',owner:'trip_id',history:'trip_revision_history'}};
-const time=v=>v?new Date(v).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short'}):'—';
+const time=v=>v?new Date(v).toLocaleString('ru-RU',{timeZone:'Europe/Kyiv',dateStyle:'short',timeStyle:'short'}):'—';
 const date=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'')?v.slice(8)+'.'+v.slice(5,7)+'.'+v.slice(0,4):'—';
 const actor=(id,people)=>id?(people.find(p=>p.id===id)?.full_name||'Сотрудник'):'Система';
 const drafts=new Map(),fileDrafts=new Map(),mounted=new WeakMap(),labels={comment:'Комментарий',result:'Результат',event:'Событие',decision:'Решение',photo:'Фото'};
@@ -74,7 +74,7 @@ export function mountEntityActivity({root,db,entity,id,userId,people=()=>[],canP
  const submit=form.querySelector('[type=submit]'),more=root.querySelector('[data-activity-more]'),total=root.querySelector('[data-activity-total]');let limit=5;const picker=form.querySelector('[data-comment-files]'),names=form.querySelector('[data-comment-file-names]');let files=fileDrafts.get(key)||[];
  const syncSubmit=()=>{submit.disabled=!input.value.trim()&&!files.length;};
  const paintFiles=()=>{fileDrafts.set(key,files);names.innerHTML=files.map((f,i)=>`<li><span>${esc(f.name)}</span> <span class="hint">${esc(fileSize(f.size))}</span><button type="button" class="btn ghost sm" data-comment-file-remove="${i}" aria-label="Убрать файл ${esc(f.name)}">×</button></li>`).join('');syncSubmit();};
- if(picker)picker.onchange=()=>{const chosen=[...picker.files||[]],tooBig=chosen.filter(f=>f.size>FILE_LIMIT);files=[...files,...chosen.filter(f=>f.size<=FILE_LIMIT)].slice(0,FILE_COUNT);picker.value='';const overflow=files.length>=FILE_COUNT&&chosen.length>0;status.textContent=tooBig.length?'Файл больше 20 МБ не прикреплён: '+tooBig.map(f=>f.name).join(', '):overflow?'К комментарию можно прикрепить до '+FILE_COUNT+' файлов.':'';paintFiles();};
+ if(picker)picker.onchange=()=>{const chosen=[...picker.files||[]],tooBig=chosen.filter(f=>f.size>FILE_LIMIT),validChosen=chosen.filter(f=>f.size<=FILE_LIMIT),overflow=(files.length+validChosen.length)>FILE_COUNT;files=[...files,...validChosen].slice(0,FILE_COUNT);picker.value='';status.textContent=tooBig.length?'Файл больше 20 МБ не прикреплён: '+tooBig.map(f=>f.name).join(', '):overflow?'К комментарию можно прикрепить до '+FILE_COUNT+' файлов.':'';paintFiles();};
  names.addEventListener('click',e=>{const b=e.target.closest('[data-comment-file-remove]');if(!b)return;files=files.filter((_,i)=>i!==Number(b.dataset.commentFileRemove));paintFiles();});
  paintFiles();
  const remember=()=>{drafts.set(key,input.value);try{if(input.value)window.sessionStorage.setItem(key,input.value);else window.sessionStorage.removeItem(key);}catch{/* memory draft still survives remount */}};input.addEventListener('input',()=>{remember();syncSubmit();});syncSubmit();input.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();form.requestSubmit?.();}});
@@ -85,38 +85,41 @@ export function mountEntityActivity({root,db,entity,id,userId,people=()=>[],canP
   more.hidden=visible.length<=limit;more.textContent='Показать ещё · '+Math.max(0,visible.length-limit);
  };
  const refresh=async()=>{try{const loaded=await loadEntityActivityRows(db,entity,id);if(alive){rows=loaded;paint();}}catch(e){if(alive){feed.innerHTML=`<p class="err">Лента недоступна: ${esc(e.message)}</p><button type="button" class="btn" data-activity-retry>Повторить</button>`;onError(e);}}};pins.addEventListener('toggle',paint);
- root.addEventListener('click',async e=>{
+ const onFileClick=async e=>{
+  if(!alive)return;
   const fileLink=e.target.closest('[data-attachment-path]');
   if(fileLink){e.preventDefault();try{const {data,error}=await db.storage.from(FILE_BUCKET).createSignedUrl(fileLink.dataset.attachmentPath,300);if(error)throw error;root.ownerDocument.defaultView.open(data.signedUrl,'_blank','noopener');}catch(err){status.textContent='Файл недоступен: '+(err.message||err);onError(err);}return;}
- });
- root.addEventListener('click',e=>{
+ };
+ const onActionClick=e=>{
   if(!alive)return;const target=e.target.closest('button');if(!target)return;
   if(target.hasAttribute('data-activity-more')){limit+=20;paint();return;}
   if(target.hasAttribute('data-activity-result'))onRecordResult?.();if(target.hasAttribute('data-activity-retry'))refresh();if(target.dataset.photo)onOpenPhoto?.(target.dataset.photo);
   if(target.hasAttribute('data-activity-open-result'))onOpenResult?.(rows.find(row=>row.key===target.closest('[data-activity-key]')?.dataset.activityKey));
   if(target.dataset.pin){if(target.dataset.pinMenuMounted)return;target.dataset.pinMenuMounted='true';const row=rows.find(r=>r.id===target.dataset.pin&&r.type==='comment');mountEntityActions({trigger:target,items:[{label:row.pinned_at?'Открепить комментарий':'Закрепить комментарий',onSelect:async()=>{target.disabled=true;try{if(userId()!==loadedUser)throw new Error('Аккаунт изменился. Открой страницу заново.');const {error}=await db.rpc('entity_activity_pin',{p_kind:entity,p_id:id,p_comment:row.id,p_pinned:!row.pinned_at});if(error)throw error;await refresh();}catch(err){status.textContent=err.message;onError(err);}finally{if(target.isConnected)target.disabled=false;}}}]});target.onclick();}
- });
+ };
+ root.addEventListener('click',onFileClick);
+ root.addEventListener('click',onActionClick);
  form.onsubmit=async e=>{e.preventDefault();const text=input.value.trim();if(!text&&!files.length)return;if(userId()!==loadedUser){status.textContent='Аккаунт изменился. Открой страницу заново.';return;}
   const body=text||('Вложения: '+files.map(f=>f.name).join(', ')).slice(0,4000),sending=[...files];
   submit.disabled=true;input.disabled=true;setButtonBusy(submit,true);status.textContent='Отправляю…';
   try{
    const c=CONFIG[entity],insert=db.from(c.comments).insert({[c.owner]:id,body,author_id:userId()}),response=sending.length&&typeof insert.select==='function'?await insert.select('id').single():await insert;
    if(response.error)throw response.error;if(!alive)return;
-   input.value='';remember();files=[];paintFiles();
-   const commentId=response.data?.id,failed=[];
+   const commentId=response.data?.id,failed=[],failedFiles=[];
    if(sending.length&&commentId&&db.storage){
     for(const file of sending){
      try{
       const path=`${FILE_KIND[entity]}/${commentId}/${crypto.randomUUID()}${fileExtension(file.name)}`;
       const up=await db.storage.from(FILE_BUCKET).upload(path,file,{contentType:file.type||undefined,upsert:false});if(up.error)throw up.error;
       const row=await db.from('comment_attachments').insert({comment_kind:FILE_KIND[entity],comment_id:commentId,path,name:file.name.slice(0,255),size:file.size,mime:file.type||null});if(row.error)throw row.error;
-     }catch(err){failed.push(file.name);onError(err);}
+     }catch(err){failed.push(file.name);failedFiles.push(file);onError(err);}
     }
    }
+   input.value='';remember();files=failedFiles;paintFiles();
    status.textContent=failed.length?'Комментарий добавлен, но не загружены файлы: '+failed.join(', ')+'.':'Комментарий добавлен.';
    await refresh();
   }catch(err){if(alive){status.textContent=err.message||'Не удалось отправить';onError(err);}}
   finally{setButtonBusy(submit,false);if(alive){input.disabled=false;syncSubmit();}}
  };
- const controller={refresh,destroy:()=>{remember();alive=false;}};mounted.set(root,controller);refresh();return controller;
+ const controller={refresh,destroy:()=>{remember();alive=false;root.removeEventListener('click',onFileClick);root.removeEventListener('click',onActionClick);}};mounted.set(root,controller);refresh();return controller;
 }

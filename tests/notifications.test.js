@@ -69,9 +69,30 @@ it('loads curator decisions from current rows, excluding resolved work, with bou
 });
 it('opens a current decision without marking any historical notification read',async()=>{
   const s=setup(async()=>({items:[{entity_kind:'order',entity_id:uuid,kind:'Проверка результата',title:'<img onerror=x>',body:'Проверить объём',action:'Проверить'},{...sample('trip'),action:'Проверить присутствие'}]}));
-  try{await s.controller.open();const link=s.win.document.querySelector('[data-decision-open]');expect(link).not.toBeNull();expect(s.win.document.querySelector('.notice-decisions img')).toBeNull();link.onclick({preventDefault:vi.fn()});expect(s.open).toHaveBeenCalledWith('#/order/'+uuid+'/scope');const trip=s.win.document.querySelectorAll('[data-decision-open]')[1];trip.onclick({preventDefault:vi.fn()});expect(s.open).toHaveBeenCalledWith('#/trip/'+uuid+'/economy');expect(s.db.rpc).not.toHaveBeenCalled();}finally{s.controller.reset();await s.win.happyDOM.close();}
+  try{await s.controller.open();const link=s.win.document.querySelector('[data-decision-open]');expect(link).not.toBeNull();expect(s.win.document.querySelector('.notice-decisions img')).toBeNull();link.onclick({preventDefault:vi.fn()});expect(s.open).toHaveBeenCalledWith('#/order/'+uuid+'/scope');const trip=s.win.document.querySelectorAll('[data-decision-open]')[1];trip.onclick({preventDefault:vi.fn()});expect(s.open).toHaveBeenCalledWith('#/journal/trip/'+uuid);expect(s.db.rpc).not.toHaveBeenCalled();}finally{s.controller.reset();await s.win.happyDOM.close();}
 });
 it('discards stale decision responses across account changes and exposes load failures',async()=>{
   let finish;const queue=vi.fn(uid=>uid==='me'?new Promise(r=>finish=r):Promise.reject(new Error('offline')));const s=setup(queue);
   try{const old=s.controller.open();s.user('other');await s.controller.open();finish({items:[{entity_kind:'order',entity_id:uuid,title:'Секрет старого пользователя'}]});await old;expect(s.win.document.body.textContent).not.toContain('Секрет');expect(s.win.document.querySelector('[data-decision-status]').textContent).toContain('Не удалось');expect(s.win.document.querySelector('[data-decision-retry]').hidden).toBe(false);}finally{s.controller.reset();await s.win.happyDOM.close();}
+});
+it('loads all pending decisions for admin/logist with mine flags and supports Мои / Все filter chips',async()=>{
+  const otherUuid='10000000-0000-4000-8000-000000000002';
+  const data={service_orders:[{id:uuid,curator_id:'me',number:102,title:'Моё задание',status:'review'},{id:otherUuid,curator_id:'other',number:103,title:'Чужое задание',status:'review'}],trips:[],trip_stays:[]};
+  const db={from:table=>{let rows=data[table];const q={select:()=>q,order:()=>q,limit:n=>{rows=rows.slice(0,n);return q;},eq:(k,v)=>{rows=rows.filter(r=>r[k]===v);return q;},is:(k,v)=>{rows=rows.filter(r=>r[k]===v);return q;},in:(k,v)=>{rows=rows.filter(r=>v.includes(r[k]));return q;},not:(k,op,v)=>{rows=rows.filter(r=>r[k]!==v);return q;},then:resolve=>Promise.resolve({data:rows}).then(resolve)};return q;},rpc:async()=>({data:[]})};
+  const result=await loadNotificationDecisions(db,'me','admin');
+  expect(result.canFilter).toBe(true);
+  expect(result.items).toHaveLength(2);
+  expect(result.items.map(i=>i.mine)).toEqual([true,false]);
+  const s=setup(async()=>result);
+  try{
+    await s.controller.open();
+    const filters=s.win.document.querySelector('[data-decision-filters]');
+    expect(filters.hidden).toBe(false);
+    expect(s.win.document.querySelectorAll('.notice-decision-card')).toHaveLength(2);
+    s.win.document.querySelector('[data-decision-scope="mine"]').onclick();
+    expect(s.win.document.querySelectorAll('.notice-decision-card')).toHaveLength(1);
+    expect(s.win.document.querySelector('.notice-decision-card h3').textContent).toContain('Моё задание');
+    s.win.document.querySelector('[data-decision-scope="all"]').onclick();
+    expect(s.win.document.querySelectorAll('.notice-decision-card')).toHaveLength(2);
+  }finally{s.controller.reset();await s.win.happyDOM.close();}
 });

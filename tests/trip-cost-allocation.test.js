@@ -73,4 +73,51 @@ describe('trip cost allocation',()=>{
   it('does not turn a planned estimate into confirmed task cost',()=>{
     expect(()=>calculateTripCostAllocation({trip:{...trip,econ_snapshot:{...trip.econ_snapshot,cost_basis:'plan'}},track,stays,taskOrderIds:['o1','o2']})).toThrow('подтверждённого факта');
   });
+
+  it('derives unified Variant A distance rows from journal roadModel sections, shares, and custom cost rates',()=>{
+    const roadModel={
+      sections:[
+        {id:'sec-1',title:'База → Объект 1',km:20,measured_km:20,shares:{j1:20},rates:{}},
+        {id:'sec-2',title:'Объект 1 → Объект 2',km:30,measured_km:30,shares:{j1:10,j2:20},rates:{cost:12}},
+        {id:'sec-3',title:'Простой участок',km:10,measured_km:10,shares:{},rates:{}}
+      ]
+    };
+    const result=calculateTripCostAllocation({
+      trip,
+      track,
+      stays,
+      taskOrderIds:['o1','o2','o3'],
+      roadModel,
+      orderJobById:{o1:'j1',o2:'j1',o3:'j2'}
+    });
+    expect(result.diagnostics.road_model_used).toBe(true);
+    // sec-1: 20km * 10 = 200 -> o1(150), o2(50) via stays shares (0.75/0.25)
+    // sec-2: j1 gets 10km * 12 = 120 -> o1(90), o2(30); j2 gets 20km * 12 = 240 -> o3(240)
+    // sec-3: 10km * 10 = 100 unallocated
+    // Total distance: 200 + 360 + 100 = 660 (assigned 560, unallocated 100)
+    expect(result.components.distance).toEqual({total:660,assigned:560,unallocated:100});
+    expect(result.rows.filter(r=>r.cost_type==='distance'&&r.service_order_id==='o1').reduce((s,r)=>s+r.amount,0)).toBe(240);
+    expect(result.rows.filter(r=>r.cost_type==='distance'&&r.service_order_id==='o2').reduce((s,r)=>s+r.amount,0)).toBe(80);
+    expect(result.rows.filter(r=>r.cost_type==='distance'&&r.service_order_id==='o3').reduce((s,r)=>s+r.amount,0)).toBe(240);
+    expect(result.rows.some(r=>r.source_ref==='journal_road_section:sec-2')).toBe(true);
+  });
+
+  it('reconciles roadModel sections to snapshot cKm and fact_km when no custom section rates exist',()=>{
+    const roadModel={
+      sections:[
+        {id:'sec-1',title:'База → Клиент',km:40,measured_km:40,shares:{j1:40},rates:{}}
+      ]
+    };
+    const result=calculateTripCostAllocation({
+      trip,
+      track,
+      stays,
+      taskOrderIds:['o1','o2'],
+      roadModel,
+      orderJobById:{o1:'j1',o2:'j1'}
+    });
+    expect(result.diagnostics.road_model_used).toBe(true);
+    // 40km allocated (400), 20km odometer residual unallocated (200) -> matches snapshot cKm=600
+    expect(result.components.distance).toEqual({total:600,assigned:400,unallocated:200});
+  });
 });

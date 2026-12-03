@@ -16,36 +16,41 @@ export function notificationRowsHTML(rows) {
   }).join('');
 }
 
-// Current work awaiting this curator. The inbox is a history and cannot be used
-// as a source of pending decisions: reading an event does not resolve its record.
-export async function loadNotificationDecisions(db,uid) {
+// Current work awaiting review. For admins/logists, loads all accessible pending
+// decisions tagged with `mine` so managers can toggle «Все / Мои».
+export async function loadNotificationDecisions(db,uid,role='') {
+  const canSeeAll=['admin','logist'].includes(role);
+  let ordersQuery=db.from('service_orders').select('id,number,title,status,curator_id').eq('status','review').order('updated_at',{ascending:false}).limit(101);
+  let tripsQuery=db.from('trips').select('id,number,vehicle_label,date_from,status,curator_id').in('status',['finished','done']).is('deleted_at',null).order('date_from',{ascending:false}).limit(101);
+  if(!canSeeAll){ordersQuery=ordersQuery.eq('curator_id',uid);tripsQuery=tripsQuery.eq('curator_id',uid);}
   const [orders,trips,tripResults]=await Promise.all([
-    db.from('service_orders').select('id,number,title,status,curator_id').eq('curator_id',uid).eq('status','review').order('updated_at',{ascending:false}).limit(101),
-    db.from('trips').select('id,vehicle_label,date_from,status,curator_id').eq('curator_id',uid).in('status',['finished','done']).is('deleted_at',null).order('date_from',{ascending:false}).limit(101),
+    ordersQuery,
+    tripsQuery,
     db.rpc?.('service_order_trip_review_queue')??{data:[]},
   ]);
   if(orders.error)throw orders.error;if(trips.error)throw trips.error;
   if(tripResults.error&&!['PGRST202','42883'].includes(tripResults.error.code))throw tripResults.error;
-  const ownOrders=(orders.data||[]).filter(o=>o.curator_id===uid&&o.status==='review').slice(0,100);
-  const ownTrips=(trips.data||[]).filter(t=>t.curator_id===uid&&['finished','done'].includes(t.status)).slice(0,100);
-  const stays=ownTrips.length?await db.from('trip_stays').select('id,trip_id,status,stay_to').in('trip_id',ownTrips.map(t=>t.id)).eq('status','detected').not('stay_to','is',null).limit(1001):{data:[]};
+  const visibleOrders=(orders.data||[]).filter(o=>(canSeeAll||o.curator_id===uid)&&o.status==='review').slice(0,100);
+  const visibleTrips=(trips.data||[]).filter(t=>(canSeeAll||t.curator_id===uid)&&['finished','done'].includes(t.status)).slice(0,100);
+  const stays=visibleTrips.length?await db.from('trip_stays').select('id,trip_id,status,stay_to').in('trip_id',visibleTrips.map(t=>t.id)).in('status',['detected','engineer_ok']).not('stay_to','is',null).limit(1001):{data:[]};
   if(stays.error)throw stays.error;
   const queue=Array.isArray(tripResults.data)?tripResults.data:[];
   const waiting=new Set(queue.map(row=>row.order_id));
-  const items=ownOrders.filter(o=>!waiting.has(o.id)).map(o=>({entity_kind:'order',entity_id:o.id,title:`Задание №${o.number} · ${o.title}`,kind:'Проверка результата',body:'Исполнитель передал результат на проверку. Откройте задание, чтобы проверить объём и остаток.',action:'Проверить результат'}));
+  const items=visibleOrders.filter(o=>!waiting.has(o.id)).map(o=>({entity_kind:'order',entity_id:o.id,mine:o.curator_id===uid,title:`Задание №${o.number} · ${o.title}`,kind:'Проверка результата',body:'Исполнитель передал результат на проверку. Откройте задание, чтобы проверить объём и остаток.',action:'Проверить результат'}));
   for(const result of queue.slice(0,100))items.push({entity_kind:'order',entity_id:result.order_id,trip_id:result.trip_id,
+    mine:result.mine!=null?!!result.mine:(result.curator_id?result.curator_id===uid:true),
     title:`Задание №${result.number} · ${result.title}`,kind:result.standalone?'Приёмка работ без поездки':'Приёмка работ по выезду',
     body:`${result.vehicle_label||'Выезд'} · ${result.date_from||'Без даты'}`,action:result.standalone?'Проверить результат':'Проверить результат выезда'});
-  for(const t of ownTrips){const pending=(stays.data||[]).filter(s=>s.trip_id===t.id&&s.status==='detected'&&s.stay_to).length;if(pending)items.push({entity_kind:'trip',entity_id:t.id,title:t.vehicle_label||'Выезд',kind:'Проверка присутствия',body:`Дата выезда: ${t.date_from||'не указана'}. Записей GPS без решения: ${pending}.`,action:'Проверить присутствие'});}
-  return {items,truncated:(orders.data||[]).length>100||(trips.data||[]).length>100||queue.length>100||(stays.data||[]).length>=1000};
+  for(const t of visibleTrips){const pending=(stays.data||[]).filter(s=>s.trip_id===t.id&&['detected','engineer_ok'].includes(s.status)&&s.stay_to).length;if(pending){const num=t.number!=null?`Выезд №${t.number} · `:'';items.push({entity_kind:'trip',entity_id:t.id,mine:t.curator_id===uid,title:`${num}${t.vehicle_label||'Выезд'}`,kind:'Проверка присутствия',body:`Дата выезда: ${t.date_from||'не указана'}. Записей GPS без решения: ${pending}.`,action:'Проверить присутствие'});}}
+  return {items,canFilter:canSeeAll,truncated:(orders.data||[]).length>100||(trips.data||[]).length>100||queue.length>100||(stays.data||[]).length>=1000};
 }
 
 export function createNotifications({db,userId,host,badge,onPush,onOpen,onError,loadDecisions}) {
   let owner=null,rows=[],offset=0,more=false,version=0,badgeVersion=0,decisionVersion=0,timer=null,searchTimer=null;
-  let unread=false,search='',kind='',loading=false,newest=null;
+  let unread=false,search='',kind='',loading=false,newest=null,decisionScope='all',decisionResult=null;
   const current = (uid,v) => uid===userId() && owner===uid && v===version;
   function reset() {
-    owner=null;rows=[];version++;badgeVersion++;decisionVersion++;loading=false;offset=0;newest=null;
+    owner=null;rows=[];version++;badgeVersion++;decisionVersion++;loading=false;offset=0;newest=null;decisionScope='all';decisionResult=null;
     clearInterval(timer);clearTimeout(searchTimer);timer=null;
     if(host())host().innerHTML='';if(badge()){badge().hidden=true;badge().textContent='';}
   }
@@ -65,8 +70,9 @@ export function createNotifications({db,userId,host,badge,onPush,onOpen,onError,
       box.querySelector('.notice-header h1').textContent='Уведомления и решения';
       const layout=box.ownerDocument.createElement('div');layout.className='notice-workspace';const incoming=box.ownerDocument.createElement('section');incoming.className='notice-incoming';incoming.setAttribute('aria-label','Входящие уведомления');
       for(const node of [...box.children])if(!node.matches('.notice-header,.notice-device'))incoming.append(node);
-      const decisions=box.ownerDocument.createElement('aside');decisions.className='notice-decisions';decisions.setAttribute('aria-label','Ожидают решения');decisions.innerHTML='<header><h2>Ожидают решения <span data-decision-count></span></h2><p>Текущие состояния записей, за проверку которых вы отвечаете.</p></header><div data-decision-status role="status" aria-live="polite"></div><div data-decision-list></div><button type="button" class="btn sm ghost" data-decision-retry hidden>Повторить загрузку</button>';
+      const decisions=box.ownerDocument.createElement('aside');decisions.className='notice-decisions';decisions.setAttribute('aria-label','Ожидают решения');decisions.innerHTML='<header><h2>Ожидают решения <span data-decision-count></span></h2><p>Текущие состояния записей, ожидающих проверки и приёмки.</p><div class="notice-decision-filters" role="group" aria-label="Очередь решений" data-decision-filters hidden><button type="button" data-decision-scope="all">Все</button><button type="button" data-decision-scope="mine">Мои</button></div></header><div data-decision-status role="status" aria-live="polite"></div><div data-decision-list></div><button type="button" class="btn sm ghost" data-decision-retry hidden>Повторить загрузку</button>';
       layout.append(incoming,decisions);box.querySelector('.notice-device').before(layout);decisions.querySelector('[data-decision-retry]').onclick=refreshDecisions;
+      decisions.querySelectorAll('[data-decision-scope]').forEach(btn=>{btn.onclick=()=>{decisionScope=btn.dataset.decisionScope;paintDecisions();};});
     }
     box.querySelector('[data-notice-push]').onclick=onPush;frameNotifications(box);
     box.querySelector('#noticeSearch').value=search;box.querySelector('#noticeKind').value=kind;
@@ -83,19 +89,37 @@ export function createNotifications({db,userId,host,badge,onPush,onOpen,onError,
       finally{if(current(uid,v))e.target.disabled=false;}
     };
   }
+  function paintDecisions(){
+    const box=host();if(!box?.querySelector('[data-decision-list]')||!decisionResult)return;
+    const status=box.querySelector('[data-decision-status]'),list=box.querySelector('[data-decision-list]'),count=box.querySelector('[data-decision-count]'),filters=box.querySelector('[data-decision-filters]');
+    const allItems=decisionResult.items||[];
+    const mineItems=allItems.filter(row=>row.mine!==false);
+    const showFilters=!!decisionResult.canFilter||allItems.some(row=>row.mine===false);
+    if(filters){
+      filters.hidden=!showFilters;
+      const allBtn=filters.querySelector('[data-decision-scope="all"]'),mineBtn=filters.querySelector('[data-decision-scope="mine"]');
+      if(allBtn){allBtn.textContent=`Все (${allItems.length})`;allBtn.classList.toggle('on',decisionScope==='all');allBtn.setAttribute('aria-pressed',String(decisionScope==='all'));}
+      if(mineBtn){mineBtn.textContent=`Мои (${mineItems.length})`;mineBtn.classList.toggle('on',decisionScope==='mine');mineBtn.setAttribute('aria-pressed',String(decisionScope==='mine'));}
+    }
+    const items=showFilters&&decisionScope==='mine'?mineItems:allItems;
+    count.textContent=String(items.length)+(decisionResult.truncated?'+':'');
+    status.textContent=decisionResult.truncated?'Показана часть очереди. Остальные записи доступны в заданиях и выездах.':items.length?'':(showFilters&&decisionScope==='mine'&&allItems.length?'Среди ваших записей нет ожидающих решения. Переключите фильтр на «Все».':'Сейчас нет записей, ожидающих вашей проверки.');
+    list.innerHTML=items.map(row=>{
+      const href=row.entity_kind==='trip'
+        ?`#/journal/trip/${row.entity_id}`
+        :notificationRoute(row)+({order:'/scope'}[row.entity_kind]||'')+(row.entity_kind==='order'&&/^[a-f\d-]{36}$/i.test(row.trip_id||'')?'/'+row.trip_id:'');
+      return `<article class="notice-decision-card"><span class="notice-kind">${esc(row.kind)}</span><h3>${esc(row.title)}</h3><p>${esc(row.body)}</p><a class="btn ${row.entity_kind==='order'?'amber':''}" href="${esc(href)}" data-decision-open>${esc(row.action)}</a></article>`;
+    }).join('');
+    list.querySelectorAll('[data-decision-open]').forEach(a=>a.onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();if(owner===userId())onOpen(a.getAttribute('href'));});
+  }
   async function refreshDecisions(){
     const uid=userId(),v=++decisionVersion,box=host();if(!loadDecisions||!uid||!box?.querySelector('[data-decision-list]'))return;
     const valid=()=>uid===userId()&&owner===uid&&v===decisionVersion;
-    const status=box.querySelector('[data-decision-status]'),list=box.querySelector('[data-decision-list]'),count=box.querySelector('[data-decision-count]'),retry=box.querySelector('[data-decision-retry]');
-    status.textContent='Проверяем текущие состояния…';list.innerHTML='';count.textContent='';retry.hidden=true;
-    try{const result=await loadDecisions(uid);if(!valid())return;const items=(result.items||[]).filter(notificationRoute);
-      count.textContent=String(items.length)+(result.truncated?'+':'');status.textContent=result.truncated?'Показана часть очереди. Остальные записи доступны в заданиях и выездах.':items.length?'':'Сейчас нет записей, ожидающих вашей проверки.';
-      list.innerHTML=items.map(row=>{
-        const pane={order:'/scope',trip:'/economy'}[row.entity_kind]||'';
-        const visit=row.entity_kind==='order'&&/^[a-f\d-]{36}$/i.test(row.trip_id||'')?'/'+row.trip_id:'';
-        return `<article class="notice-decision-card"><span class="notice-kind">${esc(row.kind)}</span><h3>${esc(row.title)}</h3><p>${esc(row.body)}</p><a class="btn ${row.entity_kind==='order'?'amber':''}" href="${esc(notificationRoute(row)+pane+visit)}" data-decision-open>${esc(row.action)}</a></article>`;
-      }).join('');
-      list.querySelectorAll('[data-decision-open]').forEach(a=>a.onclick=e=>{if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;e.preventDefault();if(valid())onOpen(a.getAttribute('href'));});
+    const status=box.querySelector('[data-decision-status]'),list=box.querySelector('[data-decision-list]'),count=box.querySelector('[data-decision-count]'),retry=box.querySelector('[data-decision-retry]'),filters=box.querySelector('[data-decision-filters]');
+    status.textContent='Проверяем текущие состояния…';list.innerHTML='';count.textContent='';retry.hidden=true;if(filters)filters.hidden=true;decisionResult=null;
+    try{const result=await loadDecisions(uid);if(!valid())return;
+      decisionResult={items:(result.items||[]).filter(notificationRoute),canFilter:!!result.canFilter,truncated:!!result.truncated};
+      paintDecisions();
     }catch{if(valid()){status.textContent='Не удалось проверить очередь решений.';retry.hidden=false;}}
   }
   function clearList(){const box=host();if(!box)return;box.querySelector('.notice-list').innerHTML='';box.querySelector('[data-notice-more]').hidden=true;box.querySelector('[data-notice-all]').disabled=true;}

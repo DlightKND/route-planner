@@ -131,7 +131,7 @@ export function createCustomerPage(ctx) {
     $('customerNewJob') && ($('customerNewJob').onclick = () => createJob());
     if ($('customerMore')) mountEntityActions({ trigger: $('customerMore'), items: [
       { label: 'Позвонить · ' + (c.phone || ''), hidden: !tel, onSelect: () => { location.href = tel; } },
-      { label: 'Поставить точку на карте', onSelect: () => ctx.goMap() },
+      { label: 'Поставить точку на карте', onSelect: async () => { if (await leave()) ctx.goMap(); } },
       { label: 'Удалить клиента', danger: true, onSelect: () => remove() }
     ] });
     tabs = createEntityTabs(host(), { initial: pane, scrollOnChange: false, onChange: value => { ctx.route(path(value)); } });
@@ -175,9 +175,9 @@ export function createCustomerPage(ctx) {
         { key: 'contact', label: 'Контакт', value: p => [p.contact_person, p.phone].filter(Boolean).join(' · ') || null },
         { key: 'equipment', label: 'Техника', type: 'number', value: p => p.equipment },
         { key: 'open', label: 'Открытые заявки', type: 'number', value: p => p.open }
-      ], actions: [{ attribute: 'data-cp-open', label: 'Открыть точку', run: id => ctx.openPoint(id) }, { attribute: 'data-cp-map', label: 'Показать на карте', run: id => ctx.showPoint(id) }, { attribute: 'data-cp-eq', label: 'Техника точки', run: id => ctx.openPointEquipment(id) }, ...(real && may() ? [{ attribute: 'data-cp-unlink', label: 'Отвязать от клиента', danger: true, run: id => link(id, null) }] : [])] });
+      ], actions: [{ attribute: 'data-cp-open', label: 'Открыть точку', run: async id => { if (await leave()) ctx.openPoint(id); } }, { attribute: 'data-cp-map', label: 'Показать на карте', run: async id => { if (await leave()) ctx.showPoint(id); } }, { attribute: 'data-cp-eq', label: 'Техника точки', run: async id => { if (await leave()) ctx.openPointEquipment(id); } }, ...(real && may() ? [{ attribute: 'data-cp-unlink', label: 'Отвязать от клиента', danger: true, run: id => link(id, null) }] : [])] });
     $('customerAttach') && ($('customerAttach').onclick = () => { const v = $('customerAttachPoint').value; if (v) link(v, current.id); });
-    $('customerPointMap') && ($('customerPointMap').onclick = () => ctx.goMap());
+    $('customerPointMap') && ($('customerPointMap').onclick = async () => { if (await leave()) ctx.goMap(); });
   }
   async function link(pointId, customerId) {
     const { error } = await sb.from('clients').update({ customer_id: customerId }).eq('id', pointId);
@@ -190,7 +190,7 @@ export function createCustomerPage(ctx) {
   // ---------- Техника ----------
   function paintEquipment() {
     const box = $('customerPane-equipment'); if (!box) return;
-    const rows = equipment().map(e => { const f = ctx.forecast(e), l = serviceLabel(f); return { ...e, point: pointName(e.client_id), next: f?.dueDate || null, nextDays: f ? f.days : null, nextText: l.text, nextState: l.state, warranty: ctx.warrantyUntil(e) }; })
+    const rows = equipment().map(e => { const f = ctx.forecast(e), l = serviceLabel(f); return { ...e, _hasPlan: !!f, point: pointName(e.client_id), next: f?.dueDate || null, nextDays: f ? f.days : null, nextText: l.text, nextState: l.state, warranty: ctx.warrantyUntil(e) }; })
       .sort((a, b) => (a.nextDays ?? 1e9) - (b.nextDays ?? 1e9));
     box.innerHTML = `<div class="customer-pane-head"><span class="grow"></span>${ctx.canWrite() && points().length ? '<button type="button" class="btn" id="customerAddEquipment">Добавить технику</button>' : ''}</div><div id="customerEquipmentList"></div>`;
     ctx.renderCatalogTable($('customerEquipmentList'), { label: 'Техника клиента', scope: 'customer-equipment', rows, rowClass: 'emrow', rowLabel: e => eqLabel(e),
@@ -200,8 +200,8 @@ export function createCustomerPage(ctx) {
         { key: 'next', label: 'Следующее ТО', type: 'date', value: e => e.next, render: e => `<span class="customer-service" data-state="${e.nextState}">${esc(e.nextText)}</span>` },
         { key: 'service', label: 'Последнее ТО', type: 'date', value: e => e.last_service || null, render: e => e.last_service ? esc(metaDate(e.last_service)) : '<span class="hint">не было</span>' },
         { key: 'warranty', label: 'Гарантия до', type: 'date', value: e => e.warranty || null, render: e => e.warranty ? esc(metaDate(e.warranty)) : '—' }
-      ], actions: [{ attribute: 'data-ce-open', label: 'Карточка и сервисная история', run: id => ctx.openEquipmentCard(id) }, ...(ctx.canCreateJob() ? [{ attribute: 'data-ce-job', label: 'Заявка на ТО', run: id => { const e = equipment().find(x => x.id === id); if (e) ctx.newMaintenanceJob(e.client_id, e.id); } }] : [])] });
-    $('customerAddEquipment') && ($('customerAddEquipment').onclick = async () => { const id = await pickPoint('Куда добавить технику?'); if (id) ctx.openPointEquipment(id); });
+      ], actions: [{ attribute: 'data-ce-open', label: 'Карточка и сервисная история', run: async id => { if (await leave()) ctx.openEquipmentCard(id); } }, ...(ctx.canWrite() ? [{ attribute: 'data-ce-job', label: 'Заявка на ТО', hidden: r => !r._hasPlan, run: async id => { const e = equipment().find(x => x.id === id); if (e && await leave()) ctx.newMaintenanceJob(e.client_id, e.id); } }] : [])] });
+    $('customerAddEquipment') && ($('customerAddEquipment').onclick = async () => { if (!await leave()) return; const id = await pickPoint('Куда добавить технику?'); if (id) ctx.openPointEquipment(id); });
   }
 
   // ---------- Заявки и задания ----------

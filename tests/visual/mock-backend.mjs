@@ -1205,9 +1205,9 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
         trip_cost_allocation_read: null,
         trip_track_rebuild_context: presenceRecoveryJourney?{trip:ride,source_from:ride.started_at,source_to:ride.finished_at,source_digest:'synthetic-source',stops:[{job_id:job,name:client.name,lat:client.lat,lng:client.lng}]}:null,
         trip_workbench_read: {
-          trip:financeJourney?(tables.trips.find(t=>t.id===args.p_trip)||ride):ride,
+          trip:(args.p_trip&&tables.trips.find(t=>t.id===args.p_trip))||ride,
           job_ids: [job],
-          stays: stays.filter((s) => s.trip_id === trip),
+          stays: stays.filter((s) => s.trip_id === ((args.p_trip&&tables.trips.find(t=>t.id===args.p_trip)?.id)||trip)),
           removed: [],
           history,
         },
