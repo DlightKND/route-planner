@@ -19,7 +19,7 @@ beforeAll(async()=>{
   await db.exec("create schema dlight_private; create type public.user_role as enum('admin','logist','engineer'); alter table public.profiles alter column role type public.user_role using role::public.user_role; create or replace function public.user_role() returns text language sql stable security definer set search_path=public as $$ select role::text from profiles where id=auth.uid() and active $$; alter table public.profiles enable row level security; create policy profiles_admin_all on public.profiles for all to authenticated using (public.user_role()='admin') with check (public.user_role()='admin'); create table public.job_parts(id uuid primary key,job_id uuid,name text,sku text,unit text,qty numeric,price numeric,cost numeric,created_at timestamptz default now(),created_by uuid);");
   await q("insert into profiles(id,role,active) values($1,'admin',true),($2,'logist',true),($3,'engineer',true)",[id(1),id(2),id(3)]);
   await q("insert into job_parts(id,job_id,name,sku,unit,qty,price,cost,created_by) values($1,$4,'Клапан','A-1','шт',1,120,70,$5),($2,$4,'Клапан','A-1','шт',2,120,70,$5),($3,$4,'Шланг','','м',3,90,45,$5)",[id(11),id(12),id(13),id(21),id(1)]);
-  await db.exec(readFileSync(new URL('../supabase/migrations/20260923154000_stock_catalog.sql',import.meta.url),'utf8'));
+  await db.exec(readFileSync(new URL('../supabase/migrations/20260923154823_stock_catalog.sql',import.meta.url),'utf8'));
 },30000);
 afterAll(async()=>{await db?.close();});
 

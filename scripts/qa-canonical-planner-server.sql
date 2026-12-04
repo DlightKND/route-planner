@@ -3,7 +3,7 @@
 begin;
 set local lock_timeout='2s';
 set local statement_timeout='45s';
-\ir ../supabase/migrations/20261026194156_canonical_planner_layouts.sql
+\ir ../supabase/migrations/20261027051721_canonical_planner_layouts.sql
 
 create temporary table planner_qa_results(check_name text primary key, passed boolean not null);
 create temporary table planner_qa_context(original_group jsonb, engineer_id uuid);

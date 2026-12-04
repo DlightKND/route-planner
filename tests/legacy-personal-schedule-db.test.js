@@ -8,7 +8,7 @@ const read=async ids=>(await q('select public.legacy_personal_schedule_read($1::
 beforeAll(async()=>{
  db=new PGlite();await db.exec(readFileSync(new URL('./fixtures/trip-workbench-base.sql',import.meta.url),'utf8'));
  await db.exec("create schema dlight_private; grant usage on schema dlight_private to authenticated; alter table trips add column day_plan jsonb; create table service_orders(id uuid primary key,legacy_trip_id uuid); alter table trips enable row level security; grant select,update on trips to authenticated; create policy trips_read on trips for select to authenticated using(lead_engineer=auth.uid() or auth.uid()=any(engineer_ids));");
- await db.exec(readFileSync(new URL('../supabase/migrations/20261006060446_legacy_personal_schedule_read.sql',import.meta.url),'utf8'));
+ await db.exec(readFileSync(new URL('../supabase/migrations/20261006061627_legacy_personal_schedule_read.sql',import.meta.url),'utf8'));
 },30000);
 afterAll(async()=>{await db?.close();});
 beforeEach(async()=>{

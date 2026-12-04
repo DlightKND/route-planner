@@ -42,7 +42,7 @@ describe('Consolidated Supabase audit hardening migration (PGlite)',()=>{
       alter table trip_revision_history enable row level security;
       grant select on trip_revision_history to authenticated;
     `);
-    await db.exec(file('../supabase/migrations/20260922190447_service_orders.sql'));
+    await db.exec(file('../supabase/migrations/20260923040807_service_orders.sql'));
     await db.exec(`
       alter table service_orders add column job_id uuid references jobs(id) on delete restrict,
         add column seed_request_id uuid references jobs(id) on delete restrict,
@@ -67,9 +67,9 @@ describe('Consolidated Supabase audit hardening migration (PGlite)',()=>{
       alter table trips enable row level security;
       create policy jobs_update_assigned_team on public.jobs for update to authenticated using (auth.uid()=any(engineer_ids)) with check (auth.uid()=any(engineer_ids));
     `);
-    await db.exec(file('../supabase/migrations/20260923212724_entity_activity_comments.sql'));
-    await db.exec(file('../supabase/migrations/20260929050000_historical_draft_result.sql'));
-    const responsibility=file('../supabase/migrations/20260929110000_entity_responsibility.sql');
+    await db.exec(file('../supabase/migrations/20260923213431_entity_activity_comments.sql'));
+    await db.exec(file('../supabase/migrations/20260929044833_historical_draft_result.sql'));
+    const responsibility=file('../supabase/migrations/20261004180339_entity_responsibility.sql');
     for(const name of ['responsibility_access','responsibility_manager','order_access']){
       const start=responsibility.indexOf(`function dlight_private.${name}(`);
       const prefix=responsibility.lastIndexOf('create ',start);
@@ -80,8 +80,8 @@ describe('Consolidated Supabase audit hardening migration (PGlite)',()=>{
       create policy jobs_responsibility_update on jobs for update to authenticated using(dlight_private.responsibility_manager('job',id)) with check(dlight_private.responsibility_manager('job',id));
       create policy test_links_read on trip_service_orders for select to authenticated using(dlight_private.order_access(order_id));
     `);
-    await db.exec(file('../supabase/migrations/20261009144527_entity_activity_results_pins.sql'));
-    await db.exec(file('../supabase/migrations/20261009202442_entity_result_parent_purge_cascade.sql'));
+    await db.exec(file('../supabase/migrations/20261009204255_entity_activity_results_pins.sql'));
+    await db.exec(file('../supabase/migrations/20261009204257_entity_result_parent_purge_cascade.sql'));
     await db.exec(`
       alter table trip_stays add column crew_ids uuid[], add column crew_source text;
       create table public.trip_tracks(trip_id uuid primary key references public.trips(id) on delete cascade,data jsonb,updated_at timestamptz);
@@ -95,25 +95,25 @@ describe('Consolidated Supabase audit hardening migration (PGlite)',()=>{
       file('../supabase/migrations/20261012135646_trip_track_presence_recovery.sql')
         .split('CREATE OR REPLACE FUNCTION public.trip_detect_stays')[0] + '\ncommit;'
     );
-    await db.exec(file('../supabase/migrations/20261120085354_order_trip_results.sql'));
-    await db.exec(file('../supabase/migrations/20261120134312_order_work_plan.sql'));
-    await db.exec(file('../supabase/migrations/20261120141912_order_work_parts.sql'));
-    await db.exec(file('../supabase/migrations/20261120145437_order_extra_parts.sql'));
+    await db.exec(file('../supabase/migrations/20261121052032_order_trip_results.sql'));
+    await db.exec(file('../supabase/migrations/20261121052034_order_work_plan.sql'));
+    await db.exec(file('../supabase/migrations/20261121052035_order_work_parts.sql'));
+    await db.exec(file('../supabase/migrations/20261121052037_order_extra_parts.sql'));
     await db.exec(file('./fixtures/order-photo-storage.sql'));
     await db.exec('alter table storage.buckets add column if not exists file_size_limit bigint, add column if not exists allowed_mime_types text[];');
     await db.exec('alter table storage.objects add column if not exists owner uuid;');
-    await db.exec(file('../supabase/migrations/20261120150932_order_result_photos.sql'));
-    await db.exec(file('../supabase/migrations/20261120190426_entity_payment_terms.sql'));
-    await db.exec(file('../supabase/migrations/20261120193258_journal_road_sections.sql'));
-    await db.exec(file('../supabase/migrations/20261120200145_scoped_finance_workspace.sql'));
-    await db.exec(file('../supabase/migrations/20261120202510_planned_road_tariffs.sql'));
-    await db.exec(file('../supabase/migrations/20261121051500_finance_work_group_names.sql'));
-    await db.exec(file('../supabase/migrations/20261121121939_preserve_request_remainder_work_details.sql'));
+    await db.exec(file('../supabase/migrations/20261121052038_order_result_photos.sql'));
+    await db.exec(file('../supabase/migrations/20261121052040_entity_payment_terms.sql'));
+    await db.exec(file('../supabase/migrations/20261121052041_journal_road_sections.sql'));
+    await db.exec(file('../supabase/migrations/20261121052044_scoped_finance_workspace.sql'));
+    await db.exec(file('../supabase/migrations/20261121052046_planned_road_tariffs.sql'));
+    await db.exec(file('../supabase/migrations/20261121052048_finance_work_group_names.sql'));
+    await db.exec(file('../supabase/migrations/20261121123433_preserve_request_remainder_work_details.sql'));
     await db.exec(file('../supabase/migrations/20261123184724_comment_attachments.sql'));
     await db.exec(file('../supabase/migrations/20261123223413_request_trip_numbers.sql'));
     await db.exec(file('../supabase/migrations/20261124102346_tariff_payers.sql'));
-    await db.exec(file('../supabase/migrations/20261126100000_customers.sql'));
-    await db.exec(file('../supabase/migrations/20261128090000_order_work_sessions.sql'));
+    await db.exec(file('../supabase/migrations/20261126090234_customers.sql'));
+    await db.exec(file('../supabase/migrations/20261128095339_order_work_sessions.sql'));
     // Apply the consolidated audit hardening migration under test!
     await db.exec(file('../supabase/migrations/20261201120000_audit_hardening_and_performance.sql'));
   },60000);
@@ -375,8 +375,8 @@ describe('GPS existing trip link & retention cleanup (PGlite)',()=>{
         add column if not exists assigned_engineer uuid, add column if not exists engineer_ids uuid[] default '{}', add column if not exists deleted_at timestamptz;
       alter table public.trip_tracks add column if not exists km numeric, add column if not exists data jsonb, add column if not exists updated_at timestamptz;
     `);
-    await db.exec(file('../supabase/migrations/20261006070024_unassigned_tracking_journal.sql'));
-    await db.exec(file('../supabase/migrations/20261008172441_unassigned_track_merge.sql'));
+    await db.exec(file('../supabase/migrations/20261006101607_unassigned_tracking_journal.sql'));
+    await db.exec(file('../supabase/migrations/20261008174209_unassigned_track_merge.sql'));
     await db.exec(file('../supabase/migrations/20261123085411_gps_existing_trip_link.sql'));
     await db.exec(file('../supabase/migrations/20261130115409_gps_link_trip_without_vehicle.sql'));
     await db.exec(file('../supabase/migrations/20261201120000_audit_hardening_and_performance.sql'));

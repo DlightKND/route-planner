@@ -21,7 +21,7 @@ beforeAll(async()=>{
     alter table trips add column owner_id uuid,add column curator_id uuid;
     create table trip_revision_history(id bigint generated always as identity primary key,trip_id uuid,revision integer,recorded_at timestamptz default now(),actor_id uuid,reason text,snapshot jsonb);
     alter table trip_revision_history enable row level security;grant select on trip_revision_history to authenticated;`);
-  await db.exec(file('../supabase/migrations/20260922190447_service_orders.sql'));
+  await db.exec(file('../supabase/migrations/20260923040807_service_orders.sql'));
   await db.exec(`alter table service_orders add column job_id uuid references jobs(id),add column seed_request_id uuid references jobs(id),add column owner_id uuid,add column curator_id uuid;
     alter table service_order_items add column kind text default 'work',add column billable boolean not null default true,
       add column legacy_snapshot jsonb not null default '{}',add column request_finance_void_event_id bigint,add column financial_revenue_snapshot numeric,add column financial_cost_snapshot numeric,add column unit_price_snapshot numeric,add column unit_cost_snapshot numeric;
@@ -29,11 +29,11 @@ beforeAll(async()=>{
     alter table trip_service_orders enable row level security;grant select on trip_service_orders to authenticated;
     grant select on jobs,trips,profiles to authenticated;
     alter table jobs enable row level security;alter table trips enable row level security;`);
-  await db.exec(file('../supabase/migrations/20260923212724_entity_activity_comments.sql'));
-  await db.exec(file('../supabase/migrations/20260929050000_historical_draft_result.sql'));
+  await db.exec(file('../supabase/migrations/20260923213431_entity_activity_comments.sql'));
+  await db.exec(file('../supabase/migrations/20260929044833_historical_draft_result.sql'));
   // Published authorization functions and the published canonical-result
   // overrides form the test role model; no synthetic permission shortcut.
-  const responsibility=file('../supabase/migrations/20260929110000_entity_responsibility.sql');
+  const responsibility=file('../supabase/migrations/20261004180339_entity_responsibility.sql');
   for(const name of ['responsibility_access','responsibility_manager','order_access']){
     const start=responsibility.indexOf(`function dlight_private.${name}(`);
     const prefix=responsibility.lastIndexOf('create ',start);
@@ -47,31 +47,31 @@ beforeAll(async()=>{
     create policy test_trips_read on trips for select to authenticated using(dlight_private.responsibility_access('trip',id));
     create policy test_links_read on trip_service_orders for select to authenticated using(dlight_private.order_access(order_id));
     create policy test_trip_comments_owner on trip_comments for select to authenticated using(dlight_private.responsibility_manager('trip',trip_id));`);
-  await db.exec(file('../supabase/migrations/20261009144527_entity_activity_results_pins.sql'));
-  await db.exec(file('../supabase/migrations/20261009145440_entity_activity_pin_actor_indexes.sql'));
-  await db.exec(file('../supabase/migrations/20261009202442_entity_result_parent_purge_cascade.sql'));
+  await db.exec(file('../supabase/migrations/20261009204255_entity_activity_results_pins.sql'));
+  await db.exec(file('../supabase/migrations/20261009204256_entity_activity_pin_actor_indexes.sql'));
+  await db.exec(file('../supabase/migrations/20261009204257_entity_result_parent_purge_cascade.sql'));
   await db.exec('alter table trips add column workbench_revision integer not null default 0;alter table trip_stays add column crew_ids uuid[],add column crew_source text;');
-  await db.exec(file('../supabase/migrations/20261120085354_order_trip_results.sql'));
-  await db.exec(file('../supabase/migrations/20261120134312_order_work_plan.sql'));
-  await db.exec(file('../supabase/migrations/20261120141912_order_work_parts.sql'));
-  await db.exec(file('../supabase/migrations/20261120145437_order_extra_parts.sql'));
+  await db.exec(file('../supabase/migrations/20261121052032_order_trip_results.sql'));
+  await db.exec(file('../supabase/migrations/20261121052034_order_work_plan.sql'));
+  await db.exec(file('../supabase/migrations/20261121052035_order_work_parts.sql'));
+  await db.exec(file('../supabase/migrations/20261121052037_order_extra_parts.sql'));
   await db.exec(file('./fixtures/order-photo-storage.sql'));
-  await db.exec(file('../supabase/migrations/20261120150932_order_result_photos.sql'));
-  await db.exec(file('../supabase/migrations/20261120190426_entity_payment_terms.sql'));
+  await db.exec(file('../supabase/migrations/20261121052038_order_result_photos.sql'));
+  await db.exec(file('../supabase/migrations/20261121052040_entity_payment_terms.sql'));
   await db.exec(`create table public.trip_tracks(trip_id uuid primary key references public.trips(id),data jsonb,updated_at timestamptz);
      alter table public.trip_stays add column presence_evidence jsonb;
      alter table public.service_order_items add column tariff_profile text,add column created_at timestamptz;
      alter table public.settings add column tariffs jsonb,add column costs jsonb,add column tariff_profiles jsonb;`);
-  await db.exec(file('../supabase/migrations/20261120193258_journal_road_sections.sql'));
-  await db.exec(file('../supabase/migrations/20261120195251_journal_road_split_preview.sql'));
+  await db.exec(file('../supabase/migrations/20261121052041_journal_road_sections.sql'));
+  await db.exec(file('../supabase/migrations/20261121052043_journal_road_split_preview.sql'));
   await db.exec(`alter table public.settings add column currency text;
     alter table public.trips add column plan_econ_snapshot jsonb;
     create table public.trip_cost_allocation_runs(id uuid primary key,trip_id uuid,current boolean,source_revision int,
       source_track_updated_at timestamptz,fact_km numeric);
     create table public.trip_cost_allocations(run_id uuid,cost_type text,service_order_id uuid,quantity numeric,amount numeric);`);
-  await db.exec(file('../supabase/migrations/20261120200145_scoped_finance_workspace.sql'));
-  await db.exec(file('../supabase/migrations/20261120202510_planned_road_tariffs.sql'));
-  await db.exec(file('../supabase/migrations/20261121051500_finance_work_group_names.sql'));
+  await db.exec(file('../supabase/migrations/20261121052044_scoped_finance_workspace.sql'));
+  await db.exec(file('../supabase/migrations/20261121052046_planned_road_tariffs.sql'));
+  await db.exec(file('../supabase/migrations/20261121052048_finance_work_group_names.sql'));
   await db.exec('alter table public.clients add column default_profile text;');
   await db.exec(file('../supabase/migrations/20261124102346_tariff_payers.sql'));
 },30000);

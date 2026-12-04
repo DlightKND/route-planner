@@ -34,7 +34,7 @@ beforeAll(async () => {
     create function trip_fact_km(uuid) returns numeric language sql as $$select 42::numeric$$;
   `);
   await db.exec(file('./fixtures/trip-access-before.sql'));
-  await db.exec(file('../supabase/migrations/20260921191539_trip_access_guards.sql'));
+  await db.exec(file('../supabase/migrations/20260922060112_trip_access_guards.sql'));
   await q("insert into profiles values($1,'admin',true),($2,'logist',true),($3,'engineer',true),($4,'admin',false),($5,'engineer',false)",[1,2,3,4,5].map(uuid));
 },30000);
 afterAll(async () => { await db?.close(); });

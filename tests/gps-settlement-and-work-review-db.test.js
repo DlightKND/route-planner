@@ -18,7 +18,7 @@ beforeAll(async()=>{
     alter table trip_stays add column crew_ids uuid[],add column crew_source text;
     create table trip_revision_history(id bigint generated always as identity primary key,trip_id uuid,revision integer,recorded_at timestamptz default now(),actor_id uuid,reason text,snapshot jsonb);
     alter table trip_revision_history enable row level security;grant select on trip_revision_history to authenticated;`);
-  await db.exec(file('../supabase/migrations/20260922190447_service_orders.sql'));
+  await db.exec(file('../supabase/migrations/20260923040807_service_orders.sql'));
   await db.exec(`alter table service_orders add column job_id uuid references jobs(id),add column seed_request_id uuid references jobs(id),add column owner_id uuid,add column curator_id uuid;
     alter table service_order_items add column kind text default 'work',add column billable boolean not null default true,
       add column legacy_snapshot jsonb not null default '{}',add column request_finance_void_event_id bigint,
@@ -28,9 +28,9 @@ beforeAll(async()=>{
     alter table trip_service_orders enable row level security;grant select on trip_service_orders to authenticated;
     grant select on jobs,trips,profiles to authenticated;
     alter table jobs enable row level security;alter table trips enable row level security;`);
-  await db.exec(file('../supabase/migrations/20260923212724_entity_activity_comments.sql'));
-  await db.exec(file('../supabase/migrations/20260929050000_historical_draft_result.sql'));
-  const responsibility=file('../supabase/migrations/20260929110000_entity_responsibility.sql');
+  await db.exec(file('../supabase/migrations/20260923213431_entity_activity_comments.sql'));
+  await db.exec(file('../supabase/migrations/20260929044833_historical_draft_result.sql'));
+  const responsibility=file('../supabase/migrations/20261004180339_entity_responsibility.sql');
   for(const name of ['responsibility_access','responsibility_manager','order_access']){
     const start=responsibility.indexOf(`function dlight_private.${name}(`);
     const prefix=responsibility.lastIndexOf('create ',start);
@@ -42,15 +42,15 @@ beforeAll(async()=>{
   await db.exec(`create policy test_jobs_read on jobs for select to authenticated using(dlight_private.responsibility_access('job',id));
     create policy test_trips_read on trips for select to authenticated using(dlight_private.responsibility_access('trip',id));
     create policy test_links_read on trip_service_orders for select to authenticated using(dlight_private.order_access(order_id));`);
-  await db.exec(file('../supabase/migrations/20261004191211_independent_request_task_stages.sql'));
-  await db.exec(file('../supabase/migrations/20261009144527_entity_activity_results_pins.sql'));
-  await db.exec(file('../supabase/migrations/20261120085354_order_trip_results.sql'));
-  await db.exec(file('../supabase/migrations/20261120134312_order_work_plan.sql'));
-  await db.exec(file('../supabase/migrations/20261120141912_order_work_parts.sql'));
-  await db.exec(file('../supabase/migrations/20261120145437_order_extra_parts.sql'));
+  await db.exec(file('../supabase/migrations/20261004195344_independent_request_task_stages.sql'));
+  await db.exec(file('../supabase/migrations/20261009204255_entity_activity_results_pins.sql'));
+  await db.exec(file('../supabase/migrations/20261121052032_order_trip_results.sql'));
+  await db.exec(file('../supabase/migrations/20261121052034_order_work_plan.sql'));
+  await db.exec(file('../supabase/migrations/20261121052035_order_work_parts.sql'));
+  await db.exec(file('../supabase/migrations/20261121052037_order_extra_parts.sql'));
   await db.exec(file('./fixtures/order-photo-storage.sql'));
-  await db.exec(file('../supabase/migrations/20261120150932_order_result_photos.sql'));
-  await db.exec(file('../supabase/migrations/20261128090000_order_work_sessions.sql'));
+  await db.exec(file('../supabase/migrations/20261121052038_order_result_photos.sql'));
+  await db.exec(file('../supabase/migrations/20261128095339_order_work_sessions.sql'));
   await db.exec(file('../supabase/migrations/20261203133034_gps_settlement_and_work_review.sql'));
 },30000);
 

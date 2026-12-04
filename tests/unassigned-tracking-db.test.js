@@ -10,7 +10,7 @@ const quote=id=>query('select unassigned_track_quote($1) q',[id]).then(x=>x[0].q
 const resolve=(id,rev,action,data)=>query('select unassigned_track_resolve($1,$2,$3,$4) result',[id,rev,action,data]);
 beforeAll(async()=>{
  db=new PGlite();await db.exec(readFileSync(new URL('./fixtures/unassigned-tracking-base.sql',import.meta.url),'utf8'));
- await db.exec(readFileSync(new URL('../supabase/migrations/20261006070024_unassigned_tracking_journal.sql',import.meta.url),'utf8'));
+ await db.exec(readFileSync(new URL('../supabase/migrations/20261006101607_unassigned_tracking_journal.sql',import.meta.url),'utf8'));
  await db.exec("create trigger vehicle_state_depot_track after insert or update of ts,lat,lng on vehicle_state for each row execute function vehicle_depot_track()");
  await query("insert into profiles values($1,'admin',true),($2,'engineer',true),($3,'engineer',true),($4,'logist',true)",[uid(1),uid(2),uid(3),uid(4)]);
  await query("select set_config('test.uid',$1,false)",[uid(1)]);
@@ -144,7 +144,7 @@ it('recovers surviving unassigned history while leaving original trip links and 
   for(const [m,tid,status] of [[0,null,'moving'],[1,null,'moving'],[40,null,'moving'],[41,null,'moving'],[42,uid(81),'moving'],[43,uid(81),'idle'],[44,null,'idle'],[45,null,'idle']])
    await historic.query('insert into vehicle_positions(vehicle_id,trip_id,ts,lat,lng,speed,status)values($1,$2,$3,50,30,0,$4)',[uid(80),tid,timestamp(m),status]);
   const before=(await historic.query('select * from vehicle_positions order by ts')).rows;
-  await historic.exec(readFileSync(new URL('../supabase/migrations/20261006070024_unassigned_tracking_journal.sql',import.meta.url),'utf8'));
+  await historic.exec(readFileSync(new URL('../supabase/migrations/20261006101607_unassigned_tracking_journal.sql',import.meta.url),'utf8'));
   expect((await historic.query('select * from vehicle_positions order by ts')).rows).toEqual(before);
   expect((await historic.query('select * from vehicle_telemetry_archive')).rows).toHaveLength(8);
   const recovered=(await historic.query('select * from unassigned_tracks order by started_at')).rows;expect(recovered).toHaveLength(2);

@@ -9,7 +9,7 @@ const merge=async(keys,expected=null)=>q('select unassigned_track_merge($1,$2,$3
 beforeAll(async()=>{
  db=new PGlite();await db.exec(readFileSync(new URL('./fixtures/unassigned-tracking-base.sql',import.meta.url),'utf8'));
  await db.exec('alter table trip_tracks add column km numeric; alter table trip_tracks add column data jsonb; alter table trip_tracks add column updated_at timestamptz');
- for(const file of ['20261006070024_unassigned_tracking_journal.sql','20261008172441_unassigned_track_merge.sql'])await db.exec(readFileSync(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
+ for(const file of ['20261006101607_unassigned_tracking_journal.sql','20261008174209_unassigned_track_merge.sql'])await db.exec(readFileSync(new URL('../supabase/migrations/'+file,import.meta.url),'utf8'));
  // The focused fixture already uses the real GPS resolver. Only the separate
  // plan-write subsystem is stubbed here to observe its transaction boundary.
  await db.exec(`create function public.trip_plan_save_tasks(uuid,integer,jsonb,uuid[],text,jsonb) returns uuid language plpgsql as $$

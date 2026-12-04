@@ -20,7 +20,7 @@
 
 1. Повторить `scripts/migration-audit.sql` и `scripts/qa-responsibility-release-preflight.sql` против production `anqfbljgfimoaziztdxe`. 03.10 оба прогона прошли: historical_backfill_consistent=true, все восемь legacy guard блоков совпали. Проверить, что migration ответственности ещё не установлена.
 2. Зафиксировать доступную резервную копию production и её способ восстановления. Backup пока не выполнен агентом. Восстановление после записей нового интерфейса должно сохранять новые данные, поэтому откат колонок/таблиц с DROP не является допустимым автоматическим rollback.
-3. Применить `supabase/migrations/20260929110000_entity_responsibility.sql` один раз. QA corrective migrations повторно в production не применять: они уже включены в исходную миграцию.
+3. Применить `supabase/migrations/20261004180339_entity_responsibility.sql` один раз. QA corrective migrations повторно в production не применять: они уже включены в исходную миграцию.
 4. Проверить grants/RLS, assignment RPC, исторические записи без фиктивных назначений, аудит владельца и обратную совместимость старых RPC. Повторить финансовый аудит.
 5. Обновить production push-send из ветки. Существующие production PUSH_SECRET/VAPID не менять. Проверить cron `entity-curator-push`: исходное расписание trip-today-push активное, */15, его команда содержит kind=trip_today; миграция выводит отдельное kind=entity каждые две минуты.
 6. Слить PR после успешных проверок. Обычный merge не публикует Pages: workflow требует workflow_dispatch или сообщения [deploy]. Выполнить публикацию после проверки production миграции и sender.
