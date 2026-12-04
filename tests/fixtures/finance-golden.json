@@ -1,0 +1,765 @@
+{
+  "meta": {
+    "purpose": "Эталонные числа для тестов расчётных функций схемы fin. Сервер обязан давать эти значения.",
+    "sources": [
+      "Финансовая архитектура планировщика DLIGHT (04.12.2026)",
+      "Бэкенд-архитектура финансов DLIGHT",
+      "Мокап DLIGHT v17 (демо-данные)",
+      "Решения владельца 04.12.2026 в переписке с исполнителем"
+    ],
+    "decisions_04_12": [
+      "Длительность круга = календарный интервал от выезда из депо до возвращения, вместе с ночами (не дорога + работа).",
+      "Круг №202 = 7 200 грн (3 дня, 2 ночи); эталон 4 680 удалён. Раскладка v17 (5 дней, 4 ночи) ошибочна.",
+      "Фактические ночи хранятся отдельным полем, по умолчанию = дни − 1.",
+      "Демо-маршрутизатор мокапа: часы дороги = км / 124.",
+      "Работа длиннее дня: день работы занят только работой; дорога туда — накануне с ночью; остаток — на следующий календарный день (даже выходной) с ночью, с начала дня; обратная дорога — после остатка или на следующий календарный день с ночью.",
+      "Факт работы хранится по людям: работа + исполнитель + часы; чел·ч работы = сумма часов её исполнителей.",
+      "Закрытие задания с нераспределёнными часами разрешено только с причиной; остаток виден в план-факте задания, причина — в task_closures."
+    ],
+    "rounding": "деньги numeric(14,2) на каждой строке; часы numeric(10,3); остаток округления при делении — в строку с наибольшей долей",
+    "day_bounds": {
+      "start": 7.0,
+      "end": 16.0
+    }
+  },
+  "architecture_example": {
+    "circles": {
+      "A": {
+        "billed_km": 1300,
+        "duration_hours": 30,
+        "warranty": false
+      },
+      "B": {
+        "billed_km": 300,
+        "duration_hours": 45,
+        "warranty": true
+      }
+    },
+    "share_km_pct": {
+      "A": 81.25,
+      "B": 18.75
+    },
+    "share_duration_pct": {
+      "A": 40,
+      "B": 60
+    },
+    "km_rate": 12,
+    "income_km_A": 15600,
+    "fact": {
+      "km": 1200,
+      "km_cost_rate": 8,
+      "km_cost": 9600,
+      "km_cost_split": {
+        "A": 7800.0,
+        "B": 1800.0
+      },
+      "km_split": {
+        "A": 975.0,
+        "B": 225.0
+      },
+      "per_diem_and_lodging_cost": 3000,
+      "per_diem_and_lodging_split": {
+        "A": 1200.0,
+        "B": 1800.0
+      }
+    },
+    "task_A_works": [
+      {
+        "work": "Монтаж",
+        "crew": 2,
+        "plan_norm_hours": 6,
+        "plan_man_hours": 12,
+        "fact_hours": 10,
+        "fact_man_hours": 20
+      },
+      {
+        "work": "Подключение",
+        "crew": 1,
+        "plan_norm_hours": 4,
+        "plan_man_hours": 4,
+        "fact_hours": 8,
+        "fact_man_hours": 8
+      }
+    ],
+    "task_A_presence_hours": 12,
+    "task_A_closure": {
+      "remainder_hours": {
+        "слесарь1": 2,
+        "слесарь2": 2,
+        "электрик": 4
+      },
+      "requires_reason": true
+    }
+  },
+  "catalog": {
+    "norm_examples": [
+      {
+        "labor_hours": 12,
+        "crew_size": 2,
+        "norm_hours": 6
+      }
+    ],
+    "crew_vs_regulation": [
+      {
+        "labor_hours": 12,
+        "regulation": 2,
+        "team": 2,
+        "norm_hours": 6,
+        "plan_man_hours": 12,
+        "flag_understaffed": false
+      },
+      {
+        "labor_hours": 12,
+        "regulation": 2,
+        "team": 3,
+        "norm_hours": 6,
+        "plan_man_hours": 18,
+        "flag_understaffed": false
+      },
+      {
+        "labor_hours": 12,
+        "regulation": 2,
+        "team": 1,
+        "norm_hours": 6,
+        "plan_man_hours": 12,
+        "flag_understaffed": true,
+        "raise_norm_to": 12
+      }
+    ],
+    "chain_example": {
+      "works": [
+        {
+          "team": [
+            "слесарь1",
+            "слесарь2"
+          ],
+          "norm": 3
+        },
+        {
+          "team": [
+            "слесарь1",
+            "слесарь2"
+          ],
+          "norm": 3
+        },
+        {
+          "team": [
+            "электрик"
+          ],
+          "norm": 4
+        }
+      ],
+      "duration": 6
+    }
+  },
+  "demo_v17": {
+    "pricing": {
+      "tariffs": {
+        "km": 23,
+        "hour": 550,
+        "day": 470,
+        "night": 1150
+      },
+      "costs": {
+        "km": 18,
+        "hour": 350,
+        "day": 360,
+        "night": 900
+      },
+      "profiles": {
+        "client": {
+          "km_rate": 23,
+          "day_rate": 470,
+          "night_rate": 1150,
+          "work_paid": 550,
+          "work_warranty": 400,
+          "work_depot": 500,
+          "default_for_paid": true
+        },
+        "warranty-dept": {
+          "km_rate": 16,
+          "day_rate": 360,
+          "night_rate": 900,
+          "default_for_warranty": true
+        }
+      }
+    },
+    "catalog": [
+      {
+        "id": "diagnosis",
+        "labor_hours": 3,
+        "crew_size": 1
+      },
+      {
+        "id": "seal",
+        "labor_hours": 12,
+        "crew_size": 2
+      },
+      {
+        "id": "test",
+        "labor_hours": 3,
+        "crew_size": 1
+      },
+      {
+        "id": "repair",
+        "labor_hours": 8,
+        "crew_size": 2
+      },
+      {
+        "id": "inspect",
+        "labor_hours": 4,
+        "crew_size": 2
+      },
+      {
+        "id": "adjust",
+        "labor_hours": 2,
+        "crew_size": 1
+      },
+      {
+        "id": "lift",
+        "labor_hours": 4,
+        "crew_size": 1
+      }
+    ],
+    "task_202_estimate": {
+      "crew": [
+        "Анна Смирнова",
+        "Иван Коваленко"
+      ],
+      "works": [
+        {
+          "id": "seal",
+          "team": [
+            "Анна Смирнова",
+            "Иван Коваленко"
+          ],
+          "norm_hours": 6,
+          "plan_man_hours": 12,
+          "terms": "paid",
+          "rate": 550,
+          "plan_revenue": 6600,
+          "plan_cost": 4200
+        },
+        {
+          "id": "test",
+          "team": [
+            "Иван Коваленко"
+          ],
+          "norm_hours": 3,
+          "plan_man_hours": 3,
+          "terms": "warranty",
+          "rate": 400,
+          "plan_revenue": 1200,
+          "plan_cost": 1050
+        }
+      ],
+      "chain": {
+        "person": "Иван Коваленко",
+        "hours": 9
+      },
+      "materials": [
+        {
+          "id": "ring",
+          "work": "seal",
+          "qty": 2,
+          "sale_price": 1200,
+          "unit_cost": 780
+        },
+        {
+          "id": "filter",
+          "work": "seal",
+          "qty": 1,
+          "sale_price": 800,
+          "unit_cost": 520
+        }
+      ],
+      "materials_total": {
+        "sale": 3200,
+        "cost": 2080
+      },
+      "circle_terms": "гарантийный: среди выбранных работ есть гарантийная (test) — профиль warranty-dept"
+    },
+    "trip_58": {
+      "tasks": [
+        202,
+        204,
+        205,
+        206
+      ],
+      "plan_dates": [
+        "2026-11-16",
+        "2026-11-17"
+      ],
+      "people": 2,
+      "real_route_km": 120,
+      "circles": [
+        {
+          "task": 202,
+          "billed_km": 90,
+          "router_km": 90,
+          "drive_hours": 0.726,
+          "work_hours_chain": 9,
+          "people": 2,
+          "payer_profile": "warranty-dept",
+          "rates": {
+            "km": 16,
+            "day": 360,
+            "night": 900
+          },
+          "work_date": "2026-11-16",
+          "departure": "2026-11-15T15:16",
+          "return": "2026-11-17T07:44",
+          "days": 3,
+          "nights": 2,
+          "duration_hours": 40.452,
+          "income": {
+            "km": 1440.0,
+            "per_diem": 2160.0,
+            "lodging": 3600.0,
+            "total": 7200.0
+          },
+          "share_km_pct": 26.79,
+          "share_duration_pct": 77.17
+        },
+        {
+          "task": 204,
+          "billed_km": 74,
+          "router_km": 74,
+          "drive_hours": 0.597,
+          "work_hours_chain": 4,
+          "people": 2,
+          "payer_profile": "client",
+          "rates": {
+            "km": 23,
+            "day": 470,
+            "night": 1150
+          },
+          "work_date": "2026-11-16",
+          "departure": "2026-11-16T07:00",
+          "return": "2026-11-16T12:12",
+          "days": 1,
+          "nights": 0,
+          "duration_hours": 5.194,
+          "income": {
+            "km": 1702.0,
+            "per_diem": 940.0,
+            "lodging": 0.0,
+            "total": 2642.0
+          },
+          "share_km_pct": 22.02,
+          "share_duration_pct": 9.91
+        },
+        {
+          "task": 205,
+          "billed_km": 108,
+          "router_km": 108,
+          "drive_hours": 0.871,
+          "work_hours_chain": 2,
+          "people": 2,
+          "payer_profile": "client",
+          "rates": {
+            "km": 23,
+            "day": 470,
+            "night": 1150
+          },
+          "work_date": "2026-11-16",
+          "departure": "2026-11-16T07:00",
+          "return": "2026-11-16T10:45",
+          "days": 1,
+          "nights": 0,
+          "duration_hours": 3.742,
+          "income": {
+            "km": 2484.0,
+            "per_diem": 940.0,
+            "lodging": 0.0,
+            "total": 3424.0
+          },
+          "share_km_pct": 32.14,
+          "share_duration_pct": 7.14
+        },
+        {
+          "task": 206,
+          "billed_km": 64,
+          "router_km": 64,
+          "drive_hours": 0.516,
+          "work_hours_chain": 2,
+          "people": 1,
+          "payer_profile": "client",
+          "rates": {
+            "km": 23,
+            "day": 470,
+            "night": 1150
+          },
+          "work_date": "2026-11-16",
+          "departure": "2026-11-16T07:00",
+          "return": "2026-11-16T10:02",
+          "days": 1,
+          "nights": 0,
+          "duration_hours": 3.032,
+          "income": {
+            "km": 1472.0,
+            "per_diem": 470.0,
+            "lodging": 0.0,
+            "total": 1942.0
+          },
+          "share_km_pct": 19.05,
+          "share_duration_pct": 5.78
+        }
+      ],
+      "plan_income_total": {
+        "km": 7098.0,
+        "per_diem": 4510.0,
+        "lodging": 3600.0
+      },
+      "plan_cost": {
+        "km": 2160,
+        "per_diem": 1440,
+        "lodging": 1800,
+        "derivation": "120 км × 18; 2 дня × 2 чел × 360; 1 ночь × 2 чел × 900"
+      },
+      "plan_cost_split": {
+        "km": {
+          "202": 578.57,
+          "204": 475.71,
+          "205": 694.29,
+          "206": 411.43
+        },
+        "per_diem": {
+          "202": 1111.24,
+          "204": 142.68,
+          "205": 102.79,
+          "206": 83.29
+        },
+        "lodging": {
+          "202": 1389.05,
+          "204": 178.35,
+          "205": 128.49,
+          "206": 104.11
+        }
+      },
+      "fact_verified": {
+        "km": 104.5,
+        "days": 2,
+        "nights": 1,
+        "cost": {
+          "km": 1881.0,
+          "per_diem": 1440,
+          "lodging": 1800
+        },
+        "cost_split": {
+          "km": {
+            "202": 503.84,
+            "204": 414.27,
+            "205": 604.6,
+            "206": 358.29
+          },
+          "per_diem": {
+            "202": 1111.24,
+            "204": 142.68,
+            "205": 102.79,
+            "206": 83.29
+          },
+          "lodging": {
+            "202": 1389.05,
+            "204": 178.35,
+            "205": 128.49,
+            "206": 104.11
+          }
+        },
+        "km_split": {
+          "202": 27.99,
+          "204": 23.01,
+          "205": 33.6,
+          "206": 19.9
+        },
+        "income_fact_equals_plan": true
+      },
+      "income_correction": {
+        "delta": {
+          "km": 500,
+          "per_diem": 300
+        },
+        "split": {
+          "km": {
+            "202": 133.93,
+            "204": 110.12,
+            "205": 160.71,
+            "206": 95.24
+          },
+          "per_diem": {
+            "202": 231.5,
+            "204": 29.73,
+            "205": 21.42,
+            "206": 17.35
+          }
+        }
+      }
+    },
+    "gps_240": {
+      "trip": 58,
+      "stops": [
+        {
+          "id": "fuel-465",
+          "name": "АЗС",
+          "from_min": 465,
+          "to_min": 480,
+          "gps_min": 15,
+          "built_min": 0,
+          "automatic": true
+        },
+        {
+          "id": "a-540",
+          "name": "АгроСервис",
+          "from_min": 540,
+          "to_min": 690,
+          "gps_min": 120,
+          "built_min": 30,
+          "automatic": false,
+          "request": 101
+        },
+        {
+          "id": "a2-720",
+          "name": "АгроСервис",
+          "from_min": 720,
+          "to_min": 947.4,
+          "gps_min": 97.4,
+          "built_min": 130,
+          "automatic": false,
+          "request": 101
+        },
+        {
+          "id": "b-960",
+          "name": "Объект Б",
+          "from_min": 960,
+          "to_min": 1050,
+          "gps_min": 50,
+          "built_min": 40,
+          "automatic": false,
+          "request": 102
+        },
+        {
+          "id": "park-1060",
+          "name": "Парковка",
+          "from_min": 1060,
+          "to_min": 1070,
+          "gps_min": 10,
+          "built_min": 0,
+          "automatic": true
+        }
+      ],
+      "road_km": {
+        "gps": 75.7,
+        "built": 28.8,
+        "total": 104.5
+      },
+      "verified_scenario": {
+        "decisions": {
+          "a-540": 202,
+          "a2-720": 202,
+          "b-960": 204
+        },
+        "recovery": "достройки приняты целиком",
+        "presence_hours": {
+          "202": 6.29,
+          "204": 1.5,
+          "205": 0,
+          "206": 0
+        },
+        "zero_tasks_confirmed": [
+          205,
+          206
+        ]
+      }
+    },
+    "distribute_by_norms": [
+      {
+        "case": "сценарий verified мокапа",
+        "task": 202,
+        "available": {
+          "Анна Смирнова": 6.29,
+          "Иван Коваленко": 6.29
+        },
+        "result": {
+          "Анна Смирнова": {
+            "seal": 6.29
+          },
+          "Иван Коваленко": {
+            "seal": 4.193,
+            "test": 2.097
+          }
+        },
+        "note": "верный результат после сверки GPS-записи №240"
+      },
+      {
+        "case": "все три стоянки на №202 (пример плана реализации)",
+        "task": 202,
+        "available": {
+          "Иван Коваленко": 7.79
+        },
+        "result": {
+          "Иван Коваленко": {
+            "seal": 5.193,
+            "test": 2.597
+          }
+        },
+        "note": "случай из демо: все стоянки отнесены к №202"
+      }
+    ]
+  },
+  "layout_cases": [
+    {
+      "case": "работа на весь день в понедельник → выезд в воскресенье",
+      "work_date": "2026-11-16",
+      "drive_hours": 1,
+      "work_hours": 9,
+      "expected": {
+        "days": 3,
+        "nights": 2,
+        "departure": "2026-11-15T15:00",
+        "return": "2026-11-17T08:00",
+        "duration_hours": 41
+      }
+    },
+    {
+      "case": "дорога помещается с запасом, всё в один день",
+      "work_date": "2026-11-16",
+      "drive_hours": 1,
+      "work_hours": 3,
+      "expected": {
+        "days": 1,
+        "nights": 0,
+        "departure": "2026-11-16T07:00",
+        "return": "2026-11-16T12:00",
+        "duration_hours": 5
+      }
+    },
+    {
+      "case": "туда и обратно ровно в день",
+      "work_date": "2026-11-16",
+      "drive_hours": 1,
+      "work_hours": 7,
+      "expected": {
+        "days": 1,
+        "nights": 0,
+        "departure": "2026-11-16T07:00",
+        "return": "2026-11-16T16:00",
+        "duration_hours": 9
+      }
+    },
+    {
+      "case": "обратная дорога не помещается → следующий календарный день",
+      "work_date": "2026-11-16",
+      "drive_hours": 1,
+      "work_hours": 8,
+      "expected": {
+        "days": 2,
+        "nights": 1,
+        "departure": "2026-11-16T07:00",
+        "return": "2026-11-17T08:00",
+        "duration_hours": 25
+      }
+    },
+    {
+      "case": "работа в пятницу, обратная дорога в субботу (выходной считается)",
+      "work_date": "2026-11-20",
+      "drive_hours": 1,
+      "work_hours": 8,
+      "expected": {
+        "days": 2,
+        "nights": 1,
+        "departure": "2026-11-20T07:00",
+        "return": "2026-11-21T08:00",
+        "duration_hours": 25
+      }
+    },
+    {
+      "case": "работа длиннее дня (12 ч) в понедельник",
+      "work_date": "2026-11-16",
+      "drive_hours": 1,
+      "work_hours": 12,
+      "expected": {
+        "days": 3,
+        "nights": 2,
+        "departure": "2026-11-15T15:00",
+        "return": "2026-11-17T11:00",
+        "duration_hours": 44,
+        "pieces": [
+          {
+            "date": "2026-11-15",
+            "drive": [
+              "15:00",
+              "16:00"
+            ]
+          },
+          {
+            "date": "2026-11-16",
+            "work": [
+              "07:00",
+              "16:00"
+            ]
+          },
+          {
+            "date": "2026-11-17",
+            "work": [
+              "07:00",
+              "10:00"
+            ],
+            "return": [
+              "10:00",
+              "11:00"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "case": "остаток работы в пятницу уходит на субботу",
+      "work_date": "2026-11-20",
+      "drive_hours": 1,
+      "work_hours": 12,
+      "expected": {
+        "days": 3,
+        "nights": 2,
+        "departure": "2026-11-19T15:00",
+        "return": "2026-11-21T11:00",
+        "duration_hours": 44
+      }
+    },
+    {
+      "case": "работа на три дня (20 ч)",
+      "work_date": "2026-11-16",
+      "drive_hours": 1,
+      "work_hours": 20,
+      "expected": {
+        "days": 4,
+        "nights": 3,
+        "departure": "2026-11-15T15:00",
+        "return": "2026-11-18T10:00",
+        "duration_hours": 67
+      }
+    },
+    {
+      "case": "после остатка обратная дорога не помещается (17,5 ч)",
+      "work_date": "2026-11-16",
+      "drive_hours": 1,
+      "work_hours": 17.5,
+      "expected": {
+        "days": 4,
+        "nights": 3,
+        "departure": "2026-11-15T15:00",
+        "return": "2026-11-18T08:00",
+        "duration_hours": 65
+      }
+    },
+    {
+      "case": "монотонность: работа 12 ч не дешевле работы 9 ч",
+      "compare": [
+        "работа на весь день в понедельник → выезд в воскресенье",
+        "работа длиннее дня (12 ч) в понедельник"
+      ],
+      "expected": {
+        "nights_not_less": true
+      }
+    }
+  ]
+}
