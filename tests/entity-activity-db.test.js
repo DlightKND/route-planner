@@ -13,8 +13,8 @@ beforeAll(async()=>{
   await db.exec(file('./fixtures/trip-workbench-base.sql'));
   await db.exec("alter table jobs add column status text not null default 'open'; grant select,update on jobs to authenticated; grant select on trips to authenticated; create table trip_revision_history(id bigint generated always as identity primary key,trip_id uuid,revision integer,recorded_at timestamptz default now(),actor_id uuid,reason text,snapshot jsonb); alter table trip_revision_history enable row level security; revoke all on trip_revision_history from public,anon,authenticated; grant select on trip_revision_history to authenticated; create policy trip_history_manager on trip_revision_history for select to authenticated using (user_role() in ('admin','logist')); create schema dlight_private;");
   await db.exec("alter function job_point(uuid) set search_path=public");
-  await db.exec(file('../supabase/migrations/20260922190447_service_orders.sql'));
-  await db.exec(file('../supabase/migrations/20260923212724_entity_activity_comments.sql'));
+  await db.exec(file('../supabase/migrations/20260923040807_service_orders.sql'));
+  await db.exec(file('../supabase/migrations/20260923213431_entity_activity_comments.sql'));
 },30000);
 afterAll(async()=>{await db?.close();});
 beforeEach(async()=>{

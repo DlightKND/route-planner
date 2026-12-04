@@ -10,7 +10,7 @@ const save = async (patch,ids,rev,reason='Изменение плана') => que
 beforeAll(async()=>{
   db = new PGlite();
   await db.exec(readFileSync(new URL('./fixtures/trip-workbench-base.sql',import.meta.url),'utf8'));
-  await db.exec(readFileSync(new URL('../supabase/migrations/20260921133835_trip_workbench.sql',import.meta.url),'utf8'));
+  await db.exec(readFileSync(new URL('../supabase/migrations/20260922060059_trip_workbench.sql',import.meta.url),'utf8'));
   await query("insert into profiles values($1,'admin',true),($2,'engineer',true),($3,'admin',false)",[uuid(1),uuid(2),uuid(3)]);
   await query("select set_config('test.uid',$1,false)",[uuid(1)]);
   await query("insert into clients values($1,'Объект А',50,30),($2,'Объект Б',51,31)",[uuid(10),uuid(11)]);

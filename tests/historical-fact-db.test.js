@@ -13,11 +13,11 @@ beforeAll(async()=>{
   db=new PGlite();
   await db.exec(readFileSync(new URL('./fixtures/trip-workbench-base.sql',import.meta.url),'utf8'));
   await db.exec('create schema dlight_private; alter function job_point(uuid) set search_path=public; alter table public.jobs add column status public.job_status not null default \'open\'');
-  await db.exec(readFileSync(new URL('../supabase/migrations/20260922190447_service_orders.sql',import.meta.url),'utf8'));
+  await db.exec(readFileSync(new URL('../supabase/migrations/20260923040807_service_orders.sql',import.meta.url),'utf8'));
   await db.exec(`alter table public.service_orders add column job_id uuid references public.jobs(id), add column seed_request_id uuid references public.jobs(id);
     alter table public.service_order_items add column legacy_snapshot jsonb not null default '{}', add column request_finance_void_event_id bigint;
     create unique index on public.service_orders(seed_request_id);`);
-  await db.exec(readFileSync(new URL('../supabase/migrations/20260929050000_historical_draft_result.sql',import.meta.url),'utf8'));
+  await db.exec(readFileSync(new URL('../supabase/migrations/20260929044833_historical_draft_result.sql',import.meta.url),'utf8'));
 },30000);
 afterAll(async()=>{await db?.close();});
 beforeEach(async()=>{

@@ -7,7 +7,7 @@ const as=async n=>{await q("select set_config('test.uid',$1,true)",[n?id(n):''])
 const plan={title:'Обслуживание',work_mode:'depot',date_from:'2026-09-23',date_to:'2026-09-24',lead_engineer:id(3),engineer_ids:[id(3)],instructions:''};
 const create=async()=>{await as(1);return (await q('select service_order_save(null,null,$1,$2,$3) id',[plan,[id(10)],[{job_id:id(10),title:'Ремонт насосов',unit:'шт',planned_qty:2}]]))[0].id;};
 const transition=async(o,rev,s)=>q('select service_order_transition($1,$2,$3,$4)',[o,rev,s,'Проверка']);
-beforeAll(async()=>{db=new PGlite();await db.exec(readFileSync(new URL('./fixtures/trip-workbench-base.sql',import.meta.url),'utf8'));await db.exec('create schema dlight_private; alter function job_point(uuid) set search_path=public;');await db.exec(readFileSync(new URL('../supabase/migrations/20260922190447_service_orders.sql',import.meta.url),'utf8'));},30000);
+beforeAll(async()=>{db=new PGlite();await db.exec(readFileSync(new URL('./fixtures/trip-workbench-base.sql',import.meta.url),'utf8'));await db.exec('create schema dlight_private; alter function job_point(uuid) set search_path=public;');await db.exec(readFileSync(new URL('../supabase/migrations/20260923040807_service_orders.sql',import.meta.url),'utf8'));},30000);
 afterAll(async()=>{await db?.close();});
 beforeEach(async()=>{await db.exec('begin');await q("insert into profiles values($1,'admin',true),($2,'logist',true),($3,'engineer',true),($4,'engineer',true),($5,'admin',false)",[1,2,3,4,5].map(id));await q("insert into clients values($1,'Клиент',50,30)",[id(20)]);await q('insert into jobs(id,client_id) values($1,$2)',[id(10),id(20)]);});
 afterEach(async()=>{await db.exec('rollback');});

@@ -10,11 +10,11 @@ const rev=async()=>Number((await q('select workbench_revision from trips where i
 beforeAll(async()=>{
   db=new PGlite();
   await db.exec(readFileSync(new URL('./fixtures/trip-workbench-base.sql',import.meta.url),'utf8'));
-  await db.exec(readFileSync(new URL('../supabase/migrations/20260921133835_trip_workbench.sql',import.meta.url),'utf8'));
-  await db.exec(readFileSync(new URL('../supabase/migrations/20260922190447_service_orders.sql',import.meta.url),'utf8'));
-  await db.exec(readFileSync(new URL('../supabase/migrations/20260923124804_request_task_trip_links.sql',import.meta.url),'utf8'));
+  await db.exec(readFileSync(new URL('../supabase/migrations/20260922060059_trip_workbench.sql',import.meta.url),'utf8'));
+  await db.exec(readFileSync(new URL('../supabase/migrations/20260923040807_service_orders.sql',import.meta.url),'utf8'));
+  await db.exec(readFileSync(new URL('../supabase/migrations/20260923131435_request_task_trip_links.sql',import.meta.url),'utf8'));
   await db.exec('create table public.trip_tracks(trip_id uuid primary key references public.trips(id),km numeric,data jsonb,updated_at timestamptz); grant select,insert,update on public.trip_tracks to authenticated; grant select on public.trip_stays,public.trips to authenticated');
-  await db.exec(readFileSync(new URL('../supabase/migrations/20260923133423_trip_cost_allocation.sql',import.meta.url),'utf8'));
+  await db.exec(readFileSync(new URL('../supabase/migrations/20260923142916_trip_cost_allocation.sql',import.meta.url),'utf8'));
   await q("insert into profiles(id,role,active) values($1,'logist',true),($2,'engineer',true)",[id(1),id(2)]);
   await q("select set_config('test.uid',$1,false)",[id(1)]);
   await q("insert into clients values($1,'Клиент',50,30)",[id(20)]);
