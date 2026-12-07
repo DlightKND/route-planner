@@ -35,7 +35,7 @@ jobs:
             echo "-- Базовая схема рабочей базы (pg_dump --schema-only, public и dlight_private)."
             echo "-- Снята workflow schema-baseline $(date -u +%Y-%m-%dT%H:%MZ). Данных нет."
             echo "-- Строки psql-метакоманд (\\restrict и т.п.) убраны, чтобы файл выполнялся как обычный SQL."
-            grep -v '^\\' /tmp/schema.sql
+            grep -vE '^\\(restrict|unrestrict|connect|echo)' /tmp/schema.sql
           } > supabase/baseline/schema.sql
       - name: Dump platform objects outside public
         env: { DB_URL: '${{ secrets.SUPABASE_DB_URL }}' }
