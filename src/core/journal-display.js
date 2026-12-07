@@ -3,9 +3,7 @@ export function zeroPresenceSignature(stay) {
       stay.minutes_mgr === '' || Number(stay.minutes_mgr) !== 0) return null;
   return JSON.stringify([
     stay.id, stay.job_id,
-    [...new Set(stay.crew_ids || [])].sort(),
-    (stay.task_allocations || []).map(a => [a.order_id, Number(a.share)])
-      .sort((a, b) => String(a[0]).localeCompare(String(b[0])))
+    [...new Set(stay.crew_ids || [])].sort()
   ]);
 }
 

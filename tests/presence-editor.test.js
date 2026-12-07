@@ -33,9 +33,6 @@ it('renders readonly presence as recorded values and statuses without suggesting
  expect(rows[1].querySelector('[data-label="Минуты на человека"]').textContent).toContain('20');
  expect(rows[2].querySelector('[data-label="Проверка"]').textContent).toBe('Не учитывается');
  expect(rows[2].querySelector('[data-label="Минуты на человека"]').textContent).toContain('0');
- expect(rows[0].querySelector('.wb-task-share').textContent).toContain('Работа <насос>');
- expect(rows[0].querySelector('.wb-task-share b').textContent).toBe('100%');
- expect(win.document.querySelector('насос')).toBeNull();
  expect(win.document.querySelector('#wbDetect')).toBeNull();expect(win.document.querySelector('#wbPresenceSave')).toBeNull();
 });
 it('preserves unknown confirmed minutes and crew instead of turning raw GPS data into accepted hours',()=>{

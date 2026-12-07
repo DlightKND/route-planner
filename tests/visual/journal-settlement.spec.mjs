@@ -56,13 +56,14 @@ test('GPS journal Сверка tab passes DLIGHT DS 0.7 audit, aligns 50/50 spli
   await expect(page.locator('[data-settlement-banner]')).toContainText(/Черновик изменений: 1|Несохранённых решений: 1/);
  }
 
- // 5. Deep-link to Разбор трека shows contextual return bar, zero overlap with list/map, and preserves shared activity feed
- const dissect=page.locator('[data-settlement-dissect-stop]').first();
- if(await dissect.isVisible()){
-  await dissect.click();
- }else{
-  await page.locator('[data-settlement-dissect-road]').last().click();
+ // 5. Stage 2 fin-surface placeholder + Deep-link to Разбор трека shows contextual return bar, zero overlap with list/map, and preserves shared activity feed
+ await expect(page.locator('[data-settlement-allocation] [data-fin-surface]')).toBeVisible();
+ let dissect=page.locator('[data-settlement-dissect-stop]').first();
+ if(!(await dissect.isVisible())){
+  await page.locator('[data-settlement-pick-stop]').first().click();
+  dissect=page.locator('[data-settlement-dissect-stop]').first();
  }
+ await dissect.click();
  await expect(page.locator('[data-journal-return-bar]')).toBeVisible();
  await expect(page.locator('.journal-gps-activity')).toBeVisible();
  // Also switch to Стоянки inside Разбор трека to verify non-overlapping 50/50 grid

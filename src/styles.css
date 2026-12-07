@@ -31,9 +31,8 @@
 @import './review-workspaces.css';
 @import './unified-journal.css';
 @import './ui/application-design-system.css';
-@import './scoped-finance.css';
 @import './workflow-related-table.css';
-@import './payment-terms.css';
+@import './fin/fin.css';
 
 /* Tier 4 — Approved surface overrides (order-sensitive) */
 @import './planner-workspace.css';

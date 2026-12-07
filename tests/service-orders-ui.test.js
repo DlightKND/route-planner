@@ -15,7 +15,7 @@ it('requires preparation of an open request before task execution and keeps the 
  for(const status of ['planned','in_progress']){order.jobs.status=status;await ui.open('order1');expect(doc.querySelector('[data-order-next="in_progress"]').disabled).toBe(false);}
 });
 import {beforeEach,afterEach,it,expect,vi} from 'vitest';
-import {createServiceOrders,nextOrderStates,remainingQty,visibleTripCount,materialTotals,workTotals} from '../src/service-orders.js';
+import {createServiceOrders,nextOrderStates,remainingQty,visibleTripCount} from '../src/service-orders.js';
 let win,doc,ui,ctx,rpcCalls,order,stock,works,taskProfiles,selectCalls,settingsCalls,tripChoices;
 const person='00000000-0000-4000-8000-000000000003',job='00000000-0000-4000-8000-000000000010';
 beforeEach(()=>{win=new Window();doc=win.document;stock=[];works=[];taskProfiles=[];tripChoices=[];selectCalls=[];settingsCalls=0;vi.stubGlobal('window',win);vi.stubGlobal('document',doc);doc.body.innerHTML='<input id="orderSearch"><select id="orderEngineer"></select><input id="orderClosed"><input id="orderHistorical" type="checkbox"><div id="orderHistoricalNote"></div><select id="orderViewMode"><option value="kanban">Канбан</option><option value="list">Список</option></select><button id="orderScopeClear"></button><button id="orderAdd"></button><div id="orderStatusChips"></div><div id="orderList"></div><div id="orderScope"></div><div id="orderScopeText"></div><div id="orderEditor"></div>';
@@ -88,35 +88,21 @@ it('reopens the same task result from its trip and returns to that trip tab',asy
  await back.onclick();
  expect(ctx.returnToCard).toHaveBeenCalledWith(trip);
 });
-it('keeps an unfinished trip result actionable when another task already has accepted work',async()=>{
+it('renders linked trips in requestPanel without calling dropped service_order_trip_results',async()=>{
  doc.body.insertAdjacentHTML('beforeend','<section id="jobOrders"></section><div id="jobLinkedTrips"></div><div id="jobTaskCosts"></div>');
  const trip={id:'shared-trip',status:'finished',vehicle_label:'Сервисный автомобиль'};
  order.trip_service_orders=[{trip_id:trip.id,trips:trip}];
- const pending={...order,id:'order2',number:2,title:'Ещё не принятые работы'};
- const db=ctx.db(),baseFrom=db.from,baseRpc=db.rpc;
- db.from=table=>{
-  if(table!=='service_orders')return baseFrom(table);
-  const query={select:()=>query,order:()=>query,then:resolve=>Promise.resolve({data:[order,pending]}).then(resolve)};
-  return query;
+ const db=ctx.db(),baseRpc=db.rpc;
+ db.rpc=(fn,args)=>{
+  if(fn==='service_order_trip_results')throw new Error('dropped RPC must not be called');
+  return baseRpc(fn,args);
  };
- const accepted=new Set([order.id]);
- db.rpc=(fn,args)=>fn==='service_order_trip_results'?Promise.resolve({data:{trips:[{
-  id:trip.id,presence:{confirmed:true,base:2},versions:accepted.has(args.p_order)?[{result:{items:[]}}]:[]
- }]}}):baseRpc(fn,args);
  const {pendingGPS}=await ui.requestPanel(job);
  expect(await pendingGPS).toBe(false);
+ expect(doc.getElementById('jobTaskCosts').textContent).toBe('');
  const root=doc.getElementById('jobLinkedTrips');
- expect(root.querySelector('[data-related-review] span').textContent).toBe('0');
- expect(root.querySelector('[data-related-row]').textContent).toContain('Посещения подтверждены');
- const action=root.querySelector('[data-related-trip-result]');
- expect(action.textContent).toBe('Отчитаться о работах');
- expect(action.dataset.relatedReportOrder).toBe(pending.id);
- accepted.add(pending.id);
- await (await ui.requestPanel(job)).pendingGPS;
- const view=root.querySelector('[data-related-trip-result]');
- expect(view.textContent).toBe('Посмотреть результат');
- await view.onclick();
- expect(ctx.openTrip).toHaveBeenCalledWith(trip.id,{pane:'economy'});
+ expect(root.querySelector('[data-related-row]')).toBeTruthy();
+ expect(rpcCalls.some(c=>c.fn==='service_order_trip_results')).toBe(false);
 });
 it('does not open a task or load its data when the trip leave guard is declined',async()=>{
  await ui.open('order1');ctx.beforeOpen=vi.fn(()=>false);ctx.ensureRefs=vi.fn();
@@ -149,39 +135,26 @@ it('locks request-owned finance rows in the task editor and points to the reques
 it('uses the direct request foreign key when embedding jobs on the task board and editor',async()=>{await ui.board();expect(selectCalls[0]).toContain('jobs!service_orders_job_id_fkey');selectCalls=[];await ui.open('order1');expect(selectCalls.some(q=>q.includes('jobs!service_orders_job_id_fkey'))).toBe(true);});
 it('keeps mobile kanban by default and uses list only when selected',async()=>{ctx.isPhone=()=>true;await ui.board();expect(doc.querySelectorAll('.kcol')).toHaveLength(5);expect(doc.querySelector('[data-order-status]')).not.toBeNull();const view=doc.getElementById('orderViewMode');view.value='list';await view.onchange({target:view});expect(doc.querySelectorAll('.kcol')).toHaveLength(0);expect(doc.getElementById('orderList').className).toBe('klist');});
 it('creates a task against exactly one originating request',async()=>{await ui.open(null,job);doc.getElementById('orderTitle').value='Проверка';await doc.getElementById('orderSave').onclick();expect(rpcCalls[0]).toEqual({fn:'service_order_save_one',args:{p_id:null,p_expected:null,p_data:{title:'Проверка',work_mode:'onsite',date_from:'',date_to:'',engineer_ids:[],lead_engineer:null,instructions:''},p_job:job,p_items:[]}});});
-it('adds a selected stock item with a frozen catalog ID and quantity',async()=>{stock=[{id:'stock1',name:'Прокладка',sku:'S-1',unit:'шт',price:50,cost:30,active:true,current_since:'2026-09-23T00:00:00Z'}];await ui.open(null,job);doc.getElementById('orderTitle').value='Замена';await doc.getElementById('orderMaterialAdd').onclick();const select=doc.querySelector('[data-i-stock]');select.value='stock1';select.dispatchEvent(new win.Event('change',{bubbles:true}));const qty=doc.querySelector('[data-i-qty]');qty.value='2';qty.dispatchEvent(new win.Event('input',{bubbles:true}));expect(doc.getElementById('orderMaterialTotals').textContent).toContain('100');expect(doc.getElementById('orderMaterialTotals').textContent).toContain('60');await doc.getElementById('orderSave').onclick();expect(rpcCalls[0].args.p_items).toEqual([{id:null,job_id:job,kind:'material',stock_catalog_id:'stock1',work_catalog_id:null,billable:true,billable_reason:'',tariff_profile:null,title:'Прокладка',unit:'шт',planned_qty:2}]);});
-it('saves reported quantities with optimistic revision and never writes to trips/jobs',async()=>{await ui.open('order1');const el=doc.querySelector('[data-result-qty]');el.value='1';el.dispatchEvent(new win.Event('input',{bubbles:true}));expect(ui.isDirty()).toBe(true);await doc.getElementById('orderResultSave').onclick();expect(rpcCalls).toHaveLength(1);expect(rpcCalls[0]).toEqual({fn:'service_order_record_result',args:{p_id:'order1',p_expected:2,p_items:[{id:'item1',done_qty:1,result_note:''}],p_note:'',p_actual_date:expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),p_operation_id:expect.any(String),p_basis:null}});});
+it('adds a selected stock item with a frozen catalog ID and quantity',async()=>{stock=[{id:'stock1',name:'Прокладка',sku:'S-1',unit:'шт',price:50,cost:30,active:true,current_since:'2026-09-23T00:00:00Z'}];await ui.open(null,job);doc.getElementById('orderTitle').value='Замена';await doc.getElementById('orderMaterialAdd').onclick();const select=doc.querySelector('[data-i-stock]');select.value='stock1';select.dispatchEvent(new win.Event('change',{bubbles:true}));const qty=doc.querySelector('[data-i-qty]');qty.value='2';qty.dispatchEvent(new win.Event('input',{bubbles:true}));expect(doc.getElementById('orderMaterialTotals').hidden).toBe(true);await doc.getElementById('orderSave').onclick();expect(rpcCalls[0].args.p_items).toEqual([{id:null,job_id:job,kind:'material',stock_catalog_id:'stock1',work_catalog_id:null,billable:true,billable_reason:'',tariff_profile:null,title:'Прокладка',unit:'шт',planned_qty:2}]);});
+it('blocks legacy saveResult in Stage 2 while preserving draft input and warn notification',async()=>{await ui.open('order1');const el=doc.querySelector('[data-result-qty]');el.value='1';el.dispatchEvent(new win.Event('input',{bubbles:true}));expect(ui.isDirty()).toBe(true);await doc.getElementById('orderResultSave').onclick();expect(rpcCalls).toHaveLength(0);expect(el.value).toBe('1');expect(ui.isDirty()).toBe(true);expect(doc.getElementById('orderResultError').textContent).toContain('этап 2');expect(ctx.notify).toHaveBeenCalledWith(expect.stringContaining('этап 2'),'warn');});
 it('blocks leaving a dirty task when discard is declined',async()=>{await ui.open('order1');doc.querySelector('[data-result-qty]').dispatchEvent(new win.Event('input',{bubbles:true}));expect(await ui.leave()).toBe(false);expect(ui.isDirty()).toBe(true);});
-it('preserves entered result on a revision failure',async()=>{const original=ctx.db().rpc;ctx.db().rpc=async(fn,...args)=>fn==='service_order_record_result'?{error:{message:'Задание изменено другим пользователем'}}:original(fn,...args);await ui.open('order1');const el=doc.querySelector('[data-result-qty]');el.value='1';el.dispatchEvent(new win.Event('input',{bubbles:true}));await doc.getElementById('orderResultSave').onclick();expect(el.value).toBe('1');expect(ui.isDirty()).toBe(true);expect(doc.getElementById('orderResultError').textContent).toContain('изменено');});
 it('engineers cannot confirm and transferred scope is excluded from the remainder',()=>{expect(nextOrderStates('review',false)).toEqual([]);expect(nextOrderStates('in_progress',false)).toEqual(['paused','review']);expect(nextOrderStates('in_progress',true)).toEqual(['paused','review','completed']);expect(remainingQty({planned_qty:5,done_qty:2,transferred_qty:1})).toBe(2);});
-it('calculates material plan and fact only from the saved price snapshots',()=>{expect(materialTotals([{kind:'material',planned_qty:4,done_qty:2,unit_price_snapshot:100,unit_cost_snapshot:60},{kind:'work',planned_qty:9,done_qty:9,unit_price_snapshot:999,unit_cost_snapshot:999}])).toEqual({planRevenue:400,planCost:240,factRevenue:200,factCost:120});});
-it('counts transferred material only on the carrying task, not on both tasks',()=>{expect(materialTotals([{kind:'material',planned_qty:5,done_qty:1,transferred_qty:4,unit_price_snapshot:100,unit_cost_snapshot:60},{kind:'material',planned_qty:4,done_qty:0,transferred_qty:0,unit_price_snapshot:100,unit_cost_snapshot:60}])).toEqual({planRevenue:500,planCost:300,factRevenue:100,factCost:60});});
-it('keeps warranty material cost while excluding it from sales',()=>{expect(materialTotals([{kind:'material',planned_qty:2,done_qty:1,billable:false,unit_price_snapshot:100,unit_cost_snapshot:60}])).toEqual({planRevenue:0,planCost:120,factRevenue:0,factCost:60});});
-it('calculates work plan and fact from frozen financial snapshots without double-counting a carry',()=>{expect(workTotals([{kind:'work',planned_qty:5,done_qty:1,transferred_qty:4,financial_revenue_snapshot:900,financial_cost_snapshot:3750},{kind:'work',planned_qty:4,done_qty:0,transferred_qty:0,financial_revenue_snapshot:720,financial_cost_snapshot:3000}])).toEqual({planRevenue:900,planCost:3750,factRevenue:180,factCost:750,unpriced:0});});
-it('excludes audited voided finance from task economics and remaining quantities',()=>{const voided={kind:'material',planned_qty:4,done_qty:0,transferred_qty:0,unit_price_snapshot:100,unit_cost_snapshot:60,request_finance_void_event_id:'event-1',legacy_snapshot:{request_finance_generation:1}};expect(materialTotals([voided])).toEqual({planRevenue:0,planCost:0,factRevenue:0,factCost:0});expect(remainingQty(voided)).toBe(0);expect(workTotals([{kind:'work',planned_qty:2,financial_revenue_snapshot:500,financial_cost_snapshot:200,request_finance_void_event_id:'event-2'}]).planRevenue).toBe(0);});
-it('limits cancelled task plan to completed work',()=>{expect(workTotals([{kind:'work',planned_qty:5,done_qty:1,transferred_qty:0,financial_revenue_snapshot:900,financial_cost_snapshot:3750}],'cancelled')).toEqual({planRevenue:180,planCost:750,factRevenue:180,factCost:750,unpriced:0});expect(materialTotals([{kind:'material',planned_qty:5,done_qty:1,unit_price_snapshot:100,unit_cost_snapshot:60}],'cancelled')).toEqual({planRevenue:100,planCost:60,factRevenue:100,factCost:60});});
-it('reports missing work snapshots without treating the work as free',()=>{expect(workTotals([{kind:'work',planned_qty:3,done_qty:1,financial_revenue_snapshot:null,financial_cost_snapshot:240}])).toEqual({planRevenue:0,planCost:0,factRevenue:0,factCost:0,unpriced:1});expect(workTotals([{kind:'work',planned_qty:1,done_qty:1,financial_revenue_snapshot:0,financial_cost_snapshot:0}])).toEqual({planRevenue:0,planCost:0,factRevenue:0,factCost:0,unpriced:0});});
-it('labels unpriced work rows and shows the missing snapshot count in the task editor',async()=>{order.service_order_items=[{...order.service_order_items[0],kind:'work',financial_revenue_snapshot:null,financial_cost_snapshot:null}];await ui.open('order1');expect(doc.querySelector('[data-order-item="0"]').textContent).toContain('Нет финансового снимка');expect(doc.getElementById('orderMaterialTotals').textContent).toContain('Без финансового снимка: 1 работа');});
-it('shows saved work revenue and cost snapshots beside priced task rows',async()=>{order.service_order_items=[{...order.service_order_items[0],kind:'work',financial_revenue_snapshot:3000,financial_cost_snapshot:1500}];await ui.open('order1');expect(doc.querySelector('[data-order-item="0"]').textContent.replace(/\s/g,' ')).toContain('План 3 000 ₴');expect(doc.querySelector('[data-order-item="0"]').textContent.replace(/\s/g,' ')).toContain('себестоимость 1 500 ₴');});
 it('does not request manager-only tariff settings while an engineer opens a task',async()=>{ctx.canWrite=()=>false;await ui.open('order1');expect(settingsCalls).toBe(0);expect(ctx.notify.mock.calls.some(([message])=>String(message).includes('Справочник работ временно недоступен'))).toBe(false);expect(doc.querySelector('[data-result-qty]')?.disabled).toBe(false);});
 it('defaults new work rows to hourly units required by the tariff model',async()=>{await ui.open(null,job);doc.getElementById('orderItemAdd').click();expect(doc.querySelector('[data-i-unit]').value).toBe('ч');});
-it('saves catalog work, warranty reason and selected tariff profile into the canonical task row',async()=>{works=[{id:'work1',name:'Проверка насоса',norm_hours:2,warranty_eligible:true}];taskProfiles=[{id:'standard',name:'Обычный',work_paid:{rate:1000},work_warr:{rate:250}}];await ui.open(null,job);doc.getElementById('orderTitle').value='Проверка';doc.getElementById('orderItemAdd').click();const row=doc.querySelector('[data-order-item="0"]');const catalog=row.querySelector('[data-i-work]');catalog.value='work1';catalog.dispatchEvent(new win.Event('change',{bubbles:true}));let billable=doc.querySelector('[data-i-billable]');billable.checked=false;billable.dispatchEvent(new win.Event('change',{bubbles:true}));const profile=doc.querySelector('[data-i-profile]');profile.value='standard';profile.dispatchEvent(new win.Event('change',{bubbles:true}));await doc.getElementById('orderSave').onclick();expect(rpcCalls[0].args.p_items).toEqual([{id:null,job_id:job,kind:'work',stock_catalog_id:null,work_catalog_id:'work1',billable:false,billable_reason:'Гарантийный ремонт',tariff_profile:'standard',title:'Проверка насоса',unit:'ч',planned_qty:2}]);});
-it('shows task plan/fact for curators and opens non-economy plan/fact for engineers without legacy blocks',async()=>{
+it('saves catalog work and warranty reason without legacy tariff profile field into the canonical task row',async()=>{works=[{id:'work1',name:'Проверка насоса',norm_hours:2,warranty_eligible:true}];taskProfiles=[{id:'standard',name:'Обычный',work_paid:{rate:1000},work_warr:{rate:250}}];await ui.open(null,job);doc.getElementById('orderTitle').value='Проверка';doc.getElementById('orderItemAdd').click();const row=doc.querySelector('[data-order-item="0"]');const catalog=row.querySelector('[data-i-work]');catalog.value='work1';catalog.dispatchEvent(new win.Event('change',{bubbles:true}));let billable=doc.querySelector('[data-i-billable]');billable.checked=false;billable.dispatchEvent(new win.Event('change',{bubbles:true}));expect(doc.querySelector('[data-i-profile]')).toBeNull();await doc.getElementById('orderSave').onclick();expect(rpcCalls[0].args.p_items).toEqual([{id:null,job_id:job,kind:'work',stock_catalog_id:null,work_catalog_id:'work1',billable:false,billable_reason:'Гарантийный ремонт',tariff_profile:null,title:'Проверка насоса',unit:'ч',planned_qty:2}]);});
+it('renders Stage 2 fin-surface placeholder on task plan/fact without legacy blocks',async()=>{
  await ui.open('order1');expect(doc.getElementById('orderTab-plan-fact')).toBeTruthy();
  expect(doc.getElementById('orderLegacyFinance')).toBeNull();expect(doc.getElementById('orderPlanFact')).toBeNull();expect(doc.getElementById('orderTripCostAllocation')).toBeNull();
  ctx.canWrite=()=>false;await ui.open('order1');expect(doc.getElementById('orderTab-plan-fact')).toBeTruthy();expect(doc.getElementById('orderPane-plan-fact')).toBeTruthy();
  doc.getElementById('orderTab-plan-fact').click();
  await new Promise(resolve=>setTimeout(resolve,10));
  const pane=doc.getElementById('orderPane-plan-fact');
- expect(pane.querySelector('.scoped-finance-layout.is-without-economy')).toBeTruthy();
- expect(pane.querySelector('.scoped-finance-money')).toBeNull();
- expect(pane.querySelector('.scoped-finance-details')).toBeNull();
- expect(pane.textContent).toContain('Трудозатраты по работам');
+ expect(pane.querySelector('[data-fin-surface]')).toBeTruthy();
+ expect(pane.textContent).toContain('Финансы перестраиваются');
+ expect(pane.querySelector('.scoped-finance-layout')).toBeNull();
 });
-it('rolls confirmed task trip costs up to the originating request',async()=>{doc.body.insertAdjacentHTML('beforeend','<section id="jobOrders"></section><div id="jobLinkedTrips"></div><div id="jobTaskCosts"></div>');ctx.tripCostSummary=vi.fn(async()=>[{trip_id:'trip1',distance_km:12,distance_cost:120,labor_hours:2,labor_cost:80}]);await ui.requestPanel(job);await new Promise(resolve=>setTimeout(resolve,0));expect(doc.getElementById('jobTaskCosts').textContent).toContain('Выездные затраты заданий');expect(doc.getElementById('jobTaskCosts').textContent).toContain('200');expect(ctx.tripCostSummary).toHaveBeenCalledWith('order1');});
 it('explains a closed historical request with an unconfirmed task on the board and in the task',async()=>{order.status='draft';order.created_by=null;order.jobs.status='done';ctx.isPhone=()=>true;await ui.board();expect(selectCalls[0]).toContain('created_by');expect(selectCalls[0]).toContain('status,clients(name)');expect(doc.querySelector('.order-history-note')).toBeNull();expect(doc.getElementById('orderHistoricalNote').textContent).toContain('1');doc.getElementById('orderHistorical').checked=true;await doc.getElementById('orderHistorical').onchange({target:doc.getElementById('orderHistorical')});expect(doc.querySelector('.order-history-note').textContent).toContain('подтверждённый результат работ не переносился');await ui.open('order1');expect(doc.querySelector('#orderEditor [role="note"]').textContent).toContain('Заявка закрыта в старой системе');});
 it('does not mark a newly created draft as historical even when its request is closed',async()=>{order.status='draft';order.created_by=person;order.jobs.status='done';await ui.board();expect(doc.querySelector('.order-history-note')).toBeNull();await ui.open('order1');expect(doc.querySelector('#orderEditor [role="note"]')).toBeNull();});
-it('allows a manager to record historical task fact with an explicit basis while keeping the draft',async()=>{order.status='draft';order.created_by=null;order.jobs.status='done';await ui.open('order1');expect(doc.querySelector('[data-result-qty]').disabled).toBe(false);expect(doc.getElementById('orderResultBasis')).not.toBeNull();doc.querySelector('[data-result-qty]').value='1';await doc.getElementById('orderResultSave').onclick();expect(rpcCalls).toHaveLength(0);expect(doc.getElementById('orderResultError').textContent).toContain('основание');doc.getElementById('orderResultBasis').value='Акт №42';await doc.getElementById('orderResultSave').onclick();expect(rpcCalls[0]).toEqual({fn:'service_order_record_result',args:{p_id:'order1',p_expected:2,p_items:[{id:'item1',done_qty:1,result_note:''}],p_note:'',p_basis:'Акт №42',p_actual_date:expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),p_operation_id:expect.any(String)}});expect(order.status).toBe('draft');});
 it('does not offer historical fact entry to an engineer or a new closed-request draft',async()=>{order.status='draft';order.created_by=null;order.jobs.status='done';ctx.canWrite=()=>false;await ui.open('order1');expect(doc.getElementById('orderResultBasis')).toBeNull();expect(doc.querySelector('[data-result-qty]').disabled).toBe(true);order.created_by=person;ctx.canWrite=()=>true;await ui.open('order1');expect(doc.getElementById('orderResultBasis')).toBeNull();});
 
 it('offers only editable planned trips that do not already include this task, without writing the plan',async()=>{
@@ -210,17 +183,6 @@ it('switches mounted panels without writes, leave checks or loss of unsaved resu
  ctx.canWrite=()=>false;ctx.confirmLeave=vi.fn(()=>false);await ui.open('order1');const qty=doc.querySelector('[data-result-qty]');qty.value='1.5';qty.dispatchEvent(new win.Event('input',{bubbles:true}));
  doc.getElementById('orderTab-scope').click();doc.getElementById('orderTab-travel').click();doc.getElementById('orderTab-overview').click();doc.getElementById('orderTab-travel').click();
  expect(doc.querySelector('[data-result-qty]')).toBe(qty);expect(qty.value).toBe('1.5');expect(ui.isDirty()).toBe(true);expect(ctx.confirmLeave).not.toHaveBeenCalled();expect(rpcCalls).toHaveLength(0);
-});
-it('saves mounted result values while another panel is selected and retains that tab after save',async()=>{
- await ui.open('order1');const qty=doc.querySelector('[data-result-qty]');qty.value='1';qty.dispatchEvent(new win.Event('input',{bubbles:true}));doc.getElementById('orderTab-travel').click();ctx.confirmLeave=()=>true;
- await doc.getElementById('orderResultSave').onclick();expect(rpcCalls[0].args.p_items[0].done_qty).toBe(1);expect(doc.getElementById('orderPane-travel').hidden).toBe(false);expect(ui.isDirty()).toBe(false);
-});
-it('returns to the initial briefing after saving without any tab navigation',async()=>{
- ctx.canWrite=()=>false;await ui.open('order1');
- expect(doc.getElementById('orderPane-overview').hidden).toBe(false);
- const qty=doc.querySelector('[data-result-qty]');qty.value='1';qty.dispatchEvent(new win.Event('input',{bubbles:true}));ctx.confirmLeave=()=>true;
- await doc.getElementById('orderResultSave').onclick();
- expect(doc.getElementById('orderPane-overview').hidden).toBe(false);expect(doc.getElementById('orderTab-overview').getAttribute('aria-selected')).toBe('true');expect(ui.isDirty()).toBe(false);
 });
 it('routes invalid hidden plan fields back to scope without discarding other values',async()=>{
  order.status='assigned';await ui.open('order1');doc.getElementById('orderTitle').value='';doc.getElementById('orderInstructions').value='Сохранить инструкцию';doc.getElementById('orderTab-plan-fact').click();
@@ -253,36 +215,20 @@ it('shares a pending async discard and preserves the task until the decision res
  ctx.confirmLeave=vi.fn(async()=>true);expect(await ui.leave()).toBe(true);expect(ui.isDirty()).toBe(false);
 });
 
-it('opens a mounted result dialog and keeps its draft when it closes',async()=>{
- ctx.canWrite=()=>false;await ui.open('order1');const qty=doc.querySelector('[data-result-qty]');const dialog=await ui.openResult('order1');
- expect(dialog.open).toBe(true);expect(dialog.classList.contains('entity-result-dialog')).toBe(true);expect(dialog.querySelector('[data-result-qty]')).toBe(qty);
- expect(dialog.textContent).toContain('Выполнено всего');expect(dialog.textContent).toContain('ранее 0');expect(dialog.textContent).not.toContain('Клиент · Насосы');
- qty.value='1';qty.dispatchEvent(new win.Event('input',{bubbles:true}));dialog.close();expect(qty.isConnected).toBe(true);expect(doc.getElementById('orderAuxiliary').contains(qty)).toBe(true);
- expect(JSON.parse(win.sessionStorage.getItem(`dlight:result-draft:${person}:order1`)).values.items[0].done_qty).toBe('1');const reopened=await ui.openResult('order1');expect(reopened.querySelector('[data-result-qty]').value).toBe('1');
-});
-
-it('guards native result dismissal and restores focus after accepting closure',async()=>{
- ctx.canWrite=()=>false;ctx.confirm=vi.fn(async()=>false);await ui.open('order1');const trigger=doc.getElementById('orderRecordResult');trigger.focus();const dialog=await ui.openResult('order1');const qty=dialog.querySelector('[data-result-qty]');qty.value='1';qty.dispatchEvent(new win.Event('input',{bubbles:true}));
- dialog.dispatchEvent(new win.Event('cancel',{cancelable:true}));await new Promise(r=>setTimeout(r,0));expect(dialog.open).toBe(true);expect(ctx.confirm).toHaveBeenCalledOnce();
- ctx.confirm=vi.fn(async()=>true);dialog.dispatchEvent(new win.Event('cancel',{cancelable:true}));await new Promise(r=>setTimeout(r,0));expect(dialog.open).toBe(false);expect(doc.activeElement).toBe(trigger);expect(ui.isDirty()).toBe(true);
-});
-
-it('retries a failed result with the same operation ID and starts a new operation after a payload change',async()=>{
- await ui.open('order1');const calls=[];ctx.db().rpc=async(fn,args)=>{if(fn==='entity_activity_results')return {data:[],error:null};calls.push({fn,args});return {error:{message:'Связь потеряна'}};};
- const qty=doc.querySelector('[data-result-qty]');qty.value='1';qty.dispatchEvent(new win.Event('input',{bubbles:true}));await doc.getElementById('orderResultSave').onclick();await doc.getElementById('orderResultSave').onclick();
- expect(calls).toHaveLength(2);expect(calls[0].args.p_operation_id).toBe(calls[1].args.p_operation_id);expect(qty.value).toBe('1');expect(doc.getElementById('orderResultError').textContent).toContain('Связь потеряна');
- qty.value='1.5';qty.dispatchEvent(new win.Event('input',{bubbles:true}));await doc.getElementById('orderResultSave').onclick();expect(calls[2].args.p_operation_id).not.toBe(calls[1].args.p_operation_id);expect(calls.every(c=>c.fn==='service_order_record_result')).toBe(true);
+it('opens scope fin-surface placeholder without opening legacy result dialog on openResult',async()=>{
+ ctx.canWrite=()=>false;await ui.open('order1');
+ await ui.openResult('order1');
+ expect(doc.querySelector('dialog.entity-result-dialog')).toBeNull();
+ expect(doc.getElementById('orderPane-scope').hidden).toBe(false);
+ expect(doc.querySelector('#orderTripResults [data-fin-surface]')).toBeTruthy();
+ expect(ctx.notify).toHaveBeenCalledWith(expect.stringContaining('этапы 2–7'),'warn');
+ expect(rpcCalls).toHaveLength(0);
 });
 
 it('restores a result draft with its original revision and isolates it from another user',async()=>{
  await ui.open('order1');const qty=doc.querySelector('[data-result-qty]');qty.value='1.5';qty.dispatchEvent(new win.Event('input',{bubbles:true}));ctx.confirmLeave=()=>true;order.revision=3;await ui.open('order1');
- expect(doc.querySelector('[data-result-qty]').value).toBe('1.5');expect(doc.getElementById('orderResultError').textContent).toContain('изменилось');await doc.getElementById('orderResultSave').onclick();expect(rpcCalls[0].args.p_expected).toBe(2);
+ expect(doc.querySelector('[data-result-qty]').value).toBe('1.5');expect(doc.getElementById('orderResultError').textContent).toContain('изменилось');await doc.getElementById('orderResultSave').onclick();expect(rpcCalls).toHaveLength(0);expect(doc.getElementById('orderResultError').textContent).toContain('этап 2');
  ctx.userId=()=> 'another-user';await ui.open('order1');expect(doc.querySelector('[data-result-qty]').value).toBe('0');
-});
-
-it('validates empty quantities and missing dates instead of silently recording zeros',async()=>{
- await ui.open('order1');const qty=doc.querySelector('[data-result-qty]');qty.value='';await doc.getElementById('orderResultSave').onclick();expect(rpcCalls).toHaveLength(0);expect(doc.getElementById('orderResultError').textContent).toContain('объём');
- qty.value='0';doc.getElementById('orderResultDate').value='';await doc.getElementById('orderResultSave').onclick();expect(rpcCalls).toHaveLength(0);expect(doc.getElementById('orderResultError').textContent).toContain('дату');
 });
 
 it('exposes reporting only to permitted executors and returns eligible tasks across requests',async()=>{
@@ -299,13 +245,7 @@ it('never moves an unsaved result between users when the account changes',async(
 it('lets the user explicitly replace an outdated local draft with the current result',async()=>{
  await ui.open('order1');const qty=doc.querySelector('[data-result-qty]');qty.value='1.5';qty.dispatchEvent(new win.Event('input',{bubbles:true}));ctx.confirmLeave=()=>true;order.revision=3;order.service_order_items[0].done_qty=1;await ui.open('order1');
  const reset=doc.getElementById('orderResultError').querySelector('button');ctx.confirm=vi.fn(async()=>false);await reset.onclick();expect(doc.querySelector('[data-result-qty]').value).toBe('1.5');expect(ui.isDirty()).toBe(true);
- ctx.confirm=vi.fn(async()=>true);await reset.onclick();expect(doc.querySelector('[data-result-qty]').value).toBe('1');expect(ui.isDirty()).toBe(false);expect(win.sessionStorage.getItem(`dlight:result-draft:${person}:order1`)).toBeNull();await doc.getElementById('orderResultSave').onclick();expect(rpcCalls[0].args.p_expected).toBe(3);
-});
-
-it('does not reopen the previous task when its result finishes after navigation',async()=>{
- await ui.open('order1');let finish;const original=ctx.db().rpc;ctx.db().rpc=async(fn,...args)=>fn==='service_order_record_result'?new Promise(resolve=>finish=()=>resolve({data:{revision:3},error:null})):original(fn,...args);
- const saving=doc.getElementById('orderResultSave').onclick();order.id='order2';order.title='Другое задание';await ui.open('order2');finish();await saving;
- expect(ui.currentId()).toBe('order2');expect(doc.querySelector('.workflow-subject').textContent).toContain('Другое задание');expect(win.sessionStorage.getItem(`dlight:result-draft:${person}:order2`)).toBeNull();
+ ctx.confirm=vi.fn(async()=>true);await reset.onclick();expect(doc.querySelector('[data-result-qty]').value).toBe('1');expect(ui.isDirty()).toBe(false);expect(win.sessionStorage.getItem(`dlight:result-draft:${person}:order1`)).toBeNull();await doc.getElementById('orderResultSave').onclick();expect(rpcCalls).toHaveLength(0);expect(doc.getElementById('orderResultError').textContent).toContain('этап 2');
 });
 
 
@@ -339,7 +279,7 @@ it('puts unresolved remainder and its supported transfer next to the curator dec
 it('opens a read-only curator decision with real blockers before any transition',async()=>{
  order.status='review';order.service_order_items[0].done_qty=1;
  order.trip_service_orders=[{trips:{id:'active-trip',status:'in_progress',vehicle_label:'Сервисный автомобиль'}}];Object.assign(order.service_order_items[0],{kind:'work',planned_labor_hours:null});
- await ui.open('order1');doc.querySelector('#orderTripResults [data-open-result-review]').click();
+ await ui.open('order1');doc.querySelector('[data-open-result-review]').click();
  const dialog=doc.querySelector('.entity-review-dialog');expect(dialog.open).toBe(true);
  expect(dialog.textContent).toContain('Выезд не завершён');expect(dialog.textContent).toContain('Остаток 1 шт');
  expect(dialog.querySelector('[data-review-accept]').disabled).toBe(true);expect(rpcCalls).toEqual([]);

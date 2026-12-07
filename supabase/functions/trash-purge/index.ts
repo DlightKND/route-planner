@@ -40,24 +40,11 @@ Deno.serve(async (req) => {
     if (removeError) return json({ ...data, filesRemoved: i, error: removeError.message }, 500);
   }
 
-  const { data: orphanPhotos, error: orphanError } = await supabase.rpc('order_result_photo_orphans');
-  if (orphanError && orphanError.code !== 'PGRST202') {
-    return json({ ...data, filesRemoved: purgedPaths.length, error: orphanError.message }, 500);
-  }
-  const orphanPaths: string[] = orphanPhotos ?? [];
-  for (let i = 0; i < orphanPaths.length; i += 100) {
-    const { error: removeError } = await supabase.storage.from('order-result-photos').remove(orphanPaths.slice(i, i + 100));
-    if (removeError) {
-      return json({ ...data, filesRemoved: purgedPaths.length, workPhotosRemoved: i, error: removeError.message }, 500);
-    }
-  }
-
   const { data: commentOrphans, error: commentOrphanError } = await supabase.rpc('comment_file_orphans');
   if (commentOrphanError && commentOrphanError.code !== 'PGRST202') {
     return json({
       ...data,
       filesRemoved: purgedPaths.length,
-      workPhotosRemoved: orphanPaths.length,
       error: commentOrphanError.message,
     }, 500);
   }
@@ -68,7 +55,6 @@ Deno.serve(async (req) => {
       return json({
         ...data,
         filesRemoved: purgedPaths.length,
-        workPhotosRemoved: orphanPaths.length,
         commentFilesRemoved: i,
         error: removeError.message,
       }, 500);
@@ -78,7 +64,6 @@ Deno.serve(async (req) => {
   return json({
     ...data,
     filesRemoved: purgedPaths.length,
-    workPhotosRemoved: orphanPaths.length,
     commentFilesRemoved: commentPaths.length,
   });
 });

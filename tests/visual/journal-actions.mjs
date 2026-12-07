@@ -13,13 +13,13 @@ export async function openOrphanOverview(page){
 
 export async function openJournalPane(page,pane){
  if(pane==='route'){
-  const dissectRoad=page.locator('[data-settlement-dissect-road]').first();
-  if(await dissectRoad.isVisible()){await dissectRoad.click();return;}
-  // «Просмотреть на карте» now leaves for the main map; the in-record road view is the «Дорога» mode.
-  const mode=page.locator('.journal-list-modes:not(.orphan-route-modes) [data-journal-list-mode=route], .orphan-list-modes [data-orphan-pane=route]').first();
   const stopMap=page.locator('.presence-review-map [data-presence-route]');
   await openLocation(page);
   if(await stopMap.isVisible()){await stopMap.click();return;}
+  if(await page.locator('.journal-trip-settlement').isVisible()){
+   await page.locator('[data-journal-pane="stops"]').click();
+  }
+  const mode=page.locator('.journal-list-modes:not(.orphan-route-modes) [data-journal-list-mode=route], .orphan-list-modes [data-orphan-pane=route]').first();
   if(!await mode.isVisible())await showJournalOverview(page,'list');
   await mode.click();
   return;

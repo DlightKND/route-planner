@@ -3,7 +3,6 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {transformSync} from 'esbuild';
 import {PGlite} from '@electric-sql/pglite';
-import {calculateEntityFinance} from '../src/scoped-finance.js';
 
 const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const file=p=>readFileSync(new URL(p,import.meta.url),'utf8');
@@ -136,45 +135,6 @@ describe('Consolidated Supabase audit hardening migration (PGlite)',()=>{
   });
 
   afterEach(async()=>{await db.exec('rollback');});
-
-  it('returns non-economy Plan/Fact model for assigned engineer while keeping full economy for managers and null for strangers',async()=>{
-    const read=(scope,entity)=>q('select public.entity_finance_read($1,$2) m',[scope,id(entity)]).then(r=>r[0].m);
-
-    // Stranger engineer gets null
-    await as(7);
-    expect(await read('order',30)).toBeNull();
-    expect(await read('trip',50)).toBeNull();
-
-    // Assigned engineer gets hide_economy=true with zero money fields leaked
-    await as(3);
-    const engOrder=await read('order',30);
-    expect(engOrder).not.toBeNull();
-    expect(engOrder.hide_economy).toBe(true);
-    expect(engOrder.editable).toBe(false);
-    expect(engOrder.pricing).toEqual({});
-    expect(engOrder.corrections).toEqual({});
-    expect(engOrder.extra_parts_cost).toBe(0);
-    expect(engOrder.lines[0]).toMatchObject({id:id(40),title:'Осмотр',order_title:'Диагностика',plan_qty:2,editable:false});
-    for(const secret of ['base_revenue','base_cost','hour_cost','rates','terms','tariff_profile']){
-      expect(engOrder.lines[0]).not.toHaveProperty(secret);
-    }
-    expect(engOrder.trips[0].plan_editable).toBe(false);
-    for(const secret of ['plan_cost','plan_revenue','approved_cost','legacy_fact_cost']){
-      expect(engOrder.trips[0]).not.toHaveProperty(secret);
-    }
-    // calculateEntityFinance handles the sanitized engineer model cleanly (order & trip scopes)
-    const engCalc=calculateEntityFinance(engOrder);
-    expect(engCalc.works).toHaveLength(1);
-    const engTrip=await read('trip',50);
-    expect(engTrip.hide_economy).toBe(true);
-    expect(calculateEntityFinance(engTrip).mileage[0].actual).toBe(20);
-
-    // Curator/manager still gets full economy
-    await as(6);
-    const mgrOrder=await read('order',30);
-    expect(mgrOrder.hide_economy).toBe(false);
-    expect(mgrOrder.lines[0].base_revenue).toBe(1250);
-  });
 
   it('trash_purge_due skips RESTRICT-blocked rows and returns purged_photo_paths only for actually deleted jobs',async()=>{
     const oldTs='2026-01-01T00:00:00Z';
@@ -317,16 +277,14 @@ describe('Hardened Edge Functions (trash-purge & ors)',()=>{
 
     const res=await h(new Request('https://test.invalid/trash-purge',{method:'POST',headers:{'x-trash-secret':'purge-secret'}}));
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({jobs:1,skipped_jobs:1,filesRemoved:1,workPhotosRemoved:1,commentFilesRemoved:1});
+    expect(await res.json()).toMatchObject({jobs:1,skipped_jobs:1,filesRemoved:1,commentFilesRemoved:1});
     // DB purge MUST happen BEFORE any Storage removal!
     expect(order).toEqual([
       'rpc:trash_purge_due','storage:job-photos',
-      'rpc:order_result_photo_orphans','storage:order-result-photos',
       'rpc:comment_file_orphans','storage:comment-files',
     ]);
     expect(removed).toEqual({
       'job-photos':['deleted/2.jpg'],
-      'order-result-photos':['work/orphan.jpg'],
       'comment-files':['job/old/file.pdf'],
     });
   });

@@ -3,7 +3,7 @@ import {journalIcon} from '../journal-icons.js';
 // Existing IDs, native form state, handlers and permission checks stay owned by screens.
 export const UI_SELECTORS = {
   segment: '.seg:not(.chipseg):not(.unassigned-filter):not(.journal-trip-tabs),.summary-view-switch,.summary-period-presets,.notice-tabs,.rquick,.presence-kind',
-  filters: '.chipseg,.chips,.echips,.activity-filters,.unassigned-filter,.journal-stop-chips,.journal-road-filters,.scoped-finance-work-filters,.design-filter-chips,#rVariants',
+  filters: '.chipseg,.chips,.echips,.activity-filters,.unassigned-filter,.journal-stop-chips,.design-filter-chips,#rVariants',
   count: '.chip-n,.cnt,.rchip .n,.unassigned-filter button b,[data-activity-count],.engineer-picker-count,.ui-count,.notice-badge,[data-decision-count]',
   card: '.card,.kcard,.record-card,.notice-row,.staff-row,.stock-row,.emrow,.eqitem,.pt,.order-brief,.order-child,.trip-choice-card,.order-result-summary,.summary-quick-actions,.planwarn',
   popover: '#moreSheet,.pop,.map-pop,.gpop,.ctxmenu,.entity-actions-menu,.engineer-options,.planner-filter-panel,.dispatcher-menu,.info-hint-popover,.anchored-context-panel',
@@ -48,9 +48,10 @@ export function installApplicationDesignSystem(root=document) {
   if(html.dataset.uiSystem)return;
   html.dataset.uiSystem='0.7';html.id='dlight-ui';
   const assign=(el,key,value)=>{if(el.dataset[key]!==value)el.dataset[key]=value;};
+  const isExempt=el=>!!el?.closest?.('.ds-kit,[data-fin-surface]');
   const scan=()=>{
     root.querySelectorAll('button,a,input,select,textarea,summary,[role=button]').forEach(el=>{
-      if(el.closest('.ds-kit'))return;
+      if(isExempt(el))return;
       if(el.matches('[data-journal-exit],.gps-back,.presence-review-back')){
         if(!el.classList.contains('journal-back'))el.classList.add('journal-back');
         if(!el.querySelector('[data-ui-back-icon]')){const label=el.textContent.trim().replace(/^←\s*/,'')||el.getAttribute('aria-label')||'Назад';el.setAttribute('aria-label',label==='Выезды'?'К выездам':label);el.title=el.getAttribute('aria-label');el.innerHTML=journalIcon('back');el.querySelector('svg').dataset.uiBackIcon='';}
@@ -85,30 +86,31 @@ export function installApplicationDesignSystem(root=document) {
         if(el.dataset.uiPressedOwner==='adapter')el.setAttribute('aria-pressed',String(el.matches('.on,[data-rnow],#rVariants>.amber')||el.matches('.echip:not(.off):not(.all)')));
       }
     });
-    root.querySelectorAll(UI_SELECTORS.segment).forEach(el=>assign(el,'uiGroup','segments'));
-    root.querySelectorAll(UI_SELECTORS.filters).forEach(el=>assign(el,'uiGroup','filters'));
-    root.querySelectorAll(UI_SELECTORS.card).forEach(el=>assign(el,'uiSurface','card'));
-    root.querySelectorAll(UI_SELECTORS.popover).forEach(el=>assign(el,'uiSurface','popover'));
-    root.querySelectorAll('dialog,.modal,.presence-editor').forEach(el=>assign(el,'uiSurface',el.matches('.overlay,#moreSheet,#phView')?'overlay':el.matches(UI_SELECTORS.popover)?'popover':'dialog'));
+    root.querySelectorAll(UI_SELECTORS.segment).forEach(el=>{if(!isExempt(el))assign(el,'uiGroup','segments');});
+    root.querySelectorAll(UI_SELECTORS.filters).forEach(el=>{if(!isExempt(el))assign(el,'uiGroup','filters');});
+    root.querySelectorAll(UI_SELECTORS.card).forEach(el=>{if(!isExempt(el))assign(el,'uiSurface','card');});
+    root.querySelectorAll(UI_SELECTORS.popover).forEach(el=>{if(!isExempt(el))assign(el,'uiSurface','popover');});
+    root.querySelectorAll('dialog,.modal,.presence-editor').forEach(el=>{if(!isExempt(el))assign(el,'uiSurface',el.matches('.overlay,#moreSheet,#phView')?'overlay':el.matches(UI_SELECTORS.popover)?'popover':'dialog');});
     root.querySelectorAll(UI_SELECTORS.count).forEach(el=>{
+      if(isExempt(el))return;
       assign(el,'ui','count');
       const parent=el.closest('button'),key=parent?.dataset.js||parent?.dataset.ts||parent?.dataset.os||parent?.dataset.utMode||parent?.dataset.reviewMode||'';
       const tone=el.dataset.uiTone||(el.matches('.notice-badge')?'warning':el.matches('[data-decision-count]')?'danger':['pending','review'].includes(key)?'danger':['completed','approved','accepted'].includes(key)?'success':['paused','recovery','gps'].includes(key)?'warning':'neutral');
       assign(el,'uiTone',tone);assign(el,'uiEmpty',String(/^0$/.test(el.textContent.trim())));
     });
-    root.querySelectorAll(UI_SELECTORS.badge).forEach(el=>{assign(el,'ui','badge');if(el.matches('.pill,.abadge'))assign(el,'uiTone',el.matches('.warn,.amber')?'warning':el.matches('.good,.green')?'success':el.matches('.red')?'danger':el.matches('.noeng')?'info':'neutral');});
+    root.querySelectorAll(UI_SELECTORS.badge).forEach(el=>{if(isExempt(el))return;assign(el,'ui','badge');if(el.matches('.pill,.abadge'))assign(el,'uiTone',el.matches('.warn,.amber')?'warning':el.matches('.good,.green')?'success':el.matches('.red')?'danger':el.matches('.noeng')?'info':'neutral');});
     root.querySelectorAll('table').forEach(table=>{
-      if(table.closest('.ds-kit')||table.parentElement.matches('[data-ui-table-frame],[class*=scroll]'))return;
+      if(isExempt(table)||table.parentElement.matches('[data-ui-table-frame],[class*=scroll]'))return;
       const frame=root.createElement('div');frame.dataset.uiTableFrame='';frame.tabIndex=0;frame.setAttribute('role','region');frame.setAttribute('aria-label',table.getAttribute('aria-label')||'Таблица с горизонтальной прокруткой');table.before(frame);frame.append(table);
     });
-    root.querySelectorAll('label').forEach(el=>{if(el.querySelector(':scope>input[type=checkbox],:scope>input[type=radio]'))assign(el,'ui',el.matches('.wb-task-share-row,[data-task-allocation-row]')?'layout':'option');});
+    root.querySelectorAll('label').forEach(el=>{if(!isExempt(el)&&el.querySelector(':scope>input[type=checkbox],:scope>input[type=radio]'))assign(el,'ui','option');});
   };
   // Action rows (dialog/card footers): every command gets the width of the longest label. On a phone the
   // commands share the row in equal parts when all labels fit, otherwise they stack one per line.
   const ACTION_ROWS='.modal-actions,.entity-dialog-foot,.entity-dialog-footer,.entity-editor-footer>.row,.wb-route-actions';
   const actionRows=new WeakSet();
   const layoutActions=row=>{
-    if(!row.isConnected)return;
+    if(!row.isConnected||isExempt(row))return;
     const buttons=[...row.children].filter(el=>el.matches('[data-ui=button]')&&el.getClientRects().length);
     if(buttons.length<2){if(row.dataset.uiActions){delete row.dataset.uiActions;row.style.removeProperty('--ui-action-w');}return;}
     const view=root.defaultView,px=v=>parseFloat(v)||0;
@@ -126,8 +128,8 @@ export function installApplicationDesignSystem(root=document) {
   const view=root.defaultView,resize=view.ResizeObserver?new view.ResizeObserver(entries=>entries.forEach(entry=>layoutActions(entry.target))):null;
   const dirty=new Set();let frame=0;
   const relayout=()=>{frame=0;const rows=[...dirty];dirty.clear();rows.forEach(layoutActions);};
-  const changes=view.MutationObserver?new view.MutationObserver(records=>{records.forEach(record=>{const row=record.target.nodeType===1&&record.target.matches(ACTION_ROWS)?record.target:record.target.parentElement?.closest(ACTION_ROWS);if(row)dirty.add(row);});if(dirty.size&&!frame)frame=view.requestAnimationFrame(relayout);}):null;
-  const scanActions=()=>root.querySelectorAll(ACTION_ROWS).forEach(row=>{if(actionRows.has(row)||row.closest('.ds-kit'))return;actionRows.add(row);resize?.observe(row);changes?.observe(row,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','class','disabled']});});
+  const changes=view.MutationObserver?new view.MutationObserver(records=>{records.forEach(record=>{const row=record.target.nodeType===1&&record.target.matches(ACTION_ROWS)?record.target:record.target.parentElement?.closest(ACTION_ROWS);if(row&&!isExempt(row))dirty.add(row);});if(dirty.size&&!frame)frame=view.requestAnimationFrame(relayout);}):null;
+  const scanActions=()=>root.querySelectorAll(ACTION_ROWS).forEach(row=>{if(actionRows.has(row)||isExempt(row))return;actionRows.add(row);resize?.observe(row);changes?.observe(row,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','class','disabled']});});
   const syncRange=el=>{
     const min=Number(el.min||0),max=Number(el.max||100),value=Number(el.value),fill=max>min?Math.max(0,Math.min(100,(value-min)/(max-min)*100)):0;
     el.style.setProperty('--ui-range-fill',fill+'%');
@@ -140,10 +142,11 @@ export function installApplicationDesignSystem(root=document) {
   observer.observe(root.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','role','disabled','aria-busy']});
   const onInput=event=>{
     const target=event.target;
-    if(target?.nodeType===1&&target.matches('input[type=range]'))syncRange(target);
+    if(target?.nodeType===1&&!isExempt(target)&&target.matches('input[type=range]'))syncRange(target);
   };
   const onChange=event=>{
     const target=event.target;
+    if(target?.nodeType===1&&isExempt(target))return;
     if(target?.nodeType===1&&target.matches('input[type=range]')){syncRange(target);return;}
     if(target?.nodeType===1&&target.matches('input[type=checkbox],input[type=radio],select'))schedule();
   };
@@ -151,6 +154,7 @@ export function installApplicationDesignSystem(root=document) {
   root.addEventListener('change',onChange);
   root.addEventListener('input',onInput);
   const keydown=event=>{
+    if(isExempt(event.target))return;
     const button=event.target.closest('[data-ui=segment]'),group=button?.parentElement;
     if(!group||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
     const options=[...group.querySelectorAll(':scope>button:not(:disabled):not([hidden])')],index=options.indexOf(button);
@@ -160,6 +164,7 @@ export function installApplicationDesignSystem(root=document) {
   };
   root.addEventListener('keydown',keydown);
   const revealTab=event=>{
+    if(isExempt(event.target))return;
     const tab=event.target.closest('[data-ui=tab]'),strip=tab?.closest('.subtabs,.entity-tabs,.side-tabs2,.journal-trip-tabs:not(.anchored-context-panel)');
     if(!strip||strip.scrollWidth<=strip.clientWidth)return;
     const box=strip.getBoundingClientRect(),item=tab.getBoundingClientRect(),style=root.defaultView.getComputedStyle(strip),left=box.left+strip.clientLeft+parseFloat(style.paddingLeft||0),right=box.left+strip.clientLeft+strip.clientWidth-parseFloat(style.paddingRight||0);

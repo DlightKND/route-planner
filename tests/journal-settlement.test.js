@@ -9,9 +9,7 @@ afterEach(async()=>{for(const w of windows.splice(0))await w.happyDOM.close();})
 const baseTrip={
   id:'trip-1',status:'finished',workbench_revision:3,fact_km:50,
   started_at:'2026-10-21T07:00:00Z',finished_at:'2026-10-21T13:00:00Z',
-  engineer_ids:['e1','e2'],job_ids:['j1','j2'],
-  tariffs_snapshot:{costs:{km:10,hour:100}},
-  econ_snapshot:{cost_basis:'plan',cDay:50,cNight:0}
+  engineer_ids:['e1','e2'],job_ids:['j1','j2']
 };
 const baseJobs=[
   {id:'j1',number:101,clients:{name:'Агрохолдинг'},equipment:{model:'КМУ-12'}},
@@ -24,26 +22,19 @@ const baseStays=[
   {id:'s1',trip_id:'trip-1',status:'approved',job_id:'j1',minutes_mgr:60,crew_ids:['e1','e2'],crew_source:'manager',stay_from:'2026-10-21T08:00:00Z',stay_to:'2026-10-21T09:00:00Z'},
   {id:'s2',trip_id:'trip-1',status:'detected',job_id:'j2',minutes_raw:90,crew_ids:['e1','e2'],crew_source:'snapshot',stay_from:'2026-10-21T10:00:00Z',stay_to:'2026-10-21T11:30:00Z'}
 ];
-const baseRoadModel={
-  tariffs:{costs:{km:10},tariffs:{km:25}},
-  sections:[
-    {id:'sec-1',title:'База → Агрохолдинг',start_at:'2026-10-21T07:00:00Z',end_at:'2026-10-21T08:00:00Z',km:20,measured_km:20,shares:{j1:20},rates:{}},
-    {id:'sec-2',title:'Агрохолдинг → Лесхоз',start_at:'2026-10-21T09:00:00Z',end_at:'2026-10-21T10:00:00Z',km:30,measured_km:30,shares:{j2:30},rates:{}}
-  ]
-};
 
 describe('journal-settlement',()=>{
-  it('calculates unified mileage, labor person-hours, and per-job breakdown with roadModel',()=>{
+  it('calculates unified mileage, labor person-hours, and per-job presence breakdown',()=>{
     const model=buildSettlementModel({
       trip:baseTrip,track:{trackKm:50,roadKm:0,segments:[]},
-      stays:baseStays,jobs:baseJobs,orders:baseOrders,roadModel:baseRoadModel
+      stays:baseStays,jobs:baseJobs,orders:baseOrders
     });
     expect(model.unresolved).toHaveLength(1);
     expect(model.approved).toHaveLength(1);
     expect(model.totalKm).toBe(50);
     expect(model.totalPersonHours).toBe(2); // 60 min * 2 crew
-    expect(model.allocationRows.find(r=>r.id==='j1')).toMatchObject({personHours:2,roadKm:20,laborCost:200,roadCost:200,totalCost:400});
-    expect(model.allocationRows.find(r=>r.id==='j2')).toMatchObject({personHours:0,roadKm:30,roadCost:300,totalCost:300});
+    expect(model.allocationRows.find(r=>r.id==='j1')).toMatchObject({personHours:2});
+    expect(model.allocationRows.find(r=>r.id==='j2')).toMatchObject({personHours:0});
   });
 
   it('uses 2 stop outcomes (no В пути button), updates live CTA, and accepts trip atomically',async()=>{
@@ -54,7 +45,7 @@ describe('journal-settlement',()=>{
     const onOpenOrder=vi.fn();
     const view=mountJournalSettlement(root,{
       trip:baseTrip,track:{trackKm:50,roadKm:0,segments:[]},
-      stays:baseStays,jobs:baseJobs,orders:baseOrders,roadModel:baseRoadModel,
+      stays:baseStays,jobs:baseJobs,orders:baseOrders,
       editable:true,currency:'грн',leaflet:()=>null,makeTrackBase:()=>null,
       onAcceptAll,onOpenDissection,onOpenOrder
     });
@@ -80,9 +71,10 @@ describe('journal-settlement',()=>{
     expect(call.staysToSave).toHaveLength(1);
     expect(call.staysToSave[0]).toMatchObject({id:'s2',status:'approved',job_id:'j2',minutes_mgr:90});
 
-    // Deep-link to Разбор трека and linked order work cleanly
-    root.querySelector('[data-settlement-dissect-road]').click();
-    expect(onOpenDissection).toHaveBeenCalledWith(expect.objectContaining({pane:'route'}));
+    // Deep-link to Разбор трека (stop) and linked order work cleanly
+    root.querySelector('[data-settlement-pick-stop="s2"]').onclick();
+    root.querySelector('[data-settlement-dissect-stop="s2"]').click();
+    expect(onOpenDissection).toHaveBeenCalledWith(expect.objectContaining({pane:'stops',stopId:'s2'}));
     root.querySelector('[data-settlement-open-order="o1"]').onclick();
     expect(onOpenOrder).toHaveBeenCalledWith('o1');
 
@@ -93,7 +85,7 @@ describe('journal-settlement',()=>{
     const win=new Window();windows.push(win);
     const root=win.document.body;
     const data={trip:{...baseTrip},job_ids:['j1','j2'],removed:[],history:[],stays:structuredClone(baseStays)};
-    const tables={trips:[data.trip],trip_stays:data.stays,trip_jobs:[{job_id:'j1'},{job_id:'j2'}],trip_tracks:[],trip_service_orders:[{order_id:'o1',service_orders:baseOrders[0]}],trip_stay_task_allocations:[]};
+    const tables={trips:[data.trip],trip_stays:data.stays,trip_jobs:[{job_id:'j1'},{job_id:'j2'}],trip_tracks:[],trip_service_orders:[{order_id:'o1',service_orders:baseOrders[0]}]};
     const db={rpc:vi.fn(async()=>({data:structuredClone(data)})),from:table=>{const q={select:()=>q,eq:()=>q,in:()=>q,is:()=>q,order:()=>q,maybeSingle:async()=>({data:tables[table]?.[0]||null}),then:(resolve,reject)=>Promise.resolve({data:tables[table]||[]}).then(resolve,reject)};return q;}};
     const controller=createJournalTrips({
       db:()=>db,userId:()=>'mgr1',role:()=>'logist',vehicles:()=>[],people:()=>[{id:'e1',role:'engineer',full_name:'Иван'},{id:'e2',role:'engineer',full_name:'Пётр'}],
@@ -122,29 +114,15 @@ describe('journal-settlement',()=>{
     controller.destroy();
   });
 
-  it('computes road revenue, hides financial KPIs/columns for engineers, and warns when tariffs are missing',()=>{
-    const model=buildSettlementModel({
-      trip:{...baseTrip,tariffs_snapshot:{}},
-      track:{trackKm:50,roadKm:0,segments:[]},
-      stays:baseStays,jobs:baseJobs,orders:baseOrders,roadModel:baseRoadModel
-    });
-    expect(model.totalRoadRevenue).toBe(1250); // 50 km * 25
-    expect(model.tariffsMissing).toBe(false);
-
-    const missingModel=buildSettlementModel({
-      trip:{...baseTrip,tariffs_snapshot:{}},
-      track:{trackKm:50,roadKm:0,segments:[]},
-      stays:baseStays,jobs:baseJobs,orders:baseOrders,roadModel:{sections:baseRoadModel.sections}
-    });
-    expect(missingModel.tariffsMissing).toBe(true);
-
+  it('isolates Stage 2 finance placeholder in [data-fin-surface] and hides legacy road money',()=>{
     const win=new Window();windows.push(win);
     const root=win.document.createElement('div');win.document.body.append(root);
     const view=mountJournalSettlement(root,{
       trip:baseTrip,track:{trackKm:50,roadKm:0,segments:[]},
-      stays:baseStays,jobs:baseJobs,orders:baseOrders,roadModel:baseRoadModel,
-      editable:false,canSeeFinance:false,currency:'грн',leaflet:()=>null,makeTrackBase:()=>null
+      stays:baseStays,jobs:baseJobs,orders:baseOrders,
+      editable:true,canSeeFinance:true,currency:'грн',leaflet:()=>null,makeTrackBase:()=>null
     });
+    expect(root.querySelector('[data-settlement-allocation] [data-fin-surface]')).toBeTruthy();
     expect(root.textContent).not.toContain('Приход за дорогу');
     expect(root.textContent).not.toContain('Оценка себест.');
     expect(root.textContent).not.toContain('грн');
@@ -168,7 +146,7 @@ describe('journal-settlement',()=>{
     const onAcceptAll=vi.fn(async()=>({confirmed:false,cancelled:true}));
     const view=mountJournalSettlement(root,{
       trip:baseTrip,track:{trackKm:50,roadKm:0,segments:[]},
-      stays:[recoveredStay],jobs:baseJobs,orders:baseOrders,roadModel:baseRoadModel,
+      stays:[recoveredStay],jobs:baseJobs,orders:baseOrders,
       people:[{id:'e1',full_name:'Иван',role:'engineer'},{id:'e2',full_name:'Пётр',role:'engineer'}],
       editable:true,currency:'грн',leaflet:()=>null,makeTrackBase:()=>null,onAcceptAll
     });

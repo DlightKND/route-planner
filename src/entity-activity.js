@@ -26,14 +26,13 @@ export async function loadEntityActivityRows(db,entity,id){
   return attachFiles(db,entity,comments.map(row=>({...row,type:'comment',key:'gps:'+row.id,actor_id:row.author_id,at:row.created_at})));
  }
  const query=()=>db.from(c.comments).select('id,author_id,created_at,body,pinned_at,pinned_by').eq(c.owner,id),pinned=query();
- const [comments,pins,history,legacy,transfers,interventions,results,photos,decisions]=await Promise.all([
+ const [comments,pins,history,legacy,transfers,interventions,photos,decisions]=await Promise.all([
   read(query().order('created_at',{ascending:false}).limit(100)),
   typeof pinned.not==='function'?read(pinned.not('pinned_at','is',null).order('pinned_at',{ascending:false}).limit(100)):[],
   read(db.from(c.history).select(entity==='job'?'id,actor_id,recorded_at,event,changed_fields':entity==='trip'?'id,actor_id,recorded_at,reason,revision,snapshot':'id,actor_id,recorded_at,reason').eq(c.owner,id).order('recorded_at',{ascending:false}).limit(100)),
   entity==='trip'?read(db.from('trip_legacy_task_events').select('source_history_id,actor_id,recorded_at,reason').eq('trip_id',id).order('recorded_at',{ascending:false}).limit(100)):[],
   read(db.from('entity_responsibility_events').select('id,actor_id,reason,owner_id,curator_id,previous_owner_id,previous_curator_id,created_at').eq('entity_kind',entity).eq('entity_id',id).order('created_at',{ascending:false}).limit(100)),
   entity==='order'?[]:read(db.from('entity_status_interventions').select('id,actor_id,reason,previous_status,next_status,created_at').eq('entity_kind',entity).eq('entity_id',id).order('created_at',{ascending:false}).limit(100)),
-  typeof db.rpc==='function'?read(db.rpc('entity_activity_results',{p_kind:entity,p_id:id})):[],
   entity==='job'?read(db.from('job_photos').select('id,kind,created_by,created_at').eq('job_id',id).order('created_at',{ascending:false}).limit(100)):[],
   entity==='job'?read(db.from('job_change_requests').select('id,created_by,created_at,what,status').eq('job_id',id).order('created_at',{ascending:false}).limit(100)):[]
  ]);
@@ -41,7 +40,6 @@ export async function loadEntityActivityRows(db,entity,id){
  [...comments,...pins].forEach(r=>add(r,'comment',c.comments));history.forEach(r=>add(r,'event',c.history));legacy.forEach(r=>add({...r,label:'Архив задания по выезду · '+r.reason},'event','trip_legacy_task_events'));
  transfers.forEach(r=>add({...r,label:'Передача ответственности · '+r.reason},'event','entity_responsibility_events'));
  interventions.forEach(r=>add({...r,label:`Стадия: ${r.previous_status} → ${r.next_status} · ${r.reason}`},'event','entity_status_interventions'));
- (Array.isArray(results)?results:[]).forEach(r=>add(r,'result','service_order_result_events'));
  decisions.forEach(r=>add({...r,label:({open:'Ожидает согласования',accepted:'Принято',rejected:'Отклонено'}[r.status]||r.status)+' · '+r.what},'decision','job_change_requests'));
  photos.forEach(r=>add({...r,label:'Фото · '+({before:'До работ',after:'После работ',defect:'Дефект',signature:'Подпись заказчика'}[r.kind]||r.kind)},'photo','job_photos'));
  return attachFiles(db,entity,[...map.values()].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||b.key.localeCompare(a.key)));

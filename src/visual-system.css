@@ -206,11 +206,6 @@ body { font-size:var(--fs-body); }
 .view .order-jumps a:hover { border-color:var(--ink); }
 .view .order-jumps::after { content:'→';position:sticky;right:0;display:flex;align-items:center;padding:0 var(--sp-3);color:var(--ink-dim);background:var(--bg);flex:none; }
 .view #orderEditor section[id] { scroll-margin-top:80px; }
-.view .wb-task-share { display:flex;align-items:flex-start;justify-content:space-between;gap:var(--sp-3);max-width:100%;padding:var(--sp-3);border-radius:var(--r-sm);white-space:normal; }
-.view .wb-task-share>span { min-width:0;overflow-wrap:anywhere; }
-.view .wb-task-share>b { flex:none;font-family:var(--mono); }
-.view .wb-task-share-list { min-width:0; }
-.view .wb-task-share-row { grid-template-columns:18px minmax(0,1fr) 56px 12px; }
 .view .wb-table-scroll { overscroll-behavior:contain; }
 .view #tpReviewState { border-left-color:var(--line);color:var(--ink-dim);font-size:var(--fs-caption); }
 .view .trip-review-grid { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-4);margin:0; }
@@ -479,7 +474,7 @@ body { font-size:var(--fs-body); }
 .entity-toolbar .entity-savebar,.entity-toolbar .order-savebar { padding-top:0; }
 .entity-toolbar>:is(.err,.wb-note) { grid-column:1/-1; }
 .view .trip-review-summary { border:0;margin-top:0;padding-top:0; }
-.view .order-brief,.view .order-trip-cost-summary { border:0; }
+.view .order-brief { border:0; }
 .view-trip .wb-section { border-top:0; }
 .view-trip #tpPlanPane .trip-grid { grid-template-columns:minmax(320px,1fr) minmax(0,1.4fr);align-items:stretch; }
 .view-trip #tpPlanPane .trip-grid>.card { min-width:0;margin-bottom:0; }

@@ -10,7 +10,16 @@
 // считается следующая отметка. Темп наработки — из замеров техники, иначе
 // средний по технике той же точки, иначе рабочая смена в будний день.
 import { businessDays } from './format.js';
-import { rateFrom } from './tariff.js';
+
+// Наработка моточасов в сутки по последним трём показаниям.
+export function rateFrom(rs) {
+  if (!rs || rs.length < 2) return 0;
+  const use = rs.slice(-3); const a = use[0], b = use[use.length - 1];
+  const d = (new Date(b.taken_on) - new Date(a.taken_on)) / 86400000;
+  if (!(d > 0)) return 0;
+  const r = (+b.moto_hours - +a.moto_hours) / d;
+  return r > 0 ? r : 0;
+}
 
 const DAY = 86400000;
 const iso = d => d.toISOString().slice(0, 10);

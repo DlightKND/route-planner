@@ -17,6 +17,7 @@ export function installModalShell({dismiss = {}, canDismiss = () => true, confir
     }
   };
   for(const old of document.querySelectorAll('.overlay,#phView')) {
+    if(old.closest('[data-fin-surface]')) continue;
     const node=document.createElement('dialog');
     for(const attr of old.attributes) node.setAttribute(attr.name,attr.value);
     node.setAttribute('aria-modal','true');if(node.id==='phView')node.setAttribute('aria-label','Просмотр фотографии');

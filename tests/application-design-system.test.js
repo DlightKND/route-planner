@@ -47,3 +47,30 @@ it('updates range fill directly on input without triggering full DOM rescan on t
  text.value='hello';text.dispatchEvent(new w.Event('input',{bubbles:true}));
  expect(text.value).toBe('hello');
 });
+
+it('leaves [data-fin-surface] subtrees untouched during initial scan and dynamic updates',async()=>{
+ const w=new Window();windows.push(w);const d=w.document;
+ d.body.innerHTML=`<section data-fin-surface>
+  <div class="card"><span class="pill">OK</span><b class="cnt">3</b></div>
+  <div class="seg"><button>План</button><button>Факт</button></div>
+  <div class="chips"><button class="chip">Все</button></div>
+  <button class="btn amber" id="finBtn">Сохранить</button>
+  <input id="finInput" value="10">
+  <select id="finSelect"><option>А</option></select>
+  <table id="finTable"><tr><td>1</td></tr></table>
+  <div class="modal-actions"><button>A</button><button>B</button></div>
+ </section>`;
+ controllers.push(installApplicationDesignSystem(d));
+ const surface=d.querySelector('[data-fin-surface]');
+ const dynamic=d.createElement('button');dynamic.className='btn amber';dynamic.textContent='Добавить';
+ surface.append(dynamic);
+ await new Promise(r=>setTimeout(r,10));
+ for(const el of surface.querySelectorAll('button,input,select,table,.card,.pill,.cnt,.seg,.chips,.modal-actions')){
+  expect(el.dataset.ui).toBeUndefined();
+  expect(el.dataset.uiVariant).toBeUndefined();
+  expect(el.dataset.uiSurface).toBeUndefined();
+  expect(el.dataset.uiGroup).toBeUndefined();
+  expect(el.dataset.uiActions).toBeUndefined();
+ }
+ expect(surface.querySelector('[data-ui-table-frame]')).toBeNull();
+});

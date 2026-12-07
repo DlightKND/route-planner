@@ -11,8 +11,6 @@ import {timelineHTML,mountJournalRoute,wireJournalTimeline,floatJournalTimeline}
 import {wireDetailsPopover} from './details-popover.js';
 import {infoHint} from './info-hints.js';
 import {mountSourceStops,observedSourceStops} from './journal-source-stops.js';
-import {mountRoadSections} from './journal-road.js';
-import {createSourceRoadAdapter} from './journal-source-road.js';
 import {manualDraftFields,manualVisitPartyFields,manualVisitTimeFields,renderManualVisitDrafts} from './journal-manual-drafts.js';
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number=value=>Number(value||0).toLocaleString('ru',{maximumFractionDigits:2});
@@ -322,13 +320,6 @@ export function createUnassignedTracks(ctx){
   const route=document.createElement('section');route.className='journal-trip-route';route.hidden=true;box.append(route);
   const routeView=mountJournalRoute(route,{trip,track,stays,leaflet:ctx.leaflet?.(),makeBase:ctx.makeTrackBase,canEdit:false});
   maps.add({container:route,destroy:()=>routeView.destroy()});
-  const roads=document.createElement('section');roads.className='journal-road-sections';
-  route.querySelector('.journal-route-metrics').before(roads);
-  const adapter=createSourceRoadAdapter({db:ctx.db,trip,parts,stays,quote,maxSpeed:ctx.trackMaxSpeed?.(),editable:canResolve});
-  const roadView=mountRoadSections(roads,{db:ctx.db,tripId:id,adapter,
-   current:()=>uid===ctx.userId()&&activeId===id&&route.isConnected,
-   focus:routeView.focusRoad,onSplitPoint:routeView.markRoadCut,splitHost:route.querySelector('.journal-route-map')});
-  let roadLoaded=false;
   const timeline=document.createElement('div');timeline.className='journal-timeline-host';timeline.innerHTML=timelineHTML(trip,track,stays);
   overview.append(timeline);const timelineView=wireJournalTimeline(timeline);maps.add({container:timeline,destroy:()=>timelineView.destroy()});
   const selectSourceStop=stayId=>{
@@ -375,7 +366,7 @@ export function createUnassignedTracks(ctx){
   maps.add({container:miniBox,destroy:()=>miniView.destroy()});
   delete box.dataset.journalMapMode;
   let sourcePane='settlement';function switchOrphanPane(pane,notify=true){
-   sourcePane=pane;box.dataset.orphanSection=pane;if(pane==='route'&&!roadLoaded){roadLoaded=true;void roadView.load();}
+   sourcePane=pane;box.dataset.orphanSection=pane;
    box.querySelector('[data-ut-back]').setAttribute('aria-label',pane==='route'?'К разбору трека':'К журналу');
    settlement.hidden=pane!=='settlement';overview.hidden=pane!=='stops';route.hidden=pane!=='route';documents.hidden=pane!=='documents';display.hidden=pane!=='stops';
    discussion.hidden=pane==='documents';
@@ -402,7 +393,7 @@ export function createUnassignedTracks(ctx){
    const manualPanel=document.createElement('section');
    stopsPanel.after(manualPanel);manualWorking=mountManualDraftEditor(manualPanel,r);
   }
-  sourceView={id,...draftUI,isSaving:()=>draftUI.isSaving()||manualWorking()||roadView.isSaving()||merging,navigate:pane=>switchOrphanPane(pane,false)};switchOrphanPane(state.pane||'settlement',open);box.querySelector('[data-ut-back]').onclick=async()=>{if(sourcePane==='route'){switchOrphanPane('stops');return;}if(!await leave())return;box.classList.remove('journal-route-open');delete box.dataset.journalMapMode;delete box.dataset.orphanSection;host().classList.remove('gps-show-detail','journal-map-expanded');ctx.onList?.();window.requestAnimationFrame(()=>{host().querySelector('.gps-journal-sidebar').scrollTop=listScroll;host().querySelector('[data-ut-details="'+id+'"]')?.focus({preventScroll:true});});};box.querySelectorAll('[data-ut-action]').forEach(b=>b.onclick=()=>perform(b,()=>resolve(id,b.dataset.utAction)));box.querySelectorAll('[data-ut-trip]').forEach(b=>b.addEventListener('click',()=>ctx.openTrip(r.trip_id)));box.querySelectorAll('[data-ut-cancel]').forEach(b=>b.addEventListener('click',e=>perform(e.currentTarget,()=>cancel(id))));paintList();if(open&&mobile)window.requestAnimationFrame(()=>{if(pane)pane.scrollTop=0;box.querySelector('[data-ut-back]')?.focus({preventScroll:true});});
+  sourceView={id,...draftUI,isSaving:()=>draftUI.isSaving()||manualWorking()||merging,navigate:pane=>switchOrphanPane(pane,false)};switchOrphanPane(state.pane||'settlement',open);box.querySelector('[data-ut-back]').onclick=async()=>{if(sourcePane==='route'){switchOrphanPane('stops');return;}if(!await leave())return;box.classList.remove('journal-route-open');delete box.dataset.journalMapMode;delete box.dataset.orphanSection;host().classList.remove('gps-show-detail','journal-map-expanded');ctx.onList?.();window.requestAnimationFrame(()=>{host().querySelector('.gps-journal-sidebar').scrollTop=listScroll;host().querySelector('[data-ut-details="'+id+'"]')?.focus({preventScroll:true});});};box.querySelectorAll('[data-ut-action]').forEach(b=>b.onclick=()=>perform(b,()=>resolve(id,b.dataset.utAction)));box.querySelectorAll('[data-ut-trip]').forEach(b=>b.addEventListener('click',()=>ctx.openTrip(r.trip_id)));box.querySelectorAll('[data-ut-cancel]').forEach(b=>b.addEventListener('click',e=>perform(e.currentTarget,()=>cancel(id))));paintList();if(open&&mobile)window.requestAnimationFrame(()=>{if(pane)pane.scrollTop=0;box.querySelector('[data-ut-back]')?.focus({preventScroll:true});});
   }catch(e){if(activeId===id&&box.isConnected)detailFailure(box,id,e,state);}
  }
  async function resolve(id,action){const uid=ctx.userId(),row=rows.find(x=>x.id===id);if(!row)return;

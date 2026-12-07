@@ -1,0 +1,63 @@
+/* Scoped finance v17 styles inside [data-fin-surface]. Zero !important, zero legacy overrides. */
+[data-fin-surface] {
+  box-sizing: border-box;
+  font-family: var(--font, 'IBM Plex Sans', system-ui, sans-serif);
+  color: var(--ink, #171717);
+}
+
+[data-fin-surface] *,
+[data-fin-surface] *::before,
+[data-fin-surface] *::after {
+  box-sizing: inherit;
+}
+
+[data-fin-surface] .fin-placeholder {
+  display: grid;
+  gap: 8px;
+  padding: 20px;
+  border: 1px dashed var(--line, rgba(0, 0, 0, .14));
+  border-radius: var(--r-md, 10px);
+  background: var(--panel-2, rgba(0, 0, 0, .02));
+}
+
+[data-fin-surface].fin-placeholder {
+  display: grid;
+  gap: 8px;
+  padding: 20px;
+  border: 1px dashed var(--line, rgba(0, 0, 0, .14));
+  border-radius: var(--r-md, 10px);
+  background: var(--panel-2, rgba(0, 0, 0, .02));
+}
+
+[data-fin-surface].fin-placeholder.is-compact {
+  padding: 12px 16px;
+  gap: 4px;
+}
+
+.fin-placeholder-badge {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  background: rgba(217, 119, 6, .12);
+  color: var(--amber, #b45309);
+}
+
+.fin-placeholder-title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+
+.fin-placeholder-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-dim, #6b7280);
+}

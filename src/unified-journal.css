@@ -1,7 +1,7 @@
 /* Journal consumes the application's theme and component tokens. */
-.unified-gps-journal,.journal-allocation-editor{--journal-gutter:var(--sp-6);color:var(--ink);font-family:var(--sans);font-size:var(--fs-body);line-height:1.5}
+.unified-gps-journal{--journal-gutter:var(--sp-6);color:var(--ink);font-family:var(--sans);font-size:var(--fs-body);line-height:1.5}
 @media (max-width:1100px){
- .unified-gps-journal,.journal-allocation-editor{--journal-gutter:var(--sp-5)}
+ .unified-gps-journal{--journal-gutter:var(--sp-5)}
 }
 /* Canonical journal: queue, trip overview, selected stop, saved decision. */
 .view-planner.journal-open>.pane.scrollp{padding:0!important;overflow:hidden;display:flex;min-height:0}
@@ -9,7 +9,7 @@
 .view-planner.journal-open #plTrips>.stickyhead,.view-planner.journal-open #plTrips>.workspace-dispatcher-head{display:none!important}
 .view-planner.journal-open #plUnassigned{flex:1;min-height:0;overflow:hidden}
 .view #unassignedHost.unified-gps-journal{display:grid;grid-template-columns:minmax(260px,23%) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100%;min-height:0;border:0;border-radius:0;background:var(--panel);overflow:hidden}
-.unified-gps-journal [hidden],.journal-allocation-editor [hidden]{display:none!important}
+.unified-gps-journal [hidden]{display:none!important}
 [data-journal-shared-timeline]{display:none}
 .journal-page-head{grid-column:1/-1;display:flex;align-items:center;gap:var(--sp-5);padding:var(--sp-4) var(--sp-6);border-bottom:1px solid var(--line);min-height:68px}
 .journal-refresh-icon{display:none}
@@ -134,7 +134,7 @@
 .presence-review-fields .presence-review-row:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-5)}
 .presence-field{min-width:0;padding-top:var(--sp-5);border-top:1px solid var(--line);scroll-margin-block:var(--sp-4)}
 .presence-field>h3{font:500 var(--fs-body)/1.4 var(--sans);margin:0 0 var(--sp-3);color:var(--ink-dim);text-transform:none;letter-spacing:normal}
-.presence-field:has(.wb-task-share-list),.presence-field:has([data-recovery-part]){grid-column:1/-1}
+.presence-field:has([data-recovery-part]){grid-column:1/-1}
 .presence-field input,.presence-field select{max-width:100%;scroll-margin-block:var(--sp-4)}
 .presence-field select:not([hidden]){width:100%}
 .presence-field select[hidden]{display:none!important}
@@ -198,27 +198,6 @@
 .journal-trip-message:empty{display:none}
 .journal-trip-message.is-error{color:var(--red)}
 .view .btn.amber:disabled,dialog .btn.amber:disabled{background:var(--panel-2);color:var(--ink-dim);border-color:var(--line);opacity:1;filter:none;box-shadow:none;cursor:not-allowed}
-.journal-allocation-mobile{display:none}
-.presence-field .wb-task-share-list{display:grid;gap:var(--sp-3)}
-.presence-field .wb-task-share-row{display:grid;grid-template-columns:20px minmax(0,1fr) 100px;gap:var(--sp-4);align-items:center;min-height:72px;border-bottom:1px solid var(--line);font:400 var(--fs-body)/1.5 var(--sans);letter-spacing:normal;text-transform:none}
-.journal-share-control{display:grid;gap:var(--sp-2);min-width:0}
-.journal-share-control small{font-size:var(--fs-3);color:var(--ink-dim)}
-.journal-share-control input[type=number]{width:100%;min-height:var(--control-h);font-size:var(--fs-6)}
-.journal-task-hours{grid-column:2/-1;font-size:var(--fs-6);font-weight:500;color:var(--ink)}
-.journal-allocation-editor{display:flex;flex-direction:column;padding:var(--sp-6);border:1px solid var(--line);border-radius:var(--r-lg);background:var(--panel);color:var(--ink);width:min(620px,calc(100vw - 24px));max-height:calc(100dvh - 24px);box-shadow:none}
-.journal-allocation-editor:not([open]){display:none}
-.journal-allocation-editor::backdrop{background:var(--overlay-backdrop)}
-.journal-allocation-editor h2{font-size:var(--fs-8);line-height:1.3;margin:var(--sp-4) 0}
-.journal-allocation-editor [data-allocation-total]{font-size:var(--fs-6);color:var(--ink-dim);margin:0 0 var(--sp-5)}
-.journal-allocation-inputs{overflow:auto;min-height:0;flex:0 1 auto}
-.journal-allocation-editor .wb-task-share-list{display:grid;gap:var(--sp-5);margin:0 0 var(--sp-5)}
-.journal-allocation-editor .wb-task-share-row{display:grid;grid-template-columns:20px minmax(0,1fr) 100px;gap:var(--sp-4);align-items:center;border:1px solid var(--line);border-radius:var(--r-md);padding:var(--sp-5);font:400 var(--fs-body)/1.5 var(--sans);letter-spacing:normal;text-transform:none}
-.journal-allocation-result{margin:var(--sp-5) 0 0;padding:var(--sp-3) var(--sp-5);border:1px solid var(--line);border-radius:var(--r-sm);font-size:var(--fs-body)}
-.journal-allocation-result>div{display:flex;justify-content:space-between;gap:var(--sp-4);padding:var(--sp-3) 0}
-.journal-allocation-result dd{margin:0;font-weight:600;text-align:right}
-.journal-allocation-error:empty{display:none}
-.journal-allocation-editor footer{padding-top:var(--sp-5);flex:none}
-.journal-allocation-editor footer button{width:100%;min-height:48px}
 .journal-trip-documents{padding:var(--sp-6);overflow:auto;flex:1}
 .journal-trip-documents h2{font-size:var(--fs-8)}
 .journal-history{margin-top:var(--sp-6)}
@@ -236,53 +215,6 @@
 .journal-route-metrics>.btn{width:100%;min-height:var(--control-h);white-space:normal;margin-top:var(--sp-3)}
 .journal-route-issues{margin:var(--sp-5) 0}
 .journal-route-quality details>summary{min-height:var(--control-h);align-content:center;cursor:pointer;font-size:var(--fs-body);font-weight:600}
-.journal-road-sections{margin-block:var(--sp-5);min-width:0}
-.journal-road-sections:not([hidden]){container-type:inline-size}
-.journal-road-filters,.journal-road-sections>[data-road-count]{margin-block:var(--sp-3)}
-.journal-road-table,.journal-road-shares{width:100%;border-collapse:collapse}
-.journal-road-table th,.journal-road-table td,.journal-road-shares th,.journal-road-shares td{padding:var(--sp-3) var(--sp-2);border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:var(--fs-4)}
-.journal-road-table .hint,.journal-road-shares .hint{display:block;margin-top:var(--sp-1);font-weight:400}
-.journal-road-table .journal-road-km,.journal-road-shares :is(th,td):last-child{text-align:right;white-space:nowrap}
-.journal-road-select{display:block;background:none;border:0;padding:0;text-align:left;color:var(--ink);font:inherit;font-weight:600;cursor:pointer;overflow-wrap:anywhere}
-.journal-road-select:hover{text-decoration:underline}
-.journal-road-row.is-active>th,.journal-road-row:has([aria-pressed="true"])>th{box-shadow:inset 2px 0 var(--accent-line)}
-.journal-road-table .journal-road-expand{display:grid;place-items:center;min-width:44px;min-height:44px;padding:0}
-.journal-road-expand svg{width:18px;height:18px;transform:rotate(90deg)}
-.journal-road-expand[aria-expanded="true"] svg{transform:rotate(-90deg)}
-.journal-road-table .journal-road-request-cell{display:none}
-@container (min-width:420px){
- .journal-road-table .journal-road-request-cell{display:table-cell}
- .journal-road-table .journal-road-mobile-requests{display:none}
-}
-.journal-road-detail{display:grid;gap:12px;min-width:0;padding:12px;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm)}
-.journal-road-detail-head{display:grid;gap:8px}
-.journal-road-detail-head h3,.journal-road-editor h3{font-size:var(--fs-body);margin:0}
-.journal-road-buttons{display:flex;flex-wrap:wrap;gap:8px}
-.journal-road-buttons .btn{white-space:normal}
-.journal-road-detail .hint{margin:2px 0 0}
-.journal-road-share-card{overflow:hidden;border:1px solid var(--line);border-radius:var(--r-md);background:var(--panel)}
-.journal-road-share-card thead{background:var(--panel-2)}
-.journal-road-share-card :is(th,td){padding:10px 12px;vertical-align:middle}
-.journal-road-share-card tbody th{font-size:var(--fs-body);font-weight:400}
-.journal-road-share-card tbody tr:last-child>:is(th,td){border-bottom:0}
-.journal-road-detail [data-road-payment]{margin:0;padding:12px 16px}
-.journal-road-detail .payment-inline-head{justify-content:flex-start;align-items:baseline;gap:4px 12px;margin-bottom:8px}
-.journal-road-detail .payment-term-fields{margin:0;gap:12px 20px}
-.journal-road-detail .payment-term-fields label{margin:0}
-.journal-road-detail .payment-inline-actions{justify-content:flex-end;margin-top:12px}
-.journal-road-editor-fields{display:grid;gap:var(--sp-3)}
-.journal-road-editor-fields label{margin:0}
-.journal-road-editor input[type=range]{width:100%}
-.journal-road-editor[data-road-split-editor]{position:absolute;z-index:720;inset:12px auto auto 12px;width:min(284px,calc(100% - 84px));display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--panel)}
-.journal-road-editor[data-road-split-editor] :is(p,label){margin:0}
-.road-accounting{min-width:0}
-.road-accounting-totals{display:flex;flex-wrap:wrap;gap:var(--sp-3) var(--sp-6);margin-block:var(--sp-4)}
-.road-accounting-totals strong{margin-inline-start:var(--sp-2)}
-.road-accounting-scroll{overflow:auto}
-.road-accounting .journal-road-shares :is(th,td){padding-inline:var(--sp-4)}
-@media(min-width:761px){
- .journal-trip-route:has(.journal-road-sections:not([hidden])){grid-template-columns:minmax(0,1fr) minmax(360px,44%)}
-}
 .journal-route-issues button{display:grid;gap:var(--sp-2);width:100%;text-align:left;border:1px solid var(--line);border-radius:var(--r-sm);background:none;color:var(--ink);padding:var(--sp-4);margin-top:var(--sp-4);font-size:var(--fs-4)}
 .journal-route-issues button.is-selected{border-color:var(--ink)}
 .journal-map-legend{display:grid;gap:var(--sp-4);font-size:var(--fs-4);margin:var(--sp-4) 0}
@@ -402,14 +334,6 @@
  .presence-review-buttons{display:grid;grid-template-columns:1fr}
  .presence-review-buttons>[data-presence-save],.presence-review-buttons>[data-review-edit]{grid-column:1;min-height:48px;margin:0}
  .presence-review-result{margin:0 0 var(--sp-3);font-size:var(--fs-body)}
- .journal-allocation-mobile{display:block}
- .presence-field>.wb-task-share-list{display:none}
- .journal-allocation-summary p{display:grid;gap:var(--sp-2);font-size:var(--fs-body)}
- .journal-allocation-summary b{font-weight:500}
- .journal-allocation-editor{height:100dvh;max-height:100dvh;width:100%;max-width:none;margin:0;padding:var(--sp-5) var(--sp-5) max(var(--sp-5),env(safe-area-inset-bottom));border:0;border-radius:0}
- .journal-allocation-editor .wb-task-share-row{grid-template-columns:20px minmax(0,1fr) 82px;padding:var(--sp-4);gap:var(--sp-3)}
- .journal-allocation-result{padding:var(--sp-3) var(--sp-4)}
- .journal-allocation-result>div{font-size:var(--fs-4)}
  .journal-trip-route{display:flex;flex-direction:column;overflow:auto}
  .journal-trip-route>.journal-route-map{order:2;min-height:240px;height:240px;flex:none}
  .journal-trip-route>.journal-route-quality{display:contents}
@@ -419,9 +343,6 @@
  .journal-route-quality .journal-route-metrics dl>div{padding:var(--sp-2) 0;font-size:var(--fs-3)}
  .journal-route-metrics>.btn{margin-top:var(--sp-2);font-size:var(--fs-4)}
  .journal-route-issues,.journal-route-explainer,.journal-trip-route .journal-conflict{order:3;margin:0;padding:var(--sp-4) var(--sp-5)}
- .journal-road-sections{order:3;padding-inline:var(--sp-5)}
- .journal-road-detail,.journal-road-detail [data-road-payment]{padding:10px}
- .journal-road-detail .payment-term-fields{gap:8px 12px}
  .journal-route-open>.journal-timeline-host{display:block}
  .journal-orphan-overview{padding:var(--sp-5)}
  .journal-result-total strong{font-size:var(--fs-8)}
@@ -431,7 +352,7 @@
  .journal-timeline-stops{display:block}
 }
 /* Reference composition: a compact journal, then one clear decision surface. */
-.unified-gps-journal,.journal-allocation-editor{color:var(--ink)}
+.unified-gps-journal{color:var(--ink)}
 .journal-icon{width:22px;height:22px;display:inline-block;flex:none;vertical-align:middle;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
 .journal-page-head{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto auto 44px 44px 44px;gap:var(--sp-3);padding:var(--sp-5) var(--sp-5);min-height:76px}
 .journal-page-head>h1{grid-column:1;grid-row:1;font-size:var(--fs-page);font-weight:600;letter-spacing:-.025em}
@@ -586,18 +507,6 @@
 .journal-choice-field>h3{display:none}
 .journal-choice-field>select,.journal-choice-field>.presence-crew-checks,.journal-choice-field>.hint,.journal-choice-field>.journal-field-error{margin:0 var(--sp-4) var(--sp-4);max-width:calc(100% - 24px)}
 .journal-field-invalid{border-color:var(--red)}
-.presence-field:has(.wb-task-share-list){position:relative;margin-top:var(--sp-2)}
-.presence-field:has(.wb-task-share-list)>h3{font-weight:600;font-size:var(--fs-6);padding:var(--sp-3) 70px 0 0}
-.journal-allocation-mobile{display:block}
-.presence-field>.wb-task-share-list{display:none}
-.view .journal-allocation-mobile[data-allocation-edit]{position:absolute;top:0;right:0;padding:var(--sp-2) 0;border:0;box-shadow:none;background:none;min-height:32px;font-size:var(--fs-3);color:var(--ink-dim)}
-.journal-allocation-summary{display:grid;gap:var(--sp-2)}
-.journal-task-summary{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-3) var(--sp-4);padding:var(--sp-4) var(--sp-4);border:1px solid var(--line);border-radius:var(--r-sm);font-size:var(--fs-4)}
-.journal-task-summary>b{font-weight:500}
-.journal-share-bar{height:6px;border-radius:var(--r-sm);background:var(--panel-2);display:block;overflow:hidden;grid-column:1/-1}
-.journal-share-bar>i{height:100%;background:var(--accent);display:block;border-radius:var(--r-sm)}
-.is-unassigned{color:var(--ink-dim)}
-.is-unassigned .journal-share-bar>i{background:var(--ink-faint)}
 .journal-review-note-label{font-size:var(--fs-3);margin:var(--sp-5) 0}
 .journal-review-note{min-height:var(--control-h);font-size:var(--fs-body);border:1px solid var(--line)}
 .journal-decision-details{border:0;margin-top:var(--sp-3)}
@@ -637,27 +546,6 @@
 .journal-result-tasks li{padding:var(--sp-4) var(--sp-4);border:1px solid var(--line);border-radius:var(--r-sm);margin-bottom:var(--sp-2);font-size:var(--fs-4)}
 .journal-result-tasks b{font-size:var(--fs-3);color:var(--ink-dim)}
 .journal-saved-help>summary{font-size:var(--fs-3);color:var(--ink-dim);min-height:36px;align-content:center;cursor:pointer}
-.journal-allocation-editor{padding:var(--sp-5);border-radius:var(--r-lg)}
-.journal-allocation-editor h2{font-size:var(--fs-8);letter-spacing:-.025em;font-weight:600}
-.journal-allocation-editor [data-allocation-cancel]{border:0;background:none;box-shadow:none;padding:var(--sp-2) 0;font-size:var(--fs-4);color:var(--ink-dim)}
-.journal-allocation-editor [data-allocation-total]{font-size:var(--fs-body)}
-.journal-allocation-editor .wb-task-share-list{gap:var(--sp-3)}
-.journal-allocation-editor .wb-task-share-row{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-4);padding:var(--sp-5);background:var(--panel);border-radius:var(--r-md)}
-.journal-allocation-editor .wb-task-share-row>span:first-of-type{grid-column:1/-1;font-size:var(--fs-6);font-weight:600;padding-right:var(--sp-7)}
-.journal-allocation-editor .is-assigned>[data-task-allocation-order]{position:absolute;opacity:0;pointer-events:none}
-.journal-allocation-editor [data-task-remove]{position:absolute;right:10px;top:7px;border:0;background:none;color:var(--ink-dim);width:36px;min-height:36px;padding:var(--sp-3);cursor:pointer}
-.journal-allocation-editor [data-task-remove]>.journal-icon{width:19px;height:19px}
-.journal-allocation-editor .journal-share-control{grid-column:1;grid-row:2;gap:var(--sp-3)}
-.journal-allocation-editor .journal-share-control small{font-size:var(--fs-3)}
-.journal-allocation-editor .journal-share-control input{font-size:var(--fs-7);min-height:var(--control-h);width:100%;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--panel);padding:var(--sp-3) var(--sp-3)}
-.journal-allocation-editor .journal-task-hours{grid-column:2;grid-row:2;display:grid;gap:var(--sp-3);align-content:start;border-left:1px solid var(--line);padding-left:var(--sp-5);font-size:var(--fs-body)}
-.journal-task-hours>span{font-size:var(--fs-3);color:var(--ink-dim);font-weight:400}
-.journal-task-hours>strong{font-size:var(--fs-7);font-weight:600}
-.journal-allocation-editor [data-allocation-add]{border:1px dashed var(--line);border-radius:var(--r-sm);min-height:48px;background:none;font-size:var(--fs-4);box-shadow:none}
-.journal-allocation-result{background:var(--panel-2);border:0;border-radius:var(--r-sm);padding:var(--sp-3) var(--sp-4)}
-.journal-allocation-result>div{font-size:var(--fs-4)}
-.journal-allocation-editor>.hint{font-size:var(--fs-3);line-height:1.4}
-.journal-allocation-editor footer>.btn{background:var(--accent);border-color:var(--accent);color:var(--on-accent);box-shadow:none;border-radius:var(--r-sm);font-size:var(--fs-body)}
 @media (min-width:1101px){
  .journal-stop-open .journal-trip-overview{display:none}
  .journal-trip-stops .presence-review-workspace{grid-template-columns:minmax(250px,34%) minmax(0,1fr)}
@@ -692,9 +580,6 @@
  .presence-review-redesign .presence-review-save{padding:var(--sp-3) var(--sp-5) max(var(--sp-3),env(safe-area-inset-bottom))}
  .presence-review-buttons{gap:0}
  .presence-review-buttons>[data-review-draft]{min-height:28px!important}
- .journal-allocation-editor{padding:var(--sp-5);border-radius:0}
- .journal-allocation-editor .wb-task-share-row{padding:var(--sp-4)}
- .journal-allocation-editor footer{margin-top:auto}
  .journal-timeline-caption{font-size:var(--fs-3)}
 }
 @media (max-width:390px){
@@ -728,8 +613,6 @@
 .presence-stop .journal-stop-copy strong{color:var(--ink);font-weight:500}
 .journal-trip-detail:not(.journal-stop-open) .presence-stop.is-selected{background:none;border-color:var(--line)}
 .journal-trip-detail:not(.journal-stop-open) .presence-stop:has(.journal-stop-state:not(.confirmed):not(.is-neutral)){background:var(--warning-bg);border-color:var(--warning)}
-.journal-allocation-editor .journal-share-control input[type=number]{max-width:none;width:100%}
-.journal-allocation-editor .wb-task-share-row>span:first-of-type{color:var(--ink)}
 @media (min-width:1101px){
  .view #unassignedHost.unified-gps-journal{grid-template-columns:minmax(330px,27%) minmax(0,1fr)}
  .view #unassignedHost.journal-list-collapsed,.view #unassignedHost.journal-map-expanded{grid-template-columns:minmax(0,1fr)}
@@ -743,9 +626,8 @@
  .unified-gps-journal.gps-show-detail>.journal-page-head{display:none}
 }
 /* Shared component roles; layout and route-data colors remain journal-specific. */
-.journal-page-head h1,.journal-trip-head h2,.presence-selected-heading h2,.journal-allocation-editor h2{font-family:var(--sans);font-size:var(--fs-page);font-weight:600;line-height:1.25;letter-spacing:-.025em}
-.journal-allocation-editor h2{font-size:var(--fs-8)}
-.presence-review-sidebar h2,.journal-saved-decision h3,.presence-field:has(.wb-task-share-list)>h3{font-size:var(--fs-section);font-weight:600;line-height:1.4}
+.journal-page-head h1,.journal-trip-head h2,.presence-selected-heading h2{font-family:var(--sans);font-size:var(--fs-page);font-weight:600;line-height:1.25;letter-spacing:-.025em}
+.presence-review-sidebar h2,.journal-saved-decision h3{font-size:var(--fs-section);font-weight:600;line-height:1.4}
 .unified-gps-journal .gps-record-open{font-size:var(--fs-body);line-height:1.5}
 .unified-gps-journal .gps-record-open>.journal-card-vehicle strong{font-size:var(--fs-body);font-weight:600}
 .unified-gps-journal .journal-card-badges{gap:var(--sp-3)}
@@ -759,16 +641,14 @@
 .journal-page-head .gps-journal-search,.journal-page-head .gps-journal-selection{right:var(--journal-gutter);box-shadow:var(--shadow-md)}
 .journal-page-head>details>summary,.view .journal-page-head>.journal-search-toggle{width:var(--control-h);height:var(--control-h);min-height:var(--control-h);border-radius:var(--r-sm)}
 .journal-trip-menu>summary,.journal-stop-actions>summary{width:var(--control-h);min-height:var(--control-h)}
-.journal-page-head .journal-search input,.presence-field input,.presence-field select,.journal-review-note,.journal-allocation-editor .journal-share-control input[type=number]{border-radius:var(--r-sm);border-color:var(--input-line)}
+.journal-page-head .journal-search input,.presence-field input,.presence-field select,.journal-review-note{border-radius:var(--r-sm);border-color:var(--input-line)}
 .journal-field-invalid{border-color:var(--red)}
-.view .presence-review-buttons>.btn,.journal-allocation-editor footer>.btn{border-radius:var(--r-sm);font-weight:500}
-.journal-allocation-editor{box-shadow:var(--shadow-lg)}
-.journal-allocation-editor::backdrop{backdrop-filter:var(--overlay-blur)}
+.view .presence-review-buttons>.btn{border-radius:var(--r-sm);font-weight:500}
 @media (max-width:1100px){
  .journal-page-head{grid-template-columns:minmax(0,1fr) repeat(3,var(--control-h))}
 }
 @media (pointer:coarse){
- .journal-review-note,.presence-field input,.presence-field select,.journal-allocation-editor .journal-share-control input[type=number]{font-size:var(--fs-6)}
+ .journal-review-note,.presence-field input,.presence-field select{font-size:var(--fs-6)}
 }
 .journal-page-head{padding:var(--sp-5) var(--journal-gutter)}
 .journal-trip-head{padding:var(--sp-4) var(--journal-gutter) var(--sp-5)}
@@ -781,13 +661,7 @@
  .journal-page-head{padding-block:var(--sp-4)}
 }
 /* Floating windows use the same window role as the entity editors. */
-.journal-allocation-editor{padding:var(--pad-window);border-radius:var(--r-lg)}
-.journal-allocation-editor [data-task-remove]{width:var(--control-h);min-height:var(--control-h);right:var(--sp-3);top:var(--sp-2)}
-.journal-allocation-editor .wb-task-share-row>span:first-of-type{padding-right:var(--sp-8)}
 .view .journal-periodbar>.btn{width:var(--control-h)}
-@media(max-width:760px){.journal-allocation-editor{padding:var(--sp-5) var(--sp-5) max(var(--sp-5),env(safe-area-inset-bottom));border-radius:0}}
-.journal-allocation-editor{inset:0;margin:auto;max-width:calc(100vw - var(--sp-7));max-height:calc(100dvh - var(--sp-7) - env(safe-area-inset-bottom))}
-@media(max-width:760px){.journal-allocation-editor{margin:0;max-width:none;max-height:100dvh}}
 
 .journal-overview-modes { display:none; }
 .view .unified-gps-journal .journal-trip-head .journal-trip-tabs {
