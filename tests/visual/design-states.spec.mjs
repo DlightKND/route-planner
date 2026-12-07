@@ -7,7 +7,7 @@ async function start(page,info,route,options={}){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
  await page.clock.setFixedTime(new Date('2026-10-05T07:00:00Z'));
- await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,entityAudit:true,...options});
+ await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,entityAudit:true,...options});
  await page.goto('/#/'+route);await expect(page.locator('#appRoot')).toBeVisible();
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  await page.evaluate(()=>document.fonts.ready);return errors;

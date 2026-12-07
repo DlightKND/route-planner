@@ -13,7 +13,7 @@ test('GPS journal Сверка tab passes DLIGHT DS 0.7 audit, aligns 50/50 spli
   return u.origin==='http://127.0.0.1:4173'?r.continue():r.abort();
  });
  await page.clock.setFixedTime(new Date('2026-10-05T17:00:00Z'));
- await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,unifiedJournalJourney:true,preserveRanges:true});
+ await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,unifiedJournalJourney:true,preserveRanges:true});
  await page.goto('/#/journal/trip/'+fixtureIDs.trip);
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  await page.evaluate(()=>document.fonts.ready);

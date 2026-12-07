@@ -3,7 +3,7 @@ import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
 
 async function open(page,info,route,extra={}){
   await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
-  await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,financeJourney:true,...extra});
+  await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,financeJourney:true,...extra});
   await page.goto('/#/'+route);
   await expect(page.locator('#todayLater')).toBeVisible();await page.locator('#todayLater').click();
   await expect(page.locator('.view.active')).toBeVisible();

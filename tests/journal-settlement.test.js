@@ -88,7 +88,7 @@ describe('journal-settlement',()=>{
     const tables={trips:[data.trip],trip_stays:data.stays,trip_jobs:[{job_id:'j1'},{job_id:'j2'}],trip_tracks:[],trip_service_orders:[{order_id:'o1',service_orders:baseOrders[0]}]};
     const db={rpc:vi.fn(async()=>({data:structuredClone(data)})),from:table=>{const q={select:()=>q,eq:()=>q,in:()=>q,is:()=>q,order:()=>q,maybeSingle:async()=>({data:tables[table]?.[0]||null}),then:(resolve,reject)=>Promise.resolve({data:tables[table]||[]}).then(resolve,reject)};return q;}};
     const controller=createJournalTrips({
-      db:()=>db,userId:()=>'mgr1',role:()=>'logist',vehicles:()=>[],people:()=>[{id:'e1',role:'engineer',full_name:'Иван'},{id:'e2',role:'engineer',full_name:'Пётр'}],
+      db:()=>db,userId:()=>'mgr1',role:()=>'admin',vehicles:()=>[],people:()=>[{id:'e1',role:'engineer',full_name:'Иван'},{id:'e2',role:'engineer',full_name:'Пётр'}],
       jobs:async()=>baseJobs,canEdit:()=>true,leaflet:()=>null,makeTrackBase:()=>null,renderAllocations:()=>{},
       save:vi.fn(async()=>4),confirmTrip:vi.fn(),openTrip:vi.fn(),openOrder:vi.fn(),onNavigate:vi.fn()
     });

@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {mkdirSync} from 'node:fs';
 import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
 const job=fixtureIDs.job,order=fixtureIDs.order,trip=fixtureIDs.trip,other='00000000-0000-4000-8000-000000000003';
-async function boot(page,info,{role='logist',stage='assigned',route='job/'+job,failAssignment=false,routeBuilder=false,tripResultJourney=false,standaloneWorkPlan=false,paymentJourney=false,roadJourney=false,scopedFinanceJourney=false,tripOrderPicker=false,sessionJourney=false}={}){
+async function boot(page,info,{role='admin',stage='assigned',route='job/'+job,failAssignment=false,routeBuilder=false,tripResultJourney=false,standaloneWorkPlan=false,paymentJourney=false,roadJourney=false,scopedFinanceJourney=false,tripOrderPicker=false,sessionJourney=false}={}){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());await page.clock.install({time:new Date('2026-10-05T17:00Z')});await page.addInitScript(installMockBackend,{role,theme:info.project.metadata.theme,preserveRanges:true,unifiedJournalJourney:roadJourney,managerJourney:{stage,failAssignment,routeBuilder,tripResultJourney,standaloneWorkPlan,paymentJourney,roadJourney,scopedFinanceJourney,tripOrderPicker,sessionJourney}});await page.goto('/#/'+route);if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.view.active')).toBeVisible();return errors;
 }
 async function navigate(page,view,hash){await page.evaluate(hash=>{location.hash=hash;},hash);await expect(page.locator('.view-'+view)).toHaveClass(/active/);}
@@ -296,7 +296,7 @@ test('M8: closing a partial task offers its remaining work when the request gets
  const errors=[];
  page.on('pageerror',error=>errors.push(error.message));
  await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4173'?route.continue():route.abort());
- await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,remainderJourney:true});
+ await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,remainderJourney:true});
  await page.goto('/#/order/'+fixtureIDs.activeOrder);
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  await page.locator('#orderMore').click();

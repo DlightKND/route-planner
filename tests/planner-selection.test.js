@@ -1,6 +1,6 @@
 import {it,expect} from 'vitest';
 import {normalizePlannerData,movePlannerSelection,plannerChangeIssue,splitPlannerPart,resetPlannerTrip,plannerEditIssue,groupHours} from '../src/core/planner-workspace.js';
-const day='2026-10-26',settings={dayStart:7,dayEnd:16,toleranceH:1,weekend:[0,6],staffDay:{}},actor={id:'m',role:'logist'};
+const day='2026-10-26',settings={dayStart:7,dayEnd:16,toleranceH:1,weekend:[0,6],staffDay:{}},actor={id:'m',role:'admin'};
 function fixture(){const groups=[{source_key:'road:t:0',kind:'road',trip_id:'t',people:['e'],parts:[{id:'r',date:day,start:7,end:8,offset:0}]},{source_key:'work:o:t',kind:'work',trip_id:'t',order_id:'o',people:['e'],parts:[{id:'w',date:day,start:8,end:13,offset:0}]},{source_key:'road:t:1',kind:'road',trip_id:'t',people:['e'],parts:[{id:'b',date:day,start:15,end:16,offset:0}]}].map(g=>({...g,manual:false,auto_parts:structuredClone(g.parts),auto_people:['e']}));return normalizePlannerData({groups,orders:[{id:'o',status:'completed'}],trips:[{id:'t',status:'done'}],settings});}
 const picks=[{source_key:'road:t:0',part_id:'r'},{source_key:'work:o:t',part_id:'w'}];
 it('moves road and work together with one validated calendar change',()=>{const data=fixture(),changes=movePlannerSelection(data.groups,picks,picks[0],day,8,settings);expect(changes).toHaveLength(2);expect(changes.map(g=>g.parts.map(p=>[p.start,p.end]))).toEqual([[[8,9]],[[9,14]]]);expect(plannerChangeIssue(changes,data,actor)).toBe('');expect(data.groups[0].parts[0].start).toBe(7);});

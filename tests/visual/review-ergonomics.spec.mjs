@@ -12,7 +12,7 @@ async function open(page,info,route,options={}){
   });
   // Advance time normally so Leaflet's Date-based tile fade can finish.
   await page.clock.install({time:new Date('2026-10-05T17:00:00Z')});
-  await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,...options});
+  await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,...options});
   await page.goto('/#/'+route);
   if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
   await page.evaluate(()=>document.fonts.ready);
@@ -28,7 +28,7 @@ async function clean(page,errors){
   expect(errors).toEqual([]);expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
 }
 
-for(const role of ['logist','engineer'])test(role+' uses the canonical stop screen and keeps the footer above the real navigation rail',async({page},info)=>{
+for(const role of ['admin','engineer'])test(role+' uses the canonical stop screen and keeps the footer above the real navigation rail',async({page},info)=>{
  const errors=await open(page,info,'journal/trip/'+fixtureIDs.trip+'/stops',{role,unifiedJournalJourney:true});await page.locator('[data-review-stop="journal-stay-3"]').click();
  await openLocation(page);await expect(page.locator('.presence-review-map [data-presence-route]')).toBeVisible();await shot(page,info,'presence-detail-'+role);
  if(role==='engineer')await expect(page.locator('[data-presence-save],[data-review-edit]')).toHaveCount(0);

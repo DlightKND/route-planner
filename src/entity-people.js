@@ -12,7 +12,7 @@ export async function loadEntityPeople(db){
 
 export function entityPersonLabel(person){
   if(!person)return 'Пользователь недоступен';
-  const roles={admin:'Администратор',logist:'Диспетчер',engineer:'Инженер'};
+  const roles={admin:'Администратор',engineer:'Инженер'};
   const name=String(person.full_name||'').trim()
     ||`${roles[person.role]||'Сотрудник'} · ${String(person.id).slice(0,8)}`;
   return name+(person.active===false?' (неактивен)':'');

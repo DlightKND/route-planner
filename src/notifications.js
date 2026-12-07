@@ -16,10 +16,10 @@ export function notificationRowsHTML(rows) {
   }).join('');
 }
 
-// Current work awaiting review. For admins/logists, loads all accessible pending
+// Current work awaiting review. For admins, loads all accessible pending
 // decisions tagged with `mine` so managers can toggle «Все / Мои».
 export async function loadNotificationDecisions(db,uid,role='') {
-  const canSeeAll=['admin','logist'].includes(role);
+  const canSeeAll=role==='admin';
   let ordersQuery=db.from('service_orders').select('id,number,title,status,curator_id').eq('status','review').order('updated_at',{ascending:false}).limit(101);
   let tripsQuery=db.from('trips').select('id,number,vehicle_label,date_from,status,curator_id').in('status',['finished','done']).is('deleted_at',null).order('date_from',{ascending:false}).limit(101);
   if(!canSeeAll){ordersQuery=ordersQuery.eq('curator_id',uid);tripsQuery=tripsQuery.eq('curator_id',uid);}

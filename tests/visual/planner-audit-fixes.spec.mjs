@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {installMockBackend} from './mock-backend.mjs';
 async function boot(page,info,{plans=6,...options}={}){
  await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
- await page.clock.install({time:new Date('2026-10-05T10:00Z')});await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,canonicalPlanner:true,...options});
+ await page.clock.install({time:new Date('2026-10-05T10:00Z')});await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,canonicalPlanner:true,...options});
  await page.goto('/#/schedule');if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.pw-plan')).toHaveCount(plans);
  return page.locator('.pw-root').evaluate(e=>e.classList.contains('pw-mobile'));
 }

@@ -37,7 +37,7 @@ test('journal header enters its full layout before a delayed data response',asyn
 test('journal header stop filters fit long labels and back arrows stay visible at every level',async({page},info)=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
- await page.clock.setFixedTime(new Date('2026-10-05T17:00Z'));await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,unifiedJournalJourney:true,preserveRanges:true});
+ await page.clock.setFixedTime(new Date('2026-10-05T17:00Z'));await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,unifiedJournalJourney:true,preserveRanges:true});
  await page.goto('/#/journal/trip/'+fixtureIDs.trip+'/stops');if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.presence-stop')).toHaveCount(5);await page.evaluate(()=>document.fonts.ready);
  const back=page.locator('.journal-trip-head [data-ut-back]');await expect(back).toBeVisible();await expect(back).toHaveAccessibleName('К журналу');await expect(back).toHaveAttribute('data-ui','icon');await expect(back).toHaveAttribute('data-ui-variant','secondary');await shot(page,info,'06-trip-back');
  // Mockup v65 stop table: search and filter chips stay inline above the Стоянка / Длительность / Заявки columns.
@@ -68,7 +68,7 @@ async function checkMenu(page,details){
 }
 test('journal header linked trip uses Сверка, Разбор трека and Данные sections and keeps the stop actions menu',async({page},info)=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());await page.clock.setFixedTime(new Date('2026-10-05T17:00Z'));await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,unifiedJournalJourney:true,preserveRanges:true});await page.goto('/#/journal/trip/'+fixtureIDs.trip);if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.journal-trip-settlement')).toBeVisible();await page.evaluate(()=>document.fonts.ready);
+ await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());await page.clock.setFixedTime(new Date('2026-10-05T17:00Z'));await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,unifiedJournalJourney:true,preserveRanges:true});await page.goto('/#/journal/trip/'+fixtureIDs.trip);if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.journal-trip-settlement')).toBeVisible();await page.evaluate(()=>document.fonts.ready);
  const tabs=page.locator('[data-journal-pane]');
  await expect(tabs).toHaveText(['Сверка','Разбор трека','Данные']);
  await tabs.last().click();await expect(page).toHaveURL(/\/documents$/);

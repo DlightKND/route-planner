@@ -6,7 +6,7 @@ const tokens=['--bg','--panel','--panel-2','--ink','--ink-dim','--line','--input
 async function boot(page,info){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>{const url=new URL(r.request().url());if(url.hostname.endsWith('tile.openstreetmap.org'))return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#e6e2d6"/><path d="M0 90L256 160 M70 0L180 256" stroke="white" stroke-width="10"/></svg>'});return url.origin==='http://127.0.0.1:4173'?r.continue():r.abort();});
- await page.clock.install({time:new Date('2026-10-05T17:00Z')});await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,preserveRanges:true,unifiedJournalJourney:true});return errors;
+ await page.clock.install({time:new Date('2026-10-05T17:00Z')});await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,preserveRanges:true,unifiedJournalJourney:true});return errors;
 }
 async function navigate(page,path,ready){await page.goto('/#/'+path);if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator(ready).first()).toBeVisible();await page.evaluate(()=>document.fonts.ready);}
 async function shot(page,info,name){const dir='test-results/journal-system/'+info.project.name;mkdirSync(dir,{recursive:true});await page.screenshot({path:dir+'/'+name+'.png',animations:'disabled',caret:'hide'});expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width+1);}

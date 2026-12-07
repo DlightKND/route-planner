@@ -24,7 +24,7 @@ const scenes = [
   {name:'settings-users',route:'settings',view:'settings',section:'users',ready:'#usersList .staff-row',admin:true},
   {name:'settings-appearance',route:'settings',view:'settings',section:'theme',ready:'#modeDark',allRoles:true},
 ];
-const forRole = (scene,role) => scene.allRoles || (role==='admin' ? scene.admin : role==='logist' ? !scene.admin : ['dashboard-graph','request','task','task-active','trip'].includes(scene.name));
+const forRole = (scene,role) => scene.allRoles || (role==='admin' ? true : ['dashboard-graph','request','task','task-active','trip'].includes(scene.name));
 async function selectedContrast(locator){
   await expect.poll(()=>locator.evaluate(el=>{
     const luminance=color=>{const rgb=color.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4;});return rgb[0]*0.2126+rgb[1]*0.7152+rgb[2]*0.0722;};
@@ -172,7 +172,7 @@ async function checkedPane(page,active,panel,audit,testInfo) {
   await expect.poll(()=>panel.evaluate(el=>{const toolbar=el.closest('.view').querySelector('.entity-toolbar');return el.getBoundingClientRect().top-toolbar.getBoundingClientRect().bottom;}),{message:'Active panel starts below sticky toolbar with the shared card gap'}).toBeGreaterThanOrEqual(minimum-0.5);
   await integrity(page,active,audit,testInfo);
 }
-for(const role of ['logist','engineer','admin'])for(const source of scenes.filter(scene=>forRole(scene,role))) {
+for(const role of ['admin','engineer'])for(const source of scenes.filter(scene=>forRole(scene,role))) {
   const scene=role==='engineer'&&source.name==='dashboard-graph'?{...source,route:'planner/mine',view:'planner',ready:'#plMine .vg-feed'}:source;
   test(`${role} ${scene.name}`,async({page,context},testInfo)=>{
     const {active,audit}=await openScene(page,context,testInfo,role,scene);
@@ -199,14 +199,14 @@ for(const role of ['logist','engineer','admin'])for(const source of scenes.filte
         }
       };
       await checkCards('#workFeed .map-task');
-      await shot(page,testInfo,'logist-map-work-cards');
+      await shot(page,testInfo,'admin-map-work-cards');
       await active.locator('#sideTabs [data-sb=directory]').click();
       await expect(active.locator('#sideTabs [data-sb=directory]')).toHaveAttribute('aria-pressed','true');
       await expect(active.locator('#pointsBlock')).not.toHaveClass(/collapsed/);
       await expect(active.locator('#list')).toBeVisible();
       await active.locator('#sideTabs [data-sb=directory]').click();
       await checkCards('#list .pt');
-      await shot(page,testInfo,'logist-map-directory-cards');
+      await shot(page,testInfo,'admin-map-directory-cards');
       await active.locator('#sideTabs [data-sb=points]').click();
     }
     if(scene.name==='notifications'){
@@ -229,7 +229,7 @@ for(const role of ['logist','engineer','admin'])for(const source of scenes.filte
     }
     if(scene.statistics){
       await expect(active.locator('[data-summary-mode=charts] .summary-chart')).toHaveCount(2);
-      await shot(page,testInfo,'logist-dashboard-diagrams');
+      await shot(page,testInfo,'admin-dashboard-diagrams');
       await expect(active.locator('.workspace-masthead #summaryPeriod')).toBeVisible();
       const period=await active.locator('#summaryPeriod .summary-period-range').evaluate(el=>[...el.children].map(x=>{const r=x.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right};}));
       expect(Math.max(...period.map(x=>x.top))-Math.min(...period.map(x=>x.top)),'Date range and arrows share one row').toBeLessThanOrEqual(2);
@@ -280,7 +280,7 @@ for(const role of ['logist','engineer','admin'])for(const source of scenes.filte
         await expect(filter.locator(':scope>summary')).toBeFocused();
       }
     }
-    if(scene.view==='dash'&&role==='logist'){
+    if(scene.view==='dash'&&role==='admin'){
       expect(await active.locator('#dashSeg .on').evaluate(el=>getComputedStyle(el).boxShadow),'No crescent in dashboard switch').toBe('none');
     }
     for(const button of await active.locator('[data-ui=segment].on:visible').all()){
@@ -383,7 +383,7 @@ for(const role of ['logist','engineer','admin'])for(const source of scenes.filte
       await checkedPane(page,active,active.locator('#orderPane-scope'),audit,testInfo);
       await expect(active.locator('#orderResultSummary')).toHaveCount(0);
       await shot(page,testInfo,`${role}-${scene.name}-composition`);
-      if(role==='logist'&&scene.name==='task'){
+      if(role==='admin'&&scene.name==='task'){
         await expect(active.locator('#orderPane-scope #orderOrganization')).toHaveCount(0);
         await active.locator('#orderEditData').click();
         const picker=page.getByRole('dialog',{name:'Изменить задание'}).locator('#orderPlanCrew + .engineer-picker');
@@ -392,7 +392,7 @@ for(const role of ['logist','engineer','admin'])for(const source of scenes.filte
         await expect(options).toBeVisible();
         await expect(options.locator('input').first()).toBeFocused();
         await expect(options).toBeInViewport({ratio:1});
-        await shot(page,testInfo,'logist-task-crew-options');
+        await shot(page,testInfo,'admin-task-crew-options');
         await page.keyboard.press('Tab');
         await expect(page.locator(':focus')).toBeInViewport({ratio:1});
         await page.keyboard.press('Escape');
@@ -453,15 +453,15 @@ test.describe('reflow equivalence',()=>{
   const original=testInfo.project.use.viewport;
   await page.setViewportSize({width:Math.floor(original.width/2),height:Math.floor(original.height/2)});
   const scene=scenes.find(s=>s.name==='dispatcher');
-  const {active,audit}=await openScene(page,context,testInfo,'logist',scene);
+  const {active,audit}=await openScene(page,context,testInfo,'admin',scene);
   await expect(active.locator('#orderSearch')).toBeInViewport({ratio:1});
-  await shot(page,testInfo,'logist-reflow-200');
+  await shot(page,testInfo,'admin-reflow-200');
   await integrity(page,active,audit,testInfo);
  });
 });
 test('keyboard focus in dispatcher',async({page,context},testInfo)=>{
   const scene=scenes.find(s=>s.name==='dispatcher');
-  const {active,audit}=await openScene(page,context,testInfo,'logist',scene);
+  const {active,audit}=await openScene(page,context,testInfo,'admin',scene);
   await active.locator('#orderSearch').focus();
   await page.keyboard.press('Tab');
   const focused=page.locator(':focus');
@@ -470,11 +470,11 @@ test('keyboard focus in dispatcher',async({page,context},testInfo)=>{
   expect(style.outline).not.toBe('none');
   expect(style.width).toBeGreaterThanOrEqual(2);
   if(testInfo.project.use.viewport.width<=760)expect(style.bottom).toBeLessThanOrEqual(style.rail+1);
-  await shot(page,testInfo,'logist-keyboard-focus');
+  await shot(page,testInfo,'admin-keyboard-focus');
   await integrity(page,active,audit,testInfo);
 });
 
-for(const role of ['admin','logist','engineer'])test(`${role} account profile and personal settings`,async({page,context},testInfo)=>{
+for(const role of ['admin','engineer'])test(`${role} account profile and personal settings`,async({page,context},testInfo)=>{
   const {audit}=await openScene(page,context,testInfo,role,{route:'map',view:'map',ready:'.leaflet-container'});
   expect(await page.locator('#themeBtn,#logoutBtn').count(),'Rail actions are consolidated').toBe(0);
   if(testInfo.project.use.viewport.width<=760){await page.locator('#moreBtn').click();await page.locator('#moreList').getByRole('button',{name:'Мой профиль'}).click();}
@@ -494,7 +494,7 @@ for(const role of ['admin','logist','engineer'])test(`${role} account profile an
   await integrity(page,active,audit,testInfo);
 });
 test('retained trip track remains visible without raw GPS',async({page,context},testInfo)=>{
-  const {active,audit}=await openScene(page,context,testInfo,'logist',{route:'trip/30000000-0000-4000-8000-000000000002/map',view:'map',ready:'#trackViewDock .tv-bar'});
+  const {active,audit}=await openScene(page,context,testInfo,'admin',{route:'trip/30000000-0000-4000-8000-000000000002/map',view:'map',ready:'#trackViewDock .tv-bar'});
   await active.locator('#tvToggle').click();await expect(active.locator('#trackViewDock .tv-layers')).toContainText('128');
   const reads=await page.evaluate(()=>window.__visualQA.reads);
   expect(reads).toContain('trip_tracks');expect(reads).not.toContain('vehicle_positions');

@@ -24,7 +24,7 @@ export function createUsersAdmin(ctx) {
       box.innerHTML = '<div class="empty">Учётных записей пока нет.</div>';
       return;
     }
-    const roleLabel = { admin: 'админ', logist: 'логист', engineer: 'инженер' };
+    const roleLabel = { admin: 'админ', engineer: 'инженер' };
     profilesList.forEach(p => {
       const org = orgByProfile.get(p.id) || {};
       const d = document.createElement('div');
@@ -39,7 +39,7 @@ export function createUsersAdmin(ctx) {
       d.innerHTML = '<label class="staff-field"><span>Сотрудник' + (p.active ? '' : ' · неактивен') + '</span><input type="text" value="' + esc(p.full_name || '') + '" data-un="' + p.id + '" placeholder="Имя" autocomplete="off"></label>'
         + '<label class="staff-field"><span>Должность</span><input type="text" value="' + esc(org.job_title || '') + '" data-title="' + p.id + '" maxlength="120" placeholder="Например, старший инженер"></label>'
         + '<label class="staff-field"><span>Прямой руководитель</span><select data-manager="' + p.id + '"><option value="">Без руководителя</option>' + inactiveManager + managerOptions + '</select></label>'
-        + '<label class="staff-field"><span>Роль в приложении</span><select data-ur="' + p.id + '"><option value="admin">админ</option><option value="logist">логист</option><option value="engineer">инженер</option></select></label>'
+        + '<label class="staff-field"><span>Роль в приложении</span><select data-ur="' + p.id + '"><option value="admin">админ</option><option value="engineer">инженер</option></select></label>'
         + '<div class="staff-save"><button class="btn sm" data-us="' + p.id + '">Сохранить</button></div>';
       const fields = d.innerHTML;
       d.classList.add('workspace-person-row');

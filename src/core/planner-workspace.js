@@ -15,7 +15,7 @@ const byId=rows=>new Map(rows.map(r=>[String(r.id),r]));
 const intersects=(a,b)=>a.date===b.date&&a.start<b.end-1e-7&&b.start<a.end-1e-7;
 
 export function plannerCanManage(row,actor){
-  return !!row&&!!actor?.id&&actor.active!==false&&(['admin','logist'].includes(actor.role)||[row.owner_id,row.curator_id].includes(actor.id));
+  return !!row&&!!actor?.id&&actor.active!==false&&(actor.role==='admin'||[row.owner_id,row.curator_id].includes(actor.id));
 }
 export function plannerEditIssue(group,data,actor){
   const order=data.orders.find(o=>o.id===group.order_id),trip=data.trips.find(t=>t.id===group.trip_id);

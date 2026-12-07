@@ -1,4 +1,5 @@
 import {mountFinancePlaceholder} from './fin/placeholder.js';
+import {mountPaymentTerms} from './fin/payment-terms.js';
 import {setButtonBusy} from './ui/button-state.js';
 import {resolveEntityDraft} from './entity-draft-resolution.js';
 import {planningDate,planningPeriod,planningWarnings} from './core/planning-dates.js';
@@ -56,7 +57,7 @@ export function createServiceOrders(ctx){
  const $=id=>document.getElementById(id);let orders=[],current=null,items=[],selectedJob=null,allJobs=[],stockCatalog=[],workCatalog=[],stockLoaded=false,stockError='',dirty=false,scope=null,query='',crewFilter='',showClosed=false,showHistorical=false,viewMode='kanban',loaded=false;
  const visibleStates=Object.fromEntries(Object.keys(ORDER_STATUS).map(s=>[s,!['completed','cancelled'].includes(s)]));
  let remainderGeneration=0,remainderLoading=false,remainderRows=[],remainderAttempt=null;
- let visitResults=null,visitError='',visitPanel=null,sessionsSupported=false;
+ let visitResults=null,visitError='',visitPanel=null,sessionsSupported=false,orderPaymentTerms=null;
  let entityTabs=null,tabEntity=null,tabValue=null,resultDialog=null,reportDirty=false,resultAttempt=null,resultExpected=null,loadedUser=null;
  let backCard=null;
  const actualDate=()=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Kyiv',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).map(x=>[x.type,x.value]));return `${p.year}-${p.month}-${p.day}`;};
@@ -71,7 +72,7 @@ export function createServiceOrders(ctx){
  async function rpc(fn,args){const {data,error}=await api().rpc(fn,args);if(error)throw error;return data;}
  async function load(){const {data,error}=await api().from('service_orders').select('id,number,title,status,closed_with_remainder_at,work_mode,date_from,date_to,lead_engineer,engineer_ids,owner_id,curator_id,revision,created_by,legacy_trip_id,job_id,seed_request_id,jobs!service_orders_job_id_fkey(status,clients(name),due_date),service_order_items(*),trip_service_orders(trip_id,trips(id,date_from,date_to,status,vehicle_label,engineer_ids,deleted_at))').order('created_at',{ascending:false});if(error)throw error;orders=data||[];loaded=true;return orders;}
  async function loadStock(){if(stockLoaded)return;const {data,error}=await api().from('stock_catalog').select('id,name,sku,unit,price,cost,active,current_since').order('name');if(error){stockError=error.message;throw error;}stockError='';stockCatalog=data||[];stockLoaded=true;}
- async function loadWorkCatalog(){if(workCatalog.length)return;const works=await api().from('work_catalog').select('id,name,norm_hours,warranty_eligible,applicable_kinds').order('name');if(works.error)throw works.error;workCatalog=works.data||[];}
+ async function loadWorkCatalog(){if(workCatalog.length)return;const {data,error}=await api().rpc('fin_catalog_list',{p_include_inactive:false});if(error)throw error;workCatalog=Array.isArray(data?.items)?data.items:[];}
  function invalidateCaches(){workCatalog=[];stockCatalog=[];stockLoaded=false;stockError='';}
  function belongs(o,jid){return o.job_id===jid;}
  async function loadRemainders({preserve=false}={}){
@@ -262,7 +263,7 @@ export function createServiceOrders(ctx){
  resultDialog?.close();resultDialog=null;loadedUser=ctx.userId();items=(current.service_order_items||[]).map(i=>({...i}));selectedJob=current.job_id||(!id?scope:null);dirty=false;reportDirty=false;resultAttempt=null;remainderAttempt=null;remainderRows=[];remainderLoading=false;remainderGeneration++;render(requestedPane,requestedTrip);ctx.showOrder();if(!id)await loadRemainders();return true;
  }catch(e){fail(e);return false;}}
  function field(label,html){return `<label>${label}${html}</label>`;}
- function render(requestedPane,requestedTrip){document.querySelectorAll('dialog.entity-panel-dialog').forEach(d=>{if(d.querySelector('#orderResponsibility,#orderDeadlinePanel,#orderExecution,#orderTripPicker,#orderReviewPanel'))d.close();});if(entityTabs){tabValue=entityTabs.value;entityTabs.destroy();entityTabs=null;}const o=current,base=!!o.seed_request_id&&o.seed_request_id===o.job_id,edit=manager(o)&&['draft','assigned'].includes(o.status),historicalResult=manager(o)&&historicalClosedDraft(o),report=reportAllowed(o),primary=nextOrderStates(o.status,manager(o)).find(s=>s===({draft:'assigned',assigned:'in_progress',paused:'in_progress',review:'completed'}[o.status]));
+ function render(requestedPane,requestedTrip){orderPaymentTerms?.destroy();orderPaymentTerms=null;document.querySelectorAll('dialog.entity-panel-dialog').forEach(d=>{if(d.querySelector('#orderResponsibility,#orderDeadlinePanel,#orderExecution,#orderTripPicker,#orderReviewPanel'))d.close();});if(entityTabs){tabValue=entityTabs.value;entityTabs.destroy();entityTabs=null;}const o=current,base=!!o.seed_request_id&&o.seed_request_id===o.job_id,edit=manager(o)&&['draft','assigned'].includes(o.status),historicalResult=manager(o)&&historicalClosedDraft(o),report=reportAllowed(o),primary=nextOrderStates(o.status,manager(o)).find(s=>s===({draft:'assigned',assigned:'in_progress',paused:'in_progress',review:'completed'}[o.status]));
  $('orderEditor').innerHTML=`<div class="crumbs"><button class="crumb" id="orderBack">${backCard?.name==='trip'?'Назад к выезду':backCard?.name==='job'?'Назад к заявке':backCard?.name==='schedule'?'Назад к планировщику':backCard?.sub==='tracking'||backCard?.name==='gpsRecord'?'Назад к журналу GPS':scope?'Заявка → задания':'Диспетчер → задания'}</button>${o.job_id?`<button class="crumb" id="orderRequest">Исходная заявка</button>`:''}<span>› ${o.id?'Задание №'+o.number:'Новое задание'}</span></div>
   <div class="trip-head"><div><h2>${o.id?'Задание №'+o.number:'Новое сервисное задание'}${o.title?' · '+esc(o.title):''}</h2><div class="hint">${esc(jobName(o.job_id))}${o.jobs?.equipment?.model?' · '+esc(o.jobs.equipment.model):''}</div><div class="entity-head-meta"><span class="design-status" data-state="${o.status}">${ORDER_STATUS[o.status]}</span><span>${esc(modes[o.work_mode])}</span>${o.id?`<span>${esc(humanDate(o.date_from)||'Без периода')}${o.date_to?' — '+esc(humanDate(o.date_to)):''}</span>${o.owner_id&&o.owner_id!==o.curator_id?`<span>Владелец: ${esc(name(o.owner_id))}</span>`:''}`:''}</div></div><div class="acts entity-header-actions">${o.id?`${primary?`<button class="btn amber" data-order-next="${primary}" title="${esc(orderTransitionBlocker(o,primary))}">${orderActionLabel(o.status,primary)}</button>`:''}<button id="orderMore" type="button" class="btn" aria-label="Другие действия">⋯</button>`:''}</div></div>
  ${o.id?`<p class="hint" role="status">${[...new Set(nextOrderStates(o.status,manager(o)).map(s=>orderTransitionBlocker(o,s)).filter(Boolean))].map(esc).join(' ')}</p>`:''}
@@ -287,8 +288,11 @@ export function createServiceOrders(ctx){
  {origin:scope||'',order:o,visits:new Map((visitResults?.trips||[]).map(visit=>[visit.id,{...visit,results:new Map([[o.id,visit]])}]))})}</div>${manager(o)&&o.work_mode==='onsite'&&!['completed','cancelled','review'].includes(o.status)?'<div class="order-line-adds"><button class="btn amber" id="orderTripAdd">Запланировать выезд</button><button class="btn" id="orderTripExisting" hidden>Добавить в существующий выезд</button></div><div id="orderTripPicker" hidden></div>':''}</section>
  <section class="entity-activity" id="orderHistory"><div id="orderActivity"></div></section>`:''}`;
  const editor=$('orderEditor'),grid=$('orderOrganization').parentElement;
- const panes=o.id?{overview:[$('orderApprovalBanner'),$('orderBrief'),$('orderHistory')],scope:[grid],travel:[$('orderTravel')],'plan-fact':[]}:{scope:[grid]};
+ let termsHost=null;
+ if(o.id){termsHost=document.createElement('section');termsHost.id='orderPaymentTermsHost';termsHost.setAttribute('data-fin-surface','');}
+ const panes=o.id?{overview:[$('orderApprovalBanner'),$('orderBrief'),termsHost,$('orderHistory')],scope:[grid],travel:[$('orderTravel')],'plan-fact':[]}:{scope:[grid]};
  for(const [key,nodes] of Object.entries(panes)){const panel=document.createElement('div');panel.id='orderPane-'+key;panel.dataset.entityPanel=key;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','orderTab-'+key);nodes.filter(Boolean).forEach(node=>panel.append(node));editor.append(panel);}
+ if(o.id&&termsHost){orderPaymentTerms=mountPaymentTerms({root:termsHost,db:api(),scopeKind:'task',scopeId:o.id});void orderPaymentTerms.load();}
  if(o.id){const auxiliary=document.createElement('div');auxiliary.id='orderAuxiliary';auxiliary.className='order-auxiliary';auxiliary.hidden=true;[$('orderExecution'),$('orderDeadlinePanel'),$('orderResponsibility')].forEach(node=>auxiliary.append(node));editor.append(auxiliary);}
  const identity=o.id||'new';
  const wanted=({works:'scope',trips:'travel',history:'overview'})[requestedPane]||requestedPane||(identity===tabEntity?tabValue:o.id?'overview':'scope'),initial=wanted;
@@ -302,7 +306,7 @@ export function createServiceOrders(ctx){
  if(tabValue==='plan-fact')void finance?.load();
  if(!edit)$('orderOrganization').hidden=true;
  renderJobsAndItems(edit,report);$('orderBack').onclick=async()=>{if(!await leave())return;return backCard?ctx.returnToCard(backCard):ctx.showBoard();};if($('orderRequest'))$('orderRequest').onclick=async()=>{if(await leave())ctx.openJob(o.job_id);};
- $('orderEditor').querySelectorAll('input,textarea,select').forEach(el=>{if(!el.closest('#orderDeadlinePanel,#orderResponsibility,#orderExecution'))el.addEventListener('input',mark);});$('orderEditor').querySelectorAll('select').forEach(el=>{if(!el.closest('#orderDeadlinePanel,#orderResponsibility,#orderExecution'))el.addEventListener('change',mark);});
+ $('orderEditor').querySelectorAll('input,textarea,select').forEach(el=>{if(!el.closest('#orderDeadlinePanel,#orderResponsibility,#orderExecution,[data-fin-surface]'))el.addEventListener('input',mark);});$('orderEditor').querySelectorAll('select').forEach(el=>{if(!el.closest('#orderDeadlinePanel,#orderResponsibility,#orderExecution,[data-fin-surface]'))el.addEventListener('change',mark);});
  $('orderCrew').onchange=()=>{const crew=[...$('orderCrew').options].filter(o=>o.selected).map(o=>o.value),prev=$('orderLead').value;$('orderLead').innerHTML='<option value="">Выбрать</option>'+crew.map(id=>`<option value="${id}" ${id===prev?'selected':''}>${esc(name(id))}</option>`).join('');mark();};
  if($('orderSave'))$('orderSave').onclick=save;if($('orderResultSave'))$('orderResultSave').onclick=saveResult;if($('orderRecordResult'))$('orderRecordResult').onclick=()=>openResult(o.id);
  if($('orderJobPick'))$('orderJobPick').onchange=()=>{selectedJob=$('orderJobPick').value||null;items=items.map(i=>({...i,job_id:selectedJob}));if($('orderItemAdd'))$('orderItemAdd').disabled=!selectedJob;mark();renderJobsAndItems(edit,report);void loadRemainders();};

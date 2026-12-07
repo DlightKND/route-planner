@@ -29,7 +29,7 @@ async function nativeDialogFits(page,dialog){
   expect(rect.y+rect.height).toBeLessThanOrEqual(viewport.height+1);
 }
 
-for(const role of ['admin','logist','engineer'])test(`${role}: cumulative result, independent drafts, filtered feed, comment and contextual actions`,async({page},info)=>{
+for(const role of ['admin','engineer'])test(`${role}: cumulative result, independent drafts, filtered feed, comment and contextual actions`,async({page},info)=>{
   const failures=await open(page,info,role),activity=page.locator('#orderActivity');
   const draft='Остановка оборудования согласована на утро. Проверить доступ перед началом работ.';
   const note='Проверены насос и соединения; осталось заменить уплотнение.';

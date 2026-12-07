@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {normalizePlannerData,plannerAssignments,plannerRelations,plannerSelectionState,plannerCapacity,plannerDayFrame,plannerGeometry,splitPlannerPart,movePlannerPart,joinPlannerParts,plannerChangeIssue,plannerFacts,splitPlannerFact,plannerFilter,plannerWorkload} from '../src/core/planner-workspace.js';
-const actor={id:'manager',role:'logist'},date='2026-10-26';
+const actor={id:'manager',role:'admin'},date='2026-10-26';
 const settings={dayStart:7,dayEnd:16,toleranceH:1,weekend:[0,6],staffDay:{['a|'+date]:{start_h:7,end_h:12,tol_h:0}}};
 const fixture=()=>normalizePlannerData({settings,orders:[{id:'o',job_id:'j',status:'assigned',engineer_ids:['a','b'],work_mode:'onsite'}],requests:[{id:'j'}],trips:[{id:'t',status:'assigned',engineer_ids:['a','b']}],links:[{order_id:'o',trip_id:'t'}],groups:[{source_key:'work:o:t',kind:'work',order_id:'o',trip_id:'t',people:['a','b'],revision:0,parts:[{id:'p',date,start:10,end:12,offset:0}]},{source_key:'road:t:back',kind:'road',trip_id:'t',people:['a','b'],parts:[{id:'r',date,start:12.5,end:13,offset:0}]}]});
 describe('canonical planner',()=>{

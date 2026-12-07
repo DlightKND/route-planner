@@ -25,5 +25,5 @@ for(const route of ['dash','planner/mine'])test('engineer personal periods work 
  await page.screenshot({path:'test-results/engineer-dashboard/'+info.project.name+'-'+route.replace('/','-')+'.png'});
 });
 test('manager summary retains team load',async({page},info)=>{
- await open(page,info,'logist','dash');await expect(page.locator('#attnBody .wk-pct').first()).toBeVisible();
+ await open(page,info,'admin','dash');await expect(page.locator('#attnBody .wk-pct').first()).toBeVisible();
 });

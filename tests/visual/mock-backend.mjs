@@ -1,5 +1,5 @@
 // Synthetic company. Never reuse real sessions, credentials, or customer data.
-export function installMockBackend({ maintenancePlanJourney = false, maintenanceJourney = false, depotJourney = false, role = "logist", theme = "light", legacyCrewMissing = false, unassignedJourney = false, unassignedCount = 1, preserveRanges = false, scheduleJourney = false, tinySchedulePiece = false, roadSliverJourney = false, lateScheduleCut = false, signedOut = false, financeJourney = false, entityAudit = false, entityJourney = false, presenceRecoveryJourney = false, unifiedJournalJourney = false, decisionQueue = false, reviewOrder = false, designTripChoices = false, mapTrackDesign = false, summaryOrphans = false, runningSchedule = false, managerJourney = false, canonicalPlanner = false, staffDayDelay = 0, staffDayFailures = 0, catalogueJourney = false, remainderJourney = false, mapWork = false, directoryJourney = false } = {}) {
+export function installMockBackend({ maintenancePlanJourney = false, maintenanceJourney = false, depotJourney = false, role = "admin", theme = "light", legacyCrewMissing = false, unassignedJourney = false, unassignedCount = 1, preserveRanges = false, scheduleJourney = false, tinySchedulePiece = false, roadSliverJourney = false, lateScheduleCut = false, signedOut = false, financeJourney = false, entityAudit = false, entityJourney = false, presenceRecoveryJourney = false, unifiedJournalJourney = false, decisionQueue = false, reviewOrder = false, designTripChoices = false, mapTrackDesign = false, summaryOrphans = false, runningSchedule = false, managerJourney = false, canonicalPlanner = false, staffDayDelay = 0, staffDayFailures = 0, catalogueJourney = false, remainderJourney = false, mapWork = false, directoryJourney = false } = {}) {
   if(managerJourney){financeJourney=true;entityAudit=true;}
   const manager = "00000000-0000-4000-8000-000000000001",
     engineer = "00000000-0000-4000-8000-000000000002",
@@ -12,7 +12,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
     {
       id: manager,
       full_name: "Демо · диспетчер",
-      role: "logist",
+      role: "admin",
       active: true,
       theme: { mode: theme },
     },
@@ -211,10 +211,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
     tolerance_h: 1,
     shift_hours: 9,
     deviation_pct: 25,
-    costs: { km: 12.5, hour: 750, day: 600, night: 1500 },
-    tariffs: { km: 15, hour: 1250, day: 600, night: 1500 },
     default_theme: { mode: theme },
-    tariff_profiles: [],
     avoid_zones: [],
     ors_proxy: managerJourney?.routeBuilder?'https://anqfbljgfimoaziztdxe.supabase.co/functions/v1/ors':'',
     stay_radius_m: 300,
@@ -379,6 +376,244 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
     tables.equipment_models=[{id:'model-a',manufacturer:'PALMS',kind:'Кран-манипулятор',model:'5.72',warranty_months:24,service_interval_hours:500},{id:'model-b',manufacturer:'HIAB',kind:'Кран-манипулятор',model:'X-HiPro 192',warranty_months:12,service_interval_hours:1000},{id:'model-c',manufacturer:'Hatz',kind:'Двигатель',model:'1B40',warranty_months:0,service_interval_hours:null}];
     tables.stock_catalog.push({id:'stock-b',name:'Масло HLP 46',sku:'HLP46',unit:'л',price:140,cost:95,active:true,current_since:'2026-10-20T07:00:00Z'},{id:'stock-c',name:'Фильтр старой серии',sku:'HF-180',unit:'шт',price:900,cost:600,active:false,current_since:'2026-09-01T07:00:00Z'});
   }
+  const toFinCatalogRow = (w) => {
+    const laborHours = Number(w.labor_hours ?? w.norm_hours ?? 1);
+    const crewSize = Math.max(1, parseInt(w.crew_size || 1, 10));
+    return {
+      id: w.id,
+      name: w.name,
+      labor_hours: Number(laborHours.toFixed(3)),
+      crew_size: crewSize,
+      norm_hours: Number((laborHours / crewSize).toFixed(4)),
+      warranty_eligible: !!w.warranty_eligible,
+      is_service: !!(w.is_service ?? w.is_maintenance),
+      applicable_kinds: structuredClone(w.applicable_kinds || []),
+      model_ids: structuredClone(w.model_ids || []),
+      materials: structuredClone(w.materials || []),
+      procedure: w.procedure || '',
+      manuals: structuredClone(w.manuals || []),
+      active: w.active !== false,
+      revision: Number(w.revision ?? 1),
+    };
+  };
+  const finCatalog = (tables.work_catalog || []).map(toFinCatalogRow);
+  delete tables.work_catalog;
+  const finProfiles = [
+    {
+      id: 'prof-client',
+      name: 'Клиент',
+      work_rate_paid: 1250,
+      work_rate_warranty: 0,
+      work_rate_depot: 1000,
+      km_rate: 15,
+      day_rate: 600,
+      night_rate: 1500,
+      requisites: '',
+      materials_at_cost: false,
+      default_for_paid: true,
+      default_for_warranty: false,
+      active: true,
+      revision: 1,
+    },
+    {
+      id: 'prof-warranty',
+      name: 'Гарантийный отдел',
+      work_rate_paid: 0,
+      work_rate_warranty: 0,
+      work_rate_depot: 0,
+      km_rate: 0,
+      day_rate: 0,
+      night_rate: 0,
+      requisites: 'Внутренний счёт',
+      materials_at_cost: true,
+      default_for_paid: false,
+      default_for_warranty: true,
+      active: true,
+      revision: 1,
+    },
+  ];
+  const finCostRates = [
+    {
+      id: 'cr-1',
+      valid_from: '2026-01-01',
+      km_cost: 12.5,
+      labor_cost: 750,
+      day_cost: 600,
+      night_cost: 1500,
+      created_at: stamp,
+    },
+  ];
+  const sortedCostRatesDesc = () => [...finCostRates].sort((a, b) =>
+    b.valid_from.localeCompare(a.valid_from) || String(b.created_at).localeCompare(String(a.created_at))
+  );
+  const currentCostRate = (onDate = new Date().toISOString().slice(0, 10)) => {
+    const desc = sortedCostRatesDesc();
+    return desc.find(r => r.valid_from <= onDate) || desc.at(-1) || null;
+  };
+  const buildTariffsView = (includeInactive = true) => {
+    const profiles = finProfiles
+      .filter(p => includeInactive || p.active !== false)
+      .sort((a, b) => Number(b.active) - Number(a.active) || Number(b.default_for_paid) - Number(a.default_for_paid) || Number(b.default_for_warranty) - Number(a.default_for_warranty) || a.name.localeCompare(b.name));
+    const cur = currentCostRate();
+    return {
+      currency: settings.currency || 'грн',
+      profiles: structuredClone(profiles),
+      current_cost_rates: cur ? structuredClone(cur) : null,
+      cost_rates_history: structuredClone(sortedCostRatesDesc()),
+    };
+  };
+  const finTerms = new Map();
+  const defaultPayerFor = (jobId, warranty) => {
+    const req = tables.jobs.find(j => j.id === jobId);
+    const cl = req ? tables.clients.find(c => c.id === req.client_id) : null;
+    if (!warranty && cl?.default_profile) {
+      const tp = finProfiles.find(p => p.id === cl.default_profile && p.active !== false);
+      if (tp) return tp;
+    }
+    if (warranty) {
+      return finProfiles.find(p => p.active !== false && p.default_for_warranty) || finProfiles.find(p => p.active !== false) || null;
+    }
+    return finProfiles.find(p => p.active !== false && p.default_for_paid) || finProfiles.find(p => p.active !== false) || null;
+  };
+  const resolveMockTermsRaw = (scopeKind, scopeId) => {
+    const local = finTerms.get(`${scopeKind}:${scopeId}`) || null;
+    let jobRow = null;
+    let taskRow = null;
+    let isDepot = false;
+    let originLabel = '';
+    let inhWarranty = false;
+    let inhPayer = null;
+    let inhSpecial = null;
+
+    if (scopeKind === 'job') {
+      jobRow = tables.jobs.find(j => j.id === scopeId);
+      if (!jobRow) return null;
+      isDepot = !!jobRow.at_depot;
+      inhPayer = defaultPayerFor(jobRow.id, false);
+    } else if (scopeKind === 'task') {
+      taskRow = tables.service_orders.find(o => o.id === scopeId);
+      if (!taskRow) return null;
+      jobRow = tables.jobs.find(j => j.id === taskRow.job_id);
+      if (!jobRow) return null;
+      isDepot = taskRow.work_mode === 'depot';
+      const parent = resolveMockTermsRaw('job', jobRow.id);
+      inhWarranty = !!parent.warranty;
+      inhPayer = finProfiles.find(p => p.id === parent.payer_profile_id) || null;
+      inhSpecial = parent.special_rate ?? null;
+      originLabel = 'Из заявки №' + (jobRow.number ?? taskRow.number ?? '—');
+    } else {
+      return null;
+    }
+
+    const effWarranty = local && local.warranty !== null && local.warranty !== undefined ? local.warranty : inhWarranty;
+    let effPayer = null;
+    if (local?.payer_profile_id) {
+      effPayer = finProfiles.find(p => p.id === local.payer_profile_id) || inhPayer;
+    } else if (local && local.warranty !== null && local.warranty !== undefined && local.warranty !== inhWarranty) {
+      effPayer = defaultPayerFor(jobRow.id, effWarranty);
+    } else if (scopeKind === 'job' && effWarranty && !inhWarranty) {
+      effPayer = defaultPayerFor(jobRow.id, true);
+    } else {
+      effPayer = inhPayer;
+    }
+
+    const changedWOrP = !!(local && (
+      (local.warranty !== null && local.warranty !== undefined && local.warranty !== inhWarranty)
+      || (local.payer_profile_id && local.payer_profile_id !== inhPayer?.id)
+    ));
+    const effSpecial = local && local.special_rate !== null && local.special_rate !== undefined
+      ? local.special_rate
+      : (!changedWOrP ? inhSpecial : null);
+
+    const effWorkRate = effSpecial != null
+      ? effSpecial
+      : !effPayer ? 0
+      : effWarranty ? Number(effPayer.work_rate_warranty ?? 0)
+      : (isDepot && Number(effPayer.work_rate_depot ?? 0) > 0) ? Number(effPayer.work_rate_depot ?? 0)
+      : Number(effPayer.work_rate_paid ?? 0);
+
+    const isOverridden = scopeKind === 'job'
+      ? !!(local && (local.warranty !== null && local.warranty !== undefined || local.payer_profile_id || (local.special_rate !== null && local.special_rate !== undefined)))
+      : !!(local && (
+        (local.warranty !== null && local.warranty !== undefined && local.warranty !== inhWarranty)
+        || (local.payer_profile_id && local.payer_profile_id !== inhPayer?.id)
+        || (local.special_rate !== null && local.special_rate !== undefined && local.special_rate !== inhSpecial)
+      ));
+
+    return {
+      scope_kind: scopeKind,
+      scope_id: scopeId,
+      job_id: jobRow.id,
+      task_id: taskRow?.id || null,
+      warranty: effWarranty,
+      payer_profile_id: effPayer?.id || null,
+      payer_name: effPayer?.name || null,
+      special_rate: effSpecial,
+      effective_work_rate: Math.round(Number(effWorkRate || 0) * 100) / 100,
+      origin_label: originLabel,
+      is_overridden: isOverridden,
+      local: local
+        ? {
+          warranty: local.warranty ?? null,
+          payer_profile_id: local.payer_profile_id ?? null,
+          special_rate: local.special_rate ?? null,
+          reason: local.reason || '',
+          revision: local.revision,
+        }
+        : { warranty: null, payer_profile_id: null, special_rate: null, reason: '', revision: 0 },
+      inherited: {
+        warranty: inhWarranty,
+        payer_profile_id: inhPayer?.id || null,
+        payer_name: inhPayer?.name || null,
+        special_rate: inhSpecial,
+      },
+    };
+  };
+  const resolveMockTerms = (scopeKind, scopeId) => {
+    const resolved = resolveMockTermsRaw(scopeKind, scopeId);
+    if (!resolved) return null;
+    const hideMoney = role === 'engineer';
+    const jobRow = tables.jobs.find(j => j.id === resolved.job_id);
+    const taskRow = resolved.task_id ? tables.service_orders.find(o => o.id === resolved.task_id) : null;
+    const editable = role === 'admin' && (scopeKind === 'job' ? jobRow?.status !== 'cancelled' : taskRow?.status !== 'cancelled');
+    const exceptions = [];
+    if (scopeKind === 'job') {
+      for (const ord of tables.service_orders.filter(o => o.job_id === scopeId)) {
+        const child = resolveMockTermsRaw('task', ord.id);
+        if (child?.is_overridden) {
+          exceptions.push({
+            scope_kind: 'task',
+            scope_id: ord.id,
+            label: 'Задание №' + ord.number,
+            warranty: child.warranty,
+            payer_name: child.payer_name,
+          });
+        }
+      }
+    }
+    const activeProfiles = finProfiles
+      .filter(p => p.active !== false)
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(p => hideMoney ? { id: p.id, name: p.name } : structuredClone(p));
+    const view = hideMoney
+      ? {
+        ...resolved,
+        special_rate: null,
+        effective_work_rate: null,
+        local: { ...resolved.local, special_rate: null },
+        inherited: { ...resolved.inherited, special_rate: null },
+      }
+      : resolved;
+    return {
+      ...view,
+      currency: settings.currency || 'грн',
+      editable,
+      hide_money: hideMoney,
+      profiles: activeProfiles,
+      exceptions,
+    };
+  };
+
   const audit = (window.__visualQA = {
     reads: [],
     queryErrors: [],
@@ -661,6 +896,10 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
       let rows = structuredClone(tables[table] || []), queryError = null,
         single = false,
         head = false;
+      if(table==='work_catalog'){
+        audit.blockedWrites.push({table,action:'from'});
+        queryError={code:'PGRST205',message:'Legacy work_catalog table removed from client; use fin_catalog_list'};
+      }
       if(legacyCrewMissing&&role==='engineer'&&table==='trips')rows=rows.filter(t=>t.id!==trip);
       const result = () => ({
         data: queryError || head ? null : single ? rows[0] || null : rows,
@@ -670,6 +909,12 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
       const b = {
         select: (_cols, opts) => {
           head = !!opts?.head;
+          if((table==='settings'||table==='settings_public')&&_cols){
+            const dropped=['costs','tariffs','tariff_profiles'];
+            const cols=_cols.split(',').map(c=>c.trim().split(':').at(-1).split('->')[0]);
+            const hit=dropped.find(c=>cols.includes(c));
+            if(hit){queryError={code:'PGRST204',message:`column ${table}.${hit} does not exist`};audit.blockedWrites.push({table,action:'select',column:hit});}
+          }
           if(table==='service_orders'&&_cols){
             // Canonical task columns, verified against production schema.
             // Embedded relationships have their own fields; do not treat them as task columns.
@@ -739,8 +984,10 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
           Promise.resolve(result()).then(resolve, reject),
       };
       for (const action of ["insert", "upsert", "update", "delete"])
-        b[action] = () => {
-          const out = reject(table + "." + action);
+        b[action] = (values) => {
+          const out = (table==='settings'&&values&&['costs','tariffs','tariff_profiles'].some(k=>Object.hasOwn(values,k)))
+            ? (audit.blockedWrites.push({name:table+'.'+action,values:structuredClone(values)}),{data:null,error:{code:'PGRST204',message:'Dropped column in settings'}})
+            : reject(table + "." + action);
           return {
             then: (a, z) => Promise.resolve(out).then(a, z),
             select() {
@@ -753,7 +1000,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
         };
       if(maintenancePlanJourney&&table==='maintenance_levels'){
         const chain=(method,values)=>{const filters=[];const c={eq(k,v){filters.push(r=>r[k]===v);return c;},in(k,v){filters.push(r=>v.includes(r[k]));return c;},select(){return c;},single(){return c;},
-          then(a,z){if(!['admin','logist'].includes(role))return Promise.resolve(reject('maintenance_levels.'+method)).then(a,z);
+          then(a,z){if(role!=='admin')return Promise.resolve(reject('maintenance_levels.'+method)).then(a,z);
             const list=tables.maintenance_levels;
             if(method==='insert'){const row={id:'level-'+crypto.randomUUID().slice(0,8),...structuredClone(values)};list.push(row);}
             else{const hit=list.filter(r=>filters.every(f=>f(r)));if(method==='delete')hit.forEach(r=>list.splice(list.indexOf(r),1));else hit.forEach(r=>Object.assign(r,structuredClone(values)));}
@@ -772,14 +1019,14 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
       }
       if(canonicalPlanner&&table==='staff_day')b.upsert=async row=>{
         if(staffDayDelay)await new Promise(resolve=>setTimeout(resolve,staffDayDelay));if(staffDayFailures>0){staffDayFailures--;return {data:null,error:{message:'Тест: связь прервана при сохранении'}};}
-        const allowed=['admin','logist'].includes(role)&&[engineer,other].includes(row.engineer)&&/^\d{4}-\d{2}-\d{2}$/.test(row.date),valid=allowed&&Number.isFinite(row.start_h)&&Number.isFinite(row.end_h)&&row.start_h>=0&&(row.end_h>row.start_h||row.start_h===0&&row.end_h===0&&row.tol_h===0)&&row.end_h+row.tol_h<=24;
+        const allowed=role==='admin'&&[engineer,other].includes(row.engineer)&&/^\d{4}-\d{2}-\d{2}$/.test(row.date),valid=allowed&&Number.isFinite(row.start_h)&&Number.isFinite(row.end_h)&&row.start_h>=0&&(row.end_h>row.start_h||row.start_h===0&&row.end_h===0&&row.tol_h===0)&&row.end_h+row.tol_h<=24;
         if(!valid)return Promise.resolve(reject('staff_day.upsert'));
         audit.staffDayWrites.push(structuredClone(row));const prior=tables.staff_day.find(r=>r.engineer===row.engineer&&r.date===row.date);if(prior)Object.assign(prior,structuredClone(row));else tables.staff_day.push(structuredClone(row));
         localStorage.setItem('qa:planner-staff-days',JSON.stringify(tables.staff_day));return Promise.resolve({data:[structuredClone(row)],error:null});
       };
       if(canonicalPlanner&&table==='staff_day')for(const method of ['update','delete'])b[method]=values=>{
         const conditions=[];const chain={eq:(k,v)=>{conditions.push([k,v]);return chain;},is:(k,v)=>{conditions.push([k,v]);return chain;},select:async()=>{
-          if(!['admin','logist'].includes(role))return reject('staff_day.'+method);
+          if(role!=='admin')return reject('staff_day.'+method);
           const matched=tables.staff_day.filter(row=>conditions.every(([k,v])=>(row[k]??null)===v));
           for(const row of matched){if(method==='delete')tables.staff_day.splice(tables.staff_day.indexOf(row),1);else Object.assign(row,structuredClone(values));audit.staffDayWrites.push({action:method,engineer:row.engineer,date:row.date,...(values||{})});}
           localStorage.setItem('qa:planner-staff-days',JSON.stringify(tables.staff_day));return {data:matched.map(row=>({engineer:row.engineer,date:row.date})),error:null};
@@ -815,6 +1062,140 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
       ].includes(name)){
         audit.blockedWrites.push({name,args:structuredClone(args)});
         return {data:null,error:{code:'PGRST202',message:'Dropped in Stage 2: '+name}};
+      }
+      if(name==='fin_catalog_list'){
+        const list=finCatalog.filter(w=>args.p_include_inactive||w.active!==false).sort((a,b)=>Number(b.active)-Number(a.active)||a.name.localeCompare(b.name));
+        return {data:{items:structuredClone(list)},error:null};
+      }
+      if(name==='fin_catalog_save'){
+        if(role!=='admin')return {data:null,error:{code:'42501',message:'Доступно только администратору.'}};
+        const d=args.p_data||{};
+        const title=String(d.name||'').trim();
+        const laborHours=Number(d.labor_hours);
+        const crewSize=parseInt(d.crew_size??1,10);
+        if(!title||title.length>300)return {data:null,error:{code:'22023',message:'Укажите название работы (1–300 символов).',details:JSON.stringify({code:'invalid_name',target:'name'})}};
+        if(!Number.isFinite(laborHours)||laborHours<=0)return {data:null,error:{code:'22023',message:'Трудоёмкость должна быть больше 0.',details:JSON.stringify({code:'invalid_labor_hours',target:'labor_hours'})}};
+        if(!Number.isInteger(crewSize)||crewSize<1||crewSize>100)return {data:null,error:{code:'22023',message:'Регламент исполнителей должен быть от 1 до 100.',details:JSON.stringify({code:'invalid_crew_size',target:'crew_size'})}};
+        const nextRow={
+          id:args.p_id||crypto.randomUUID(),
+          name:title,
+          labor_hours:Math.round(laborHours*1000)/1000,
+          crew_size:crewSize,
+          norm_hours:Math.round((laborHours/crewSize)*10000)/10000,
+          warranty_eligible:!!d.warranty_eligible,
+          is_service:!!d.is_service,
+          applicable_kinds:Array.isArray(d.applicable_kinds)?[...d.applicable_kinds]:[],
+          model_ids:Array.isArray(d.model_ids)?[...d.model_ids]:[],
+          materials:Array.isArray(d.materials)?structuredClone(d.materials):[],
+          procedure:String(d.procedure||'').trim(),
+          manuals:Array.isArray(d.manuals)?structuredClone(d.manuals):[],
+          active:d.active!==false,
+          revision:1,
+        };
+        let saved;
+        if(args.p_id){
+          const existing=finCatalog.find(w=>w.id===args.p_id);
+          if(!existing)return {data:null,error:{code:'P0002',message:'Работа не найдена.',details:JSON.stringify({code:'not_found',target:'id'})}};
+          if(Number(args.p_revision)!==Number(existing.revision??1))return {data:null,error:{code:'40001',message:'Данные работы изменились.',details:JSON.stringify({code:'revision_conflict'})}};
+          Object.assign(existing,nextRow,{revision:existing.revision+1});
+          saved=existing;
+        }else{
+          finCatalog.push(nextRow);
+          saved=nextRow;
+        }
+        const sorted=[...finCatalog].sort((a,b)=>Number(b.active)-Number(a.active)||a.name.localeCompare(b.name));
+        return {data:{item:structuredClone(saved),list:structuredClone(sorted)},error:null};
+      }
+      if(name==='fin_tariffs_list'){
+        if(role!=='admin')return {data:null,error:{code:'42501',message:'Доступно только администратору.'}};
+        return {data:buildTariffsView(args.p_include_inactive!==false),error:null};
+      }
+      if(name==='fin_tariff_save'){
+        if(role!=='admin')return {data:null,error:{code:'42501',message:'Доступно только администратору.'}};
+        const d=args.p_data||{};
+        const title=String(d.name||'').trim();
+        if(!title)return {data:null,error:{code:'22023',message:'Укажите название тарифа.',details:JSON.stringify({code:'invalid_name',target:'name'})}};
+        const rateKeys=['work_rate_paid','work_rate_warranty','work_rate_depot','km_rate','day_rate','night_rate'];
+        const parsedRates={};
+        for(const k of rateKeys){
+          const v=d[k]==null||d[k]===''?0:Number(d[k]);
+          if(!Number.isFinite(v)||v<0)return {data:null,error:{code:'22023',message:'Ставка не может быть отрицательной.',details:JSON.stringify({code:'invalid_rate',target:k})}};
+          parsedRates[k]=Math.round(v*100)/100;
+        }
+        const active=d.active!==false;
+        const defPaid=active&&!!d.default_for_paid;
+        const defWarr=active&&!!d.default_for_warranty;
+        if(defPaid)finProfiles.forEach(p=>{if(p.id!==args.p_id)p.default_for_paid=false;});
+        if(defWarr)finProfiles.forEach(p=>{if(p.id!==args.p_id)p.default_for_warranty=false;});
+        const nextRow={
+          id:args.p_id||crypto.randomUUID(),
+          name:title,
+          ...parsedRates,
+          requisites:String(d.requisites||'').trim(),
+          materials_at_cost:!!d.materials_at_cost,
+          default_for_paid:defPaid,
+          default_for_warranty:defWarr,
+          active,
+          revision:1,
+        };
+        let saved;
+        if(args.p_id){
+          const existing=finProfiles.find(p=>p.id===args.p_id);
+          if(!existing)return {data:null,error:{code:'P0002',message:'Профиль тарифа не найден.',details:JSON.stringify({code:'not_found',target:'id'})}};
+          if(Number(args.p_revision)!==Number(existing.revision??1))return {data:null,error:{code:'40001',message:'Профиль изменился, обновите страницу.',details:JSON.stringify({code:'revision_conflict'})}};
+          Object.assign(existing,nextRow,{revision:existing.revision+1});
+          saved=existing;
+        }else{
+          finProfiles.push(nextRow);
+          saved=nextRow;
+        }
+        return {data:{item:structuredClone(saved),view:buildTariffsView(true)},error:null};
+      }
+      if(name==='fin_cost_rates_save'){
+        if(role!=='admin')return {data:null,error:{code:'42501',message:'Доступно только администратору.'}};
+        const validFrom=String(args.p_valid_from||'').trim();
+        if(!validFrom)return {data:null,error:{code:'22023',message:'Укажите дату начала действия ставок.',details:JSON.stringify({code:'invalid_valid_from',target:'valid_from'})}};
+        const maxDate=finCostRates.reduce((m,r)=>r.valid_from>m?r.valid_from:m,'');
+        if(maxDate&&validFrom<=maxDate){
+          return {data:null,error:{code:'22023',message:`Дата действия должна быть позже последней сохранённой (${maxDate}). Ставки себестоимости не изменяются задним числом.`,details:JSON.stringify({code:'invalid_valid_from',target:'valid_from'})}};
+        }
+        const d=args.p_data||{};
+        const keys=['km_cost','labor_cost','day_cost','night_cost'];
+        const parsed={};
+        for(const k of keys){
+          const v=d[k]==null||d[k]===''?0:Number(d[k]);
+          if(!Number.isFinite(v)||v<0)return {data:null,error:{code:'22023',message:'Ставка не может быть отрицательной.',details:JSON.stringify({code:'invalid_cost',target:k})}};
+          parsed[k]=Math.round(v*100)/100;
+        }
+        const added={id:crypto.randomUUID(),valid_from:validFrom,...parsed,created_at:new Date().toISOString()};
+        finCostRates.push(added);
+        return {data:{item:structuredClone(added),view:buildTariffsView(true)},error:null};
+      }
+      if(name==='fin_terms_read'){
+        const resolved=resolveMockTerms(args.p_scope_kind,args.p_scope_id);
+        if(!resolved)return {data:null,error:{code:'P0002',message:'Карточка не найдена.',details:JSON.stringify({code:'not_found',target:'scope_id'})}};
+        return {data:structuredClone(resolved),error:null};
+      }
+      if(name==='fin_terms_set'){
+        if(role!=='admin')return {data:null,error:{code:'42501',message:'Доступно только администратору.'}};
+        const key=`${args.p_scope_kind}:${args.p_scope_id}`;
+        if(!resolveMockTermsRaw(args.p_scope_kind,args.p_scope_id))return {data:null,error:{code:'P0002',message:'Карточка не найдена.',details:JSON.stringify({code:'not_found',target:'scope_id'})}};
+        const prev=finTerms.get(key);
+        const actualRev=prev?.revision??0;
+        if(actualRev!==Number(args.p_revision??0)){
+          return {data:null,error:{code:'40001',message:'Условия оплаты изменились, обновите карточку.',details:JSON.stringify({code:'revision_conflict'})}};
+        }
+        if(args.p_special_rate!=null&&(!Number.isFinite(Number(args.p_special_rate))||Number(args.p_special_rate)<0)){
+          return {data:null,error:{code:'22023',message:'Спецставка не может быть отрицательной.',details:JSON.stringify({code:'invalid_special_rate',target:'special_rate'})}};
+        }
+        finTerms.set(key,{
+          warranty:args.p_warranty??null,
+          payer_profile_id:args.p_payer_profile_id??null,
+          special_rate:args.p_special_rate!=null?Math.round(Number(args.p_special_rate)*100)/100:null,
+          reason:String(args.p_reason||'').trim(),
+          revision:actualRev+1,
+        });
+        return {data:structuredClone(resolveMockTerms(args.p_scope_kind,args.p_scope_id)),error:null};
       }
       if(maintenancePlanJourney&&name==='record_equipment_service'){
         audit.serviceWrites.push(structuredClone(args));
@@ -871,7 +1252,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
       }
       if(entityJourney&&name==='entity_activity_pin'){
         const config=activityConfig[args.p_kind],target=config?.rows.find(r=>r.id===args.p_id),comment=config&&(tables[config.table]||[]).find(r=>r.id===args.p_comment&&r[config.key]===args.p_id);
-        if(!target||!comment||!(role==='admin'||role==='logist'||[target.owner_id,target.curator_id].includes(session.user.id)))return {data:null,error:{message:'Нет права закреплять этот комментарий',code:'42501'}};
+        if(!target||!comment||!(role==='admin'||[target.owner_id,target.curator_id].includes(session.user.id)))return {data:null,error:{message:'Нет права закреплять этот комментарий',code:'42501'}};
         comment.pinned_at=args.p_pinned?stamp:null;comment.pinned_by=args.p_pinned?session.user.id:null;
         audit.entityWrites.push({name,args:structuredClone(args)});
         return {data:{id:comment.id,pinned_at:comment.pinned_at,pinned_by:comment.pinned_by},error:null};
@@ -1037,6 +1418,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
         ride.workbench_revision++;
         return {data:ride.workbench_revision,error:null};
       }
+      const cr=currentCostRate();
       const reads = {
         client_active_tasks:(tables.service_orders||[]).filter(o=>['draft','assigned','in_progress','paused','review'].includes(o.status)&&(tables.jobs.find(j=>j.id===o.job_id)?.client_id===args.p_id)).map(o=>({id:o.id,number:o.number,title:o.title,status:o.status,trip_from:(o.trip_service_orders||[])[0]?.trips?.date_from||null})),
         soft_delete_client:'2026-10-01T09:00:00Z',
@@ -1045,7 +1427,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
         gps_existing_trip_options:sourceStopJourney?[{id:trip,date_from:'2026-10-04',date_to:'2026-10-06',
           status:replaceJourney?'finished':ride.status,link_mode:supplementalJourney?'supplement':replaceJourney?'replace':'import',vehicle_missing:replaceJourney}]:[],
         unassigned_track_points:(tables.vehicle_telemetry_archive||[]).map(p=>({...p,part:1})),
-        unassigned_track_quote:{track_id:unassignedID,revision:0,km:120,points:sourceStopPoints?.length||3,gaps:1,rejected:0,rate:12.5,cost:1500},
+        unassigned_track_quote:{track_id:unassignedID,revision:0,km:120,points:sourceStopPoints?.length||3,gaps:1,rejected:0,rate:Number(cr?.km_cost??12.5),cost:Math.round(120*Number(cr?.km_cost??12.5))},
         legacy_personal_schedule_read:legacyCrewMissing&&role==='engineer'&&(args.p_trips||[]).includes(trip)?[{id:trip,status:'done',date_from:ride.date_from,date_to:ride.date_to,day_plan:ride.day_plan,engineer_ids:[],lead_engineer:null,schedule_only:true,route_stops:ride.route_stops.map(s=>({type:s.type,lat:s.lat,lng:s.lng})),route_plan:{km:ride.route_plan.km,drive_h:ride.route_plan.drive_h,legs:[]}}]:[],
         account_org_read: {job_title:role==='engineer'?'Выездной инженер':'Руководитель сервиса',manager:role==='engineer'?{...people[0],job_title:'Руководитель сервиса'}:null,reports:role==='engineer'?[]:people.slice(1).map(p=>({...p,job_title:'Сервисный инженер'}))},
         entity_people: people,

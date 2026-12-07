@@ -3,7 +3,7 @@ import {installMockBackend} from './mock-backend.mjs';
 import {mkdirSync} from 'node:fs';
 const engineer='00000000-0000-4000-8000-000000000002',date='2026-10-05';
 async function boot(page,info){
- const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());await page.clock.install({time:new Date('2026-10-05T10:00Z')});await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,canonicalPlanner:'carryover'});await page.goto('/#/schedule');if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.pw-plan')).toHaveCount(2);return errors;
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());await page.clock.install({time:new Date('2026-10-05T10:00Z')});await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,canonicalPlanner:'carryover'});await page.goto('/#/schedule');if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.pw-plan')).toHaveCount(2);return errors;
 }
 const first=page=>page.locator('.pw-plan[data-person="'+engineer+'"]').first();
 const writes=page=>page.evaluate(()=>window.__visualQA.plannerWrites);

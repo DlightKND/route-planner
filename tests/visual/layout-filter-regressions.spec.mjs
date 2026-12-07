@@ -3,7 +3,7 @@ import {test,expect} from '@playwright/test';
 import {installMockBackend} from './mock-backend.mjs';
 async function open(page,info,route,unassignedJourney=false){
  await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
- await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,unassignedJourney});
+ await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,unassignedJourney});
  await page.goto('/#/'+route);await expect(page.locator('.view.active')).toBeVisible();
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  await page.evaluate(()=>document.fonts.ready);

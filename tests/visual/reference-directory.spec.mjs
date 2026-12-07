@@ -5,7 +5,7 @@ async function open(page,info,section){
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
   await page.clock.setFixedTime(new Date('2026-10-05T07:00:00Z'));
-  await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,mapWork:true,directoryJourney:true});
+  await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,mapWork:true,directoryJourney:true});
   await page.goto('/#/catalog');
   await expect(page.locator('#todayLater')).toBeVisible();await page.locator('#todayLater').click();
   await expect(page.locator('.view-catalog.active')).toBeVisible();

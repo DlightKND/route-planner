@@ -1,4 +1,4 @@
-export const day='2026-10-26',actor={id:'manager',role:'logist',active:true};
+export const day='2026-10-26',actor={id:'manager',role:'admin',active:true};
 export function plannerFixture(){
  const orders=[{id:'o',number:42,title:'Ремонт привода',status:'assigned',work_mode:'onsite',date_from:day,date_to:day,engineer_ids:['a','b'],job_id:'j',revision:0,service_order_items:[{id:'i',kind:'work',unit:'ч',planned_qty:2,done_qty:0,billable:true}]}],trips=[{id:'t',date_from:day,date_to:day,status:'assigned',engineer_ids:['a','b'],workbench_revision:0}],parts=[{id:'p',date:day,start:9,end:11,offset:0}],groups=[{source_key:'work:o:t',kind:'work',order_id:'o',trip_id:'t',people:['a','b'],parts,auto_parts:structuredClone(parts),auto_people:['a','b'],revision:0,order_revision:0,trip_revision:0,manual:false}];
  const tables={service_orders:orders,jobs:[{id:'j',clients:{name:'Клиент'}}],trips,trip_service_orders:[{trip_id:'t',order_id:'o'}],staff_day:[],trip_stays:[],trip_tracks:[],planner_layout_history:[]},calls=[],memory=new Map();let failure=null,hold=null;

@@ -5,10 +5,10 @@ import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
 // Fast, complete screen captures for composition review. The full functional
 // suite remains a separate release gate and keeps its interaction assertions.
 const screens=[
- ['dispatcher','planner/orders','logist'],['requests','planner/jobs','logist'],['trips','planner/trips','logist'],
- ['request','job/'+fixtureIDs.job,'logist'],['assignment','order/'+fixtureIDs.activeOrder,'logist'],['trip','trip/'+fixtureIDs.trip,'logist'],
- ['catalog','catalog','logist'],['fleet','settings','admin','fleet'],['people','settings','admin','users'],
- ['notifications','notifications','logist'],['schedule','dash','logist'],['engineer','order/'+fixtureIDs.activeOrder,'engineer']
+ ['dispatcher','planner/orders','admin'],['requests','planner/jobs','admin'],['trips','planner/trips','admin'],
+ ['request','job/'+fixtureIDs.job,'admin'],['assignment','order/'+fixtureIDs.activeOrder,'admin'],['trip','trip/'+fixtureIDs.trip,'admin'],
+ ['catalog','catalog','admin'],['fleet','settings','admin','fleet'],['people','settings','admin','users'],
+ ['notifications','notifications','admin'],['schedule','dash','admin'],['engineer','order/'+fixtureIDs.activeOrder,'engineer']
 ];
 for(const [name,route,role,section] of screens)test('workspace review '+name,async({page},info)=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));

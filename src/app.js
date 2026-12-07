@@ -75,6 +75,8 @@ import { dashboardSummaryHTML } from './dashboard-summary.js';
 import { createNotifications, loadNotificationDecisions } from './notifications.js';
 import { installEngineerPickers } from './engineer-picker.js';
 import { mountFinancePlaceholder } from './fin/placeholder.js';
+import { mountPaymentTerms } from './fin/payment-terms.js';
+import { createCostRatesAdmin } from './fin/cost-rates-admin.js';
 import { hasStableJobWorkIds } from './core/job-work-diff.js';
 import { requestRouteProxy } from './core/route-proxy.js';
 import { saveCanonicalRequest, saveRequestAndWorks } from './core/request-save.js';
@@ -136,8 +138,8 @@ const plannerWorkspace=createPlannerWorkspace({host:()=>document.getElementById(
  transitionOrder:async(order,status)=>{const reason=delegatedOwnerIntervenes(order)?await askInterventionReason():'Изменение стадии из графика';if(reason===null)return;const {error}=await sb.rpc('service_order_transition',{p_id:order.id,p_expected:order.revision,p_status:status,p_reason:reason});if(error)throw error;},
  // Resolves a schedule overflow: the task end date moves to the day the work actually ends.
  saveOrderDeadline:async(order,date)=>{const {error}=await sb.rpc('service_order_organization_save',{p_id:order.id,p_expected:order.revision,p_date_from:order.date_from,p_date_to:date,p_engineer_ids:order.engineer_ids||[],p_lead_engineer:order.lead_engineer||null,p_reason:'Перенос срока из графика: работа не помещается в срок задания'});if(error)throw error;},
- saveWorkDay:async({person,date,start,end,tolerance,propose,closed=false})=>{if(closed&&(!['admin','logist'].includes(role)||propose))throw Error('Только менеджер задаёт выходной.');({start,end,tolerance}=plannerWorkDayValues({start,end,tolerance,closed,propose}));const row=propose?{engineer:person,date,proposed_end_h:end,proposed_by:session.user.id,proposed_at:new Date().toISOString()}:{engineer:person,date,start_h:start,end_h:end,tol_h:tolerance,...(closed?{proposed_end_h:null,proposed_by:null,proposed_at:null}:{})};const {error}=await sb.from('staff_day').upsert(row);if(error)throw error;},
- restoreWorkDay:async({person,date,before,expected})=>{if(!['admin','logist'].includes(role))throw Error('Только менеджер меняет рабочие часы.');let query=before?sb.from('staff_day').update(plannerWorkDayReceipt(before)):sb.from('staff_day').delete();query=query.eq('engineer',person).eq('date',date);for(const field of plannerWorkDayFields)query=expected[field]==null?query.is(field,null):query.eq(field,expected[field]);const {data:restored,error}=await query.select('engineer,date');if(error)throw error;if(restored?.length!==1)throw Error('Рабочие часы уже изменились. Обновите график перед отменой.');},
+ saveWorkDay:async({person,date,start,end,tolerance,propose,closed=false})=>{if(closed&&(role!=='admin'||propose))throw Error('Только менеджер задаёт выходной.');({start,end,tolerance}=plannerWorkDayValues({start,end,tolerance,closed,propose}));const row=propose?{engineer:person,date,proposed_end_h:end,proposed_by:session.user.id,proposed_at:new Date().toISOString()}:{engineer:person,date,start_h:start,end_h:end,tol_h:tolerance,...(closed?{proposed_end_h:null,proposed_by:null,proposed_at:null}:{})};const {error}=await sb.from('staff_day').upsert(row);if(error)throw error;},
+ restoreWorkDay:async({person,date,before,expected})=>{if(role!=='admin')throw Error('Только менеджер меняет рабочие часы.');let query=before?sb.from('staff_day').update(plannerWorkDayReceipt(before)):sb.from('staff_day').delete();query=query.eq('engineer',person).eq('date',date);for(const field of plannerWorkDayFields)query=expected[field]==null?query.is(field,null):query.eq(field,expected[field]);const {data:restored,error}=await query.select('engineer,date');if(error)throw error;if(restored?.length!==1)throw Error('Рабочие часы уже изменились. Обновите график перед отменой.');},
  decideWorkDay:async({person,date,accept,row})=>{if(!canWrite())throw Error('Только менеджер подтверждает рабочие часы.');const {error}=await sb.from('staff_day').upsert({engineer:person,date,start_h:row.start_h,end_h:accept?row.proposed_end_h:row.end_h,tol_h:row.tol_h,proposed_end_h:null,proposed_by:null,proposed_at:null});if(error)throw error;}
 });
 
@@ -592,11 +594,11 @@ map.on('contextmenu',e=>{ if(e.originalEvent) e.originalEvent.preventDefault(); 
 map.on('click',()=>$('ctxMenu').classList.remove('on'));
 document.addEventListener('click',e=>{ const m=$('ctxMenu'); if(m.classList.contains('on') && !m.contains(e.target)) m.classList.remove('on'); });
 
-function canWrite(){ return role==='admin'||role==='logist'; }
+function canWrite(){ return role==='admin'; }
 // Роль в списках и подписях — словом, а не идентификатором из базы:
 // «Гречка Р.І. (engineer)» в шапке заявки читал инженер, которому это
 // слово не говорит ничего.
-const ROLE_RU={admin:'админ',logist:'логист',engineer:'инженер'};
+const ROLE_RU={admin:'админ',engineer:'инженер'};
 function personLabel(p){
   if(!p) return '';
   const nm=p.full_name||'без имени';
@@ -2008,10 +2010,11 @@ $('saveBtn').onclick=async ()=>{ const name=$('fName').value.trim(); if(!name){ 
   // «Новая заявка здесь» из меню карты: клиента только что создали — сразу заявка.
   if(thenJob){ const c=clients.find(x=>x.name===name&&Math.abs(x.lat-at.lat)<1e-7&&Math.abs(x.lng-at.lng)<1e-7); if(c) newJobForClient(c.id); } };
 // ---------- client dialog (delegated to ./app/client-edit-modal.js) ----------
+let finTariffsState={currency:'грн',profiles:[],current_cost_rates:null,cost_rates_history:[]};
 const clientEditModal=createClientEditModal({
   db:()=>sb,$,esc,map:()=>map,leaflet:()=>L,
   clients:()=>clients,eqByClient:()=>eqByClient,clientStats:()=>clientStats,jobs:()=>jobs,
-  tariffProfiles:()=>appSettings.tariff_profiles||[],
+  tariffProfiles:()=>finTariffsState.profiles.filter(p=>p.active!==false),
   editId:()=>editId,setEditId:id=>{editId=id;},
   refDir:()=>refDir,modalUI:()=>modalUI,
   canWrite,plural,haversineKm,shortDate,geoSearch,switchTab,
@@ -2075,8 +2078,7 @@ const planEditor=eqModelsAdmin.planEditor;
 function applyEqModel(){ return eqModelsAdmin.applyToEquipForm(); }
 // ---------- catalog (delegated to ./app/work-catalog-admin.js) ----------
 const workCatalogAdmin=createWorkCatalogAdmin({
-  db:()=>sb,$,esc,role:()=>role,currency:()=>appSettings.currency||'грн',
-  hourTariff:()=>appSettings.tariffs?.hour||0,
+  db:()=>sb,$,esc,role:()=>role,
   catalog:()=>catalog,setCatalog:list=>{catalog=list;},
   models:()=>eqModels,loadModels:loadEqModels,modelLabel:emLabel,
   renderCatalogTable,listLoadError,confirmDialog,notify,
@@ -4040,7 +4042,7 @@ function configureEntityActions(kind,record){
   }
  }
 }
-let currentJobAuthority=false,jobDelegatedOwner=false,jobSavedStatus=null,jobInterventionReason='',jobReasonTarget=null,jobFinance=null;
+let currentJobAuthority=false,jobDelegatedOwner=false,jobSavedStatus=null,jobInterventionReason='',jobReasonTarget=null,jobFinance=null,jobPaymentTerms=null;
 function canWriteJob(j=null){return canWrite()||!!(j?j.id&&[j.owner_id,j.curator_id].includes(session?.user?.id):currentJobAuthority);}
 const requestTabs=createEntityTabs(document.querySelector('.view-job'),{
   tabSelector:'[data-request-tab]',panelSelector:'[data-request-pane]',tabKey:'requestTab',panelKey:'requestPane',initial:'overview',
@@ -4066,7 +4068,7 @@ function mountCardFinancePlaceholder(scope,id,pane){
   host.id=hostId;
   mountFinancePlaceholder(host,{
     title:'Финансы перестраиваются',
-    note:scope==='trip'?'Смета, факт и расчёты по выезду появятся на этапах 5–7.':'Смета, условия оплаты и итоги по заявке появятся на этапах 4–7.'
+    note:scope==='trip'?'Смета, факт и расчёты по выезду появятся на этапах 5–7.':'Смета, план-факт и итоги по заявке появятся на этапах 4–7.'
   });
   pane.prepend(host);
   return {load:()=>Promise.resolve(),destroy:()=>host.remove()};
@@ -4140,6 +4142,23 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   await switchTab('job');
   $('jobActivitySection').hidden=!id;
   $('jobResponsibilitySection').hidden=true;
+  jobPaymentTerms?.destroy();
+  jobPaymentTerms=null;
+  {
+    let termsHost=$('jobPaymentTermsHost');
+    if(id){
+      if(!termsHost){
+        termsHost=document.createElement('section');
+        termsHost.id='jobPaymentTermsHost';
+        termsHost.className='trip-wide';
+        ($('jobActivitySection')?.closest('#jobOverviewPane')?$('jobActivitySection').before(termsHost):$('jobOverviewPane')?.append(termsHost));
+      }
+      jobPaymentTerms=mountPaymentTerms({root:termsHost,db:sb,scopeKind:'job',scopeId:id,onSaved:()=>{jobsDirty=true;}});
+      void jobPaymentTerms.load();
+    }else if(termsHost){
+      termsHost.remove();
+    }
+  }
   jobFinance=mountCardFinancePlaceholder('job',id,$('jobEstimatePane'));
   if(id) mountEntityActivity({root:$('jobActivity'),db:sb,entity:'job',id,userId:()=>session?.user?.id,people:()=>profilesList,canPin:()=>canWriteJob(),onOpenPhoto:openActivityPhoto,onOpenResult:()=>requestTabs.select('estimate')});
   if(id&&j)mountEntityResponsibility({root:$('jobResponsibilitySection'),db:sb,kind:'job',id,record:j,people:()=>profilesList,userId:()=>session?.user?.id,role:()=>role,showHistory:false,beforeAssign:async()=>{const saved=!!(jobEditorDirty||jobSaveT||jobSaveFlight||Object.keys(partT).length);if(!await leaveJobEditor())return false;if((await qAll()).some(x=>x.payload?.jobId===id)){notify('Сначала дождитесь отправки изменений заявки на сервер.','warn');return false;}return {saved};},onChange:data=>canWrite()||[data.owner_id,data.curator_id].includes(session?.user?.id)?openJob(id):switchTab('planner','jobs'),onError:e=>notify(e.message,'err')});
@@ -4333,14 +4352,11 @@ function renderDepotUi(){
   if($('jbDepotWrap')) $('jbDepotWrap').style.display=on?'':'none';
   if($('jbDepotHint')) $('jbDepotHint').style.display=on?'inline-flex':'none';
 }
-function defaultProfileId(billable){ const list=appSettings.tariff_profiles||[];
-  if(billable){ const cid=$('jbClient')?$('jbClient').value:''; const cl=cid?clients.find(c=>c.id==cid):null; if(cl&&cl.default_profile&&list.some(p=>p.id===cl.default_profile)) return cl.default_profile; const dp=list.find(p=>p.def_paid); return dp?dp.id:''; }
-  const dw=list.find(p=>p.def_warranty); return dw?dw.id:''; }
 // Работа из справочника в заявку — путь заявки на ТО. Нормочасы и признак
 // гарантии подставляются так же, как раньше это делал редактор сметы.
 async function addCatalogWork(cw){ if(!cw||!canEditWorks()) return false;
   let sug={billable:true,reasons:[]}; try{ const {data}=await sb.rpc('suggest_warranty',{p_equipment:$('jbEquip').value||null,p_work:cw.id,p_date:$('jbDate').value||null}); if(data) sug=data; }catch(e){ console.warn('suggest_warranty:',e); }
-  const bill=sug.billable!==false; curWorks.push({work_id:cw.id,title:cw.name,name:cw.name,hours:+cw.norm_hours||0,override:((+cw.price>0)?String(cw.price):''),billable:bill,reasons:sug.reasons||[],billable_reason:bill?'':(sug.reasons||[]).join(' · ')||'Гарантийный ремонт',profile:defaultProfileId(bill),custom:false});
+  const bill=sug.billable!==false; curWorks.push({work_id:cw.id,title:cw.name,name:cw.name,hours:+cw.norm_hours||0,override:'',billable:bill,reasons:sug.reasons||[],billable_reason:bill?'':(sug.reasons||[]).join(' · ')||'Гарантийный ремонт',profile:'',custom:false});
   requestWorksChanged(); queueJobSave(); return true; }
 
 // The request no longer shows its estimate (mockup v65): works are edited in tasks.
@@ -4809,7 +4825,7 @@ async function jobClosed(jobId,opts){
   const o=opts||{}; if(!jobId) return;
   // Оба последствия — серверными функциями, а не запросами отсюда.
   //
-  // Политика repair_warranties разрешает запись только роли admin/logist,
+  // Политика repair_warranties разрешает запись только роли admin,
   // то есть прямой insert от инженера отказывался бы — а закрывает заявку
   // как раз он. Функция с security definer снимает вопрос: правило «кому
   // положена гарантия» живёт там же, где данные, и одинаково работает
@@ -5606,7 +5622,31 @@ function tripGmaps(id,points,trigger){
 // Есть ли в базе settings.day_start (миграция sql/27). Если нет — не пишем
 // его при сохранении: иначе не сохранились бы и все остальные настройки.
 let hasDayStart=true;
-let appSettings={shift_hours:8,deviation_pct:10,day_start:7,day_end:16,tolerance_h:0,currency:'грн',tariffs:{km:0,hour:0,day:0,night:0},costs:{km:0,hour:0,day:0,night:0},default_theme:{},repair_warranty_days:90,contact_period_days:0,avoid_zones:[],tariff_profiles:[],ors_proxy:'',depot_radius_m:5000,depot_exit_margin_m:300,depot_outside_minutes:60};
+let appSettings={shift_hours:8,deviation_pct:10,day_start:7,day_end:16,tolerance_h:0,currency:'грн',default_theme:{},repair_warranty_days:90,contact_period_days:0,avoid_zones:[],ors_proxy:'',depot_radius_m:5000,depot_exit_margin_m:300,depot_outside_minutes:60};
+function applyFinTariffsView(view){
+  if(!view)return;
+  finTariffsState={
+    currency:view.currency||appSettings.currency||'грн',
+    profiles:Array.isArray(view.profiles)?view.profiles:[],
+    current_cost_rates:view.current_cost_rates||null,
+    cost_rates_history:Array.isArray(view.cost_rates_history)?view.cost_rates_history:[]
+  };
+  renderProfiles();
+  renderCostRates();
+}
+async function loadFinTariffs(){
+  if(role!=='admin'){
+    finTariffsState={currency:appSettings.currency||'грн',profiles:[],current_cost_rates:null,cost_rates_history:[]};
+    return;
+  }
+  try{
+    const {data,error}=await sb.rpc('fin_tariffs_list',{p_include_inactive:true});
+    if(error)throw error;
+    if(data)applyFinTariffsView(data);
+  }catch(e){
+    console.warn('fin_tariffs_list:',e);
+  }
+}
 let staffDayMap={};
 async function loadStaffDays(){
   try{ const {data,error}=await sb.from('staff_day').select('*'); if(error) throw error;
@@ -5623,29 +5663,20 @@ const loadVehicles=()=>fleetAdmin.load();
 const renderVehicles=()=>fleetAdmin.render();
 const updateVehInfo=()=>fleetAdmin.updateInfo();
 async function loadSettings(){ try{
-  // Управленческая часть настроек (себестоимости, тарифы, профили, реквизиты)
-  // читается только менеджером. Инженеру политика settings_read её не отдаёт,
-  // поэтому для него берём settings_public — там валюта, тема, зоны объезда,
-  // адрес прокси и пороги стоянок. Недостающие поля остаются нулями, а всё,
-  // что их использует (экономика), инженеру и так не показывается.
+  // Инженеру политика settings_read не отдаёт полные настройки, поэтому при отказе
+  // берём settings_public — там валюта, тема, зоны объезда, адрес прокси и пороги стоянок.
   //
   // Столбцы перечислены поимённо, а не '*': в таблице остались колонки от
-  // выпиленной генерации актов (act_template и act_xlsx — там лежал шаблон
-  // в base64, файл до 3 МБ превращался примерно в 4 МБ текста). При
-  // select('*') этот блоб приезжал бы каждый раз, когда открывают настройки.
-  const SETTINGS_COLS='id,shift_hours,deviation_pct,day_start,day_end,tolerance_h,currency,tariffs,costs,'
+  // выпиленной генерации актов (act_template и act_xlsx).
+  const SETTINGS_COLS='id,shift_hours,deviation_pct,day_start,day_end,tolerance_h,currency,'
     +'default_theme,repair_warranty_days,contact_period_days,'
-    +'avoid_zones,tariff_profiles,ors_proxy,stay_radius_m,stay_min_minutes,'
+    +'avoid_zones,ors_proxy,stay_radius_m,stay_min_minutes,'
     +'track_max_kmh,track_slack,depot_radius_m,depot_exit_margin_m,depot_outside_minutes';
-  // day_start приходит из миграции sql/27. Если её ещё не накатили, запрос
-  // со списком столбцов падает целиком, и настройки уехали бы в
-  // settings_public — то есть без тарифов и себестоимости, молча. Поэтому
-  // новый столбец спрашиваем отдельной попыткой, а не общим списком.
   let {data}=await sb.from('settings').select(SETTINGS_COLS).eq('id',true).single();
   if(!data){ hasDayStart=false;
     const r=await sb.from('settings').select(SETTINGS_COLS).eq('id',true).single(); data=r.data||null; }
   if(!data){ const pub=await sb.from('settings_public').select('*').eq('id',true).single(); data=pub.data||null; }
-  if(data){ appSettings={shift_hours:data.shift_hours,deviation_pct:data.deviation_pct,day_start:(data.day_start==null?7:data.day_start),day_end:(data.day_end==null?16:data.day_end),tolerance_h:(data.tolerance_h==null?1:data.tolerance_h),currency:data.currency,tariffs:data.tariffs||{km:0,hour:0,day:0,night:0},costs:data.costs||{km:0,hour:0,day:0,night:0},default_theme:data.default_theme||{},repair_warranty_days:(data.repair_warranty_days==null?90:data.repair_warranty_days),contact_period_days:(data.contact_period_days||0),stay_radius_m:(data.stay_radius_m==null?300:data.stay_radius_m),stay_min_minutes:(data.stay_min_minutes==null?10:data.stay_min_minutes),track_max_kmh:(data.track_max_kmh==null?300:data.track_max_kmh),track_slack:(data.track_slack==null?1.5:data.track_slack),depot_radius_m:(data.depot_radius_m==null?5000:data.depot_radius_m),depot_exit_margin_m:(data.depot_exit_margin_m==null?300:data.depot_exit_margin_m),depot_outside_minutes:(data.depot_outside_minutes==null?60:data.depot_outside_minutes),avoid_zones:(data.avoid_zones||[]),tariff_profiles:(data.tariff_profiles||[]),ors_proxy:(data.ors_proxy||'')}; renderAvoidZones(); }
+  if(data){ appSettings={shift_hours:data.shift_hours,deviation_pct:data.deviation_pct,day_start:(data.day_start==null?7:data.day_start),day_end:(data.day_end==null?16:data.day_end),tolerance_h:(data.tolerance_h==null?1:data.tolerance_h),currency:data.currency,default_theme:data.default_theme||{},repair_warranty_days:(data.repair_warranty_days==null?90:data.repair_warranty_days),contact_period_days:(data.contact_period_days||0),stay_radius_m:(data.stay_radius_m==null?300:data.stay_radius_m),stay_min_minutes:(data.stay_min_minutes==null?10:data.stay_min_minutes),track_max_kmh:(data.track_max_kmh==null?300:data.track_max_kmh),track_slack:(data.track_slack==null?1.5:data.track_slack),depot_radius_m:(data.depot_radius_m==null?5000:data.depot_radius_m),depot_exit_margin_m:(data.depot_exit_margin_m==null?300:data.depot_exit_margin_m),depot_outside_minutes:(data.depot_outside_minutes==null?60:data.depot_outside_minutes),avoid_zones:(data.avoid_zones||[]),ors_proxy:(data.ors_proxy||'')}; renderAvoidZones(); if(role==='admin')await loadFinTariffs(); }
   // Пустой результат по обоим источникам — это не «настроек нет», это сбой
   // связи или прав. Без сообщения приложение молча открывалось бы без темы,
   // без зон объезда и без маршрутизации, и искать причину пришлось бы наугад.
@@ -5667,11 +5698,12 @@ async function checkLeaveSettingsEditor(){
   settingsParamsDirty=false;settingsThemeDirty=false;document.querySelectorAll('.staff-row[data-dirty]').forEach(row=>delete row.dataset.dirty);return true;
 }
 document.querySelector('.view-settings')?.addEventListener('input',e=>{
+  if(e.target.closest('[data-fin-surface]'))return;
   const staff=e.target.closest('.staff-row');if(staff){staff.dataset.dirty='1';return;}
   if(e.target.id==='dtMode'){settingsThemeDirty=true;$('dtStatus').textContent='Изменено · сохрани тему отдельно';}
-  else if(e.target.closest('[data-sec-panel="tariffs"]')&&e.target.matches('input')){settingsParamsDirty=true;settingsGeneration++;$('stStatus').textContent='Есть несохранённые изменения';syncSettingsSavebar();}
+  else if(e.target.closest('.settings-param-shell')&&e.target.matches('input')){settingsParamsDirty=true;settingsGeneration++;$('stStatus').textContent='Есть несохранённые изменения';syncSettingsSavebar();}
 });
-document.querySelector('.view-settings')?.addEventListener('change',e=>{if(e.target.closest('.staff-row'))e.target.closest('.staff-row').dataset.dirty='1';if(e.target.id==='dtMode'){settingsThemeDirty=true;$('dtStatus').textContent='Изменено · не сохранено';}});
+document.querySelector('.view-settings')?.addEventListener('change',e=>{if(e.target.closest('[data-fin-surface]'))return;if(e.target.closest('.staff-row'))e.target.closest('.staff-row').dataset.dirty='1';if(e.target.id==='dtMode'){settingsThemeDirty=true;$('dtStatus').textContent='Изменено · не сохранено';}});
 window.addEventListener('beforeunload',e=>{if(settingsParamsDirty||settingsThemeDirty||document.querySelector('.staff-row[data-dirty]')){e.preventDefault();e.returnValue='';}});
 function renderSettings(){
   document.querySelectorAll('#settingsNav [data-sec]').forEach(b=>b.hidden=role!=='admin'&&b.dataset.sec!=='theme');
@@ -5681,24 +5713,27 @@ function renderSettings(){
   if(role!=='admin')return;
   const s=appSettings; $('stShift').value=s.shift_hours; $('stDev').value=s.deviation_pct;
   if($('stDayStart')) $('stDayStart').value=(s.day_start==null?7:s.day_start); if($('stDayEnd')) $('stDayEnd').value=(s.day_end==null?16:s.day_end); if($('stTolerance')) $('stTolerance').value=(s.tolerance_h==null?0:s.tolerance_h); $('stCur').value=s.currency||'';
-  const c=s.costs||{}; $('csKm').value=c.km||0;$('csHour').value=c.hour||0;$('csDay').value=c.day||0;$('csNight').value=c.night||0;
   if($('stStayRad')) $('stStayRad').value=(s.stay_radius_m==null?300:s.stay_radius_m);
   if($('stStayMin')) $('stStayMin').value=(s.stay_min_minutes==null?10:s.stay_min_minutes);
   if($('stTrkKmh')) $('stTrkKmh').value=(s.track_max_kmh==null?300:s.track_max_kmh);
   if($('stTrkSlack')) $('stTrkSlack').value=(s.track_slack==null?1.5:s.track_slack);
   $('stDepotRad').value=(s.depot_radius_m==null?5000:s.depot_radius_m); $('stDepotMargin').value=(s.depot_exit_margin_m==null?300:s.depot_exit_margin_m); $('stDepotOut').value=(s.depot_outside_minutes==null?60:s.depot_outside_minutes);
   const dt=s.default_theme||{}; $('dtMode').value=dt.mode||'dark'; $('orsProxy').value=s.ors_proxy||''; $('stWarrDays').value=(s.repair_warranty_days==null?90:s.repair_warranty_days); $('stContact').value=s.contact_period_days||0;captureSettingsDraft();syncSettingsSavebar();
-  renderProfiles(); renderVehicles(); renderUsersAdmin(); renderVersionLine(); }
+  renderCostRates(); renderProfiles(); void loadFinTariffs(); renderVehicles(); renderUsersAdmin(); renderVersionLine(); }
+const costRatesAdmin=createCostRatesAdmin({
+  db:()=>sb,$,getState:()=>finTariffsState,setState:view=>applyFinTariffsView(view),showToast
+});
+const renderCostRates=()=>costRatesAdmin.render();
 // Delegated to ./app/tariff-profiles-admin.js
 const tariffProfilesAdmin=createTariffProfilesAdmin({
   db:()=>sb,$,esc,
-  getProfiles:()=>appSettings.tariff_profiles||[],
-  setProfiles:list=>{appSettings.tariff_profiles=list;},
+  currency:()=>finTariffsState.currency||appSettings.currency||'грн',
+  getProfiles:()=>finTariffsState.profiles||[],
+  setTariffsView:view=>applyFinTariffsView(view),
   confirmDialog,notify,showToast,
   onMutated:()=>serviceOrders.invalidateCaches?.()
 });
 tariffProfilesAdmin.bind();
-const tpProfiles=()=>appSettings.tariff_profiles||[];
 const renderProfiles=()=>tariffProfilesAdmin.render();
 const profileResetForm=()=>tariffProfilesAdmin.resetForm();
 function settingsNav(sec){
@@ -5709,7 +5744,7 @@ function settingsNav(sec){
  if(document.querySelector('.view-settings.active')) routeSet('settings/'+sec);
 }
 document.querySelectorAll('#settingsNav .son').forEach(button=>button.onclick=()=>settingsNav(button.dataset.sec));
-$('stSave').onclick=async ()=>{ if(role!=='admin')return; const invalid=document.querySelector('[data-sec-panel="tariffs"] input:invalid');if(invalid){settingsNav(invalid.closest('[data-settings-section]')?.dataset.settingsSection||'day');const details=invalid.closest('details');if(details)details.open=true;invalid.reportValidity();return;}const negative=[...document.querySelectorAll('[data-sec-panel="tariffs"] input[type=number]')].find(el=>Number(el.value)<0);if(negative){settingsNav(negative.closest('[data-settings-section]')?.dataset.settingsSection||'day');notify('Значение не может быть отрицательным','warn');const details=negative.closest('details');if(details)details.open=true;negative.focus();return;}const start=parseFloat($('stDayStart').value),end=parseFloat($('stDayEnd').value); if(!(end>start)){settingsNav('day');notify('Конец рабочего дня должен быть позже начала','warn');return;} const rec={shift_hours:parseFloat($('stShift').value)||8,deviation_pct:parseFloat($('stDev').value)||0,day_start:start,day_end:end,tolerance_h:Math.max(0,parseFloat($('stTolerance').value)||0),currency:$('stCur').value.trim()||'грн',costs:{km:+$('csKm').value||0,hour:+$('csHour').value||0,day:+$('csDay').value||0,night:+$('csNight').value||0},ors_proxy:$('orsProxy').value.trim(),repair_warranty_days:parseInt($('stWarrDays').value)||0,contact_period_days:parseInt($('stContact').value)||0,stay_radius_m:parseInt($('stStayRad').value)||300,stay_min_minutes:parseInt($('stStayMin').value)||10,track_max_kmh:parseFloat($('stTrkKmh').value)||300,track_slack:parseFloat($('stTrkSlack').value)||1.5,depot_radius_m:parseInt($('stDepotRad').value)||5000,depot_exit_margin_m:Math.max(0,parseInt($('stDepotMargin').value)||0),depot_outside_minutes:parseInt($('stDepotOut').value)||60,updated_at:new Date().toISOString()};
+$('stSave').onclick=async ()=>{ if(role!=='admin')return; const invalid=document.querySelector('.settings-param-shell input:invalid');if(invalid){settingsNav(invalid.closest('[data-settings-section]')?.dataset.settingsSection||'day');const details=invalid.closest('details');if(details)details.open=true;invalid.reportValidity();return;}const negative=[...document.querySelectorAll('.settings-param-shell input[type=number]')].find(el=>Number(el.value)<0);if(negative){settingsNav(negative.closest('[data-settings-section]')?.dataset.settingsSection||'day');notify('Значение не может быть отрицательным','warn');const details=negative.closest('details');if(details)details.open=true;negative.focus();return;}const start=parseFloat($('stDayStart').value),end=parseFloat($('stDayEnd').value); if(!(end>start)){settingsNav('day');notify('Конец рабочего дня должен быть позже начала','warn');return;} const rec={shift_hours:parseFloat($('stShift').value)||8,deviation_pct:parseFloat($('stDev').value)||0,day_start:start,day_end:end,tolerance_h:Math.max(0,parseFloat($('stTolerance').value)||0),currency:$('stCur').value.trim()||'грн',ors_proxy:$('orsProxy').value.trim(),repair_warranty_days:parseInt($('stWarrDays').value)||0,contact_period_days:parseInt($('stContact').value)||0,stay_radius_m:parseInt($('stStayRad').value)||300,stay_min_minutes:parseInt($('stStayMin').value)||10,track_max_kmh:parseFloat($('stTrkKmh').value)||300,track_slack:parseFloat($('stTrkSlack').value)||1.5,depot_radius_m:parseInt($('stDepotRad').value)||5000,depot_exit_margin_m:Math.max(0,parseInt($('stDepotMargin').value)||0),depot_outside_minutes:parseInt($('stDepotOut').value)||60,updated_at:new Date().toISOString()};
   if(!hasDayStart) delete rec.day_start;
   const submittedValues=settingsDraftValues(),generation=settingsGeneration;$('stSave').disabled=true;$('stCancel').disabled=true;$('stStatus').textContent='Сохраняю…';let error;try{({error}=await sb.from('settings').update(rec).eq('id',true));}catch(e){error=e;}finally{$('stSave').disabled=false;$('stCancel').disabled=false;}if(error){ $('stStatus').innerHTML='<span class="err">'+esc(error.message)+'</span>'; return; } settingsParamsDirty=generation!==settingsGeneration;appSettings=Object.assign(appSettings,rec);$('stStatus').textContent=settingsParamsDirty?'Сохранён предыдущий вариант · новые изменения не сохранены':'';settingsBaseline=submittedValues;syncSettingsSavebar(); };
 $('dtSave').onclick=async ()=>{ if(role!=='admin')return; const dt={mode:$('dtMode').value,accent:'#ffe100'}; const {error}=await sb.from('settings').update({default_theme:dt}).eq('id',true); if(error){ $('dtStatus').innerHTML='<span class="err">'+esc(error.message)+'</span>'; return; } settingsThemeDirty=false;appSettings.default_theme=dt; $('dtStatus').innerHTML='<span class="ok">Сохранено</span>'; };
@@ -7336,7 +7371,7 @@ function showVehModal(vid){
   telemetry+='<div class="veh-kv veh-coordinates"><span style="font-family:var(--mono);font-size: var(--fs-2)">'+(+r.lat).toFixed(5)+', '+(+r.lng).toFixed(5)+'</span>'+
      '<span><button class="btn sm ghost" id="vehCopy">копировать</button></span></div>';
 
-  if(['admin','logist'].includes(role)) telemetry+='<button type="button" class="btn ghost" id="vehJournal" style="margin-top:var(--sp-3)">Открыть журнал GPS</button>';
+  if(role==='admin') telemetry+='<button type="button" class="btn ghost" id="vehJournal" style="margin-top:var(--sp-3)">Открыть журнал GPS</button>';
   h+='</section><details class="vehicle-details"><summary>Данные машины и GPS</summary><div class="vehicle-telemetry">'+telemetry+'</div></details>';
   $('vehBody').innerHTML=h;
   // Главная кнопка — по ситуации: есть выезд — открыть его; нет — собрать

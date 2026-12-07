@@ -19,7 +19,7 @@ const reviewFor=(stays,track,{gaps=null,missingTrack=!track||routeAmounts(track)
 export function createJournalTrips(ctx){
  let view=null,token=0;
  async function list(offset=0,vehicleId=''){
-  if(!['admin','logist'].includes(ctx.role()))return [];
+  if(ctx.role()!=='admin')return [];
   const bounds=calendarPeriodBounds(ctx.period());let query=ctx.db().from('trips').select('id,vehicle_id,started_at,finished_at,status,owner_id,curator_id,fact_km').is('deleted_at',null).not('started_at','is',null).lt('started_at',bounds.until).or('finished_at.is.null,finished_at.gte.'+bounds.from).order('started_at',{ascending:false});if(vehicleId)query=query.eq('vehicle_id',vehicleId);
   const trips=(result(await query.range(offset,offset+499))||[]).filter(t=>t.started_at<bounds.until&&(!t.finished_at||t.finished_at>=bounds.from));
   if(!trips.length)return [];
@@ -122,7 +122,7 @@ export function createJournalTrips(ctx){
   const candidateJobs=jobs.filter(job=>data.jobIds.includes(job.id));
   const canConfirmManual=editable&&ctx.prompt&&candidateJobs.length&&['in_progress','finished','done'].includes(data.trip.status);
   const manualDrafts=root.ownerDocument.createElement('section');actions.prepend(manualDrafts);
-  if(editable||['admin','logist'].includes(ctx.role())){
+  if(editable||ctx.role()==='admin'){
    void (async()=>{
     try{
      const drafts=result(await ctx.db().from('gps_manual_visit_drafts').select(manualDraftFields)
@@ -182,7 +182,7 @@ export function createJournalTrips(ctx){
   }
   const notify=()=>ctx.onNavigate?.({tripId:id,pane,stopId:pane==='stops'?selected:null,...(pane==='route'&&selected?{returnStopId:selected}:{})});
   review=mountPresenceReview(host,data,{jobs,profiles:ctx.people(),readonly:!editable,leaflet:ctx.leaflet,makeBase:ctx.makeTrackBase,owner:uid,initialMode:'all',track,onRoute:()=>switchPane('route'),onSelect:stayId=>{selected=stayId;if(pane==='settlement')switchPane('stops',false);if(pane==='settlement')settlementView?.select(selected);updateSelection();notify();},onBack:()=>{selected=null;if(pane==='settlement')settlementView?.select(null);updateSelection();notify();},onConfirmVisits:editable?confirmVisits:null,onPin:stay=>readerAction('pin',stay),onReaderAction:ctx.role()==='engineer'?readerAction:null});
-  if(['admin','logist'].includes(ctx.role())){
+  if(ctx.role()==='admin'){
    const prelinked=root.ownerDocument.createElement('section');actions.prepend(prelinked);
    void (async()=>{
     try{
@@ -236,7 +236,7 @@ export function createJournalTrips(ctx){
     if(pane==='settlement')settlementView?.fitMap?.();
    }
   }
-  if(['admin','logist'].includes(ctx.role())){
+  if(ctx.role()==='admin'){
    const extra=root.ownerDocument.createElement('section');
    extra.className='journal-source-choices';
    root.querySelector('.journal-trip-documents').prepend(extra);

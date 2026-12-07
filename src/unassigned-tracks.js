@@ -40,7 +40,7 @@ export function createUnassignedTracks(ctx){
  function clearHeaderMenus(){headerMenus.forEach(menu=>menu.destroy());headerMenus=[];}
  function clearMaps(scope){for(const entry of maps)if(!scope||scope.contains(entry.container)){entry.destroy();maps.delete(entry);}}
  function drawMap(box,points,mini=false){const entry=mountGpsTrackMap(box.querySelector('svg.unassigned-preview'),points,{leaflet:ctx.leaflet?.(),makeBase:ctx.makeTrackBase,mini,color:getComputedStyle(box).getPropertyValue('--accent').trim()||'#25845a'});if(entry)maps.add(entry);}
- const manager=()=>['admin','logist'].includes(ctx.role());
+ const manager=()=>ctx.role()==='admin';
  const host=()=>document.getElementById('unassignedHost');
  const mergeEligible=r=>r&&!r._trip&&(r.state==='review'||r.state==='recording'&&new Date(r.last_ts)<=Date.now()-300000);
  function reset(){sourceView=null;peekId=null;sourceActivity?.destroy();sourceActivity=null;clearHeaderMenus();pendingTrip=null;ctx.tripReviews?.destroy();previews.clear();peekPoints.clear();activeId=null;choosing=false;clearMaps();resolutionDrafts.clear();rows=[];tripRows=[];selected=[];mergePreview=null;owner=null;version++;if(host()){const period=document.getElementById('tripJournalPeriod');if(period&&host().contains(period))document.getElementById('plUnassigned').before(period);host().replaceChildren();}}

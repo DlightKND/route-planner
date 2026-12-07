@@ -66,7 +66,7 @@ const cases=[
  {id:'engineer-options',selector:'.engineer-options',before:call('openTrip',trip),click:'#tpEng + .engineer-picker',pointerClick:true},
  {id:'planner-filter-jobs',selector:'#plJobs .planner-filter-panel',before:call('switchTab','planner','jobs'),click:'#plJobs .planner-filter-menu > summary'},
  {id:'planner-filter-trips',selector:'#plTrips .planner-filter-panel',before:call('switchTab','planner','trips'),click:'#plTrips .planner-filter-menu > summary'},
- {id:'gpop',selector:'.gpop',role:'logist',before:call('switchTab','dash'),click:'.vg-block',pointerClick:true},
+ {id:'gpop',selector:'.gpop',role:'admin',before:call('switchTab','dash'),click:'.vg-block',pointerClick:true},
  {id:'hint',selector:'.q.on .qbody',open:call('openPush'),click:'#pushOverlay .qm'},
  {id:'phView',before:call('openJob',job),template:true,fill:()=>{const p=document.querySelector('#phView');p.hidden=false;document.querySelector('#phViewImg').src='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"><rect width="900" height="600" fill="#627b86"/><text x="40" y="100" fill="white" font-size="40">Демонстрационный снимок</text></svg>');}},
  {id:'map-client',selector:'.leaflet-popup',open:call('clientPopup')},

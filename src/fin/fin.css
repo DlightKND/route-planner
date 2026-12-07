@@ -1,8 +1,10 @@
-/* Scoped finance v17 styles inside [data-fin-surface]. Zero !important, zero legacy overrides. */
+/* Scoped finance v17 styles inside [data-fin-surface]. Uses clean cascade. */
 [data-fin-surface] {
   box-sizing: border-box;
   font-family: var(--font, 'IBM Plex Sans', system-ui, sans-serif);
   color: var(--ink, #171717);
+  font-size: 14px;
+  line-height: 1.45;
 }
 
 [data-fin-surface] *,
@@ -11,15 +13,7 @@
   box-sizing: inherit;
 }
 
-[data-fin-surface] .fin-placeholder {
-  display: grid;
-  gap: 8px;
-  padding: 20px;
-  border: 1px dashed var(--line, rgba(0, 0, 0, .14));
-  border-radius: var(--r-md, 10px);
-  background: var(--panel-2, rgba(0, 0, 0, .02));
-}
-
+[data-fin-surface] .fin-placeholder,
 [data-fin-surface].fin-placeholder {
   display: grid;
   gap: 8px;
@@ -60,4 +54,345 @@
   font-size: 13px;
   line-height: 1.5;
   color: var(--ink-dim, #6b7280);
+}
+
+/* Stage 3 shared cards, badges, forms & tables */
+[data-fin-surface].fin-card,
+[data-fin-surface] .fin-card {
+  display: grid;
+  gap: 14px;
+  padding: 16px 20px;
+  border: 1px solid var(--line, rgba(0, 0, 0, .12));
+  border-radius: var(--r-md, 10px);
+  background: var(--panel, #fff);
+  margin-top: 12px;
+}
+
+[data-fin-surface] .fin-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px 16px;
+}
+
+[data-fin-surface] .fin-card-title {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: var(--ink, #171717);
+}
+
+[data-fin-surface] .fin-card-sub {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-dim, #6b7280);
+}
+
+[data-fin-surface] .fin-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-fin-surface] .fin-origin-badge,
+[data-fin-surface] .fin-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid var(--line, rgba(0, 0, 0, .12));
+  background: var(--panel-2, rgba(0, 0, 0, .03));
+  color: var(--ink-dim, #4b5563);
+}
+
+[data-fin-surface] .fin-origin-badge.is-manual,
+[data-fin-surface] .fin-tag.is-manual {
+  background: rgba(217, 119, 6, .12);
+  border-color: rgba(217, 119, 6, .35);
+  color: var(--amber, #b45309);
+}
+
+[data-fin-surface] .fin-origin-badge.is-default {
+  background: rgba(16, 185, 129, .1);
+  border-color: rgba(16, 185, 129, .3);
+  color: var(--good, #047857);
+}
+
+[data-fin-surface] .fin-terms-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--r-sm, 8px);
+  background: var(--panel-2, rgba(0, 0, 0, .025));
+}
+
+[data-fin-surface] .fin-summary-item {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+[data-fin-surface] .fin-summary-label {
+  font-size: 12px;
+  color: var(--ink-dim, #6b7280);
+}
+
+[data-fin-surface] .fin-summary-value {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink, #171717);
+  overflow-wrap: anywhere;
+}
+
+[data-fin-surface] .fin-terms-form,
+[data-fin-surface] .fin-cr-form {
+  display: grid;
+  gap: 12px;
+}
+
+[data-fin-surface] .fin-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+[data-fin-surface] .fin-grid-cr {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 10px;
+}
+
+[data-fin-surface] .fin-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  align-content: start;
+}
+
+[data-fin-surface] .fin-field label {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-dim, #6b7280);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+[data-fin-surface] .fin-field input,
+[data-fin-surface] .fin-field select {
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line, rgba(0, 0, 0, .18));
+  border-radius: var(--r-sm, 8px);
+  background: var(--panel, #fff);
+  color: var(--ink, #171717);
+  font-size: 14px;
+  font-family: inherit;
+}
+
+[data-fin-surface] .fin-field .is-invalid {
+  border-color: var(--bad, #dc2626);
+}
+
+[data-fin-surface] .fin-field-error {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--bad, #dc2626);
+}
+
+[data-fin-surface] .fin-alert {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm, 8px);
+  font-size: 13px;
+}
+
+[data-fin-surface] .fin-alert-error {
+  border: 1px solid rgba(220, 38, 38, .35);
+  background: rgba(220, 38, 38, .08);
+  color: var(--bad, #b91c1c);
+}
+
+[data-fin-surface] .fin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-fin-surface] .fin-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: var(--r-sm, 8px);
+  border: 1px solid var(--line, rgba(0, 0, 0, .16));
+  background: var(--panel, #fff);
+  color: var(--ink, #171717);
+  font-size: 13px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+[data-fin-surface] .fin-btn-primary {
+  background: var(--accent, #ffed00);
+  border-color: var(--accent-line, rgba(0, 0, 0, .2));
+  color: #171717;
+  font-weight: 600;
+}
+
+[data-fin-surface] .fin-btn-secondary {
+  background: var(--panel-2, rgba(0, 0, 0, .04));
+}
+
+[data-fin-surface] .fin-btn-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: var(--ink-dim, #6b7280);
+}
+
+[data-fin-surface] .fin-btn-xs {
+  min-height: 32px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
+[data-fin-surface] .fin-btn:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+[data-fin-surface] .fin-status-text {
+  font-size: 12px;
+  color: var(--ink-dim, #6b7280);
+}
+
+[data-fin-surface] .fin-exceptions {
+  border-top: 1px solid var(--line, rgba(0, 0, 0, .08));
+  padding-top: 10px;
+}
+
+[data-fin-surface] .fin-exceptions summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-dim, #4b5563);
+}
+
+[data-fin-surface] .fin-exceptions-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}
+
+[data-fin-surface] .fin-exceptions-list li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+}
+
+[data-fin-surface] .fin-table-wrap {
+  margin-top: 10px;
+  overflow-x: auto;
+}
+
+[data-fin-surface] .fin-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+[data-fin-surface] .fin-table th,
+[data-fin-surface] .fin-table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line, rgba(0, 0, 0, .08));
+  text-align: left;
+  white-space: nowrap;
+}
+
+[data-fin-surface] .fin-table th {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-dim, #6b7280);
+}
+
+[data-fin-surface] .fin-table .fin-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-fin-surface] .fin-tariff-list {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+[data-fin-surface] .fin-tariff-item {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid var(--line, rgba(0, 0, 0, .12));
+  border-radius: var(--r-md, 10px);
+  background: var(--panel, #fff);
+}
+
+[data-fin-surface] .fin-tariff-item.is-inactive {
+  opacity: .72;
+}
+
+[data-fin-surface] .fin-tariff-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+[data-fin-surface] .fin-tariff-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+[data-fin-surface] .fin-tariff-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 13px;
+  color: var(--ink-dim, #4b5563);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  [data-fin-surface] .fin-grid-2,
+  [data-fin-surface] .fin-grid-cr {
+    grid-template-columns: 1fr;
+  }
+
+  [data-fin-surface] .fin-field input,
+  [data-fin-surface] .fin-field select,
+  [data-fin-surface] .fin-btn {
+    min-height: 44px;
+  }
 }

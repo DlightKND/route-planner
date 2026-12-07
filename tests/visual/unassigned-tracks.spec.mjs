@@ -274,7 +274,7 @@ test('GPS register previews a linked trip track from its saved review',async({pa
  errors.length=0;page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
  await page.clock.install({time:new Date('2026-10-05T17:00Z')});
- await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,preserveRanges:true,unifiedJournalJourney:true});
+ await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,preserveRanges:true,unifiedJournalJourney:true});
  await page.goto('/#/journal');if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  await page.locator('[data-ut-mode=all]').click();
  await page.locator('[data-ut-peek^="trip:"]').first().click();

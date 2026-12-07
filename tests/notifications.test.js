@@ -75,7 +75,7 @@ it('discards stale decision responses across account changes and exposes load fa
   let finish;const queue=vi.fn(uid=>uid==='me'?new Promise(r=>finish=r):Promise.reject(new Error('offline')));const s=setup(queue);
   try{const old=s.controller.open();s.user('other');await s.controller.open();finish({items:[{entity_kind:'order',entity_id:uuid,title:'Секрет старого пользователя'}]});await old;expect(s.win.document.body.textContent).not.toContain('Секрет');expect(s.win.document.querySelector('[data-decision-status]').textContent).toContain('Не удалось');expect(s.win.document.querySelector('[data-decision-retry]').hidden).toBe(false);}finally{s.controller.reset();await s.win.happyDOM.close();}
 });
-it('loads all pending decisions for admin/logist with mine flags and supports Мои / Все filter chips',async()=>{
+it('loads all pending decisions for admin with mine flags and supports Мои / Все filter chips',async()=>{
   const otherUuid='10000000-0000-4000-8000-000000000002';
   const data={service_orders:[{id:uuid,curator_id:'me',number:102,title:'Моё задание',status:'review'},{id:otherUuid,curator_id:'other',number:103,title:'Чужое задание',status:'review'}],trips:[],trip_stays:[]};
   const db={from:table=>{let rows=data[table];const q={select:()=>q,order:()=>q,limit:n=>{rows=rows.slice(0,n);return q;},eq:(k,v)=>{rows=rows.filter(r=>r[k]===v);return q;},is:(k,v)=>{rows=rows.filter(r=>r[k]===v);return q;},in:(k,v)=>{rows=rows.filter(r=>v.includes(r[k]));return q;},not:(k,op,v)=>{rows=rows.filter(r=>r[k]!==v);return q;},then:resolve=>Promise.resolve({data:rows}).then(resolve)};return q;},rpc:async()=>({data:[]})};

@@ -5,7 +5,7 @@ import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
 async function boot(page,info,journey=true){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>{const u=new URL(r.request().url());if(u.hostname.endsWith('tile.openstreetmap.org'))return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#e6e2d6"/><path d="M0 90L256 160 M70 0L180 256" stroke="white" stroke-width="10"/></svg>'});return u.origin==='http://127.0.0.1:4173'?r.continue():r.abort();});
- await page.clock.install({time:new Date('2026-10-05T17:00Z')});await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,preserveRanges:true,unifiedJournalJourney:journey});await page.goto('/#/journal');if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await page.locator('[data-ut-mode=all]').click();return errors;
+ await page.clock.install({time:new Date('2026-10-05T17:00Z')});await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,preserveRanges:true,unifiedJournalJourney:journey});await page.goto('/#/journal');if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await page.locator('[data-ut-mode=all]').click();return errors;
 }
 // A stop expands in its table row; the row chevron collapses it.
 async function closeStop(page){await page.locator('[data-review-open][aria-expanded=true]').click();}

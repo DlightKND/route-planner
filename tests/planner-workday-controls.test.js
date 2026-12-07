@@ -2,7 +2,7 @@ import {it,expect} from 'vitest';
 import {plannerWorkDayValues,plannerWorkDayReceipt,normalizePlannerData,plannerDayFrame,plannerWorkload} from '../src/core/planner-workspace.js';
 import {dayWindow} from '../src/core/schedule.js';
 import {plannerTimelineHTML} from '../src/planner-view.js';
-const saturday='2026-10-31',sunday='2026-11-01',manager={id:'m',role:'logist'},settings={dayStart:7,dayEnd:16,toleranceH:1,weekend:[0,6],staffDay:{}};
+const saturday='2026-10-31',sunday='2026-11-01',manager={id:'m',role:'admin'},settings={dayStart:7,dayEnd:16,toleranceH:1,weekend:[0,6],staffDay:{}};
 function fixture(){return normalizePlannerData({profiles:[{id:'a',role:'engineer',full_name:'Анна'},{id:'b',role:'engineer',full_name:'Иван'}],settings:structuredClone(settings)});}
 const state={from:saturday,to:sunday,people:['a','b'],showFact:false,hideOffHours:true,mobile:true,viewDays:1,scale:40};
 it('opens exactly one engineer/date and exposes its hours, allowance, workload and next closed day',()=>{const data=fixture();expect(dayWindow('a',saturday,data.settings)).toBeNull();data.settings.staffDay['a|'+saturday]={start_h:9,end_h:14,tol_h:1};expect(dayWindow('a',saturday,data.settings)).toMatchObject({start:9,end:14,ceiling:15});expect(dayWindow('b',saturday,data.settings)).toBeNull();expect(dayWindow('a',sunday,data.settings)).toBeNull();expect(plannerWorkload(data,'a',saturday,sunday).capacity).toBe(5);const html=plannerTimelineHTML(data,state,manager,[],[]);expect(html).toContain('data-custom-window="true"');expect(html).toContain('09:00–14:00');expect(html).toContain('Сверхурочные </span>15:00');expect(html).toContain('data-person="b" data-date="2026-10-31"');});
