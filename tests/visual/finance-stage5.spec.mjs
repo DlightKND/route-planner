@@ -1,0 +1,134 @@
+import { test, expect } from '@playwright/test';
+import { installMockBackend, fixtureIDs } from './mock-backend.mjs';
+
+async function boot(page, info, route, { role = 'admin', finGolden = true } = {}) {
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  await page.route('**/*', r => new URL(r.request().url()).origin === 'http://127.0.0.1:4173' ? r.continue() : r.abort());
+  await page.clock.install({ time: new Date('2026-10-05T10:00Z') });
+  await page.addInitScript(installMockBackend, { role, theme: info.project.metadata.theme, finGolden });
+  await page.goto('/#/' + route);
+  await expect(page.locator('#appRoot')).toBeVisible();
+  if (await page.locator('#todayLater').isVisible()) await page.locator('#todayLater').click();
+  await expect(page.locator('.overlay.on')).toHaveCount(0);
+  await page.evaluate(() => document.fonts.ready);
+  return errors;
+}
+
+async function assertClean(page, errors) {
+  expect(errors).toEqual([]);
+  expect(await page.evaluate(() => window.__visualQA.blockedWrites)).toEqual([]);
+  expect(await page.evaluate(() => window.__visualQA.queryErrors)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+}
+
+test('Trip #58 golden circles lifecycle: draft KPIs, confirm vehicle, launch, add running, cancel circle, replan, and Task #202 read-only circles', async ({ page }, info) => {
+  const errors = await boot(page, info, 'trip/' + fixtureIDs.trip58, { role: 'admin', finGolden: true });
+
+  // Open Economy/Plan tab of Trip #58
+  await page.locator('#tpTabEconomy').click();
+  const host = page.locator('[data-fin-trip-plan][data-fin-surface]');
+  await expect(host).toBeVisible();
+
+  // Golden KPI numbers
+  await expect(host).toContainText(/120.*км/);
+  await expect(host).toContainText(/336.*км/);
+  await expect(host).toContainText(/216.*км/);
+  await expect(host).toContainText(/15[\s\u00a0]208/);
+  await expect(host).toContainText(/5[\s\u00a0]400/);
+
+  // Golden circle #202 metrics & expand with embedded payment terms
+  const row202 = host.locator('[data-fin-circle-row="circle-58-202"]');
+  await expect(row202).toContainText(/7[\s\u00a0]200/);
+  await expect(row202).toContainText(/26[.,]79/);
+  await expect(row202).toContainText(/77[.,]17/);
+
+  await row202.locator('[data-fin-action="toggle-circle"]').click();
+  const detail202 = host.locator('[data-fin-circle-detail="circle-58-202"]');
+  await expect(detail202).toBeVisible();
+  await expect(detail202).toContainText('Гарантийный отдел');
+  await expect(detail202.locator('[data-fin-circle-terms="circle-58-202"]')).toContainText('Условия оплаты');
+
+  // Confirm vehicle and launch trip
+  await expect(host.locator('[data-fin-action="launch-trip"]')).toBeDisabled();
+  await host.locator('[data-fin-action="confirm-vehicle"]').click();
+  await expect(host.locator('[data-fin-action="launch-trip"]')).toBeEnabled();
+  await host.locator('[data-fin-action="launch-trip"]').click();
+
+  await expect(host).toContainText('Выезд в работе');
+  await expect(host).toContainText('Запуск выезда');
+
+  // Running lifecycle: add Task #207 on the fly
+  await host.locator('[data-fin-action="open-panel"][data-fin-panel="add-running"]').click();
+  const addPanel = host.locator('[data-fin-trip-panel="add-running"]');
+  await expect(addPanel).toBeVisible();
+  await addPanel.locator('[name="task_id"]').selectOption(fixtureIDs.task207);
+  await addPanel.locator('[name="reason"]').fill('Попутная заявка на обратном пути');
+  await addPanel.locator('[data-fin-action="submit-add-running"]').click();
+
+  const addedRow = host.locator('tr', { hasText: 'Задание #207' });
+  await expect(addedRow).toBeVisible();
+  await expect(host).toContainText('Добавление задания на ходу');
+
+  // Cancel newly added Task #207 circle with reason
+  const addedCircleId = await addedRow.getAttribute('data-fin-circle-row');
+  await addedRow.locator('[data-fin-action="toggle-circle"]').click();
+  const addedDetail = host.locator(`[data-fin-circle-detail="${addedCircleId}"]`);
+  await addedDetail.locator(`[data-fin-cancel-reason="${addedCircleId}"]`).fill('Клиент перенёс визит');
+  await addedDetail.locator('[data-fin-action="circle-cancel"]').click();
+  await expect(addedRow).toContainText('Отменён');
+  await expect(host).toContainText('Отмена круга');
+
+  // Replan to v2
+  await host.locator('[data-fin-action="open-panel"][data-fin-panel="replan"]').click();
+  const replanPanel = host.locator('[data-fin-trip-panel="replan"]');
+  await replanPanel.locator('[name="reason"]').fill('Продление выезда на один день');
+  await replanPanel.locator('[data-fin-action="submit-replan"]').click();
+  await expect(host).toContainText('Версия плана v2');
+  await expect(host).toContainText('Перепланирование');
+
+  // Preserve review summary and presence blocks inside #tpEconomyPane
+  await expect(page.locator('#tpReviewSummary')).toBeVisible();
+
+  // Navigate to Task #202 via circle link (tests onOpenTask SPA wiring and preserves mock state)
+  await host.locator('[data-fin-circle-row="circle-58-202"] [data-fin-action="open-task"]').click();
+  await expect(page.locator('#orderEditor')).toBeVisible();
+  await page.locator('#orderTab-travel').click();
+  const taskCircles = page.locator('#orderTaskCirclesHost[data-fin-surface]');
+  await expect(taskCircles).toBeVisible();
+  await expect(taskCircles).toContainText('Выезд #30000000-0000-4000-8000-000000000058');
+  await expect(taskCircles).toContainText(/7[\s\u00a0]200/);
+  await expect(taskCircles).toContainText(/77[.,]17/);
+
+  await assertClean(page, errors);
+});
+
+test('engineer views Trip #58 circles and Task #202 travel circles read-only without money', async ({ page }, info) => {
+  const errors = await boot(page, info, 'trip/' + fixtureIDs.trip58, { role: 'engineer', finGolden: true });
+
+  await page.locator('#tpTabEconomy').click();
+  const host = page.locator('[data-fin-trip-plan][data-fin-surface]');
+  await expect(host).toBeVisible();
+
+  await expect(host).toContainText(/120.*км/);
+  await expect(host).toContainText(/77[.,]17/);
+  await expect(host).not.toContainText('грн');
+  await expect(host.locator('[data-fin-action="confirm-vehicle"]')).toHaveCount(0);
+  await expect(host.locator('[data-fin-action="launch-trip"]')).toHaveCount(0);
+
+  await host.locator('[data-fin-circle-row="circle-58-202"] [data-fin-action="toggle-circle"]').click();
+  await expect(host.locator('[data-fin-circle-detail="circle-58-202"]')).toBeVisible();
+  await expect(host.locator('[data-fin-circle-terms]')).toHaveCount(0);
+  await expect(host.locator('[data-fin-action="circle-cancel"]')).toHaveCount(0);
+  await expect(host).not.toContainText('грн');
+
+  await host.locator('[data-fin-circle-row="circle-58-202"] [data-fin-action="open-task"]').click();
+  await expect(page.locator('#orderEditor')).toBeVisible();
+  await page.locator('#orderTab-travel').click();
+  const taskCircles = page.locator('#orderTaskCirclesHost[data-fin-surface]');
+  await expect(taskCircles).toBeVisible();
+  await expect(taskCircles).toContainText(/77[.,]17/);
+  await expect(taskCircles).not.toContainText('грн');
+
+  await assertClean(page, errors);
+});

@@ -57,15 +57,19 @@ export function coordinatePairKey(row) {
 }
 
 export function parseOrsGeojsonSummary(payload) {
-  const summary = payload?.features?.[0]?.properties?.summary;
+  const props = payload?.features?.[0]?.properties;
+  const summary = props?.summary;
+  const segments = Array.isArray(props?.segments) ? props.segments : [];
   const distMeters = Number(summary?.distance);
   const durSeconds = Number(summary?.duration);
   if (!Number.isFinite(distMeters) || !Number.isFinite(durSeconds) || distMeters < 0 || durSeconds < 0) {
     throw new Error('Unexpected ORS GeoJSON response: missing properties.summary distance/duration');
   }
+  const firstSegDur = segments.length ? Number(segments[0]?.duration) : NaN;
+  const oneWaySeconds = Number.isFinite(firstSegDur) && firstSegDur >= 0 ? firstSegDur : durSeconds / 2;
   return {
     route_km: Math.round((distMeters / 1000) * 100) / 100,
-    drive_hours: Math.round((durSeconds / 3600) * 1000) / 1000,
+    drive_hours: Math.round((oneWaySeconds / 3600) * 1000) / 1000,
   };
 }
 

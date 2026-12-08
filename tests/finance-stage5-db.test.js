@@ -1109,6 +1109,6 @@ describe('Stage 5 SQL migration (fin trip plans, circles, layout, shares, replan
       parseOrsGeojsonSummary({
         features: [{ properties: { summary: { distance: 123456, duration: 5400 } } }],
       }),
-    ).toEqual({ route_km: 123.46, drive_hours: 1.5 });
+    ).toEqual({ route_km: 123.46, drive_hours: 0.75 });
   });
 });

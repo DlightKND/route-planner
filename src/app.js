@@ -75,6 +75,8 @@ import { dashboardSummaryHTML } from './dashboard-summary.js';
 import { createNotifications, loadNotificationDecisions } from './notifications.js';
 import { installEngineerPickers } from './engineer-picker.js';
 import { mountFinancePlaceholder } from './fin/placeholder.js';
+import { createCircleRouter, parseCircleOrsGeojson } from './fin/circle-router.js';
+import { mountTripPlan } from './fin/trip-plan.js';
 import { mountPaymentTerms } from './fin/payment-terms.js';
 import { fetchTaskSummaries } from './fin/task-estimate.js';
 import { createCostRatesAdmin } from './fin/cost-rates-admin.js';
@@ -5386,8 +5388,44 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
   document.querySelector('.workflow-trip-edit').open=!id||newPlan;
   $('tpTabOverview').hidden=!id;
   if($('tpTabEconomy'))$('tpTabEconomy').hidden=!id;
-  tripFinance=mountCardFinancePlaceholder('trip',id,$('tpEconomyPane'));
-  setTripPane(requestedPane||(!id||newPlan||includeIds.length?'plan':'overview'),{notify:false});
+  tripFinance?.destroy?.();
+  const tpEconPane=$('tpEconomyPane');
+  tpEconPane?.querySelectorAll('[data-fin-trip-plan],[data-fin-surface]').forEach(el=>el.remove());
+  if(id&&tpEconPane){
+    const tpFinHost=document.createElement('div');
+    tpFinHost.setAttribute('data-fin-trip-plan','');
+    tpFinHost.setAttribute('data-fin-surface','');
+    tpEconPane.prepend(tpFinHost);
+    const jobCoords=new Map(tripJobsAll.map(j=>[j.id,{lat:j.equipment?.lat??j.clients?.lat??null,lng:j.equipment?.lng??j.clients?.lng??null,client_name:j.clients?.name||''}]));
+    const availableTasks=tripOrdersAll.map(o=>({...o,...(jobCoords.get(o.job_id)||{})}));
+    const tripVehicles=vehicles.map(v=>({id:v.id,label:v.name+(v.plate?' · '+v.plate:'')}));
+    tripFinance=mountTripPlan({
+      root:tpFinHost,
+      db:sb,
+      tripId:id,
+      circleRouter:tripCircleRouter,
+      availableTasks,
+      vehicles:tripVehicles,
+      onOpenTask:async taskId=>{ if(await leaveTripEditor()) await serviceOrders.open(taskId,null); },
+      onTripChanged:v=>{
+        const cached=getTrip(id);
+        if(cached&&v&&typeof v==='object'){
+          if(v.status)cached.status=v.status;
+          if(v.date_from!==undefined)cached.date_from=v.date_from;
+          if(v.date_to!==undefined)cached.date_to=v.date_to;
+          if(v.vehicle_id!==undefined)cached.vehicle_id=v.vehicle_id;
+          if(v.vehicle_label!==undefined)cached.vehicle_label=v.vehicle_label;
+          tripHead();
+        }
+        void renderTrips();
+      }
+    });
+  }else{
+    tripFinance=mountCardFinancePlaceholder('trip',id,tpEconPane);
+  }
+  const initialTripPane=requestedPane||(!id||newPlan||includeIds.length?'plan':'overview');
+  setTripPane(initialTripPane,{notify:false});
+  if(id&&initialTripPane==='economy') void tripFinance?.load();
   await switchTab('trip');
   await loadWorkbench(id); if(id)mountEntityActivity({root:$('tripActivity'),db:sb,entity:'trip',id,userId:()=>session?.user?.id,people:()=>profilesList,canPin:()=>canWriteTrip(t),onOpenResult:()=>setTripPane('economy')}); if(id&&t)mountEntityResponsibility({root:$('tripResponsibilitySection'),db:sb,kind:'trip',id,record:t,people:()=>profilesList,userId:()=>session?.user?.id,role:()=>role,showHistory:false,beforeAssign:()=>settleTripDraft(id),onChange:data=>canWrite()||[data.owner_id,data.curator_id].includes(session?.user?.id)?openTrip(id):switchTab('planner','trips'),onError:e=>notify(e.message,'err')}); await serviceOrders.tripParent(t);syncTripSave();
   let edit=$('tripEditData');
@@ -7736,6 +7774,14 @@ const orsRouting=createOrsRouting({
 });
 const orsPost=(url,body)=>orsRouting.post(url,body);
 const legWithAvoid=(a,b,pref,ap,prog)=>orsRouting.legWithAvoid(a,b,pref,ap,prog);
+const tripCircleRouter=createCircleRouter({
+  kmBetween,
+  routePair:async(depot,site)=>{
+    const coordinates=[[Number(depot.lng),Number(depot.lat)],[Number(site.lng),Number(site.lat)],[Number(depot.lng),Number(depot.lat)]];
+    const gj=await orsPost(ORS_DIR,{coordinates});
+    return parseCircleOrsGeojson(gj);
+  }
+});
 
 // ---------- route corridor & nearby work (delegated to ./app/route-corridor.js) ----------
 const routeCorridor=createRouteCorridor({

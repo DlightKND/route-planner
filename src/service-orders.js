@@ -1,6 +1,7 @@
 import {mountFinancePlaceholder} from './fin/placeholder.js';
 import {mountPaymentTerms} from './fin/payment-terms.js';
 import {fetchTaskSummaries,mountTaskEstimate} from './fin/task-estimate.js';
+import {renderTaskCirclesReadOnly} from './fin/trip-plan.js';
 import {resolveEntityDraft} from './entity-draft-resolution.js';
 import {planningDate,planningPeriod,planningWarnings} from './core/planning-dates.js';
 import { infoHint } from './info-hints.js';
@@ -43,7 +44,7 @@ const historicalClosedNote='Заявка закрыта в старой сист
 export function createServiceOrders(ctx){
  const $=id=>document.getElementById(id);let orders=[],current=null,items=[],selectedJob=null,allJobs=[],stockCatalog=[],workCatalog=[],stockLoaded=false,stockError='',dirty=false,scope=null,query='',crewFilter='',showClosed=false,showHistorical=false,viewMode='kanban',loaded=false;
  const visibleStates=Object.fromEntries(Object.keys(ORDER_STATUS).map(s=>[s,!['completed','cancelled'].includes(s)]));
- let taskEstimate=null,orderPaymentTerms=null;
+ let taskEstimate=null,orderPaymentTerms=null,taskCircles=null;
  let entityTabs=null,tabEntity=null,tabValue=null,loadedUser=null;
  let backCard=null;
  const reportAllowed=o=>!!o?.id&&(manager(o)&&historicalClosedDraft(o)||['in_progress','paused','review'].includes(o.status)&&(manager(o)||o.status!=='review'&&o.engineer_ids?.includes(ctx.userId())));
@@ -220,7 +221,7 @@ export function createServiceOrders(ctx){
  loadedUser=ctx.userId();items=[];selectedJob=current.job_id||(!id?scope:null);dirty=false;render(requestedPane);ctx.showOrder();return true;
  }catch(e){fail(e);return false;}}
  function field(label,html){return `<label>${label}${html}</label>`;}
- function render(requestedPane){taskEstimate?.destroy();taskEstimate=null;orderPaymentTerms?.destroy();orderPaymentTerms=null;document.querySelectorAll('dialog.entity-panel-dialog').forEach(d=>{if(d.querySelector('#orderResponsibility,#orderDeadlinePanel,#orderTripPicker'))d.close();});if(entityTabs){tabValue=entityTabs.value;entityTabs.destroy();entityTabs=null;}const o=current,edit=manager(o)&&['draft','assigned'].includes(o.status),primary=nextOrderStates(o.status,manager(o)).find(s=>s===({draft:'assigned',assigned:'in_progress',paused:'in_progress',review:'completed'}[o.status]));
+ function render(requestedPane){taskEstimate?.destroy();taskEstimate=null;orderPaymentTerms?.destroy();orderPaymentTerms=null;taskCircles?.destroy();taskCircles=null;document.querySelectorAll('dialog.entity-panel-dialog').forEach(d=>{if(d.querySelector('#orderResponsibility,#orderDeadlinePanel,#orderTripPicker'))d.close();});if(entityTabs){tabValue=entityTabs.value;entityTabs.destroy();entityTabs=null;}const o=current,edit=manager(o)&&['draft','assigned'].includes(o.status),primary=nextOrderStates(o.status,manager(o)).find(s=>s===({draft:'assigned',assigned:'in_progress',paused:'in_progress',review:'completed'}[o.status]));
  $('orderEditor').innerHTML=`<div class="crumbs"><button class="crumb" id="orderBack">${backCard?.name==='trip'?'Назад к выезду':backCard?.name==='job'?'Назад к заявке':backCard?.name==='schedule'?'Назад к планировщику':backCard?.sub==='tracking'||backCard?.name==='gpsRecord'?'Назад к журналу GPS':scope?'Заявка → задания':'Диспетчер → задания'}</button>${o.job_id?`<button class="crumb" id="orderRequest">Исходная заявка</button>`:''}<span>› ${o.id?'Задание №'+o.number:'Новое задание'}</span></div>
   <div class="trip-head"><div><h2>${o.id?'Задание №'+o.number:'Новое сервисное задание'}${o.title?' · '+esc(o.title):''}</h2><div class="hint">${esc(jobName(o.job_id))}${o.jobs?.equipment?.model?' · '+esc(o.jobs.equipment.model):''}</div><div class="entity-head-meta"><span class="design-status" data-state="${o.status}">${ORDER_STATUS[o.status]}</span><span>${esc(modes[o.work_mode])}</span>${o.id?`<span>${esc(humanDate(o.date_from)||'Без периода')}${o.date_to?' — '+esc(humanDate(o.date_to)):''}</span>${o.owner_id&&o.owner_id!==o.curator_id?`<span>Владелец: ${esc(name(o.owner_id))}</span>`:''}`:''}</div></div><div class="acts entity-header-actions">${o.id?`${primary?`<button class="btn amber" data-order-next="${primary}" title="${esc(orderTransitionBlocker(o,primary))}">${orderActionLabel(o.status,primary)}</button>`:''}<button id="orderMore" type="button" class="btn" aria-label="Другие действия">⋯</button>`:''}</div></div>
  ${o.id?`<p class="hint" id="orderTransitionHint" role="status">${[...new Set(nextOrderStates(o.status,manager(o)).map(s=>orderTransitionBlocker(o,s)).filter(Boolean))].map(esc).join(' ')}</p>`:''}
@@ -233,7 +234,7 @@ export function createServiceOrders(ctx){
  ${field('Название','<input type="text" id="orderTitle" maxlength="200" value="'+esc(o.title)+'">')}
  <div class="row">${field('Дата с','<input type="date" id="orderFrom" value="'+esc(o.date_from||'')+'">')}${field('Дата по','<input type="date" id="orderTo" value="'+esc(o.date_to||'')+'">')}</div>
  ${field('Место выполнения','<select id="orderMode">'+Object.entries(modes).map(([k,v])=>`<option value="${k}" ${o.work_mode===k?'selected':''}>${v}</option>`).join('')+'</select>')}
- ${field('Команда задания '+infoHint('Команда выполняет это задание. Инженеры заявки и команда выезда назначаются отдельно.', 'О поле «Команда задания»'),'<select multiple id="orderCrew" aria-label="Команда задания">'+ctx.profiles().filter(p=>p.role==='engineer'&&(p.active!==false||o.engineer_ids.includes(p.id))).map(p=>`<option value="${p.id}" ${o.engineer_ids.includes(p.id)?'selected':''}>${esc(p.full_name)}</option>`).join('')+'</select>')}
+ ${field('Команда задания '+infoHint('Команда выполняет это задание. Инженеры заявки и команда выезда назначаются отдельно.', 'О поле «Команда задания»'),'<select multiple id="orderCrew" aria-label="Команда задания">'+ctx.profiles().filter(p=>p.role==='engineer'&&(p.active!==false||o.engineer_ids.includes(p.id))).map(p=>`<option value="${esc(p.id)}" ${o.engineer_ids.includes(p.id)?'selected':''}>${esc(p.full_name)}</option>`).join('')+'</select>')}
  ${field('Ответственный инженер '+infoHint('Ответственный инженер ведёт выполнение; куратор принимает результат и решения по заданию.', 'О поле «Ответственный инженер»'),'<select id="orderLead"><option value="">Выбрать</option>'+o.engineer_ids.map(id=>`<option value="${id}" ${o.lead_engineer===id?'selected':''}>${esc(name(id))}</option>`).join('')+'</select>')}
  ${field('Инструкции','<textarea id="orderInstructions">'+esc(o.instructions||'')+'</textarea>')}</fieldset></section>
  <section class="card" id="orderComposition"><h3>Заявка и состав задания ${infoHint('Работы и материалы этого задания. Клиент, техника и место остаются в заявке.', 'О разделе «Заявка и состав задания»')}</h3><div id="orderJobs"></div>${edit&&!o.id?'<label>Заявка<select id="orderJobPick" aria-label="Заявка задания"><option value="">Выбрать заявку</option>'+allJobs.map(j=>`<option value="${j.id}" ${j.id===selectedJob?'selected':''}>${esc(j.clients?.name||'Заявка')} · ${esc(j.notes||'').slice(0,90)}</option>`).join('')+'</select></label>':''}<div id="orderItems" class="order-items"></div><div id="orderMaterialTotals" class="order-material-totals"></div>${edit&&!o.id?'<div class="order-line-adds"><button class="btn sm" id="orderItemAdd" '+(selectedJob?'':'disabled')+'>+ Работа</button><button class="btn sm ghost" id="orderMaterialAdd" '+(selectedJob&&stockLoaded?'':'disabled')+'>+ Материал</button></div>':''}${stockError?'<p class="hint" role="status">Справочник материалов временно недоступен: '+esc(stockError)+'</p>':''}</section></div>
@@ -241,7 +242,7 @@ export function createServiceOrders(ctx){
  ${!manager(o)&&o.engineer_ids?.includes(ctx.userId())&&['assigned','in_progress','paused','review'].includes(o.status)?'<div class="row"><label>Предложить новый срок<input id="orderDeadlineDate" type="date" value="'+esc(o.date_to||'')+'"></label><label>Причина<input id="orderDeadlineReason" type="text" maxlength="1000" placeholder="Почему нужен новый срок"></label><button class="btn sm" id="orderDeadlineSend">Отправить куратору</button></div>':''}
  <p id="orderDeadlineError" class="err" role="alert"></p><div id="orderDeadlineRequests" class="order-items"><p class="hint">Загружаю предложения…</p></div></section>`:''}
  ${o.id?`<section id="orderTravel"><div id="orderTrips">${travelTable((o.trip_service_orders||[]).map(link=>link.trips).filter(trip=>trip&&!trip.deleted_at),[o],
- {origin:scope||'',order:o,visits:new Map()})}</div>${manager(o)&&o.work_mode==='onsite'&&!['completed','cancelled','review'].includes(o.status)?'<div class="order-line-adds"><button class="btn amber" id="orderTripAdd">Запланировать выезд</button><button class="btn" id="orderTripExisting" hidden>Добавить в существующий выезд</button></div><div id="orderTripPicker" hidden></div>':''}</section>
+ {origin:scope||'',order:o,visits:new Map()})}</div><section id="orderTaskCirclesHost" data-fin-surface></section>${manager(o)&&o.work_mode==='onsite'&&!['completed','cancelled','review'].includes(o.status)?'<div class="order-line-adds"><button class="btn amber" id="orderTripAdd">Запланировать выезд</button><button class="btn" id="orderTripExisting" hidden>Добавить в существующий выезд</button></div><div id="orderTripPicker" hidden></div>':''}</section>
  <section class="entity-activity" id="orderHistory"><div id="orderActivity"></div></section>`:''}`;
  const editor=$('orderEditor'),grid=$('orderOrganization').parentElement;
  let termsHost=null;
@@ -320,6 +321,18 @@ export function createServiceOrders(ctx){
       title:m.title,unit:m.unit,qty_plan:m.qty_plan
      })))
     };
+    taskCircles?.destroy();
+    taskCircles=null;
+    const circlesHost=$('orderTaskCirclesHost');
+    if(circlesHost){
+     taskCircles=renderTaskCirclesReadOnly({
+      root:circlesHost,
+      circles:Array.isArray(view.circles)?view.circles:[],
+      hideMoney:!!view.hide_money,
+      currency:view.currency||'грн',
+      onOpenTrip:async tid=>{if(await leave())await ctx.openTrip(tid,{pane:'economy'});}
+     });
+    }
     $('orderOverviewState')?.querySelector('.workflow-overview-action:not([data-order-next])')?.remove();
     updateSaveState();
    },
