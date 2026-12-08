@@ -1,0 +1,72 @@
+# Статус миграции экономики DLIGHT на схему `fin` и UI v17
+
+**Последнее обновление:** 2026-12-08  
+**Репозиторий:** `DlightKND/route-planner`  
+**Активная ветка:** `feat/finance-v17-migration` (последний пуш кода: `cd007b0`)  
+**Общий прогресс:** **~60%** (этапы 0–5 из 0–9 реализованы и запушены в GitHub; осталась допроверка полной 7-спек матрицы Gate 6 Playwright для этапа 5, затем этапы 6–9)
+
+> [!IMPORTANT]
+> Не трогать `main`, не мержить PR `#292`, не редактировать исторические миграции (`202609*`–`20261207120000`) и фикстуры (`tests/fixtures/*`). Всё вести только в ветке `feat/finance-v17-migration`.
+
+---
+
+## 1. Дорожная карта этапов (0–9)
+
+| № | Этап | Статус | Коммит в `feat/finance-v17-migration` | Ключевые артефакты |
+|---|---|---|---|---|
+| 0 | Подготовка: golden-числа, решения, мокап v17 | ✅ Готово | `2c3d6ba` | [decisions-20261204.md](./decisions-20261204.md), [dlight-v17.html](../mockups/dlight-v17.html), [finance-golden.json](../../tests/fixtures/finance-golden.json) |
+| 1 | Бэкап старых финансов и снэпшоты | ✅ Готово | `60294fe` | [backup-20261204.md](./backup-20261204.md), бэкап-миграции |
+| 2 | Вырезание старой экономики + заглушки | ✅ Готово | `052f59e` | Удаление старых таблиц/RPC, заглушки «Финансы перестраиваются» |
+| 3 | Справочники: каталог работ, тарифы, ставки, условия | ✅ Готово | `6cefa60` | `supabase/migrations/20261207100000_fin_stage3_reference_books.sql`, [payment-terms.js](../../src/fin/payment-terms.js), [cost-rates-admin.js](../../src/fin/cost-rates-admin.js) |
+| 4 | Смета задания (работы, бригады, материалы) | ✅ Готово | `cb630c8` | `supabase/migrations/20261207120000_fin_stage4_task_estimate.sql`, [task-estimate.js](../../src/fin/task-estimate.js) |
+| **5** | **Виртуальные круги и план выезда** | **✅ Код и тесты запушены** (нужен полный прогон 7-спек Gate 6) | `32aaf46` (Wave 1), `cd007b0` (Wave 2) | `supabase/migrations/20261207130000_fin_stage5_trip_circles.sql`, [circle-router.js](../../src/fin/circle-router.js), [trip-plan.js](../../src/fin/trip-plan.js), [backfill-stage5-circles-ors.mjs](../../scripts/backfill-stage5-circles-ors.mjs) |
+| **6** | **Сверка GPS и приёмка выезда** | **🔜 Следующий** | — | План: привязка стоянок GPS к кругам, достройка дороги, допуск расхождений (`deviation_pct`), приёмка присутствия в `fin` |
+| 7 | Факт задания, закрытие, итоги заявки | ⏳ Впереди | — | План: факт работ/материалов, причины отклонений, итоги заявки (`fin_job_view`), снятие заглушек |
+| 8 | Перепроверка всего, что закрыто по старым правилам | ⏳ Впереди | — | План: массовая сверка бэкапа (96 сущностей: 17 выездов, 49 заданий, 30 заявок) с новыми расчётами `fin` |
+| 9 | Уборка: удаление бэкапа, скорость, итоговая приёмка | ⏳ Впереди | — | План: удаление схемы бэкапа, проверка производительности/RLS, финальная приёмка |
+
+---
+
+## 2. Что именно сделано на этапе 5
+
+### Wave 1 (`32aaf46`) — БД, раскладка кругов, backfill
+- Миграция [20261207130000_fin_stage5_trip_circles.sql](../../supabase/migrations/20261207130000_fin_stage5_trip_circles.sql):
+  - Таблицы плана и виртуальных кругов (`fin.trip_plans`, `fin.trip_circles`, `fin.trip_circle_works`, `fin.plan_history`), enum `fin.plan_history_kind` (`launch`, `add_circle`, `cancel_circle`, `replan`).
+  - Серверные функции раскладки (`fin.circle_layout`), доходов (`fin.circle_income`), пропорционального распределения без потери копеек (`fin.allocate_amount`, метод наибольших остатков), себестоимости выезда и прав/маскирования для инженера.
+  - Публичные RPC: `fin_trip_view`, `fin_trip_plan_save`, `fin_circle_save`, `fin_trip_launch`, `fin_circle_add_running`, `fin_circle_cancel`, `fin_replan`, обновление `fin_task_view.circles` и поддержка `scope_kind = 'circle'` в `fin_terms_read`/`fin_terms_set`.
+- БД-тесты [finance-stage5-db.test.js](../../tests/finance-stage5-db.test.js) (PGlite): раскладка кругов по golden-кейсам и заданию №202 (`7 200 грн`, `77,17%` длительности), доли, запуск, добавление/отмена на ходу, запрет отмены при наличии GPS-стоянок, перепланирование, маскирование `hide_money` для инженера.
+
+### Wave 2 (`cd007b0`) — Клиентский UI, роутинг, e2e
+- [circle-router.js](../../src/fin/circle-router.js): 3-точечный роутинг круга `база -> объект -> база` через `ORS_DIR` (`route_km` туда-обратно, **в одну сторону** `drive_hours`), кеш по координатам, `force: true` пересчёт и haversine-фолбэк (60 км/ч). То же исправление применено в [backfill-stage5-circles-ors.mjs](../../scripts/backfill-stage5-circles-ors.mjs) (`parseOrsGeojsonSummary`).
+- [trip-plan.js](../../src/fin/trip-plan.js):
+  - `mountTripPlan`: экран плана выезда и виртуальных кругов строго внутри `[data-fin-surface]` без расчётов на клиенте — ситуация/запуск (`fin_trip_launch`), подтверждение авто, KPI (`route_km`, `router_km_sum`, `km_savings`, `plan_income`, `plan_cost`), пересчёт кругов (ORS), прикрепление недостающих заданий, раскрытие круга (работы, дата/км/часы, раскладка `layout_pieces`, встроенный [payment-terms.js](../../src/fin/payment-terms.js) для `scopeKind: 'circle'`), действия запущенного выезда (`can_replan`: `+ Добавить задание`, `Отменить круг` с причиной, `Перепланировать`), история версий (`fin.plan_history`), полное скрытие денег при `hide_money: true`.
+  - `renderTaskCirclesReadOnly`: таблица кругов в карточке задания.
+- [fin.css](../../src/fin/fin.css): адаптивные стили этапа 5 (`1440px` и `390px`), **0 `!important`**, **0 `html#dlight-ui`**.
+- [app.js](../../src/app.js) и [service-orders.js](../../src/service-orders.js):
+  - В `openTrip` подключён `tripCircleRouter` + `mountTripPlan` в `#tpEconomyPane` для сохранённых выездов (сохранены `#tpReviewSummary`, `#tpPresence`, заглушка для несохранённых выездов/заявок и контракты `#tpSave`/`delTrip`/`#tpTaskPicker`).
+  - В карточке задания добавлен `#orderTaskCirclesHost` во вкладке `Выезды` с переходом в экономику выезда.
+- Тесты и мок-бэкенд: [mock-backend.mjs](../../tests/visual/mock-backend.mjs) (golden Trip #58 + задания #202/#204/#205/#206/#207 + раскладка + RPC этапа 5), [fin-trip-plan.test.js](../../tests/fin-trip-plan.test.js), [finance-stage5.spec.mjs](../../tests/visual/finance-stage5.spec.mjs).
+
+---
+
+## 3. Проверенные результаты на момент передачи (`cd007b0`)
+
+- **Gate 1A / 1B (`rg` по `src/fin/`):** `0` запрещённых вхождений (`!important`, `html#dlight-ui`, `work_catalog`, `service_order_items`, `econ_snapshot`). *(Примечание: после проверки в `fin.css` добавлены только `text-align/word-break/overflow-wrap` для `.fin-link-btn`.)*
+- **Gate 2 (`npm run lint`):** `exit 0` (выполнен до финального 1-строчного фикса в `tests/visual/mock-backend.mjs`; `src/` после этого не менялся).
+- **Gate 3 (`node scripts/audit-design-patterns.mjs --write && npm run qa:design-patterns`):** `exit 0` (58 паттернов, 0 без примера).
+- **Gate 4 (`npm test`, solo):** `exit 0` — **114/114 файлов, 1055/1055 тестов зелёные** (включая `finance-stage5-db.test.js` 9/9 и `fin-trip-plan.test.js` 6/6).
+- **Gate 5 (`npm run smoke`):** `exit 0` (`vite build` + previews + `smoke.cjs`).
+- **Gate 6 (Playwright):**
+  - Целевой прогон [finance-stage5.spec.mjs](../../tests/visual/finance-stage5.spec.mjs) (`desktop-1440-light` + `mobile-390-light`): **4/4 зелёные** (после фикса `ensureMockTripPlan` в `mock-backend.mjs`).
+  - Целевой прогон [finance-stage4.spec.mjs](../../tests/visual/finance-stage4.spec.mjs) (`1440` + `390`): **4/4 зелёные** (выполнен непосредственно перед 1-строчным фиксом `mock-backend.mjs`).
+  - **Полная 7-спек регрессионная матрица** (`finance-stage5`, `finance-stage4`, `finance-stage3`, `application`, `canonical-planner`, `journal-settlement`, `unassigned-tracks`) остановлена пользователем на ~9-м тесте из 114 из-за остатка лимита 4%. **Важно:** до остановки в `tests/visual/application.spec.mjs` на `mobile-390-light` упали 5 тестов (`admin dashboard-graph`, `admin dashboard-statistics`, `admin request`, `admin task`, `admin task-active`; при этом `admin notifications`, `dispatcher`, `dispatcher-requests`, `dispatcher-trips` прошли). Это нужно проверить первым шагом.
+
+---
+
+## 4. Деплой миграций Supabase (для владельца/релиза)
+
+На текущий момент в `supabase/migrations/` лежат новые серверные миграции этапов 3–5 (порядок применения строгий):
+1. `20261207100000_fin_stage3_reference_books.sql` — справочники, тарифы, ставки, платёжные условия (`fin`).
+2. `20261207120000_fin_stage4_task_estimate.sql` — смета задания (`fin.task_works`, `fin.task_materials`, перенос смет, удаление устаревших `work_catalog` / `service_order_items`).
+3. `20261207130000_fin_stage5_trip_circles.sql` — планы выездов, виртуальные круги, история версий, первичное восстановление кругов.
+4. После наката миграции `20261207130000` на QA/prod выполнить скрипт `node scripts/backfill-stage5-circles-ors.mjs` с `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (и `ORS_API_KEY` при наличии), чтобы пересчитать исторические круги по реальному маршруту ORS.
