@@ -3514,6 +3514,8 @@ begin
       select tso.order_id as task_id, tso.ordinal
       from public.trip_service_orders tso
       join public.service_orders o on o.id = tso.order_id
+      -- Задание без живой заявки не имеет условий оплаты; круг для него не строим.
+      join public.jobs j on j.id = o.job_id and j.deleted_at is null
       where tso.trip_id = v_trip.id
       order by tso.ordinal, o.created_at, o.id
     loop
