@@ -240,24 +240,36 @@ begin
     v_origin_label := '';
   elsif p_kind = 'task'::fin.terms_scope_kind then
     select * into v_task from public.service_orders where id = p_id;
-    if not found or v_task.job_id is null then
+    if not found then
       perform fin.raise_error('not_found', 'Задание не найдено.', 'scope_id', 'P0002');
     end if;
-    select * into v_job from public.jobs where id = v_task.job_id and deleted_at is null;
-    if not found then
-      perform fin.raise_error('not_found', 'Связанная заявка не найдена.', 'scope_id', 'P0002');
-    end if;
-    v_job_id := v_job.id;
     v_task_id := v_task.id;
     v_is_depot := coalesce(v_task.work_mode = 'depot', false);
-    v_parent := fin.resolve_terms('job'::fin.terms_scope_kind, v_job_id);
-    v_inh_warranty := coalesce((v_parent->>'warranty')::boolean, false);
-    v_inh_warranty_source := v_parent->>'warranty_source';
-    v_inh_payer_id := nullif(v_parent->>'payer_profile_id', '')::uuid;
-    v_inh_payer_source := v_parent->>'payer_source';
-    v_inh_special_rate := nullif(v_parent->>'special_rate', '')::numeric;
-    v_inh_special_source := v_parent->>'special_rate_source';
-    v_origin_label := 'Из заявки №' || coalesce(to_jsonb(v_job)->>'number', v_task.number::text, '—');
+    if v_task.job_id is not null then
+      select * into v_job from public.jobs where id = v_task.job_id and deleted_at is null;
+    end if;
+    if v_task.job_id is not null and found then
+      v_job_id := v_job.id;
+      v_parent := fin.resolve_terms('job'::fin.terms_scope_kind, v_job_id);
+      v_inh_warranty := coalesce((v_parent->>'warranty')::boolean, false);
+      v_inh_warranty_source := v_parent->>'warranty_source';
+      v_inh_payer_id := nullif(v_parent->>'payer_profile_id', '')::uuid;
+      v_inh_payer_source := v_parent->>'payer_source';
+      v_inh_special_rate := nullif(v_parent->>'special_rate', '')::numeric;
+      v_inh_special_source := v_parent->>'special_rate_source';
+      v_origin_label := 'Из заявки №' || coalesce(to_jsonb(v_job)->>'number', v_task.number::text, '—');
+    else
+      -- Черновик без заявки или задание удалённой заявки: наследовать нечего,
+      -- условия только собственные, по умолчанию — без плательщика.
+      v_job_id := null;
+      v_inh_warranty := false;
+      v_inh_warranty_source := 'default';
+      v_inh_payer_id := null;
+      v_inh_payer_source := null;
+      v_inh_special_rate := null;
+      v_inh_special_source := null;
+      v_origin_label := 'Без заявки';
+    end if;
   elsif p_kind = 'work'::fin.terms_scope_kind then
     select w.task_id into v_task_id from fin.task_works w where w.id = p_id;
     if v_task_id is null then
