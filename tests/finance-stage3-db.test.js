@@ -6,7 +6,7 @@ const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const file=p=>readFileSync(new URL(p,import.meta.url),'utf8');
 const golden=JSON.parse(readFileSync(new URL('./fixtures/finance-golden.json',import.meta.url),'utf8'));
 
-describe('Stage 3 SQL migrations 3A (remove logist) and 3B (fin schema, catalogs, tariffs, terms)',()=>{
+describe('Stage 3 SQL migration (fin schema, catalogs, tariffs, terms)',()=>{
   let db;
   const q=async(sql,args=[])=>(await db.query(sql,args)).rows;
   const as=async n=>{
@@ -262,35 +262,6 @@ describe('Stage 3 SQL migrations 3A (remove logist) and 3B (fin schema, catalogs
   }, 60000);
 
   afterAll(async()=>{await db?.close();});
-
-  it('aborts migration 3A when a logist profile exists, then removes logist from enum, policies, and functions',async()=>{
-    await db.exec('reset role');
-    // Verify guard aborts cleanly inside rollback transaction when logist row exists
-    await q("insert into profiles(id,full_name,role,active) values($1,'Временный логист','logist',false)",[id(99)]);
-    let guardErr=null;
-    try{
-      await db.exec(file('../supabase/migrations/20261207110000_fin_stage3_remove_logist.sql'));
-    }catch(e){guardErr=e;}
-    try{await db.exec('rollback');}catch{}
-    expect(String(guardErr)).toContain('logist');
-    await q('delete from profiles where id=$1',[id(99)]);
-
-    // Now apply Migration 3A cleanly
-    await db.exec(file('../supabase/migrations/20261207110000_fin_stage3_remove_logist.sql'));
-
-    const labels=(await q(`
-      select e.enumlabel from pg_enum e join pg_type t on t.oid=e.enumtypid
-      join pg_namespace n on n.oid=t.typnamespace
-      where n.nspname='public' and t.typname='user_role' order by e.enumsortorder
-    `)).map(r=>r.enumlabel);
-    expect(labels).toEqual(['admin','engineer']);
-
-    // Verify employee_org_save works with admin/engineer and rejects logist
-    await as(1);
-    await q("select public.employee_org_save($1,'Инженер обновлённый','engineer'::public.user_role,'Инженер',null)",[id(2)]);
-    await fails("select public.employee_org_save($1,'X','logist'::public.user_role,'',null)",[id(2)]);
-    await db.exec('reset role');
-  });
 
   it('applies migration 3B, migrates data with Decisions #7/#8, drops settings cols, and blocks direct fin access',async()=>{
     await db.exec('reset role');

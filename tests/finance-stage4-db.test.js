@@ -273,7 +273,6 @@ describe('Stage 4 SQL migration (task estimate, fin.task_works/crew/materials, c
     await db.exec('create schema finance_backup_20261204; create table finance_backup_20261204.dlight_private__payment_terms(scope text not null, owner_id uuid not null, subject text not null, terms jsonb not null);');
     await db.exec(file('../supabase/migrations/20261207100000_fin_stage2_m1_route_plan.sql'));
     await db.exec(file('../supabase/migrations/20261207100100_fin_stage2_m2_cut_legacy.sql'));
-    await db.exec(file('../supabase/migrations/20261207110000_fin_stage3_remove_logist.sql'));
     await db.exec(file('../supabase/migrations/20261207110100_fin_stage3_schema_and_catalogs.sql'));
 
     // Set a Stage 3 work-level payment term on id(40) before running Stage 4 so we verify preservation

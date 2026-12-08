@@ -440,7 +440,6 @@ describe('Stage 5 SQL migration (fin trip plans, circles, layout, shares, replan
     // Apply Stage 2 -> Stage 3 -> Stage 4 -> Stage 5 sequentially
     await db.exec(file('../supabase/migrations/20261207100000_fin_stage2_m1_route_plan.sql'));
     await db.exec(file('../supabase/migrations/20261207100100_fin_stage2_m2_cut_legacy.sql'));
-    await db.exec(file('../supabase/migrations/20261207110000_fin_stage3_remove_logist.sql'));
     await db.exec(file('../supabase/migrations/20261207110100_fin_stage3_schema_and_catalogs.sql'));
     await db.exec(file('../supabase/migrations/20261207120000_fin_stage4_task_estimate.sql'));
     await db.exec(file('../supabase/migrations/20261207130000_fin_stage5_trip_circles.sql'));
