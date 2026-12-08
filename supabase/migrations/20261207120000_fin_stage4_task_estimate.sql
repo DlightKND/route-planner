@@ -3213,6 +3213,8 @@ drop function if exists dlight_private.order_work_part_save(uuid, uuid, uuid, in
 drop function if exists public.service_order_work_plan_save(uuid, uuid, integer, numeric);
 drop function if exists dlight_private.order_work_plan_save(uuid, uuid, integer, numeric);
 drop function if exists dlight_private.release_cancelled_order_remainders();
+-- Функция принимает строку service_order_items; новый planner_project_baseline её не вызывает.
+drop function if exists dlight_private.planner_work_hours(public.service_order_items);
 
 drop table if exists public.service_order_items;
 
