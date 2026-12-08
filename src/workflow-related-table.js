@@ -90,26 +90,31 @@ export function wireRelatedTable(node,key){
  filter();
 }
 
-export function relatedWorkPreview(items,{open,accepted,tripScoped=false,catalog=[]}){
- const work=items.filter(item=>item.kind!=='material'),parts=items.filter(item=>item.kind==='material');
+export function relatedWorkPreview(itemsOrSummary,{open,accepted,tripScoped=false,catalog=[]}){
+ const list=Array.isArray(itemsOrSummary)?itemsOrSummary:null;
+ const work=list?list.filter(item=>item.kind!=='material'):(itemsOrSummary?.works||[]);
+ const parts=list?list.filter(item=>item.kind==='material'):(itemsOrSummary?.materials||[]);
  const byItem=new Map((accepted||[]).map(item=>[item.id,item]));
  const byCatalog=new Map((catalog||[]).map(entry=>[entry.id,entry]));
  const plan=item=>{
-  if(item.planned_labor_hours!=null)return item.planned_labor_hours;
-  if(/^(?:ч|н-ч|час(?:а|ов)?|год(?:ина|ини|ин)?)$/i.test(item.unit||''))return item.planned_qty;
-  const norm=byCatalog.get(item.work_catalog_id)?.norm_hours;
+  if(item.norm_hours!=null)return Number(item.norm_hours);
+  if(item.planned_labor_hours!=null)return Number(item.planned_labor_hours);
+  if(/^(?:ч|н-ч|час(?:а|ов)?|год(?:ина|ини|ин)?)$/i.test(item.unit||''))return Number(item.planned_qty);
+  const norm=byCatalog.get(item.catalog_id)?.norm_hours;
   return norm!=null?Number(norm)*Number(item.planned_qty||0):null;
  };
  const total=values=>values.some(value=>value!=null)?values.reduce((sum,value)=>sum+(Number(value)||0),0):null;
  const pair=(planned,fact)=>`<span class="related-work-measures"><span><small>План, н-ч</small><b>${quantity(planned)}</b></span>
   <span><small>Факт, чел·ч</small><b>${quantity(fact)}</b></span></span>`;
  return `<div class="related-work-head"><h4>Работы задания</h4>${open}</div>${work.length?work.map(item=>{
-  const assigned=parts.filter(part=>part.parent_work_id===item.id);
+  const assigned=parts.filter(part=>(part.work_id||part.parent_work_id)===item.id);
+  const partPlan=part=>part.qty_plan??part.planned_qty;
+  const partDone=part=>tripScoped?byItem.get(part.id)?.qty:Number(part.done_qty)>0?part.done_qty:null;
   return `<details class="related-work-preview" data-work-preview-id="${esc(item.id)}"><summary><span>${esc(item.title)}</span>${pair(plan(item),byItem.get(item.id)?.hours)}</summary>
    <div><h4>Запчасти</h4>${assigned.length?`<table class="related-parts-table" aria-label="Запчасти · ${esc(item.title)}">
     <thead><tr><th scope="col">Запчасть</th><th scope="col">План</th><th scope="col">Факт</th></tr></thead>
-    <tbody>${assigned.map(part=>`<tr><th scope="row">${esc(part.title)}<small>${esc(part.unit)}</small></th><td>${quantity(part.planned_qty)}</td>
-     <td>${quantity(tripScoped?byItem.get(part.id)?.qty:Number(part.done_qty)>0?part.done_qty:null)}</td></tr>`).join('')}</tbody></table>`:'<p class="hint">Запчасти не запланированы.</p>'}</div></details>`;
+    <tbody>${assigned.map(part=>`<tr><th scope="row">${esc(part.title)}<small>${esc(part.unit)}</small></th><td>${quantity(partPlan(part))}</td>
+     <td>${quantity(partDone(part))}</td></tr>`).join('')}</tbody></table>`:'<p class="hint">Запчасти не запланированы.</p>'}</div></details>`;
  }).join('')+`<div class="related-work-head"><strong>Итого</strong>${pair(total(work.map(plan)),total(work.map(item=>byItem.get(item.id)?.hours)))}</div>`:'<p class="hint">Работы пока не добавлены.</p>'}`;
 }
 

@@ -6,13 +6,13 @@ import { journalIcon } from './journal-icons.js';
 import { metadataList, metaDate, requestLabel } from './workflow-meta.js';
 import { createEntityTabs } from './entity-tabs.js';
 import { mountEntityActions } from './entity-actions.js';
+import { fetchTaskSummaries } from './fin/task-estimate.js';
 
 export const NO_CUSTOMER = 'none';
 const OPEN = new Set(['open', 'planned', 'in_progress']);
 const JOB_STATUS = { open: 'открыта', planned: 'запланирована', in_progress: 'в работе', done: 'закрыта', cancelled: 'отменена' };
 const PERIODS = [['quarter', 'Квартал', 91], ['year', '12 месяцев', 365], ['all', 'Всё время', null]];
 const MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
-const HOUR_UNITS = new Set(['ч', 'час', 'часа', 'часов', 'год', 'година', 'години', 'годин', 'h', 'hr', 'hour', 'hours']);
 const num = v => { const n = Number(v); return Number.isFinite(n) ? String(Math.round(n * 10) / 10).replace('.', ',') : '—'; };
 const money = v => Math.round(Number(v) || 0).toLocaleString('ru-RU');
 
@@ -25,9 +25,10 @@ export function customerSummary({ jobs = [], orders = [], visits = [], equipment
   const scoped = jobs.filter(j => inPeriod(j.created_at));
   const ids = new Set(scoped.map(j => j.id));
   const seen = visits.filter(v => ids.has(v.job_id) && v.started_at).map(v => v.started_at).sort();
-  const items = orders.filter(o => ids.has(o.job_id)).flatMap(o => o.service_order_items || []).filter(i => !i.request_finance_void_event_id);
-  const done = i => Number(i.done_qty) > 0 ? Number(i.done_qty) : 0;
-  const hours = items.filter(i => i.kind !== 'material' && HOUR_UNITS.has(String(i.unit || '').trim().toLowerCase())).reduce((s, i) => s + done(i), 0);
+  const scopedOrders = orders.filter(o => ids.has(o.job_id));
+  const works = scopedOrders.flatMap(o => o.fin_summary?.works || []);
+  const materials = scopedOrders.flatMap(o => o.fin_summary?.materials || []);
+  const hours = works.reduce((s, w) => s + (w.done_hours != null ? Number(w.done_hours) : (w.status === 'done' ? Number(w.plan_man_hours ?? w.norm_hours ?? 0) : 0)), 0);
   const tally = (rows, key, amount) => { const m = new Map(); for (const r of rows) { const k = key(r); if (!k) continue; const x = m.get(k) || { label: k, n: 0, unit: r.unit || '' }; x.n += amount(r); m.set(k, x); } return [...m.values()].filter(x => x.n > 0).sort((a, b) => b.n - a.n || a.label.localeCompare(b.label, 'ru')); };
   const eqName = id => { const e = equipment.find(x => x.id === id); return e ? (e.model || 'Техника') + (e.serial ? ' № ' + e.serial : '') : null; };
   const months = [];
@@ -40,7 +41,7 @@ export function customerSummary({ jobs = [], orders = [], visits = [], equipment
     visits: seen.length, lastVisit: seen.at(-1) || null, hours,
     overdue: plans.filter(p => p.f?.state === 'overdue').length, soon: plans.filter(p => p.f?.state === 'soon').length,
     months, breakdowns: tally(scoped, j => eqName(j.equipment_id), () => 1).slice(0, 5),
-    parts: tally(items.filter(i => i.kind === 'material'), i => String(i.title || '').trim(), i => done(i) || Number(i.planned_qty) || 0).slice(0, 5),
+    parts: tally(materials, m => String(m.title || '').trim(), m => Number(m.qty_fact ?? m.qty_plan) || 0).slice(0, 5),
     openJobs: jobs.filter(j => OPEN.has(j.status)).sort((a, b) => String(a.due_date || '9999').localeCompare(String(b.due_date || '9999')))
   };
 }
@@ -94,12 +95,19 @@ export function createCustomerPage(ctx) {
       }
       const jobIds = jobs.map(j => j.id);
       const [orders, visits] = jobIds.length ? await Promise.all([
-        sb.from('service_orders').select('id,number,status,date_from,date_to,job_id,service_order_items(kind,title,unit,planned_qty,done_qty,request_finance_void_event_id)').in('job_id', jobIds),
+        sb.from('service_orders').select('id,number,status,date_from,date_to,job_id').in('job_id', jobIds),
         sb.from('job_visits').select('job_id,started_at').in('job_id', jobIds)
       ]) : [{ data: [] }, { data: [] }];
       if (orders.error) throw orders.error;
+      const orderRows = orders.data || [];
+      if (orderRows.length) {
+        try {
+          const summaries = await fetchTaskSummaries(ctx.db(), orderRows.map(o => o.id));
+          for (const o of orderRows) o.fin_summary = summaries.get(o.id) || null;
+        } catch (e) { console.warn('customer-page fin_task_summaries:', e); }
+      }
       if (ticket !== token) return;
-      data = { jobs, orders: orders.data || [], visits: visits.error ? [] : visits.data || [] }; loadError = null;
+      data = { jobs, orders: orderRows, visits: visits.error ? [] : visits.data || [] }; loadError = null;
     } catch (e) { if (ticket !== token) return; loadError = e; }
     loading = false; paintData();
   }

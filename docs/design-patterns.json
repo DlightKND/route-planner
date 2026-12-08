@@ -1092,8 +1092,12 @@
       "priority": "P0",
       "source": [
         {
+          "file": "src/fin/errors.js",
+          "marker": "code === 'revision_conflict'"
+        },
+        {
           "file": "src/service-orders.js",
-          "marker": "resultExpected!==current.revision"
+          "marker": "p_expected:current.revision??null"
         }
       ],
       "catalogue": {

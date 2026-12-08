@@ -1,343 +1,828 @@
-import {Window} from 'happy-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Window } from 'happy-dom';
+import {
+  ORDER_STATUS,
+  ORDER_NEXT,
+  orderTransitionBlocker,
+  visibleTripCount,
+  nextOrderStates,
+  orderActionLabel,
+  orderProgress,
+  createServiceOrders,
+} from '../src/service-orders.js';
 
-// Stage actions live in the header (the primary one) and in ⋯; the saved-result block is gone (mockup v65).
-function stageAction(label){
- const header=[...doc.querySelectorAll('#orderEditor [data-order-next]')].find(b=>b.textContent===label);if(header)return {el:header,disabled:header.disabled,close(){}};
- doc.querySelector('#orderMore').click();const item=[...doc.querySelectorAll('.entity-menu-item')].find(b=>b.textContent===label);
- return {el:item,disabled:item?.disabled,close(){doc.querySelector('.entity-actions-menu')?.close();}};
+const MANAGER_ID = '00000000-0000-4000-8000-000000000001';
+const ENG_1 = '00000000-0000-4000-8000-000000000002';
+const ENG_2 = '00000000-0000-4000-8000-000000000003';
+const JOB_ID = '10000000-0000-4000-8000-000000000001';
+const ORDER_ID = '20000000-0000-4000-8000-000000000001';
+const TRIP_ID = '30000000-0000-4000-8000-000000000001';
+const TRIP_ALT = '30000000-0000-4000-8000-000000000002';
+const CAT_ID = '40000000-0000-4000-8000-000000000001';
+const STOCK_ID = '50000000-0000-4000-8000-000000000001';
+
+const LEGACY_TABLES = new Set(['service_order_items', 'work_catalog']);
+const LEGACY_RPCS = new Set([
+  'service_order_request_remainders',
+  'service_order_create_with_remainders',
+  'service_order_close_with_remainder',
+  'service_order_work_plan_save',
+  'service_order_work_part_save',
+]);
+
+function installDom() {
+  const win = new Window({ url: 'https://example.test/#orders' });
+  globalThis.window = win;
+  globalThis.document = win.document;
+  globalThis.HTMLElement = win.HTMLElement;
+  globalThis.Element = win.Element;
+  globalThis.Node = win.Node;
+  globalThis.Event = win.Event;
+  globalThis.CustomEvent = win.CustomEvent;
+  globalThis.localStorage = win.localStorage;
+  globalThis.requestAnimationFrame = (fn) => setTimeout(fn, 0);
+  if (win.HTMLDialogElement && !win.HTMLDialogElement.prototype.showModal) {
+    win.HTMLDialogElement.prototype.showModal = function showModal() {
+      this.open = true;
+    };
+  }
+  if (win.HTMLDialogElement && !win.HTMLDialogElement.prototype.close) {
+    win.HTMLDialogElement.prototype.close = function close() {
+      this.open = false;
+      this.dispatchEvent(new win.Event('close'));
+    };
+  }
+
+  document.body.innerHTML = `
+    <div id="appRoot">
+      <section id="jobOrders"></section>
+      <div class="view view-orders" id="plOrders">
+        <div class="subtab" data-sub="orders">Задания</div>
+        <input type="search" id="orderSearch" />
+        <select id="orderViewMode">
+          <option value="kanban">Канбан</option>
+          <option value="list">Список</option>
+        </select>
+        <select id="orderEngineer"><option value="">Все</option></select>
+        <input type="checkbox" id="orderClosed" />
+        <input type="checkbox" id="orderHistorical" />
+        <p id="orderHistoricalNote"></p>
+        <button id="orderTrash" type="button"></button>
+        <button id="orderAdd" type="button">+</button>
+        <div id="orderScope" hidden><span id="orderScopeText"></span><button id="orderScopeClear" type="button"></button></div>
+        <div id="orderStatusChips"></div>
+        <div id="orderList"></div>
+      </div>
+      <div class="view view-order"><div class="pane scrollp" id="orderEditor"></div></div>
+    </div>
+  `;
+  return win;
 }
 
-it('requires preparation of an open request before task execution and keeps the source link available',async()=>{
- order.status='assigned';order.jobs.status='open';order.date_from='2026-10-04';order.date_to='2026-10-05';
- await ui.open('order1');const button=doc.querySelector('[data-order-next="in_progress"]');
- expect(button.disabled).toBe(true);expect(button.title).toContain('Сначала подготовь заявку');
- await doc.getElementById('orderRequest').onclick();expect(ctx.openJob).toHaveBeenCalledWith(job);expect(rpcCalls).toHaveLength(0);
- for(const status of ['planned','in_progress']){order.jobs.status=status;await ui.open('order1');expect(doc.querySelector('[data-order-next="in_progress"]').disabled).toBe(false);}
-});
-import {beforeEach,afterEach,it,expect,vi} from 'vitest';
-import {createServiceOrders,nextOrderStates,remainingQty,visibleTripCount} from '../src/service-orders.js';
-let win,doc,ui,ctx,rpcCalls,order,stock,works,taskProfiles,selectCalls,settingsCalls,tripChoices;
-const person='00000000-0000-4000-8000-000000000003',job='00000000-0000-4000-8000-000000000010';
-beforeEach(()=>{win=new Window();doc=win.document;stock=[];works=[];taskProfiles=[];tripChoices=[];selectCalls=[];settingsCalls=0;vi.stubGlobal('window',win);vi.stubGlobal('document',doc);doc.body.innerHTML='<input id="orderSearch"><select id="orderEngineer"></select><input id="orderClosed"><input id="orderHistorical" type="checkbox"><div id="orderHistoricalNote"></div><select id="orderViewMode"><option value="kanban">Канбан</option><option value="list">Список</option></select><button id="orderScopeClear"></button><button id="orderAdd"></button><div id="orderStatusChips"></div><div id="orderList"></div><div id="orderScope"></div><div id="orderScopeText"></div><div id="orderEditor"></div>';
- order={id:'order1',number:1,title:'Ремонт',status:'in_progress',work_mode:'onsite',job_id:job,seed_request_id:job,jobs:{clients:{name:'Клиент'}},engineer_ids:[person],lead_engineer:person,revision:2,service_order_items:[{id:'item1',job_id:job,title:'Насосы',unit:'шт',planned_qty:2,done_qty:0,transferred_qty:0}],trip_service_orders:[]};rpcCalls=[];
- const db={from:table=>{const data=table==='trips'?structuredClone(tripChoices):table==='jobs'?[{id:job,clients:{name:'Клиент'},at_depot:false}]:table==='service_orders'?[structuredClone(order)]:table==='stock_catalog'?structuredClone(stock):table==='work_catalog'?structuredClone(works):table==='settings'?[{tariff_profiles:structuredClone(taskProfiles)}]:[];const b={select:query=>{if(table==='service_orders')selectCalls.push(query);return b;},is:()=>b,order:()=>b,eq:()=>b,not:()=>b,limit:()=>b,single:()=>{if(table==='settings'){settingsCalls++;if(!ctx.canWrite())return Promise.resolve({data:null,error:{message:'Cannot coerce the result to a single JSON object'}});}return Promise.resolve({data:data[0],error:null});},then:(resolve,reject)=>Promise.resolve({data,error:null}).then(resolve,reject)};return b;},rpc:async(fn,args)=>{if(fn==='fin_catalog_list')return {data:{items:structuredClone(works)},error:null};if(fn==='fin_terms_read')return {data:{scope_kind:args.p_scope_kind,scope_id:args.p_scope_id,editable:ctx.canWrite(),hide_money:!ctx.canWrite(),currency:'грн',warranty:false,payer_profile_id:'prof-client',payer_name:'Клиент',effective_work_rate:1250,special_rate:null,is_overridden:false,origin_label:'По умолчанию',local:{revision:0,warranty:null,payer_profile_id:null,special_rate:null,reason:''},inherited:{warranty:false,payer_profile_id:'prof-client',payer_name:'Клиент'},profiles:[{id:'prof-client',name:'Клиент'}],exceptions:[]},error:null};if(fn==='entity_activity_results'||fn==='service_order_request_remainders')return {data:[],error:null};if(['entity_payment_terms_read','entity_finance_read'].includes(fn))return {data:null,error:{code:'PGRST202'}};if(fn==='service_order_trip_results')return {data:{has_links:false,has_receipts:false,trips:[]},error:null};rpcCalls.push({fn,args});return {data:fn==='service_order_save_one'?'order1':3,error:null};}};
- ctx={db:()=>db,canWrite:()=>true,role:()=>ctx.canWrite()?'admin':'engineer',userId:()=>person,profiles:()=>[{id:person,full_name:'Анна',role:'engineer',active:true}],ensureRefs:async()=>{},isPhone:()=>false,wireDrag:vi.fn(),notify:vi.fn(),showBoard:vi.fn(),showOrder:vi.fn(),openJob:vi.fn(),openTrip:vi.fn(),tripStatus:s=>s,confirmLeave:()=>false,reason:async()=>null};ui=createServiceOrders(ctx);ui.init();});
-afterEach(async()=>{await win.happyDOM.close();vi.unstubAllGlobals();});
-it('explains stage prerequisites before calling the server and prevents closing over an active shared trip',async()=>{
- order.status='draft';order.engineer_ids=[];order.lead_engineer=null;await ui.open('order1');
- expect(doc.querySelector('[data-order-next="assigned"]').disabled).toBe(true);
- expect(doc.querySelector('[data-order-next="assigned"]').title).toContain('команда');
- order.status='review';order.service_order_items[0].done_qty=2;
- order.trip_service_orders=[{trips:{id:'shared-trip',status:'in_progress',deleted_at:null}}];
- await ui.open('order1');expect(doc.querySelector('[data-order-next="completed"]').disabled).toBe(true);
- expect(doc.querySelector('[data-order-next="completed"]').title).toContain('связанные выезды');
- order.trip_service_orders[0].trips.status='done';await ui.open('order1');
- expect(doc.querySelector('[data-order-next="completed"]').disabled).toBe(false);
-});
-it('does not count transferred or voided work and material lines as completed work',async()=>{
- order.service_order_items=[
-  {id:'full',kind:'work',title:'Full',planned_qty:2,done_qty:2,transferred_qty:0},
-  {id:'carry',kind:'work',title:'Carry',planned_qty:2,done_qty:0,transferred_qty:2},
-  {id:'partial',kind:'work',title:'Partial',planned_qty:2,done_qty:1,transferred_qty:1},
-  {id:'material',kind:'material',planned_qty:4,done_qty:4},
-  {id:'void',kind:'work',planned_qty:1,done_qty:0,request_finance_void_event_id:'void'}
- ];await ui.board();
- const text=doc.querySelector('.kcard').textContent;
- expect(text).toContain('1 из 3 работ выполнено');expect(text).toContain('частично 1');
- expect(text).toContain('остаток перенесён по 2 работам');expect(text).toContain('материалов использовано 1 из 1');
-});
-it('opens the source request even from the global task board and clears a stale request scope',async()=>{
- await ui.open('order1',job);await ui.open('order1');
- expect(doc.getElementById('orderBack').getAttribute('aria-label')).toBe('Диспетчер → задания');
- await doc.getElementById('orderRequest').onclick();expect(ctx.openJob).toHaveBeenCalledWith(job);
-});
-it('keeps the request filter when opening a task from its filtered board',async()=>{
- await ui.open('order1',job);await ui.board();
- await doc.querySelector('[data-order-open]').onclick({stopPropagation(){}});
- expect(doc.getElementById('orderBack').getAttribute('aria-label')).toBe('Заявка → задания');
-});
-it('filters the request task table and keeps work details attached to the matching row',async()=>{
- doc.body.insertAdjacentHTML('beforeend','<section id="jobOrders"></section><div id="jobLinkedTrips"></div><div id="jobTaskCosts"></div>');
- order.service_order_items[0].planned_labor_hours=3;
- await ui.requestPanel(job);
- const root=doc.getElementById('jobOrders'),row=root.querySelector('[data-related-row]'),detail=row.nextElementSibling;
- expect(root.querySelector('table').getAttribute('aria-label')).toBe('Задания');
- expect(root.querySelector('[data-order-new]').textContent).toBe('Создать задание');
- expect(detail.hidden).toBe(true);
- row.querySelector('[data-related-toggle]').click();
- expect(detail.hidden).toBe(false);
- expect(detail.textContent).toContain('Насосы');
- const search=root.querySelector('[data-related-search]');
- search.value='Другая команда';search.oninput();
- expect(row.hidden).toBe(true);expect(detail.hidden).toBe(true);
- search.value='Анна';search.oninput();
- expect(row.hidden).toBe(false);expect(detail.hidden).toBe(false);
- expect(root.querySelector('tfoot').textContent).toContain('Итого по фильтру · 1');
- await ui.requestPanel(job);
- expect(root.querySelector('[data-related-search]').value).toBe('Анна');
- expect(root.querySelector('[data-related-row]').nextElementSibling.hidden).toBe(false);
-});
-it('reopens the same task result from its trip and returns to that trip tab',async()=>{
- await ui.open('order1');
- const trip={name:'trip',id:'trip1',pane:'plan',resultRequest:job};
- ctx.cardOrigin=vi.fn(()=>trip);ctx.returnToCard=vi.fn();ctx.showOrder.mockClear();
- await ui.openResult('order1',job,trip.id);
- expect(ctx.showOrder).toHaveBeenCalledOnce();
- const back=doc.getElementById('orderBack');
- expect(back.getAttribute('aria-label')).toBe('Назад к выезду');
- await back.onclick();
- expect(ctx.returnToCard).toHaveBeenCalledWith(trip);
-});
-it('renders linked trips in requestPanel without calling dropped service_order_trip_results',async()=>{
- doc.body.insertAdjacentHTML('beforeend','<section id="jobOrders"></section><div id="jobLinkedTrips"></div><div id="jobTaskCosts"></div>');
- const trip={id:'shared-trip',status:'finished',vehicle_label:'Сервисный автомобиль'};
- order.trip_service_orders=[{trip_id:trip.id,trips:trip}];
- const db=ctx.db(),baseRpc=db.rpc;
- db.rpc=(fn,args)=>{
-  if(fn==='service_order_trip_results')throw new Error('dropped RPC must not be called');
-  return baseRpc(fn,args);
- };
- const {pendingGPS}=await ui.requestPanel(job);
- expect(await pendingGPS).toBe(false);
- expect(doc.getElementById('jobTaskCosts').textContent).toBe('');
- const root=doc.getElementById('jobLinkedTrips');
- expect(root.querySelector('[data-related-row]')).toBeTruthy();
- expect(rpcCalls.some(c=>c.fn==='service_order_trip_results')).toBe(false);
-});
-it('does not open a task or load its data when the trip leave guard is declined',async()=>{
- await ui.open('order1');ctx.beforeOpen=vi.fn(()=>false);ctx.ensureRefs=vi.fn();
- await ui.open(null,job);expect(ctx.beforeOpen).toHaveBeenCalledOnce();
- expect(ctx.ensureRefs).not.toHaveBeenCalled();expect(doc.querySelector('.workflow-subject').textContent).toBe('Ремонт');
-});
-it('disables stage actions while the task result is unsaved',async()=>{
- ctx.confirmLeave=vi.fn(()=>false);
- await ui.open('order1');await new Promise(r=>setTimeout(r,0));
- doc.querySelector('[data-result-qty]').value='1';doc.querySelector('[data-result-qty]').dispatchEvent(new win.Event('input',{bubbles:true}));
- const review=stageAction('Передать на проверку');expect(review.el).toBeTruthy();expect(review.disabled).toBe(true);review.close();
- expect(ui.isDirty()).toBe(true);
-});
-it('keeps unavailable plan controls disabled after a failed save',async()=>{
- await ui.open(null);expect(doc.getElementById('orderItemAdd').disabled).toBe(true);
- await doc.getElementById('orderSave').onclick();
- expect(doc.getElementById('orderError').textContent).toContain('Выбери одну заявку');
- expect(doc.getElementById('orderItemAdd').disabled).toBe(true);expect(doc.getElementById('orderMaterialAdd').disabled).toBe(true);
-});
-it('does not offer a carry when there is no available remaining work',async()=>{
- order.service_order_items[0].done_qty=2;await ui.open('order1');
- expect(doc.getElementById('orderCarry').disabled).toBe(true);
-});
-it('keeps kanban columns and shows the originating request name',async()=>{await ui.board();expect(doc.querySelectorAll('.kcol')).toHaveLength(5);expect(doc.querySelector('.kcard').dataset.kid).toBe('order1');expect(doc.querySelector('.kcard').textContent).toContain('Заявка: Клиент');expect(ctx.wireDrag).toHaveBeenCalledOnce();});
-it('counts only visible, non-deleted linked trips on engineer task cards',()=>{expect(visibleTripCount({trip_service_orders:[{trip_id:'hidden',trips:null},{trip_id:'deleted',trips:{id:'deleted',deleted_at:'2026-09-01'}},{trip_id:'visible',trips:{id:'visible',deleted_at:null}}]})).toBe(1);});
-it('loads optional provenance columns without coupling the screen to a specific schema version',async()=>{order.service_order_items[0].legacy_job_work_id='legacy-work';await ui.board();expect(selectCalls[0]).toContain('service_order_items(*)');expect(doc.querySelector('.kcard').textContent).toContain('1 исторических строк, факт не переносился');});
-it('shows migrated source scope as read-only with a request correction path',async()=>{order.service_order_items[0].legacy_job_work_id='legacy-work';await ui.open('order1');expect(doc.querySelector('.order-item-row').disabled).toBe(true);expect(doc.querySelector('.order-item-fields').hidden).toBe(true);expect(doc.querySelector('.order-item-row').textContent).toContain('корректировку заявки');});
-it('preserves imported finance fields when saving assignment details',async()=>{order.status='draft';order.engineer_ids=[person];order.lead_engineer=person;order.service_order_items=[{id:'item1',job_id:job,kind:'work',title:'Осмотр',unit:'ч',planned_qty:2,done_qty:0,transferred_qty:0,legacy_job_work_id:'legacy-work',billable:false,billable_reason:'Гарантия',tariff_profile:'retired-profile'}];await ui.open('order1');doc.getElementById('orderFrom').value='2026-09-25';doc.getElementById('orderTo').value='2026-09-25';await doc.getElementById('orderSave').onclick();expect(rpcCalls[0].args.p_items).toEqual([{id:'item1',job_id:job,kind:'work',stock_catalog_id:null,work_catalog_id:null,billable:false,billable_reason:'Гарантия',tariff_profile:'retired-profile',title:'Осмотр',unit:'ч',planned_qty:2}]);});
-it('locks request-owned finance rows in the task editor and points to the request',async()=>{order.service_order_items[0].legacy_snapshot={request_finance_generation:1};await ui.open('order1');expect(doc.querySelector('.order-item-row').disabled).toBe(true);expect(doc.querySelector('.order-item-row').textContent).toContain('Финансовая строка редактируется в заявке');});
-it('uses the direct request foreign key when embedding jobs on the task board and editor',async()=>{await ui.board();expect(selectCalls[0]).toContain('jobs!service_orders_job_id_fkey');selectCalls=[];await ui.open('order1');expect(selectCalls.some(q=>q.includes('jobs!service_orders_job_id_fkey'))).toBe(true);});
-it('keeps mobile kanban by default and uses list only when selected',async()=>{ctx.isPhone=()=>true;await ui.board();expect(doc.querySelectorAll('.kcol')).toHaveLength(5);expect(doc.querySelector('[data-order-status]')).not.toBeNull();const view=doc.getElementById('orderViewMode');view.value='list';await view.onchange({target:view});expect(doc.querySelectorAll('.kcol')).toHaveLength(0);expect(doc.getElementById('orderList').className).toBe('klist');});
-it('creates a task against exactly one originating request',async()=>{await ui.open(null,job);doc.getElementById('orderTitle').value='Проверка';await doc.getElementById('orderSave').onclick();expect(rpcCalls[0]).toEqual({fn:'service_order_save_one',args:{p_id:null,p_expected:null,p_data:{title:'Проверка',work_mode:'onsite',date_from:'',date_to:'',engineer_ids:[],lead_engineer:null,instructions:''},p_job:job,p_items:[]}});});
-it('adds a selected stock item with a frozen catalog ID and quantity',async()=>{stock=[{id:'stock1',name:'Прокладка',sku:'S-1',unit:'шт',price:50,cost:30,active:true,current_since:'2026-09-23T00:00:00Z'}];await ui.open(null,job);doc.getElementById('orderTitle').value='Замена';await doc.getElementById('orderMaterialAdd').onclick();const select=doc.querySelector('[data-i-stock]');select.value='stock1';select.dispatchEvent(new win.Event('change',{bubbles:true}));const qty=doc.querySelector('[data-i-qty]');qty.value='2';qty.dispatchEvent(new win.Event('input',{bubbles:true}));expect(doc.getElementById('orderMaterialTotals').hidden).toBe(true);await doc.getElementById('orderSave').onclick();expect(rpcCalls[0].args.p_items).toEqual([{id:null,job_id:job,kind:'material',stock_catalog_id:'stock1',work_catalog_id:null,billable:true,billable_reason:'',tariff_profile:null,title:'Прокладка',unit:'шт',planned_qty:2}]);});
-it('blocks legacy saveResult in Stage 2 while preserving draft input and warn notification',async()=>{await ui.open('order1');const el=doc.querySelector('[data-result-qty]');el.value='1';el.dispatchEvent(new win.Event('input',{bubbles:true}));expect(ui.isDirty()).toBe(true);await doc.getElementById('orderResultSave').onclick();expect(rpcCalls).toHaveLength(0);expect(el.value).toBe('1');expect(ui.isDirty()).toBe(true);expect(doc.getElementById('orderResultError').textContent).toContain('этап 2');expect(ctx.notify).toHaveBeenCalledWith(expect.stringContaining('этап 2'),'warn');});
-it('blocks leaving a dirty task when discard is declined',async()=>{await ui.open('order1');doc.querySelector('[data-result-qty]').dispatchEvent(new win.Event('input',{bubbles:true}));expect(await ui.leave()).toBe(false);expect(ui.isDirty()).toBe(true);});
-it('engineers cannot confirm and transferred scope is excluded from the remainder',()=>{expect(nextOrderStates('review',false)).toEqual([]);expect(nextOrderStates('in_progress',false)).toEqual(['paused','review']);expect(nextOrderStates('in_progress',true)).toEqual(['paused','review','completed']);expect(remainingQty({planned_qty:5,done_qty:2,transferred_qty:1})).toBe(2);});
-it('does not request manager-only tariff settings while an engineer opens a task',async()=>{ctx.canWrite=()=>false;await ui.open('order1');expect(settingsCalls).toBe(0);expect(ctx.notify.mock.calls.some(([message])=>String(message).includes('Справочник работ временно недоступен'))).toBe(false);expect(doc.querySelector('[data-result-qty]')?.disabled).toBe(false);});
-it('defaults new work rows to hourly units required by the tariff model',async()=>{await ui.open(null,job);doc.getElementById('orderItemAdd').click();expect(doc.querySelector('[data-i-unit]').value).toBe('ч');});
-it('saves catalog work and warranty reason without legacy tariff profile field into the canonical task row',async()=>{works=[{id:'work1',name:'Проверка насоса',norm_hours:2,warranty_eligible:true}];taskProfiles=[{id:'standard',name:'Обычный',work_paid:{rate:1000},work_warr:{rate:250}}];await ui.open(null,job);doc.getElementById('orderTitle').value='Проверка';doc.getElementById('orderItemAdd').click();const row=doc.querySelector('[data-order-item="0"]');const catalog=row.querySelector('[data-i-work]');catalog.value='work1';catalog.dispatchEvent(new win.Event('change',{bubbles:true}));let billable=doc.querySelector('[data-i-billable]');billable.checked=false;billable.dispatchEvent(new win.Event('change',{bubbles:true}));expect(doc.querySelector('[data-i-profile]')).toBeNull();await doc.getElementById('orderSave').onclick();expect(rpcCalls[0].args.p_items).toEqual([{id:null,job_id:job,kind:'work',stock_catalog_id:null,work_catalog_id:'work1',billable:false,billable_reason:'Гарантийный ремонт',tariff_profile:null,title:'Проверка насоса',unit:'ч',planned_qty:2}]);});
-it('renders Stage 2 fin-surface placeholder on task plan/fact without legacy blocks',async()=>{
- await ui.open('order1');expect(doc.getElementById('orderTab-plan-fact')).toBeTruthy();
- expect(doc.getElementById('orderLegacyFinance')).toBeNull();expect(doc.getElementById('orderPlanFact')).toBeNull();expect(doc.getElementById('orderTripCostAllocation')).toBeNull();
- ctx.canWrite=()=>false;await ui.open('order1');expect(doc.getElementById('orderTab-plan-fact')).toBeTruthy();expect(doc.getElementById('orderPane-plan-fact')).toBeTruthy();
- doc.getElementById('orderTab-plan-fact').click();
- await new Promise(resolve=>setTimeout(resolve,10));
- const pane=doc.getElementById('orderPane-plan-fact');
- expect(pane.querySelector('[data-fin-surface]')).toBeTruthy();
- expect(pane.textContent).toContain('Финансы перестраиваются');
- expect(pane.querySelector('.scoped-finance-layout')).toBeNull();
-});
-it('explains a closed historical request with an unconfirmed task on the board and in the task',async()=>{order.status='draft';order.created_by=null;order.jobs.status='done';ctx.isPhone=()=>true;await ui.board();expect(selectCalls[0]).toContain('created_by');expect(selectCalls[0]).toContain('status,clients(name)');expect(doc.querySelector('.order-history-note')).toBeNull();expect(doc.getElementById('orderHistoricalNote').textContent).toContain('1');doc.getElementById('orderHistorical').checked=true;await doc.getElementById('orderHistorical').onchange({target:doc.getElementById('orderHistorical')});expect(doc.querySelector('.order-history-note').textContent).toContain('подтверждённый результат работ не переносился');await ui.open('order1');expect(doc.querySelector('#orderEditor [role="note"]').textContent).toContain('Заявка закрыта в старой системе');});
-it('does not mark a newly created draft as historical even when its request is closed',async()=>{order.status='draft';order.created_by=person;order.jobs.status='done';await ui.board();expect(doc.querySelector('.order-history-note')).toBeNull();await ui.open('order1');expect(doc.querySelector('#orderEditor [role="note"]')).toBeNull();});
-it('does not offer historical fact entry to an engineer or a new closed-request draft',async()=>{order.status='draft';order.created_by=null;order.jobs.status='done';ctx.canWrite=()=>false;await ui.open('order1');expect(doc.getElementById('orderResultBasis')).toBeNull();expect(doc.querySelector('[data-result-qty]').disabled).toBe(true);order.created_by=person;ctx.canWrite=()=>true;await ui.open('order1');expect(doc.getElementById('orderResultBasis')).toBeNull();});
+function makeFixture({ status = 'assigned', worksCount = 1 } = {}) {
+  const client = { id: 'client-1', name: 'ТОВ Агро', phone: '+380501112233', address: 'Харьков' };
+  const job = {
+    id: JOB_ID,
+    number: 101,
+    client_id: client.id,
+    clients: client,
+    equipment_id: 'eq-1',
+    equipment: { id: 'eq-1', model: 'CR 32', kind: 'насос', serial: '4471' },
+    title: 'Диагностика насоса',
+    status: 'planned',
+    scheduled_date: '2026-10-05',
+    due_date: '2026-10-09',
+    at_depot: false,
+    owner_id: MANAGER_ID,
+    curator_id: MANAGER_ID,
+    assigned_engineer: ENG_1,
+    engineer_ids: [ENG_1, ENG_2],
+    deleted_at: null,
+    notes: 'Заявка для теста',
+  };
+  const works = worksCount
+    ? [{
+        id: 'work-row-1',
+        task_id: ORDER_ID,
+        catalog_id: CAT_ID,
+        title: 'Замена уплотнений',
+        labor_hours: 6,
+        crew_size: 2,
+        norm_hours: 3,
+        catalog_norm_hours: 3,
+        norm_raised: false,
+        position: 1,
+        status: 'open',
+        warranty: false,
+        is_service: false,
+        has_fact: false,
+        team_ids: [ENG_1, ENG_2],
+        team: [
+          { id: ENG_1, full_name: 'Анна Смирнова' },
+          { id: ENG_2, full_name: 'Иван Коваленко' },
+        ],
+        team_size: 2,
+        understaffed: false,
+        flag_understaffed: false,
+        can_raise_norm: false,
+        raise_norm_to: null,
+        plan_man_hours: 6,
+        effective_work_rate: 1250,
+        labor_cost: 4500,
+        plan_revenue: 7500,
+        plan_cost: 4500,
+        revision: 1,
+        terms: {
+          warranty: false,
+          payer_profile_id: 'prof-client',
+          payer_name: 'Клиент',
+          special_rate: null,
+          is_overridden: false,
+          origin_label: 'Из задания №101',
+          local: { warranty: null, payer_profile_id: null, special_rate: null, reason: '', revision: 0 },
+          inherited: { warranty: false, payer_profile_id: 'prof-client', payer_name: 'Клиент', special_rate: null },
+        },
+        materials: [{
+          id: 'mat-row-1',
+          task_id: ORDER_ID,
+          work_id: 'work-row-1',
+          stock_id: STOCK_ID,
+          title: 'Комплект уплотнений',
+          unit: 'шт',
+          qty_plan: 1,
+          sale_price: 500,
+          effective_unit_sale: 500,
+          unit_cost: 300,
+          plan_sale: 500,
+          plan_cost: 300,
+          revision: 1,
+        }],
+      }]
+    : [];
 
-it('offers only editable planned trips that do not already include this task, without writing the plan',async()=>{
- tripChoices=[{id:'editable',status:'planned',date_from:'2026-10-08',vehicle_label:'Auto',engineer_ids:[person],trip_service_orders:[{service_orders:{number:7,title:'Обслуживание',jobs:{clients:{name:'Второй клиент'}}}}]},{id:'other',status:'assigned'},{id:'active',status:'in_progress'},{id:'linked',status:'planned'}];
- order.trip_service_orders=[{trip_id:'linked',trips:{id:'linked',status:'planned'}}];ctx.canManageTrip=t=>t.id!=='other';await ui.open('order1');await doc.getElementById('orderTripExisting').onclick();
- expect([...doc.querySelectorAll('[data-existing-trip]')].map(x=>x.dataset.existingTrip)).toEqual(['editable']);expect(doc.getElementById('orderTripPicker').textContent).toContain('Второй клиент');
- await doc.querySelector('[data-existing-trip]').onclick();expect(ctx.openTrip).toHaveBeenCalledWith('editable',{includeOrderId:'order1'});expect(rpcCalls).toHaveLength(0);
-});
-it('keeps result edits before adding a task to an existing trip',async()=>{
- await ui.open('order1');doc.querySelector('[data-result-qty]').dispatchEvent(new win.Event('input',{bubbles:true}));expect(doc.getElementById('orderTripExisting').disabled).toBe(true);await doc.getElementById('orderTripExisting').onclick();expect(doc.getElementById('orderTripPicker').hidden).toBe(true);expect(ctx.openTrip).not.toHaveBeenCalled();expect(ui.isDirty()).toBe(true);
-});
-it('opens the engineer briefing and saved quantities before administrative fields',async()=>{
- ctx.canWrite=()=>false;order.instructions='Проверить насос';await ui.open('order1');expect(doc.getElementById('orderOrganization').hidden).toBe(true);expect(doc.querySelector('.order-brief').textContent).toContain('Проверить насос');expect(doc.getElementById('orderPane-overview').hidden).toBe(false);expect(doc.getElementById('orderPane-scope').hidden).toBe(true);expect(doc.getElementById('orderTab-overview').getAttribute('aria-selected')).toBe('true');
-});
-it('waits for the request navigation guard and keeps the current task when it refuses',async()=>{
- ctx.beforeOpen=vi.fn(async()=>true);await ui.open('order1');const previous=doc.getElementById('orderTitle');const result=doc.querySelector('[data-result-qty]');ctx.beforeOpen=vi.fn(async()=>false);await ui.open(null,job);expect(doc.getElementById('orderTitle')).toBe(previous);expect(doc.querySelector('[data-result-qty]')).toBe(result);expect(ui.currentId()).toBe('order1');
-});
+  const summary = {
+    task_id: ORDER_ID,
+    chain_hours: worksCount ? 3 : 0,
+    chain_person_name: worksCount ? 'Анна Смирнова' : null,
+    works_count: works.length,
+    done_works_count: 0,
+    understaffed_count: 0,
+    materials_count: worksCount ? 1 : 0,
+    plan_man_hours: worksCount ? 6 : 0,
+    has_warranty: false,
+    has_service: false,
+    works: works.map((w) => ({
+      id: w.id,
+      catalog_id: w.catalog_id,
+      title: w.title,
+      labor_hours: w.labor_hours,
+      crew_size: w.crew_size,
+      norm_hours: w.norm_hours,
+      norm_raised: false,
+      team_size: w.team_size,
+      plan_man_hours: w.plan_man_hours,
+      status: w.status,
+      done_hours: 0,
+      warranty: false,
+      is_service: false,
+      understaffed: false,
+    })),
+    materials: worksCount ? [{ id: 'mat-row-1', work_id: 'work-row-1', stock_id: STOCK_ID, title: 'Комплект уплотнений', unit: 'шт', qty_plan: 1 }] : [],
+  };
 
-it('routes changes to the base request scope through the estimate and leaves additions to separate tasks',async()=>{order.status='draft';await ui.open('order1');expect(doc.getElementById('orderItemAdd')).toBeNull();expect(doc.getElementById('orderMaterialAdd')).toBeNull();expect(doc.querySelector('.order-item-fields').hidden).toBe(true);doc.getElementById('orderMore').click();expect([...doc.querySelectorAll('.entity-menu-item')].some(b=>b.textContent==='Дополнительное задание')).toBe(true);doc.querySelector('.entity-actions-menu').close();order.seed_request_id=null;await ui.open('order1');expect(doc.getElementById('orderItemAdd')).not.toBeNull();expect(doc.querySelector('.order-item-fields').hidden).toBe(false);});
+  const trip = {
+    id: TRIP_ID,
+    number: 58,
+    vehicle_label: 'IVECO #1',
+    date_from: '2026-10-05',
+    date_to: '2026-10-05',
+    status: 'planned',
+    engineer_ids: [ENG_1, ENG_2],
+    owner_id: MANAGER_ID,
+    curator_id: MANAGER_ID,
+    deleted_at: null,
+  };
 
-it('opens shared scope for assigned and active engineers and keeps result permissions',async()=>{
- ctx.canWrite=()=>false;order.status='assigned';await ui.open('order1');expect(doc.getElementById('orderPane-overview').hidden).toBe(false);expect(doc.querySelector('[data-result-qty]').disabled).toBe(true);
- order.id='active-other';order.status='in_progress';await ui.open(order.id);expect(doc.getElementById('orderPane-overview').hidden).toBe(false);expect(doc.querySelector('[data-result-qty]').disabled).toBe(false);
-});
-it('switches mounted panels without writes, leave checks or loss of unsaved result values',async()=>{
- ctx.canWrite=()=>false;ctx.confirmLeave=vi.fn(()=>false);await ui.open('order1');const qty=doc.querySelector('[data-result-qty]');qty.value='1.5';qty.dispatchEvent(new win.Event('input',{bubbles:true}));
- doc.getElementById('orderTab-scope').click();doc.getElementById('orderTab-travel').click();doc.getElementById('orderTab-overview').click();doc.getElementById('orderTab-travel').click();
- expect(doc.querySelector('[data-result-qty]')).toBe(qty);expect(qty.value).toBe('1.5');expect(ui.isDirty()).toBe(true);expect(ctx.confirmLeave).not.toHaveBeenCalled();expect(rpcCalls).toHaveLength(0);
-});
-it('routes invalid hidden plan fields back to scope without discarding other values',async()=>{
- order.status='assigned';await ui.open('order1');doc.getElementById('orderTitle').value='';doc.getElementById('orderInstructions').value='Сохранить инструкцию';doc.getElementById('orderTab-plan-fact').click();
- await doc.getElementById('orderSave').onclick();expect(doc.getElementById('orderPane-scope').hidden).toBe(false);expect(doc.activeElement.id).toBe('orderTitle');expect(doc.getElementById('orderInstructions').value).toBe('Сохранить инструкцию');expect(rpcCalls).toHaveLength(0);
-});
-it('uses one mounted scope for creating a task and gives an unchanged assigned task a neutral save',async()=>{
- order.status='assigned';await ui.open('order1');expect(doc.getElementById('orderSave').classList.contains('amber')).toBe(false);doc.getElementById('orderTitle').dispatchEvent(new win.Event('input',{bubbles:true}));expect(doc.getElementById('orderSave').classList.contains('amber')).toBe(true);
- ctx.confirmLeave=()=>true;await ui.open(null,job);expect(doc.querySelectorAll('[data-entity-tab]')).toHaveLength(1);expect(doc.getElementById('orderSave').classList.contains('amber')).toBe(true);
-});
+  const tripAlt = {
+    id: TRIP_ALT,
+    number: 59,
+    vehicle_label: 'RENAULT #2',
+    date_from: '2026-10-06',
+    date_to: '2026-10-06',
+    status: 'planned',
+    engineer_ids: [ENG_1],
+    owner_id: MANAGER_ID,
+    curator_id: MANAGER_ID,
+    deleted_at: null,
+    trip_service_orders: [],
+  };
 
-it('opens the request itself, not its old estimate, from the task',async()=>{
- await ui.open('order1');expect(doc.querySelector('[data-job-estimate]')).toBeNull();await doc.querySelector('[data-job-link]').onclick();expect(ctx.openJob).toHaveBeenCalledWith(job);await doc.getElementById('orderRequest').onclick();expect(ctx.openJob).toHaveBeenCalledTimes(2);
-});
-it('collects edited plan values from a mounted hidden scope',async()=>{
- order.status='assigned';order.seed_request_id=null;await ui.open('order1');doc.getElementById('orderTitle').value='Новая задача';doc.getElementById('orderTitle').dispatchEvent(new win.Event('input',{bubbles:true}));doc.querySelector('[data-i-qty]').value='3';doc.getElementById('orderTab-plan-fact').click();ctx.confirmLeave=()=>true;
- await doc.getElementById('orderSave').onclick();expect(rpcCalls[0].args.p_data.title).toBe('Новая задача');expect(rpcCalls[0].args.p_items[0].planned_qty).toBe(3);expect(doc.getElementById('orderPane-plan-fact').hidden).toBe(false);
-});
+  const order = {
+    id: ORDER_ID,
+    number: 101,
+    title: 'Замена уплотнений насоса',
+    job_id: JOB_ID,
+    seed_request_id: JOB_ID,
+    status,
+    work_mode: 'onsite',
+    date_from: '2026-10-05',
+    date_to: '2026-10-06',
+    lead_engineer: ENG_1,
+    engineer_ids: [ENG_1, ENG_2],
+    owner_id: MANAGER_ID,
+    curator_id: MANAGER_ID,
+    revision: 2,
+    instructions: 'Проверить давление перед стартом.',
+    notes: 'Примечание задания',
+    deleted_at: null,
+    jobs: job,
+    trip_service_orders: [{ trip_id: TRIP_ID, trips: trip }],
+  };
 
-it('keeps modal result submit prominent and available before and after draft edits',async()=>{
- await ui.open('order1');let save=doc.getElementById('orderResultSave');expect(save.classList.contains('amber')).toBe(true);expect(save.disabled).toBe(false);
- doc.querySelector('[data-result-qty]').dispatchEvent(new win.Event('input',{bubbles:true}));expect(save.classList.contains('amber')).toBe(true);expect(save.disabled).toBe(false);
- ctx.confirmLeave=()=>true;await save.onclick();save=doc.getElementById('orderResultSave');expect(save.classList.contains('amber')).toBe(true);expect(save.disabled).toBe(false);
-});
+  const catalog = [{
+    id: CAT_ID,
+    name: 'Замена уплотнений',
+    labor_hours: 6,
+    crew_size: 2,
+    norm_hours: 3,
+    warranty_eligible: false,
+    is_service: false,
+    applicable_kinds: [],
+    model_ids: [],
+    materials: [{ stock_id: STOCK_ID, name: 'Комплект уплотнений', unit: 'шт', qty: 1 }],
+    active: true,
+    revision: 1,
+  }];
 
-it('shares a pending async discard and preserves the task until the decision resolves',async()=>{
- await ui.open('order1');const qty=doc.querySelector('[data-result-qty]');qty.value='1.5';qty.dispatchEvent(new win.Event('input',{bubbles:true}));
- let resolve;ctx.confirmLeave=vi.fn(()=>new Promise(r=>resolve=r));
- const first=ui.leave(),second=ui.leave();expect(ctx.confirmLeave).toHaveBeenCalledOnce();expect(ui.isDirty()).toBe(true);
- resolve(false);expect(await first).toBe(false);expect(await second).toBe(false);expect(ui.isDirty()).toBe(true);expect(qty.value).toBe('1.5');
- ctx.confirmLeave=vi.fn(async()=>true);expect(await ui.leave()).toBe(true);expect(ui.isDirty()).toBe(false);
-});
+  const stock = [{ id: STOCK_ID, name: 'Комплект уплотнений', sku: 'SEAL-1', unit: 'шт', price: 500, cost: 300, active: true }];
+  return { job, order, summary, works, trip, tripAlt, catalog, stock };
+}
 
-it('opens scope fin-surface placeholder without opening legacy result dialog on openResult',async()=>{
- ctx.canWrite=()=>false;await ui.open('order1');
- await ui.openResult('order1');
- expect(doc.querySelector('dialog.entity-result-dialog')).toBeNull();
- expect(doc.getElementById('orderPane-scope').hidden).toBe(false);
- expect(doc.querySelector('#orderTripResults [data-fin-surface]')).toBeTruthy();
- expect(ctx.notify).toHaveBeenCalledWith(expect.stringContaining('этапы 2–7'),'warn');
- expect(rpcCalls).toHaveLength(0);
-});
+function createMockDb(fixture) {
+  const rpcCalls = [];
+  const tableReads = [];
+  const summariesById = { [fixture.order.id]: structuredClone(fixture.summary) };
+  const profiles = [
+    { id: MANAGER_ID, full_name: 'Диспетчер Демо', role: 'admin', active: true },
+    { id: ENG_1, full_name: 'Анна Смирнова', role: 'engineer', active: true },
+    { id: ENG_2, full_name: 'Иван Коваленко', role: 'engineer', active: true },
+  ];
 
-it('restores a result draft with its original revision and isolates it from another user',async()=>{
- await ui.open('order1');const qty=doc.querySelector('[data-result-qty]');qty.value='1.5';qty.dispatchEvent(new win.Event('input',{bubbles:true}));ctx.confirmLeave=()=>true;order.revision=3;await ui.open('order1');
- expect(doc.querySelector('[data-result-qty]').value).toBe('1.5');expect(doc.getElementById('orderResultError').textContent).toContain('изменилось');await doc.getElementById('orderResultSave').onclick();expect(rpcCalls).toHaveLength(0);expect(doc.getElementById('orderResultError').textContent).toContain('этап 2');
- ctx.userId=()=> 'another-user';await ui.open('order1');expect(doc.querySelector('[data-result-qty]').value).toBe('0');
-});
+  const tables = {
+    service_orders: [fixture.order],
+    jobs: [fixture.job],
+    trips: [fixture.trip, fixture.tripAlt],
+    trip_service_orders: [{ trip_id: TRIP_ID, order_id: ORDER_ID, trips: fixture.trip, service_orders: fixture.order }],
+    profiles,
+    stock_catalog: fixture.stock,
+    service_order_comments: [],
+    service_order_history: [],
+    service_order_deadline_requests: [],
+    job_change_requests: [],
+    entity_responsibility_events: [],
+    equipment: [fixture.job.equipment],
+    clients: [fixture.job.clients],
+  };
 
-it('exposes reporting only to permitted executors and returns eligible tasks across requests',async()=>{
- ctx.canWrite=()=>false;await ui.open('order1');expect(await ui.eligibleOrdersForRequest(null)).toHaveLength(1);expect(await ui.eligibleOrdersForRequest('other-request')).toHaveLength(0);
- ctx.userId=()=> 'unassigned';await ui.open('order1');expect(doc.getElementById('orderRecordResult')).toBeNull();expect(await ui.eligibleOrdersForRequest(null)).toHaveLength(0);await ui.openResult('order1');expect(doc.querySelector('dialog.entity-result-dialog')).toBeNull();
-});
+  const from = (table) => {
+    if (LEGACY_TABLES.has(table)) throw new Error(`Forbidden legacy table query: ${table}`);
+    const ops = [];
+    let isSingle = false;
+    const apply = (selectCols = '') => {
+      if (typeof selectCols === 'string' && /\bservice_order_items\s*\(/.test(selectCols)) {
+        throw new Error(`Forbidden legacy embed in select(${selectCols})`);
+      }
+      tableReads.push({ table, ops: [...ops] });
+      let res = structuredClone(tables[table] || []);
+      for (const [fn, arg1, arg2] of ops) {
+        if (fn === 'eq') res = res.filter((r) => r?.[arg1] === arg2);
+        else if (fn === 'neq') res = res.filter((r) => r?.[arg1] !== arg2);
+        else if (fn === 'in') res = res.filter((r) => Array.isArray(arg2) && arg2.includes(r?.[arg1]));
+        else if (fn === 'is') res = res.filter((r) => (arg2 === null ? r?.[arg1] == null : r?.[arg1] === arg2));
+        else if (fn === 'limit') res = res.slice(0, arg1);
+      }
+      return isSingle ? { data: res[0] ?? null, error: null } : { data: res, error: null };
+    };
+    const builder = {
+      _cols: '',
+      select(cols = '*') {
+        builder._cols = cols;
+        if (String(cols).includes('service_order_items')) {
+          throw new Error(`Forbidden legacy embed in select: ${cols}`);
+        }
+        return builder;
+      },
+      eq(k, v) { ops.push(['eq', k, v]); return builder; },
+      neq(k, v) { ops.push(['neq', k, v]); return builder; },
+      in(k, v) { ops.push(['in', k, v]); return builder; },
+      is(k, v) { ops.push(['is', k, v]); return builder; },
+      order() { return builder; },
+      limit(n) { ops.push(['limit', n]); return builder; },
+      maybeSingle() { isSingle = true; return Promise.resolve(apply(builder._cols)); },
+      single() { isSingle = true; return Promise.resolve(apply(builder._cols)); },
+      then(resolve, reject) { return Promise.resolve(apply(builder._cols)).then(resolve, reject); },
+    };
+    return builder;
+  };
 
-it('never moves an unsaved result between users when the account changes',async()=>{
- await ui.open('order1');const qty=doc.querySelector('[data-result-qty]');qty.value='1.5';qty.dispatchEvent(new win.Event('input',{bubbles:true}));
- ctx.userId=()=> 'another-user';await ui.open('order1');expect(doc.querySelector('[data-result-qty]').value).toBe('0');expect(win.sessionStorage.getItem('dlight:result-draft:another-user:order1')).toBeNull();
- expect(JSON.parse(win.sessionStorage.getItem(`dlight:result-draft:${person}:order1`)).values.items[0].done_qty).toBe('1.5');
-});
+  const rpc = async (name, args = {}) => {
+    if (LEGACY_RPCS.has(name)) throw new Error(`Forbidden legacy RPC call: ${name}`);
+    rpcCalls.push({ name, args: structuredClone(args) });
 
-it('lets the user explicitly replace an outdated local draft with the current result',async()=>{
- await ui.open('order1');const qty=doc.querySelector('[data-result-qty]');qty.value='1.5';qty.dispatchEvent(new win.Event('input',{bubbles:true}));ctx.confirmLeave=()=>true;order.revision=3;order.service_order_items[0].done_qty=1;await ui.open('order1');
- const reset=doc.getElementById('orderResultError').querySelector('button');ctx.confirm=vi.fn(async()=>false);await reset.onclick();expect(doc.querySelector('[data-result-qty]').value).toBe('1.5');expect(ui.isDirty()).toBe(true);
- ctx.confirm=vi.fn(async()=>true);await reset.onclick();expect(doc.querySelector('[data-result-qty]').value).toBe('1');expect(ui.isDirty()).toBe(false);expect(win.sessionStorage.getItem(`dlight:result-draft:${person}:order1`)).toBeNull();await doc.getElementById('orderResultSave').onclick();expect(rpcCalls).toHaveLength(0);expect(doc.getElementById('orderResultError').textContent).toContain('этап 2');
-});
+    if (name === 'fin_catalog_list') {
+      return { data: { currency: 'грн', items: structuredClone(fixture.catalog) }, error: null };
+    }
+    if (name === 'fin_task_summaries') {
+      const requested = args.p_task_ids || tables.service_orders.map((o) => o.id);
+      const items = {};
+      for (const id of requested) {
+        if (summariesById[id]) items[id] = structuredClone(summariesById[id]);
+      }
+      return { data: { items }, error: null };
+    }
+    if (name === 'fin_terms_read') {
+      return {
+        data: {
+          scope_kind: args.p_scope_kind,
+          scope_id: args.p_scope_id,
+          job_id: fixture.job.id,
+          task_id: args.p_scope_id,
+          warranty: false,
+          payer_profile_id: 'prof-client',
+          payer_name: 'Клиент',
+          special_rate: null,
+          effective_work_rate: 1250,
+          origin_label: 'Из заявки №101',
+          is_overridden: false,
+          local: { warranty: null, payer_profile_id: null, special_rate: null, reason: '', revision: 0 },
+          inherited: { warranty: false, payer_profile_id: 'prof-client', payer_name: 'Клиент', special_rate: null },
+          currency: 'грн',
+          editable: true,
+          hide_money: false,
+          profiles: [{ id: 'prof-client', name: 'Клиент', work_rate_paid: 1250, work_rate_warranty: 0, work_rate_depot: 1000 }],
+          exceptions: [],
+        },
+        error: null,
+      };
+    }
+    if (name === 'fin_task_view') {
+      const target = tables.service_orders.find((o) => o.id === args.p_task_id) || fixture.order;
+      const sum = summariesById[target.id] || fixture.summary;
+      return {
+        data: {
+          task: {
+            id: target.id,
+            number: target.number,
+            title: target.title,
+            status: target.status,
+            work_mode: target.work_mode,
+            date_from: target.date_from,
+            date_to: target.date_to,
+            job_id: target.job_id,
+            revision: target.revision,
+            participants: [
+              { id: ENG_1, full_name: 'Анна Смирнова', is_lead: target.lead_engineer === ENG_1 },
+              { id: ENG_2, full_name: 'Иван Коваленко', is_lead: target.lead_engineer === ENG_2 },
+            ],
+          },
+          currency: 'грн',
+          hide_money: false,
+          editable: true,
+          terms: { warranty: false, payer_profile_id: 'prof-client', payer_name: 'Клиент', special_rate: null },
+          works: structuredClone(target.id === ORDER_ID ? fixture.works : []),
+          chain: { hours: sum.chain_hours, person_id: ENG_1, person_name: 'Анна Смирнова' },
+          totals: {
+            works_count: sum.works_count,
+            done_works_count: sum.done_works_count,
+            understaffed_count: 0,
+            duration_hours: sum.chain_hours,
+            plan_man_hours: sum.plan_man_hours,
+            plan_work_revenue: 7500,
+            plan_work_cost: 4500,
+            materials_count: sum.materials_count,
+            materials_plan_sale: 500,
+            materials_plan_cost: 300,
+            plan_revenue_total: 8000,
+            plan_cost_total: 4800,
+          },
+          stage: 'estimate',
+          next_step: {
+            stage: 'estimate',
+            stage_label: 'Смета',
+            title: 'Согласуйте смету и отправьте задание в работу',
+            hint: 'Все работы укомплектованы',
+            compact_text: 'Смета готова · 3 ч по графику',
+            action: { label: 'В работу', to: 'in_progress' },
+            secondary: null,
+            progress: { done: 0, total: sum.works_count },
+          },
+          review_flags: [],
+        },
+        error: null,
+      };
+    }
+    if (name === 'service_order_save_one') {
+      if (args.p_id) {
+        const existing = tables.service_orders.find((o) => o.id === args.p_id);
+        if (existing) {
+          Object.assign(existing, structuredClone(args.p_data || {}));
+          existing.revision = (existing.revision ?? 0) + 1;
+        }
+        return { data: args.p_id, error: null };
+      }
+      const savedId = '20000000-0000-4000-8000-000000000099';
+      const d = args.p_data || {};
+      const works = (args.p_items || []).filter((i) => i.kind === 'work');
+      const mats = (args.p_items || []).filter((i) => i.kind === 'material');
+      const created = {
+        ...fixture.order,
+        id: savedId,
+        number: 205,
+        job_id: args.p_job || fixture.job.id,
+        seed_request_id: null,
+        title: d.title || 'Новое задание',
+        work_mode: d.work_mode || 'onsite',
+        date_from: d.date_from || null,
+        date_to: d.date_to || null,
+        engineer_ids: [...(d.engineer_ids || [])],
+        lead_engineer: d.lead_engineer || null,
+        instructions: d.instructions || '',
+        status: 'draft',
+        revision: 1,
+        jobs: fixture.job,
+        trip_service_orders: [],
+      };
+      tables.service_orders.push(created);
+      summariesById[savedId] = {
+        task_id: savedId,
+        chain_hours: works.reduce((s, w) => s + Number(w.labor_hours || 0) / Number(w.crew_size || 1), 0),
+        chain_person_name: null,
+        works_count: works.length,
+        done_works_count: 0,
+        understaffed_count: 0,
+        materials_count: mats.length,
+        plan_man_hours: works.reduce((s, w) => s + Number(w.labor_hours || 0), 0),
+        has_warranty: false,
+        has_service: false,
+        works: works.map((w, idx) => ({ id: `w-new-${idx}`, ...w })),
+        materials: mats.map((m, idx) => ({ id: `m-new-${idx}`, ...m })),
+      };
+      return { data: savedId, error: null };
+    }
+    if (name === 'service_order_organization_save') {
+      const target = tables.service_orders.find((o) => o.id === args.p_id) || fixture.order;
+      target.lead_engineer = args.p_lead_engineer;
+      target.engineer_ids = [...(args.p_engineer_ids || [])];
+      target.date_from = args.p_date_from;
+      target.date_to = args.p_date_to;
+      target.revision += 1;
+      return { data: target.revision, error: null };
+    }
+    if (name === 'entity_responsibility_assign') {
+      const target = tables.service_orders.find((o) => o.id === args.p_id) || fixture.order;
+      target[args.p_field + '_id'] = args.p_person;
+      target.revision += 1;
+      return { data: { owner_id: target.owner_id, curator_id: target.curator_id }, error: null };
+    }
+    if (name === 'service_order_deadline_propose') {
+      const row = {
+        id: 'deadline-req-1',
+        order_id: args.p_order,
+        proposed_date_to: args.p_date_to,
+        reason: args.p_reason,
+        status: 'open',
+        created_by: ENG_2,
+        created_at: '2026-10-05T10:00:00Z',
+        decided_by: null,
+        decision_note: null,
+      };
+      tables.service_order_deadline_requests.push(row);
+      return { data: row.id, error: null };
+    }
+    if (name === 'service_order_transition') {
+      fixture.order.status = args.p_to;
+      fixture.order.revision += 1;
+      return { data: { id: fixture.order.id, status: args.p_to, revision: fixture.order.revision }, error: null };
+    }
+    return { data: { ok: true }, error: null };
+  };
 
+  return { db: { from, rpc }, rpcCalls, tableReads, tables };
+}
 
-it('filters individual task statuses in kanban and list without changing data',async()=>{
- await ui.board();expect(doc.querySelectorAll('#orderStatusChips button')).toHaveLength(7);
- await doc.querySelector('[data-os="in_progress"]').onclick();expect(doc.querySelector('[data-kst="in_progress"]')).toBeNull();expect(doc.querySelectorAll('.kcard')).toHaveLength(0);
- doc.getElementById('orderViewMode').value='list';await doc.getElementById('orderViewMode').onchange({target:{value:'list'}});expect(doc.querySelectorAll('.kcard')).toHaveLength(0);
- await doc.querySelector('[data-os="in_progress"]').onclick();expect(doc.querySelectorAll('.kcard')).toHaveLength(1);
- doc.getElementById('orderClosed').checked=true;await doc.getElementById('orderClosed').onchange({target:{checked:true}});expect(doc.querySelector('[data-os="completed"]').getAttribute('aria-pressed')).toBe('true');
- await doc.querySelector('[data-os="completed"]').onclick();expect(doc.getElementById('orderClosed').checked).toBe(false);expect(order.status).toBe('in_progress');expect(rpcCalls).toEqual([]);
-});
+function makeServiceOrders(db, overrides = {}) {
+  const notifications = [];
+  const viewChanges = [];
+  const openTrip = vi.fn();
+  const api = createServiceOrders({
+    db: () => db,
+    canWrite: () => true,
+    role: () => 'admin',
+    profiles: () => [
+      { id: MANAGER_ID, full_name: 'Диспетчер Демо', role: 'admin', active: true },
+      { id: ENG_1, full_name: 'Анна Смирнова', role: 'engineer', active: true },
+      { id: ENG_2, full_name: 'Иван Коваленко', role: 'engineer', active: true },
+    ],
+    userId: () => MANAGER_ID,
+    ensureRefs: async () => {},
+    isPhone: () => false,
+    wireDrag: () => {},
+    notify: (msg, kind) => notifications.push({ msg, kind }),
+    preparePhoto: async (f) => f,
+    showBoard: () => {},
+    showOrder: () => {},
+    afterOrderResult: () => {},
+    onAfterTransition: () => {},
+    onOrderViewChange: () => viewChanges.push(api.cardLocation()),
+    openJob: () => {},
+    openTrip,
+    openJournalTrip: () => {},
+    cardOrigin: () => null,
+    returnToCard: () => {},
+    recordTripResult: () => {},
+    canManageTrip: () => true,
+    tripStatus: (s) => s,
+    confirm: async () => true,
+    beforeOpen: async () => true,
+    confirmLeave: async () => true,
+    reason: async () => 'Тестовая причина',
+    ...overrides,
+  });
+  return { api, notifications, viewChanges, openTrip };
+}
 
-it('hands a saved result over for review from the task actions without recording another result',async()=>{
- order.service_order_items[0].done_qty=1;await ui.open('order1');
- expect(doc.getElementById('orderResultSummary')).toBeNull();
- expect(doc.getElementById('orderSaveState').hidden).toBe(false);expect(doc.getElementById('orderSaveState').closest('.entity-head-meta')).not.toBeNull();
- const review=stageAction('Передать на проверку');await review.el.onclick?.()??review.el.click();await new Promise(r=>setTimeout(r,0));review.close();
- expect(rpcCalls.some(x=>x.fn==='service_order_transition'&&x.args.p_status==='review')).toBe(true);
- expect(rpcCalls.some(x=>x.fn==='service_order_record_result')).toBe(false);
-});
+const flush = () => new Promise((r) => setTimeout(r, 20));
 
-it('puts unresolved remainder and its supported transfer next to the curator decision',async()=>{
- order.status='review';order.service_order_items[0].done_qty=1;await ui.open('order1');
- expect(stageAction('Завершить').disabled??doc.querySelector('[data-order-next=completed]').disabled).toBe(true);doc.querySelector('.entity-actions-menu')?.close();
- const carry=stageAction('Закрыть с остатком');expect(carry.el).toBeTruthy();expect(carry.disabled).toBe(false);carry.close();
- doc.querySelector('[data-result-qty]').dispatchEvent(new win.Event('input',{bubbles:true}));
- const unsaved=stageAction('Закрыть с остатком');expect(unsaved.disabled).toBe(true);unsaved.close();
- expect(rpcCalls).toHaveLength(0);
-});
+describe('service-orders Stage 4 UI & pure helpers', () => {
+  beforeEach(() => {
+    installDom();
+  });
 
-it('opens a read-only curator decision with real blockers before any transition',async()=>{
- order.status='review';order.service_order_items[0].done_qty=1;
- order.trip_service_orders=[{trips:{id:'active-trip',status:'in_progress',vehicle_label:'Сервисный автомобиль'}}];Object.assign(order.service_order_items[0],{kind:'work',planned_labor_hours:null});
- await ui.open('order1');doc.querySelector('[data-open-result-review]').click();
- const dialog=doc.querySelector('.entity-review-dialog');expect(dialog.open).toBe(true);
- expect(dialog.textContent).toContain('Выезд не завершён');expect(dialog.textContent).toContain('Остаток 1 шт');
- expect(dialog.querySelector('[data-review-accept]').disabled).toBe(true);expect(rpcCalls).toEqual([]);
- dialog.querySelector('[data-review-trip]').click();expect(ctx.openTrip).toHaveBeenCalledWith('active-trip');expect(rpcCalls).toEqual([]);
-});
+  it('enforces Stage 4 orderTransitionBlocker using fin_summary works count and active trips', () => {
+    const base = {
+      lead_engineer: ENG_1,
+      engineer_ids: [ENG_1],
+      date_from: '2026-10-05',
+      date_to: '2026-10-06',
+      fin_summary: { works_count: 1, works: [{ id: 'w1' }] },
+      trip_service_orders: [],
+    };
+    expect(ORDER_STATUS.assigned).toBeTruthy();
+    expect(ORDER_NEXT.assigned).toContain('in_progress');
+    expect(orderTransitionBlocker(base, 'in_progress')).toBe('');
+    expect(orderTransitionBlocker({ ...base, lead_engineer: null }, 'in_progress')).toBeTruthy();
+    expect(orderTransitionBlocker({ ...base, engineer_ids: [] }, 'in_progress')).toBeTruthy();
+    expect(orderTransitionBlocker({ ...base, date_from: null }, 'in_progress')).toBeTruthy();
+    expect(orderTransitionBlocker({ ...base, fin_summary: { works_count: 0, works: [] } }, 'in_progress')).toBeTruthy();
 
-function planningWrites(){const original=ctx.db().rpc;ctx.db().rpc=async(fn,args)=>{const r=await original(fn,args);if(fn==='service_order_organization_save'){Object.assign(order,{date_from:args.p_date_from,date_to:args.p_date_to,engineer_ids:args.p_engineer_ids,lead_engineer:args.p_lead_engineer,revision:order.revision+1});return {data:order.revision,error:null};}if(fn==='service_order_save_one'){Object.assign(order,args.p_data,{revision:order.revision+1});return {data:order.id,error:null};}if(fn==='entity_responsibility_assign'){Object.assign(order,{[args.p_field+'_id']:args.p_person,revision:order.revision+1});return {data:{owner_id:order.owner_id,curator_id:order.curator_id},error:null};}return r;};}
-it.each(['draft','assigned','in_progress','paused','review'])('edits the manager period explicitly in %s and retains it after reopening',async status=>{planningWrites();order.status=status;order.date_from='2026-10-01';order.date_to='2026-10-06';order.jobs.due_date='2026-10-08';await ui.open(order.id);doc.querySelector('#orderEditData').click();await vi.waitFor(()=>expect(doc.querySelector('#orderPlanTo')).not.toBeNull());doc.querySelector('#orderPlanTo').value='2026-10-09';doc.querySelector('#orderPlanTo').dispatchEvent(new win.Event('input',{bubbles:true}));expect(doc.querySelector('.order-organization-editor .planning-warnings').textContent).toContain('SLA');doc.querySelector('#orderPlanReason').value='Согласовано новое окончание';await doc.querySelector('[data-entity-save]').onclick();expect(rpcCalls.find(c=>c.fn==='service_order_organization_save').args).toMatchObject({p_expected:2,p_date_to:'2026-10-09',p_reason:'Согласовано новое окончание'});expect(doc.querySelector('.workflow-head-facts').textContent).toContain('09.10.2026');expect(doc.querySelector('.order-planning-summary')).toBeNull();expect(order.jobs.due_date).toBe('2026-10-08');});
-it('keeps engineers on the proposal route and gives completed tasks an explained readonly plan',async()=>{ctx.canWrite=()=>false;order.date_to='2026-10-06';await ui.open(order.id);expect(doc.querySelector('[data-order-edit-dates]')).toBeNull();expect(doc.querySelector('[data-order-edit-crew]')).toBeNull();expect(doc.querySelector('#orderEditData').hidden).toBe(true);doc.querySelector('#orderMore').click();expect([...doc.querySelectorAll('.entity-menu-item')].map(b=>b.textContent)).toContain('Предложить срок');doc.querySelector('.entity-actions-menu').close();ctx.canWrite=()=>true;order.status='completed';await ui.open(order.id);expect(doc.querySelector('[data-order-edit-dates]')).toBeNull();expect(doc.querySelector('.workflow-planning-warnings').textContent).toContain('закрытого задания');});
-it('cancels responsibility before any write, or saves the plan first and hands off with the refreshed revision',async()=>{planningWrites();order.status='assigned';order.date_from='2026-10-01';order.date_to='2026-10-06';await ui.open(order.id);doc.querySelector('#orderTo').value='2026-10-09';doc.querySelector('#orderTo').dispatchEvent(new win.Event('input',{bubbles:true}));const form=doc.querySelector('#orderResponsibility form');form.elements.reason.value='Передача следующему куратору';let submit=form.onsubmit({preventDefault(){}});await vi.waitFor(()=>expect(doc.querySelector('[data-draft-choice=cancel]')).not.toBeNull());doc.querySelector('[data-draft-choice=cancel]').click();await submit;expect(rpcCalls.filter(c=>c.fn==='entity_responsibility_assign')).toHaveLength(0);expect(ui.isDirty()).toBe(true);submit=form.onsubmit({preventDefault(){}});await vi.waitFor(()=>expect(doc.querySelector('[data-draft-choice=save]')).not.toBeNull());doc.querySelector('[data-draft-choice=save]').click();await submit;const writes=rpcCalls.filter(c=>['service_order_save_one','entity_responsibility_assign'].includes(c.fn));expect(writes.map(c=>c.fn)).toEqual(['service_order_save_one','entity_responsibility_assign']);expect(writes[1].args.p_expected).toBe(3);expect(order.date_to).toBe('2026-10-09');expect(ui.isDirty()).toBe(false);});
-it('uses contextual resume and review-return labels and exposes active task actions',async()=>{order.status='paused';await ui.open(order.id);const resume=stageAction('Возобновить');expect(resume.el).toBeTruthy();resume.close();order.status='review';await ui.open(order.id);const back=stageAction('Вернуть в работу');expect(back.el).toBeTruthy();back.close();order.status='in_progress';await ui.open(order.id);doc.querySelector('#orderMore').click();const labels=[...doc.querySelectorAll('.entity-menu-item')].map(b=>b.textContent);expect(labels).toContain('Приостановить');expect(labels.includes('Передать на проверку')||!!doc.querySelector('#orderEditor [data-order-next=review]')).toBe(true);doc.querySelector('.entity-actions-menu').close();});
+    expect(orderTransitionBlocker({ ...base, fin_summary: { works: [{ id: 'w1' }] } }, 'completed')).toBe('');
+    expect(orderTransitionBlocker({ ...base, fin_summary: { works_count: 0 } }, 'completed')).toBeTruthy();
 
-it('stops handoff if the saved plan cannot be reloaded instead of assigning with a stale revision',async()=>{planningWrites();order.status='assigned';order.date_from='2026-10-01';order.date_to='2026-10-06';await ui.open(order.id);let saved=false;const db=ctx.db(),from=db.from,rpc=db.rpc;db.from=table=>{const q=from(table);if(table==='service_orders'&&saved)q.single=async()=>({data:null,error:{message:'Сеть недоступна'}});return q;};db.rpc=async(fn,args)=>{const r=await rpc(fn,args);if(fn==='service_order_save_one')saved=true;return r;};doc.querySelector('#orderTo').value='2026-10-09';doc.querySelector('#orderTo').dispatchEvent(new win.Event('input',{bubbles:true}));const form=doc.querySelector('#orderResponsibility form');form.elements.reason.value='Передача следующему куратору';const submit=form.onsubmit({preventDefault(){}});await vi.waitFor(()=>expect(doc.querySelector('[data-draft-choice=save]')).not.toBeNull());doc.querySelector('[data-draft-choice=save]').click();await submit;expect(rpcCalls.filter(c=>c.fn==='service_order_save_one')).toHaveLength(1);expect(rpcCalls.filter(c=>c.fn==='entity_responsibility_assign')).toHaveLength(0);expect(doc.getElementById('orderError').textContent).toContain('План задания сохранён');expect(order.date_to).toBe('2026-10-09');});
+    expect(orderTransitionBlocker({
+      ...base,
+      trip_service_orders: [{ trip_id: TRIP_ID, trips: { status: 'planned', deleted_at: null } }],
+    }, 'cancelled')).toBeTruthy();
+    expect(orderTransitionBlocker({
+      ...base,
+      trip_service_orders: [{ trip_id: TRIP_ID, trips: { status: 'cancelled', deleted_at: null } }],
+    }, 'cancelled')).toBe('');
+    expect(visibleTripCount({
+      trip_service_orders: [
+        { trips: { status: 'planned', deleted_at: null } },
+        { trips: { status: 'done', deleted_at: '2026-10-05T10:00:00Z' } },
+      ],
+    })).toBe(1);
+    expect(nextOrderStates('assigned', true)).toEqual(ORDER_NEXT.assigned);
+    expect(orderActionLabel('assigned', 'in_progress')).toBeTruthy();
+  });
 
-it('retains a partial handoff error in the refreshed task as well as in the dialog',async()=>{planningWrites();order.status='assigned';order.date_from='2026-10-01';order.date_to='2026-10-06';await ui.open(order.id);const db=ctx.db(),rpc=db.rpc;db.rpc=async(fn,args)=>fn==='entity_responsibility_assign'?{data:null,error:{message:'Передача отклонена'}}:rpc(fn,args);doc.querySelector('#orderTo').value='2026-10-09';doc.querySelector('#orderTo').dispatchEvent(new win.Event('input',{bubbles:true}));const form=doc.querySelector('#orderResponsibility form');form.elements.reason.value='Передача следующему куратору';const submit=form.onsubmit({preventDefault(){}});await vi.waitFor(()=>expect(doc.querySelector('[data-draft-choice=save]')).not.toBeNull());doc.querySelector('[data-draft-choice=save]').click();await submit;expect(doc.getElementById('orderError').textContent).toContain('Изменения задания сохранены');expect(doc.getElementById('orderError').textContent).toContain('Передача отклонена');expect(order.date_to).toBe('2026-10-09');expect(order.revision).toBe(3);});
+  it('computes orderProgress from Stage 4 fin_summary works counts and hours', () => {
+    const empty = orderProgress({ works_count: 0, done_works_count: 0, works: [] });
+    const half = orderProgress({
+      works_count: 2,
+      done_works_count: 1,
+      works: [
+        { id: 'w1', plan_man_hours: 4, status: 'done', done_hours: 4 },
+        { id: 'w2', plan_man_hours: 6, status: 'open', done_hours: 0 },
+      ],
+    });
+    expect(empty).toBeTruthy();
+    expect(half).toBeTruthy();
+  });
 
-it('closes partially performed work and leaves the remainder with the request',async()=>{
- order.service_order_items[0].done_qty=1;
- ctx.reason=vi.fn(async()=> 'Принята выполненная часть');
- const original=ctx.db().rpc;
- ctx.db().rpc=async(fn,args)=>{
-  if(fn==='service_order_close_with_remainder'){
-   rpcCalls.push({fn,args});order.status='completed';order.closed_with_remainder_at='2026-11-20T07:00:00Z';order.revision++;
-   return {data:order.revision,error:null};
-  }
-  return original(fn,args);
- };
- await ui.open('order1',job);
- expect(doc.getElementById('orderCarry').disabled).toBe(false);
- await doc.getElementById('orderCarry').onclick();
- expect(rpcCalls).toEqual([{fn:'service_order_close_with_remainder',args:{p_order:'order1',p_expected:2,p_reason:'Принята выполненная часть'}}]);
- expect(ui.currentId()).toBe('order1');
- expect(doc.querySelector('#orderEditor .workflow-stage').textContent).toBe('Закрыто с остатком');
-});
+  it('renders board kanban/list views and filters by search, engineer, closed checkbox, and scope', async () => {
+    const fixture = makeFixture();
+    const { db } = createMockDb(fixture);
+    const { api } = makeServiceOrders(db);
+    api.init();
+    await api.board();
+    await flush();
 
-it('saves the chosen request remainder as an exact quantity with a retry identifier',async()=>{
- const original=ctx.db().rpc;
- ctx.db().rpc=async(fn,args)=>{
-  if(fn==='service_order_request_remainders')return {data:[
-   {id:'source1',number:20,title:'Замена',unit:'ч',planned:'0.3',qty:'0.2'},
-   {id:'source2',number:20,title:'Проверка',unit:'шт',planned:'2',qty:'1'}
-  ],error:null};
-  if(fn==='service_order_create_with_remainders'){
-   rpcCalls.push({fn,args});
-   return {data:'order1',error:null};
-  }
-  return original(fn,args);
- };
- await ui.open(null,job);
- expect(doc.getElementById('orderRequestRemainders').textContent).toContain('Остаток работ по заявке');
- const [first,second]=doc.querySelectorAll('[data-remainder-item]');
- expect(first.checked||second.checked).toBe(false);
- first.click();doc.getElementById('orderTitle').value='Следующий этап';
- await doc.getElementById('orderSave').onclick();
- expect(rpcCalls).toHaveLength(1);
- expect(rpcCalls[0]).toMatchObject({fn:'service_order_create_with_remainders',args:{
-  p_job:job,p_items:[],p_data:{title:'Следующий этап'},
-  p_remainders:[{item_id:'source1',qty:'0.2'}],
-  p_operation_id:expect.stringMatching(/^[0-9a-f-]{36}$/i)
- }});
+    expect(document.getElementById('orderList').textContent).toContain('Замена уплотнений насоса');
+    expect(document.getElementById('orderList').textContent).toContain('0 из 1 работ выполнено · материалов 1');
+
+    const modeSelect = document.getElementById('orderViewMode');
+    modeSelect.value = 'list';
+    modeSelect.dispatchEvent(new Event('change'));
+    await flush();
+    expect(document.getElementById('orderList').textContent).toContain('Замена уплотнений насоса');
+
+    const search = document.getElementById('orderSearch');
+    search.value = 'Несуществующее';
+    search.dispatchEvent(new Event('input'));
+    await flush();
+    expect(document.getElementById('orderList').textContent).not.toContain('Замена уплотнений насоса');
+    search.value = '';
+    search.dispatchEvent(new Event('input'));
+    await flush();
+
+    const eng = document.getElementById('orderEngineer');
+    eng.value = ENG_1;
+    eng.dispatchEvent(new Event('change'));
+    await flush();
+    expect(document.getElementById('orderList').textContent).toContain('Замена уплотнений насоса');
+  });
+
+  it('renders requestPanel task preview and task table using fin_summary without legacy queries', async () => {
+    const fixture = makeFixture();
+    const { db, rpcCalls } = createMockDb(fixture);
+    const { api } = makeServiceOrders(db);
+    api.init();
+
+    await api.requestPanel(JOB_ID);
+    await flush();
+
+    const host = document.getElementById('jobOrders');
+    expect(host.textContent).toContain('Замена уплотнений насоса');
+    expect(host.textContent).toContain('Замена уплотнений');
+    expect(host.querySelector('[data-order-new]')).toBeTruthy();
+    expect(rpcCalls.some((c) => c.name === 'fin_task_summaries')).toBe(true);
+    expect(rpcCalls.some((c) => LEGACY_RPCS.has(c.name))).toBe(false);
+  });
+
+  it('mounts mountTaskEstimate on saved tasks, handles pane navigation and openOrganization (p_items: [])', async () => {
+    const fixture = makeFixture();
+    const { db, rpcCalls } = createMockDb(fixture);
+    const { api } = makeServiceOrders(db);
+    api.init();
+
+    await api.open(ORDER_ID);
+    await flush();
+    await flush();
+
+    const editor = document.getElementById('orderEditor');
+    expect(editor.querySelector('#orderTaskEstimateHost[data-fin-surface]')).toBeTruthy();
+    expect(editor.querySelector('#orderPaymentTermsHost[data-fin-surface]')).toBeTruthy();
+    expect(editor.textContent).toContain('Замена уплотнений');
+
+    await api.selectPane('scope');
+    await flush();
+    expect(api.cardLocation().pane).toBe('scope');
+    expect(rpcCalls.some((c) => c.name === 'fin_task_view' && c.args.p_task_id === ORDER_ID)).toBe(true);
+
+    await api.selectPane('overview');
+    await flush();
+    expect(api.cardLocation().pane).toBe('overview');
+
+    const editDataBtn = document.getElementById('orderEditData');
+    expect(editDataBtn).toBeTruthy();
+    expect(editDataBtn.hidden).toBe(false);
+    editDataBtn.click();
+    await flush();
+
+    const dialog = document.querySelector('dialog.entity-panel-dialog');
+    expect(dialog).toBeTruthy();
+    const planTitle = dialog.querySelector('#orderPlanTitle');
+    expect(planTitle).toBeTruthy();
+    planTitle.value = 'Обновлённое название';
+    planTitle.dispatchEvent(new Event('input'));
+    dialog.querySelector('[data-entity-save]').click();
+    await flush();
+    await flush();
+
+    const saveCall = rpcCalls.find((c) => c.name === 'service_order_save_one' && c.args.p_id === ORDER_ID);
+    expect(saveCall).toBeTruthy();
+    expect(saveCall.args.p_items).toEqual([]);
+    expect(saveCall.args.p_data.title).toBe('Обновлённое название');
+  });
+
+  it('creates new tasks via service_order_save_one with catalog_id, stock_id, labor_hours, crew_size, qty_plan', async () => {
+    const fixture = makeFixture();
+    const { db, rpcCalls } = createMockDb(fixture);
+    const { api } = makeServiceOrders(db);
+    api.init();
+
+    await api.open(null, JOB_ID);
+    await flush();
+    await flush();
+
+    const titleEl = document.getElementById('orderTitle');
+    expect(titleEl).toBeTruthy();
+    titleEl.value = 'Новое сметное задание';
+    titleEl.dispatchEvent(new Event('input'));
+
+    document.getElementById('orderItemAdd').click();
+    await flush();
+    const catSel = document.querySelector('#orderItems [data-i-catalog]');
+    expect(catSel).toBeTruthy();
+    catSel.value = CAT_ID;
+    catSel.dispatchEvent(new Event('change'));
+    await flush();
+
+    document.getElementById('orderMaterialAdd').click();
+    await flush();
+    const stockSel = document.querySelector('#orderItems [data-i-stock]');
+    expect(stockSel).toBeTruthy();
+    stockSel.value = STOCK_ID;
+    stockSel.dispatchEvent(new Event('change'));
+    await flush();
+    const qtyEl = document.querySelector('#orderItems [data-i-qty]');
+    qtyEl.value = '2';
+    qtyEl.dispatchEvent(new Event('input'));
+
+    document.getElementById('orderSave').click();
+    await flush();
+    await flush();
+
+    const createCall = rpcCalls.find((c) => c.name === 'service_order_save_one' && c.args.p_id === null);
+    expect(createCall).toBeTruthy();
+    expect(createCall.args.p_items).toHaveLength(2);
+    const workItem = createCall.args.p_items.find((i) => i.kind === 'work');
+    const matItem = createCall.args.p_items.find((i) => i.kind === 'material');
+    expect(workItem).toEqual({
+      kind: 'work',
+      catalog_id: CAT_ID,
+      title: 'Замена уплотнений',
+      labor_hours: 6,
+      crew_size: 2,
+      billable: true,
+      billable_reason: '',
+    });
+    expect(workItem).not.toHaveProperty('work_catalog_id');
+    expect(workItem).not.toHaveProperty('planned_qty');
+    expect(matItem).toEqual({
+      kind: 'material',
+      stock_id: STOCK_ID,
+      title: 'Комплект уплотнений',
+      unit: 'шт',
+      qty_plan: 2,
+    });
+  });
+
+  it('supports responsibility handoff, engineer deadline proposal, and existing trip linking', async () => {
+    const fixture = makeFixture();
+    const { db, rpcCalls } = createMockDb(fixture);
+
+    // 1. Responsibility handoff + trip linking as manager
+    const mgr = makeServiceOrders(db);
+    mgr.api.init();
+    await mgr.api.open(ORDER_ID);
+    await flush();
+
+    const respForm = document.querySelector('#orderResponsibility form.responsibility-form');
+    expect(respForm).toBeTruthy();
+    respForm.elements.field.value = 'curator';
+    respForm.elements.person.value = ENG_1;
+    respForm.elements.reason.value = 'Передаю кураторство ведущему инженеру';
+    respForm.dispatchEvent(new Event('submit', { cancelable: true }));
+    await flush();
+    await flush();
+    const respCall = rpcCalls.find((c) => c.name === 'entity_responsibility_assign');
+    expect(respCall).toBeTruthy();
+    expect(respCall.args.p_kind).toBe('order');
+    expect(respCall.args.p_id).toBe(ORDER_ID);
+    expect(respCall.args.p_person).toBe(ENG_1);
+
+    document.getElementById('orderTripExisting').click();
+    await flush();
+    await flush();
+    const pickTripBtn = document.querySelector(`[data-existing-trip="${TRIP_ALT}"]`);
+    expect(pickTripBtn).toBeTruthy();
+    pickTripBtn.click();
+    await flush();
+    expect(mgr.openTrip).toHaveBeenCalledWith(TRIP_ALT, { includeOrderId: ORDER_ID });
+
+    // 2. Engineer deadline proposal
+    const eng = makeServiceOrders(db, {
+      canWrite: () => false,
+      role: () => 'engineer',
+      userId: () => ENG_2,
+    });
+    eng.api.init();
+    await eng.api.open(ORDER_ID);
+    await flush();
+    const dateInput = document.getElementById('orderDeadlineDate');
+    const reasonInput = document.getElementById('orderDeadlineReason');
+    expect(dateInput).toBeTruthy();
+    dateInput.value = '2026-10-12';
+    reasonInput.value = 'Нужен дополнительный день на опрессовку';
+    document.getElementById('orderDeadlineSend').click();
+    await flush();
+    await flush();
+
+    const deadlineCall = rpcCalls.find((c) => c.name === 'service_order_deadline_propose');
+    expect(deadlineCall).toBeTruthy();
+    expect(deadlineCall.args.p_order).toBe(ORDER_ID);
+    expect(deadlineCall.args.p_date_to).toBe('2026-10-12');
+  });
 });

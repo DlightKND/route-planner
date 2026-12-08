@@ -67,7 +67,7 @@ export function plannerFilter(data,filter,actor){
 }
 export const plannerHasTaskFilter=f=>!!(f.status||f.workMode||f.warranty&&f.warranty!=='any'||['durationMin','durationMax'].some(k=>f[k]!=null));
 export function plannerOrderMatches(order,filter,data){
-  const items=order.service_order_items||[],warranty=items.some(i=>i.kind==='work'&&i.billable===false&&!i.request_finance_void_event_id&&!i.legacy_snapshot?.request_finance_voided_at);
+  const warranty=Boolean(order.fin_summary?.has_warranty||(order.fin_summary?.works||[]).some(w=>w.warranty));
   if(filter.durationMin!=null||filter.durationMax!=null){const groups=data?.groups.filter(g=>g.order_id===order.id),total=data?.orderPlanHours?.[order.id];if(total==null&&!groups?.length)return false;const hours=total??groups.reduce((n,g)=>n+groupHours(g),0);if(filter.durationMin!=null&&hours<filter.durationMin||filter.durationMax!=null&&hours>filter.durationMax)return false;}
   return (!filter.status||order.status===filter.status)&&(!filter.workMode||order.work_mode===filter.workMode)&&(filter.warranty==null||filter.warranty==='any'||warranty===(filter.warranty==='yes'));
 }

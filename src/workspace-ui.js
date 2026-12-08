@@ -1,6 +1,6 @@
 import {wireBoardCompact} from './kanban-drag.js';
 import {journalIcon} from './journal-icons.js';
-import {metaDate,metaPeriod,crewLabel,metadataList,requestLabel} from './workflow-meta.js';
+import {metaDate,metaPeriod,metadataList,requestLabel} from './workflow-meta.js';
 import {openEntityPanel} from './entity-actions.js';
 import {presenceBounds} from './core/trip-presence-recovery.js';
 
@@ -299,7 +299,7 @@ export function presentRequestWorkspace({saved,editable,client,customer,equipmen
 }
 
 
-export function frameOrderWorkspace({record,editable,people},root=document){
+export function frameOrderWorkspace({record,people},root=document){
  const editor=root.getElementById('orderEditor');if(!editor||editor.querySelector(':scope>.workspace-masthead'))return;
  const doc=editor.ownerDocument,head=element(doc,'header','workspace-masthead'),inner=element(doc,'div','workspace-header-inner'),main=element(doc,'main','workspace-main');
  const title=editor.querySelector('.trip-head h2'),toolbar=editor.querySelector('.order-toolbar');
@@ -316,7 +316,7 @@ export function frameOrderWorkspace({record,editable,people},root=document){
   const subject=title.nextElementSibling;subject.className='workflow-subject';subject.textContent=record.title||'';
   const status=editor.querySelector('.entity-head-meta .design-status');status.classList.add('workflow-stage');if(record.closed_with_remainder_at)status.textContent='Закрыто с остатком';title.after(status);
   const meta=editor.querySelector('.entity-head-meta'),saveState=root.getElementById('orderSaveState'),crew=(record.engineer_ids||[]).map(id=>(people||[]).find(p=>p.id===id)?.full_name||'Инженер');
-  if(meta){meta.className='entity-head-meta workflow-head-facts';meta.innerHTML=metadataList([['SLA · выполнить до',record.jobs?.due_date?metaDate(record.jobs.due_date):'Не задан'],['Плановые даты',metaPeriod(record.date_from,record.date_to)],['Исполнители',crewLabel(crew),crew.join(', ')]]);if(saveState)meta.append(saveState);}
+  if(meta){meta.className='entity-head-meta workflow-head-facts';meta.innerHTML=metadataList([['SLA · выполнить до',record.jobs?.due_date?metaDate(record.jobs.due_date):'Не задан'],['Плановые даты',metaPeriod(record.date_from,record.date_to)],['Исполнители',crew.length?crew.join(', '):'Не назначены']]);if(saveState)meta.append(saveState);}
   const button=element(doc,'button','btn workflow-edit');button.id='orderEditData';button.type='button';button.innerHTML=journalIcon('edit')+'<span>Изменить</span>';button.setAttribute('aria-label','Изменить данные');button.hidden=true;
   controls.prepend(button);
   const origin=root.getElementById('orderRequest');
@@ -349,14 +349,12 @@ export function frameOrderWorkspace({record,editable,people},root=document){
    completed:record.closed_with_remainder_at?'Выберите оставшиеся работы при создании следующего задания из заявки.':'Выполненные работы доступны в план/факте.',
    cancelled:'Данные задания и история доступны для просмотра.'
   })[record.status]||'Откройте работы, чтобы проверить состав задания.');
-  const name=id=>people.find(p=>p.id===id)?.full_name||'Не назначен';
   const brief=root.getElementById('orderBrief');brief.querySelector('.order-team-meta')?.remove();
   brief.querySelector('.order-brief-head .hint')?.remove();
   root.getElementById('orderBrief').querySelector('.order-brief-context')?.remove();
   const organization=root.getElementById('orderOrganization');organization.hidden=true;root.getElementById('orderAuxiliary').append(organization);
   editor.setAttribute('data-saved-task','');
-  const composition=root.getElementById('orderComposition'),details=element(doc,'details','workspace-composition-editor');details.innerHTML=`<summary>${editable?'Плановые данные и изменение состава':'Плановые данные задания'}</summary>`;composition.before(details);details.append(composition);
-  // Name, place, period, team and instructions are edited from «Изменить» (mockup v65), not inline under the works.
+  const composition=root.getElementById('orderComposition');if(composition){composition.hidden=true;root.getElementById('orderAuxiliary').append(composition);}
   const emptyGrid=editor.querySelector('.order-grid');if(emptyGrid&&!emptyGrid.children.length)emptyGrid.remove();
  }
  const travel=root.getElementById('orderTravel');if(travel){

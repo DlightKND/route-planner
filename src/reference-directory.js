@@ -5,6 +5,8 @@
 // на точке. Сервисная история техники собирается из заявок на неё, их заданий,
 // визитов и замеров моточасов.
 
+import { fetchTaskSummaries } from './fin/task-estimate.js';
+
 const STATUS={open:'открыта',planned:'запланирована',in_progress:'в работе',done:'закрыта',cancelled:'отменена'};
 const ORDER_STATUS={draft:'черновик',assigned:'назначено',in_progress:'в работе',paused:'на паузе',review:'на проверке',completed:'выполнено',done:'выполнено',closed:'закрыто',cancelled:'отменено'};
 const num=v=>{const n=Number(v);return Number.isFinite(n)?String(Math.round(n*100)/100).replace('.',','):'—';};
@@ -139,28 +141,39 @@ export function createReferenceDirectory(ctx){
   if(jobsRes.error)throw jobsRes.error;
   const jobs=jobsRes.data||[],ids=jobs.map(j=>j.id);
   const [orders,visits,readings]=await Promise.all([
-   ids.length?sb.from('service_orders').select('id,number,status,date_from,date_to,job_id,service_order_items(id,kind,title,unit,planned_qty,done_qty,request_finance_void_event_id)').in('job_id',ids):{data:[]},
+   ids.length?sb.from('service_orders').select('id,number,status,date_from,date_to,job_id').in('job_id',ids):{data:[]},
    ids.length?sb.from('job_visits').select('job_id,started_at,ended_at').in('job_id',ids):{data:[]},
    sb.from('equipment_readings').select('taken_on,moto_hours,kind,note,job_id,maintenance_level_id').eq('equipment_id',e.id)
   ]);
   for(const r of [orders,visits,readings])if(r.error)throw r.error;
-  return {jobs,orders:orders.data||[],visits:visits.data||[],readings:readings.data||[]};
+  const orderRows=orders.data||[];
+  if(orderRows.length){
+   try{
+    const summaries=await fetchTaskSummaries(ctx.db(),orderRows.map(o=>o.id));
+    for(const o of orderRows)o.fin_summary=summaries.get(o.id)||null;
+   }catch(err){console.warn('eqHistory fin_task_summaries:',err);}
+  }
+  return {jobs,orders:orderRows,visits:visits.data||[],readings:readings.data||[]};
  }
  // Одна запись истории — одна заявка: когда была, что сделали, что поставили.
  // Замеры без заявки идут отдельными строками.
  function historyEntries({jobs,orders,visits,readings}){
   const entries=jobs.map(j=>{
-   const own=orders.filter(o=>o.job_id===j.id),items=own.flatMap(o=>o.service_order_items||[]).filter(i=>!i.request_finance_void_event_id);
+   const own=orders.filter(o=>o.job_id===j.id);
    const seen=visits.filter(v=>v.job_id===j.id).map(v=>v.started_at).filter(Boolean).sort();
    const when=seen[0]||own.map(o=>o.date_from).filter(Boolean).sort()[0]||j.scheduled_date||j.created_at;
-   const works=items.filter(i=>i.kind!=='material'),parts=items.filter(i=>i.kind==='material');
+   const works=own.flatMap(o=>o.fin_summary?.works||[]),parts=own.flatMap(o=>o.fin_summary?.materials||[]);
    return {kind:'job',when:dayKey(when),job:j,orders:own,works,parts,readings:readings.filter(r=>r.job_id===j.id),visits:seen.length};
   });
   for(const r of readings.filter(r=>!r.job_id||!jobs.some(j=>j.id===r.job_id)))entries.push({kind:'reading',when:dayKey(r.taken_on),reading:r});
   return entries.sort((a,b)=>String(b.when).localeCompare(String(a.when)));
  }
  const readingTitle=r=>r.kind==='service'?(ctx.levelName?.(r.maintenance_level_id)||'ТО')+' · '+num(r.moto_hours)+' мч':'Замер моточасов: '+num(r.moto_hours);
- function qtyText(i){const done=Number(i.done_qty)||0,plan=Number(i.planned_qty)||0,unit=i.unit||'';return done>0?num(done)+(plan&&plan!==done?' из '+num(plan):'')+' '+unit:'план '+num(plan)+' '+unit;}
+ function qtyText(i){
+  if(i.qty_plan!=null)return num(i.qty_plan)+' '+(i.unit||'шт');
+  const hrs=i.norm_hours??i.plan_man_hours;
+  return hrs!=null?num(hrs)+' н/ч':'';
+ }
  async function paintHistory(e){
   const token=++historyToken,box=$('eqCardHistory');
   let data;try{data=await loadHistory(e);}catch(err){if(token===historyToken)box.innerHTML='<p class="err">История не загрузилась: '+esc(err.message||'нет связи')+'</p>';return;}

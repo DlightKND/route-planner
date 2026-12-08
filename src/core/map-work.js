@@ -13,10 +13,16 @@ const CLOSED_TASK = new Set(['review', 'completed', 'cancelled']);
 const CLOSED_TRIP = new Set(['done', 'cancelled']);
 const HOUR_UNIT = /^(?:ч|н-ч|час(?:а|ов)?|год(?:ина|ини|ин)?)$/i;
 
-// Плановые часы задания: труд по строкам работ. Материалы не считаются.
-export function taskHours(items) {
-  return (items || []).reduce((sum, item) => {
+// Плановые часы задания: длительность по цепочке или сумма норм работ. Материалы не считаются.
+export function taskHours(summaryOrItems) {
+  if (!summaryOrItems) return 0;
+  if (!Array.isArray(summaryOrItems)) {
+    if (summaryOrItems.chain_hours != null) return Number(summaryOrItems.chain_hours) || 0;
+    return (summaryOrItems.works || []).reduce((sum, w) => sum + (Number(w?.norm_hours) || 0), 0);
+  }
+  return summaryOrItems.reduce((sum, item) => {
     if (!item || item.kind === 'material') return sum;
+    if (item.norm_hours != null) return sum + (Number(item.norm_hours) || 0);
     if (item.planned_labor_hours != null) return sum + (Number(item.planned_labor_hours) || 0);
     return sum + (HOUR_UNIT.test(item.unit || '') ? (Number(item.planned_qty) || 0) : 0);
   }, 0);
@@ -31,7 +37,7 @@ export function activeTrip(links) {
 }
 
 // Строки заданий для карты.
-//   orders   — service_orders с service_order_items и trip_service_orders(trips)
+//   orders   — service_orders с fin_summary и trip_service_orders(trips)
 //   jobsById — заявки по id: client_id, due_date, created_at, status
 //   clientsById — клиенты по id: name, lat, lng
 // Возвращает только открытые выездные задания с известным клиентом.
@@ -55,7 +61,7 @@ export function mapTaskRows(orders, jobsById, clientsById, now = new Date()) {
       clientName: client.name || '',
       lat: client.lat,
       lng: client.lng,
-      hours: taskHours(order.service_order_items),
+      hours: taskHours(order.fin_summary),
       lead: order.lead_engineer || null,
       dateFrom: order.date_from || null,
       dueDate: job.due_date || null,

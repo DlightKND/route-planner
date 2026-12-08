@@ -40,9 +40,10 @@ describe('customerSummary', () => {
     { id: 'j2', status: 'done', created_at: '2026-07-01T10:00:00Z', equipment_id: 'e1' },
     { id: 'j3', status: 'done', created_at: '2024-01-01T10:00:00Z', equipment_id: 'e2' }
   ];
-  const orders = [{ job_id: 'j2', service_order_items: [
-    { kind: 'work', unit: 'ч', done_qty: 3 }, { kind: 'material', title: 'Масло', unit: 'л', done_qty: 4 },
-    { kind: 'work', unit: 'ч', done_qty: 5, request_finance_void_event_id: 'x' }] }];
+  const orders = [{ job_id: 'j2', fin_summary: {
+    works: [{ id: 'w1', title: 'Диагностика', norm_hours: 3, plan_man_hours: 3, status: 'done', done_hours: 3 }],
+    materials: [{ id: 'm1', title: 'Масло', unit: 'л', qty_plan: 4, qty_fact: 4 }]
+  } }];
   const visits = [{ job_id: 'j2', started_at: '2026-07-02T08:00:00Z' }];
   const equipment = [{ id: 'e1', model: 'Grundfos CR 32', serial: '4471' }, { id: 'e2', model: 'ШУ-2' }];
   it('counts the period, hours without voided items and ranks breakdowns and parts', () => {

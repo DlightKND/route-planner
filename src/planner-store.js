@@ -1,5 +1,6 @@
 import {normalizePlannerData,plannerChangeIssue,plannerEditIssue,plannerLocalTime} from './core/planner-workspace.js';
 import {flushQueueItems} from './core/offline-queue.js';
+import {fetchTaskSummaries} from './fin/task-estimate.js';
 
 const clone=v=>JSON.parse(JSON.stringify(v));
 export const plannerNetworkError=error=>error?.name==='TypeError'||/failed to fetch|network|offline|load failed|связи/i.test(error?.message||'');
@@ -30,9 +31,8 @@ export function createPlannerStore(ctx){
   if(!silent){state.status='loading';state.error='';emit();}
   try{
    await ctx.ensureRefs?.();
-   const itemColumns='id,kind,title,unit,planned_qty,done_qty,transferred_qty,billable,request_finance_void_event_id,finance_voided_at:legacy_snapshot->>request_finance_voided_at';
    const [orders,requests,trips,days,plan]=await Promise.all([
-    readPlannerRows(db(),'service_orders','id,number,title,status,work_mode,date_from,date_to,lead_engineer,engineer_ids,owner_id,curator_id,revision,job_id,seed_request_id,created_by,created_at,result_note,instructions,service_order_items('+itemColumns+')'),
+    readPlannerRows(db(),'service_orders','id,number,title,status,work_mode,date_from,date_to,lead_engineer,engineer_ids,owner_id,curator_id,revision,job_id,seed_request_id,created_by,created_at,result_note,instructions'),
     readPlannerRows(db(),'jobs','id,status,due_date,owner_id,curator_id,clients(name),equipment(model)'),
     readPlannerRows(db(),'trips','id,date_from,date_to,lead_engineer,engineer_ids,owner_id,curator_id,status,vehicle_id,vehicle_label,vehicles(name,plate),started_at,finished_at,fact_km,workbench_revision,day_plan,route_plan,deleted_at'),
     readPlannerRows(db(),'staff_day','engineer,date,start_h,end_h,tol_h,proposed_end_h,proposed_by,proposed_at',{order:'date'}),
@@ -42,13 +42,13 @@ export function createPlannerStore(ctx){
    const reads=await Promise.allSettled([
     readPlannerRows(db(),'trip_service_orders','trip_id,order_id,ordinal',{order:'trip_id'}),
     readPlannerRows(db(),'trip_stays','id,trip_id,job_id,service_order_id,stay_from,stay_to,status,minutes_raw,minutes_mgr,crew_ids,crew_source,presence_evidence,recovery_acceptance,accepted_intervals',{tripIds}),
-    readPlannerRows(db(),'trip_tracks','trip_id,presence:data->presence,segments:data->segments',{tripIds,order:'trip_id'})
+    readPlannerRows(db(),'trip_tracks','trip_id,presence:data->presence,segments:data->segments',{tripIds,order:'trip_id'}),
+    orders.length?fetchTaskSummaries(db(),orders.map(o=>o.id)):Promise.resolve(new Map())
    ]);
    if(reads[0].status==='rejected')throw reads[0].reason;
    const notices=[];if(reads[1].status==='rejected')notices.push('Не удалось загрузить стоянки. Факт присутствия временно недоступен.');if(reads[2].status==='rejected')notices.push('Не удалось загрузить GPS. Измеренная дорога временно недоступна.');
-   for(const order of orders){
-    for(const item of order.service_order_items||[])if(item.finance_voided_at)item.legacy_snapshot={request_finance_voided_at:item.finance_voided_at};
-   }
+   const summaryMap=reads[3].status==='fulfilled'?reads[3].value:new Map();
+   for(const order of orders)order.fin_summary=summaryMap.get(order.id)||order.fin_summary||null;
    const groups=plan?.groups||[],profiles=clone(ctx.profiles?.()||[]),source=normalizePlannerData({orders,requests,trips:live,groups,orderPlanHours:plan?.order_plan_hours||{},overdue:plan?.overdue||[],links:reads[0].value,stays:reads[1].status==='fulfilled'?reads[1].value:[],tracks:reads[2].status==='fulfilled'?reads[2].value:[],profiles,settings:settingsForPlanner(ctx.settings?.()||{},days),notices,period:{...period}});
    if(ticket!==version||identity!==key())return data;
    data=overlayPending(source);state={status:'ready',offline:false,error:'',savedAt:Date.now()};try{cache();}catch{state.error='Данные загружены. Сохранить копию для работы без связи не удалось.';}emit();return data;

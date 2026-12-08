@@ -231,9 +231,9 @@ export function createEquipmentModal(ctx) {
   async function afterOrderResult(o) {
     ctx.refreshNotificationsBadge();
     try {
-      const items = (o?.service_order_items || []).filter(i => i.kind === 'work' && !i.request_finance_void_event_id);
+      const works = o?.fin_summary?.works || [];
       const catalog = ctx.catalog();
-      const maint = items.some(i => { const cw = catalog.find(w => w.id === i.work_catalog_id); return !!(cw?.is_service ?? cw?.is_maintenance) || /(^|\s)ТО(\b|-|\s|$)/.test(String(i.title || '')); });
+      const maint = !!o?.fin_summary?.has_service || works.some(w => !!w.is_service || !!(catalog.find(cw => cw.id === w.catalog_id)?.is_service) || /(^|\s)ТО(\b|-|\s|$)/.test(String(w.title || '')));
       if (!maint || !o.job_id) return;
       const { data, error } = await ctx.db().from('jobs').select('equipment_id').eq('id', o.job_id).maybeSingle();
       if (error) throw error;

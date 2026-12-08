@@ -76,6 +76,7 @@ import { createNotifications, loadNotificationDecisions } from './notifications.
 import { installEngineerPickers } from './engineer-picker.js';
 import { mountFinancePlaceholder } from './fin/placeholder.js';
 import { mountPaymentTerms } from './fin/payment-terms.js';
+import { fetchTaskSummaries } from './fin/task-estimate.js';
 import { createCostRatesAdmin } from './fin/cost-rates-admin.js';
 import { hasStableJobWorkIds } from './core/job-work-diff.js';
 import { requestRouteProxy } from './core/route-proxy.js';
@@ -180,8 +181,7 @@ const { money, hhmm, businessDays, rateFrom, dedupeStops, tspOrder,
 
 
 const $=id=>document.getElementById(id);
-const JOB_FINANCE_SELECT='service_orders!service_orders_job_id_fkey(id,job_id,seed_request_id,status,service_order_items(*))';
-function isVoidedOrderItem(item){return !!(item?.request_finance_void_event_id||item?.legacy_snapshot?.request_finance_voided_at);}
+const JOB_FINANCE_SELECT='service_orders!service_orders_job_id_fkey(id,job_id,seed_request_id,status)';
 function requestOrderPool(job){
  const list=(job?.service_orders||[]).filter(o=>o&&o.status!=='cancelled');
  const base=list.filter(o=>o.seed_request_id===job?.id);
@@ -191,9 +191,8 @@ function requestWorkRows(job){
  if(!job)return [];
  if(!Array.isArray(job.service_orders))return Array.isArray(job.job_works)?job.job_works:[];
  const rows=[];
- for(const order of requestOrderPool(job))for(const item of order.service_order_items||[]){
-  if(item.kind==='material'||isVoidedOrderItem(item))continue;
-  rows.push({id:item.id,canonical_task_item_id:item.id,job_id:job.id,work_id:item.work_catalog_id||null,title:item.title||'',hours:Number(item.planned_qty||0),billable:item.billable!==false,billable_reason:item.billable_reason||'',tariff_profile:item.tariff_profile||null,approved_at:item.approved_at||null,approved_by:item.approved_by||null,legacy_task_item_id:order.seed_request_id===job.id||item.legacy_job_work_id?null:item.id});
+ for(const order of requestOrderPool(job))for(const w of order.fin_summary?.works||[]){
+  rows.push({id:w.id,canonical_task_item_id:w.id,job_id:job.id,work_id:w.catalog_id||null,title:w.title||'',hours:Number(w.plan_man_hours??w.norm_hours??0),billable:!w.warranty,billable_reason:'',tariff_profile:null,approved_at:null,approved_by:null,legacy_task_item_id:order.seed_request_id===job.id?null:w.id});
  }
  return rows;
 }
@@ -201,13 +200,25 @@ function requestPartRows(job){
  if(!job)return [];
  if(!Array.isArray(job.service_orders))return Array.isArray(job.job_parts)?job.job_parts:[];
  const rows=[];
- for(const order of requestOrderPool(job))for(const item of order.service_order_items||[]){
-  if(item.kind!=='material'||isVoidedOrderItem(item))continue;
-  rows.push({id:item.id,canonical_task_item_id:item.id,job_id:job.id,stock_catalog_id:item.stock_catalog_id||null,name:item.title||'',sku:item.sku_snapshot||'',qty:Number(item.planned_qty||0),unit:item.unit||'шт',billable:item.billable!==false,legacy_task_item_id:order.seed_request_id===job.id||item.legacy_job_part_id?null:item.id});
+ for(const order of requestOrderPool(job))for(const m of order.fin_summary?.materials||[]){
+  rows.push({id:m.id,canonical_task_item_id:m.id,job_id:job.id,stock_catalog_id:m.stock_id||null,name:m.title||'',sku:'',qty:Number(m.qty_plan||0),unit:m.unit||'шт',billable:true,legacy_task_item_id:order.seed_request_id===job.id?null:m.id});
  }
  return rows;
 }
 function withRequestRows(job){return job?{...job,job_works:requestWorkRows(job),job_parts:requestPartRows(job)}:null;}
+async function attachOrderSummaries(orders=[]){
+ const ids=(orders||[]).map(o=>o?.id).filter(Boolean);
+ if(!ids.length)return orders||[];
+ try{
+  const summaries=await fetchTaskSummaries(sb,ids);
+  for(const order of orders)if(order?.id&&summaries.has(order.id))order.fin_summary=summaries.get(order.id);
+ }catch(e){console.warn('fin_task_summaries:',e);}
+ return orders;
+}
+async function attachJobOrderSummaries(jobs=[]){
+ await attachOrderSummaries((jobs||[]).flatMap(j=>j?.service_orders||[]));
+ return (jobs||[]).map(withRequestRows);
+}
 function mergeLocalRows(existing=[],next=[]){
  const seen=new Set(),out=[];
  for(const row of next||[]){out.push(row);[row.id,row.canonical_task_item_id,row.legacy_task_item_id].filter(Boolean).forEach(k=>seen.add(String(k)));}
@@ -1281,7 +1292,7 @@ async function loadClientStats(){ clientStats={}; if(!canWrite()) return;
   // в картину дня.
   try{ const {data,error}=await sb.from('jobs').select('id,number,client_id,equipment_id,status,due_date,created_at,at_depot,clients(name),equipment(model),'+JOB_FINANCE_SELECT).is('deleted_at',null);
     if(error) throw error;
-    const rows=(data||[]).map(withRequestRows);
+    const rows=await attachJobOrderSummaries(data||[]);
     const now=new Date();
     // Сырые живые заявки складываем отдельно: из них строится лента «в работе»
     // на карте. Отдельного запроса это не стоит — данные уже пришли.
@@ -1308,8 +1319,9 @@ async function loadMapTasks(rawJobs){
   try{
     const jobsById={};rawJobs.forEach(j=>{jobsById[j.id]=j;});mapJobsById=jobsById;
     const clientsById={};clients.forEach(c=>{clientsById[c.id]=c;});
-    const {data,error}=await sb.from('service_orders').select('id,number,title,status,work_mode,job_id,lead_engineer,date_from,date_to,service_order_items(kind,unit,planned_qty,planned_labor_hours),trip_service_orders(trip_id,trips(id,number,date_from,date_to,status,deleted_at))').eq('work_mode','onsite').not('status','in','(review,completed,cancelled)');
+    const {data,error}=await sb.from('service_orders').select('id,number,title,status,work_mode,job_id,lead_engineer,date_from,date_to,trip_service_orders(trip_id,trips(id,number,date_from,date_to,status,deleted_at))').eq('work_mode','onsite').not('status','in','(review,completed,cancelled)');
     if(error)throw error;
+    await attachOrderSummaries(data||[]);
     const now=new Date();
     mapTasks=mapTaskRows(data||[],jobsById,clientsById,now);
     const coverage=rawJobs.flatMap(j=>(j.service_orders||[]).map(o=>({job_id:j.id,status:o.status}))).concat((data||[]).map(o=>({job_id:o.job_id,status:o.status})));
@@ -2186,7 +2198,7 @@ async function renderJobs(){ await ensureRefs(); renderJobChips();
   const { data, error }=await sb.from('jobs').select('*, clients(name), equipment(model,kind),'+JOB_FINANCE_SELECT).is('deleted_at',null).order('created_at',{ascending:false});
   const box=$('jobList'); if(error){listLoadError(box,error,renderJobs);return;}rememberNumbers(data);
   const queued=await qAll();
-  jobs=(data||[]).map(withRequestRows).map(j=>{
+  jobs=(await attachJobOrderSummaries(data||[])).map(j=>{
     const pending=pendingJobState(queued,j.id,j.job_parts,j.job_works);
     return pending.payload?.works_complete
       ? {...j,job_works:pending.works,pending_local:true}
@@ -3012,7 +3024,7 @@ async function renderFeed(box,o){
         .select('id,status,due_date,scheduled_date,created_at,assigned_engineer,engineer_ids,owner_id,curator_id,at_depot,day_plan, clients(name,lat,lng,phone), equipment(model,lat,lng), '+JOB_FINANCE_SELECT)
         .is('deleted_at',null);
       if(error) throw error;
-      list=(data||[]).map(withRequestRows);
+      list=await attachJobOrderSummaries(data||[]);
       // Какая заявка в каком выезде. Нужно и для метки, и для кнопок:
       // «Начать выезд» относится к выезду, а виден он через его заявки.
       //
@@ -3159,9 +3171,6 @@ async function renderFeed(box,o){
             ? await sb.from(tbl).select('id',{count:'exact',head:true}).is(col,null)
             : await sb.from(tbl).select('id',{count:'exact',head:true}).eq(col,val);
           if(r.error) throw r.error; return r.count||0; };
-        const countPending=async source=>{const r=await sb.from('service_order_items').select('id',{count:'exact',head:true}).is('approved_at',null).not(source,'is',null);if(r.error)throw r.error;return r.count||0;};
-        pendParts=await countPending('legacy_job_part_id');
-        pendWorks=await countPending('legacy_job_work_id');
         openFix  =await q('job_change_requests','status','open');
       }catch(e){ /* миграция ещё не накатана — о ней скажет слепок сборки */ }
     }
@@ -3745,7 +3754,7 @@ function dashboardLoad(trips,tasks,tracks=[],links=[]){
       cells.push({key:iso,label:String(iso.slice(8)),v:day[iso]||0,f:factDay[iso]||0,known:Object.hasOwn(factDay,iso),cap:dayCapacity[iso]||0,we:(d===0||d===6)}); }
   }
   const chart=loadChartHTML(cells,{weekly:long,withDriving:true});
-  const nonFieldUnknown=tasks.filter(o=>o.status==='completed'&&['depot','remote'].includes(o.work_mode)&&o.date_from>=fromIso&&o.date_from<=toIso&&dashTripInScope(o)&&(o.service_order_items||[]).some(i=>i.kind==='work'&&Number(i.done_qty)>0)).length;
+  const nonFieldUnknown=tasks.filter(o=>o.status==='completed'&&['depot','remote'].includes(o.work_mode)&&o.date_from>=fromIso&&o.date_from<=toIso&&dashTripInScope(o)&&((o.fin_summary?.done_works_count||0)>0||(o.fin_summary?.works||[]).some(w=>w.status==='done'))).length;
   const presenceUnknown=Object.values(tripById).filter(t=>t.status==='done'&&dashTripInScope(t)&&t.date_from>=fromIso&&t.date_from<=toIso&&!(tripPlannedWorkHours(t,tasks,links)===0)&&factHByTrip[t.id]==null).length;
   return {fund,body,chart,nonFieldUnknown,presenceUnknown,totalPlan:tot.w+tot.d,totalPlanPercent:fund>0?(tot.w+tot.d)/fund*100:null,
     planUnknown:input.unknown,planPercent:fund>0&&!input.unknown?(tot.w+tot.d)/fund*100:null,factPercent:fund>0&&tot.fKnown&&road.complete&&!nonFieldUnknown&&!presenceUnknown?tot.f/fund*100:null,roadKnown:road.known,roadUnknown:road.unknown};
@@ -3790,9 +3799,10 @@ async function renderDashboard(){ const version=++dashboardRenderVersion,box=$('
     // Initialise the selected team before computing totals, including first load.
     dashEnsureEngineers();
     const [tasks,taskLinks] = await Promise.all([
-      dashboardRead('service_orders','id,status,work_mode,date_from,lead_engineer,engineer_ids,service_order_items(id,kind,unit,planned_qty,done_qty,transferred_qty,billable,legacy_snapshot,request_finance_void_event_id)'),
+      dashboardRead('service_orders','id,status,work_mode,date_from,lead_engineer,engineer_ids'),
       dashboardRead('trip_service_orders','trip_id,order_id')
     ]);
+    await attachOrderSummaries(tasks);
     const scopedIds=trips.filter(t=>['done','finished','in_progress'].includes(t.status)&&t.date_from>=dashRanges.summary.from&&t.date_from<=dashRanges.summary.to&&dashTripInScope(t)).map(t=>t.id);
     let tracks=[],trackUnavailable=false;
     if(scopedIds.length)try{tracks=await dashboardRead('trip_tracks','trip_id,segments:data->segments',scopedIds);}catch(e){trackUnavailable=true;}
@@ -3933,7 +3943,7 @@ async function fetchJobFull(id){
       .select('*, clients(name), equipment(model,kind),'+JOB_FINANCE_SELECT)
       .eq('id',id).is('deleted_at',null).maybeSingle();
     if(error) throw error;
-    const full=withRequestRows(data||null);
+    const [full]=data?(await attachJobOrderSummaries([data])):[null];
     if(full)rememberNumbers([full]);
     if(full) await snapSet('job:'+session?.user?.id+':'+id,full);
     return full;
@@ -4582,7 +4592,7 @@ const loadJobPhotos=()=>jobPhotosUI.load();
 //
 // Вторая причина — история машины. Через два года спросят не «сколько
 // заработали», а «когда меняли этот насос», и ответить будет нечем:
-// work_catalog.materials — это список НУЖНОГО для типовой работы, план,
+// Типовые материалы работы в каталоге — это список НУЖНОГО для типовой работы, план,
 // который в заявку никогда не попадал.
 //
 // Строки живут поштучно, а не переписываются целиком вместе с работами.
@@ -4604,7 +4614,8 @@ async function loadJobParts(){
   try{
     const {data,error}=await sb.from('jobs').select(JOB_FINANCE_SELECT).eq('id',jobEditId).single();
     if(error) throw error;
-    jobParts=requestPartRows({id:jobEditId,service_orders:data?.service_orders||[]});
+    const [enriched]=await attachJobOrderSummaries([{id:jobEditId,service_orders:data?.service_orders||[]}]);
+    jobParts=enriched?.job_parts||[];
     jobPartsComplete=true;
   }catch(e){
     const j=await snapFindJob(jobEditId);
@@ -5129,8 +5140,8 @@ $('rRebuildRemaining').onclick=async()=>{
   }catch(error){notify(error.message,'err');}
   finally{rBusy=false;button.disabled=false;updateRouteActions();}
 };
-async function loadTripJobs(){ const {data}=await sb.from('jobs').select('id,status,scheduled_date,equipment_id,at_depot, clients(name,lat,lng), equipment(model,lat,lng), '+JOB_FINANCE_SELECT).is('deleted_at',null).or('at_depot.is.null,at_depot.eq.false').order('created_at',{ascending:false}); tripJobsAll=(data||[]).map(withRequestRows); }
-async function loadTripOrders(){const {data,error}=await sb.from('service_orders').select('id,number,title,status,work_mode,job_id,seed_request_id,lead_engineer,engineer_ids,owner_id,curator_id,date_from,date_to,jobs!service_orders_job_id_fkey(due_date),service_order_items(id,kind,title,unit,planned_qty,done_qty,planned_labor_hours,parent_work_id,request_finance_void_event_id)').not('job_id','is',null).eq('work_mode','onsite').order('created_at',{ascending:false});if(error)throw error;tripOrdersAll=data||[];}
+async function loadTripJobs(){ const {data}=await sb.from('jobs').select('id,status,scheduled_date,equipment_id,at_depot, clients(name,lat,lng), equipment(model,lat,lng), '+JOB_FINANCE_SELECT).is('deleted_at',null).or('at_depot.is.null,at_depot.eq.false').order('created_at',{ascending:false}); tripJobsAll=await attachJobOrderSummaries(data||[]); }
+async function loadTripOrders(){const {data,error}=await sb.from('service_orders').select('id,number,title,status,work_mode,job_id,seed_request_id,lead_engineer,engineer_ids,owner_id,curator_id,date_from,date_to,jobs!service_orders_job_id_fkey(due_date)').not('job_id','is',null).eq('work_mode','onsite').order('created_at',{ascending:false});if(error)throw error;tripOrdersAll=await attachOrderSummaries(data||[]);}
 function syncTripJobsFromOrders(){curTripJobs=new Set(tripOrdersAll.filter(o=>curTripOrders.has(o.id)).map(o=>o.job_id));}
 function tripStops(){ const stops=[]; const seen=new Set(); tripJobsAll.filter(j=>curTripJobs.has(j.id)).forEach(j=>{ const eq=j.equipment; const lat=(eq&&eq.lat!=null)?eq.lat:(j.clients?j.clients.lat:null); const lng=(eq&&eq.lng!=null)?eq.lng:(j.clients?j.clients.lng:null); if(lat==null) return; const nm=(eq&&eq.lat!=null)?((j.clients?j.clients.name:'')+' · '+(eq.model||'')):(j.clients?j.clients.name:''); const key=(+lat).toFixed(5)+','+(+lng).toFixed(5); if(seen.has(key)) return; seen.add(key); stops.push({name:nm,lat,lng}); }); return stops; }
 const keyOf=s=>(+s.lat).toFixed(5)+','+(+s.lng).toFixed(5);
@@ -7559,10 +7570,11 @@ async function releaseStopTasks(idx){
 async function loadPlannerOrders(tid){
   plannerOrders=null; plannerOrdersInitial=[];
   if(!canWrite()) return;
-  const {data,error}=await sb.from('trip_service_orders').select('order_id,ordinal,service_orders(id,number,title,status,job_id,service_order_items(kind,unit,planned_qty,planned_labor_hours))').eq('trip_id',tid).order('ordinal');
+  const {data,error}=await sb.from('trip_service_orders').select('order_id,ordinal,service_orders(id,number,title,status,job_id)').eq('trip_id',tid).order('ordinal');
   if(error){ notify('Задания выезда не загрузились: '+error.message,'warn'); return; }
+  await attachOrderSummaries((data||[]).map(link=>link.service_orders).filter(Boolean));
   plannerOrders=(data||[]).map(link=>{ const o=link.service_orders||{id:link.order_id}; const row=mapTasks.find(r=>r.id===o.id); if(row) return plannerOrderOfRow(row);
-    const job=mapJobsById[o.job_id]; return {id:o.id,number:o.number,title:o.title||'',status:o.status,clientId:job?.client_id||null,jobId:o.job_id,hours:taskHours(o.service_order_items)}; });
+    const job=mapJobsById[o.job_id]; return {id:o.id,number:o.number,title:o.title||'',status:o.status,clientId:job?.client_id||null,jobId:o.job_id,hours:taskHours(o.fin_summary)}; });
   plannerOrdersInitial=plannerOrders.map(o=>o.id);
   // Старый выезд без связей с заданиями живёт заявками: его состав здесь не трогаем.
   if(!plannerOrders.length){ plannerOrders=null; plannerOrdersInitial=[]; }
@@ -7812,7 +7824,7 @@ $('rSaveTrip').onclick=async()=>{
         if(picked.jobIds.length){
           const {data,error}=await sb.from('jobs').select('id, client_id, clients(name,lat,lng), equipment(lat,lng), '+JOB_FINANCE_SELECT).is('deleted_at',null).in('id',picked.jobIds);
           if(error)throw error;
-          linked=(data||[]).map(withRequestRows);
+          linked=await attachJobOrderSummaries(data||[]);
         }
       }
     }
