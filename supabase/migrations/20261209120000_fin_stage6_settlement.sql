@@ -272,7 +272,13 @@ begin
 
   v_days := fin.trip_fact_days(v_trip);
   v_nights := coalesce(p_fact_nights, greatest(0, v_days - 1));
-  v_people := cardinality(coalesce(v_plan.crew_snapshot, fin.trip_crew(v_trip)));
+  -- Люди: экипаж плана, иначе экипаж выезда, иначе все, кто подтверждён на стоянках.
+  v_people := coalesce(
+    nullif(cardinality(coalesce(v_plan.crew_snapshot, '{}'::uuid[])), 0),
+    nullif(cardinality(fin.trip_crew(v_trip)), 0),
+    (select count(distinct c) from public.trip_stays s cross join lateral unnest(coalesce(s.crew_ids, '{}'::uuid[])) c
+      where s.trip_id = p_trip_id and s.status = 'approved')::integer,
+    0);
   if v_plan.km_cost_snapshot is not null then
     v_rates := jsonb_build_object('km_cost', v_plan.km_cost_snapshot, 'day_cost', coalesce(v_plan.day_cost_snapshot, 0),
       'night_cost', coalesce(v_plan.night_cost_snapshot, 0), 'source', 'plan');
