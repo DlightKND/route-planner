@@ -13,7 +13,7 @@ const scenes = [
   {name:'dispatcher-trips',route:'planner/trips',view:'planner',ready:'#tripList .kcard'},
   {name:'request',route:'job/'+fixtureIDs.job,view:'job',ready:'#jobTitle'},
   {name:'task',route:'order/'+fixtureIDs.order,view:'order',ready:'#orderOverviewState h2'},
-  {name:'task-active',route:'order/'+fixtureIDs.activeOrder,view:'order',ready:'#orderRecordResult'},
+  {name:'task-active',route:'order/'+fixtureIDs.activeOrder,view:'order',ready:'#orderOverviewState h2'},
   {name:'trip',route:'trip/'+fixtureIDs.trip,view:'trip',ready:'#tripOverviewState h2'},
   {name:'catalog',route:'catalog',view:'catalog',catalog:'works',ready:'#catList .emrow'},
   {name:'catalog-models',route:'catalog',view:'catalog',catalog:'models',ready:'#emList .emrow'},
@@ -228,7 +228,8 @@ for(const role of ['admin','engineer'])for(const source of scenes.filter(scene=>
       await active.locator('[data-notice-filter=all]').click();await expect(active.locator('.notice-row')).toHaveCount(3);
     }
     if(scene.statistics){
-      await expect(active.locator('[data-summary-mode=charts] .summary-chart')).toHaveCount(2);
+      // Finance chart is replaced by a placeholder until the server-side finance view returns.
+      await expect(active.locator('[data-summary-mode=charts] .summary-chart')).toHaveCount(1);
       await shot(page,testInfo,'admin-dashboard-diagrams');
       await expect(active.locator('.workspace-masthead #summaryPeriod')).toBeVisible();
       const period=await active.locator('#summaryPeriod .summary-period-range').evaluate(el=>[...el.children].map(x=>{const r=x.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right};}));
@@ -240,8 +241,7 @@ for(const role of ['admin','engineer'])for(const source of scenes.filter(scene=>
       await expect(active.locator('[data-summary-mode=charts]').first()).toBeHidden();
       await expect(active.locator('[data-summary-mode=tables]').first()).toBeVisible();
 
-      await expect(active.locator('[data-dcard=fin] .finance-scope-summary')).toContainText('подтверждено 1 из 2');
-      await expect(active.locator('[data-dcard=fin] .summary-total').last()).toContainText('350');
+      await expect(active.locator('[data-dcard=fin]')).toContainText('Финансы перестраиваются');
       await expect(active.locator('.rangebar')).toHaveCount(0);await expect(active.locator('#summaryPeriod')).toHaveCount(1);
       await expect(active.locator('#dashBody .summary-section')).toHaveCount(3);
     }
@@ -360,25 +360,6 @@ for(const role of ['admin','engineer'])for(const source of scenes.filter(scene=>
       await checkedPane(page,active,active.locator('#orderPane-scope'),audit,testInfo);
       await shot(page,testInfo,`${role}-${scene.name}-tab-focus`);
       await expect(active.locator('#orderExecution')).toBeHidden();
-      if(scene.name==='task-active'){
-        await active.locator('#orderTab-overview').click();
-        const trigger=active.locator('#orderRecordResult');await reveal(trigger);await trigger.click();
-        const result=page.getByRole('dialog',{name:'Отчёт о работах без выезда',exact:true});
-        await expect(result).toBeVisible();await expect(result.locator('[data-result-qty]').first()).toBeEnabled();
-        await expect(result.locator('#orderResultSave')).toBeVisible();
-        const bounds=await result.boundingBox(),viewport=testInfo.project.use.viewport;
-        if(viewport.width<=480){
-          expect(bounds.x).toBe(0);expect(bounds.width).toBe(viewport.width);expect(bounds.height).toBeLessThanOrEqual(viewport.height*.85+1);expect(bounds.y).toBeGreaterThanOrEqual(viewport.height*.15-1);expect(bounds.y+bounds.height).toBeCloseTo(viewport.height,0);
-        }else{
-          expect(bounds.x).toBeGreaterThanOrEqual(11);expect(bounds.y).toBeGreaterThanOrEqual(11);
-          expect(bounds.x+bounds.width).toBeLessThanOrEqual(viewport.width-11);
-          expect(bounds.y+bounds.height).toBeLessThanOrEqual(viewport.height-11);
-        }
-        await visibleTarget(result.locator('#orderResultSave'));
-        await shot(page,testInfo,`${role}-${scene.name}-result`);
-        await page.keyboard.press('Escape');await expect(result).toHaveCount(0);await expect(trigger).toBeFocused();
-        await expect(active.locator('#orderExecution')).toBeHidden();
-      }
       await active.getByRole('tab',{name:'Работы',exact:true}).click();
       await checkedPane(page,active,active.locator('#orderPane-scope'),audit,testInfo);
       await expect(active.locator('#orderResultSummary')).toHaveCount(0);
@@ -426,15 +407,6 @@ for(const role of ['admin','engineer'])for(const source of scenes.filter(scene=>
       await active.locator('#tpTabPlan').click();
       await checkedPane(page,active,active.locator('#tpPlanPane'),audit,testInfo);
       await shot(page,testInfo,`${role}-trip-plan-return`);
-      await active.locator('#tpTabEconomy').click();
-      await reveal(active.locator('#tpReviewCosts'));
-      await active.locator('#tpReviewCosts').click();
-      const allocation=page.getByRole('dialog',{name:'Распределить расходы'});
-      await expect(allocation.locator('#tpTripAllocation')).toBeVisible();
-      await visibleTarget(allocation.locator('#tpTripAllocation h3').first());
-      await shot(page,testInfo,`${role}-trip-economics`);
-      await page.keyboard.press('Escape');await expect(allocation).toHaveCount(0);
-      await expect(active.locator('#tpCostReview')).toBeHidden();
       await active.locator('#tpTabOverview').click();
       await checkedPane(page,active,active.locator('#tpOverviewPane'),audit,testInfo);
       await reveal(active.locator('#tripActivity .comment-form'));

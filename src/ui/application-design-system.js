@@ -35,6 +35,9 @@ export function controlKind(el) {
 // Repeated records expose quiet commands; the page/editor owns the main action.
 export function controlVariant(el){
   if(el.matches('.journal-back'))return 'secondary';
+  if(el.matches('.fin-btn-primary'))return 'primary';
+  if(el.matches('.fin-btn-ghost'))return 'tertiary';
+  if(el.matches('.fin-btn'))return 'secondary';
   if(el.matches('.red,.danger,[data-danger=true]'))return 'destructive';
   if(/^(Отмена(?: правки)?|Назад|Закрыть|Позже)$/.test(el.textContent.trim()))return 'secondary';
   if(el.matches('.ghost'))return 'tertiary';
@@ -49,9 +52,11 @@ export function installApplicationDesignSystem(root=document) {
   html.dataset.uiSystem='0.7';html.id='dlight-ui';
   const assign=(el,key,value)=>{if(el.dataset[key]!==value)el.dataset[key]=value;};
   const isExempt=el=>!!el?.closest?.('.ds-kit,[data-fin-surface]');
+  // Finance surfaces keep their own layout, but every control follows the shared contract.
+  const isControlExempt=el=>!!el?.closest?.('.ds-kit');
   const scan=()=>{
     root.querySelectorAll('button,a,input,select,textarea,summary,[role=button]').forEach(el=>{
-      if(isExempt(el))return;
+      if(isControlExempt(el))return;
       if(el.matches('[data-journal-exit],.gps-back,.presence-review-back')){
         if(!el.classList.contains('journal-back'))el.classList.add('journal-back');
         if(!el.querySelector('[data-ui-back-icon]')){const label=el.textContent.trim().replace(/^←\s*/,'')||el.getAttribute('aria-label')||'Назад';el.setAttribute('aria-label',label==='Выезды'?'К выездам':label);el.title=el.getAttribute('aria-label');el.innerHTML=journalIcon('back');el.querySelector('svg').dataset.uiBackIcon='';}
@@ -62,7 +67,7 @@ export function installApplicationDesignSystem(root=document) {
       const kind=controlKind(el);assign(el,'ui',kind);
       if(['button','icon','menu'].includes(kind))assign(el,'uiVariant',controlVariant(el));
       if(kind==='fab')assign(el,'uiVariant',['route','track'].includes(root.querySelector('.map-workspace')?.dataset.mapPanel)?'secondary':'primary');
-      if(el.matches('.sm'))assign(el,'uiSize','s');
+      if(el.matches('.sm,.fin-btn-xs'))assign(el,'uiSize','s');
       if(kind==='range'){
         const min=Number(el.min||0),max=Number(el.max||100),value=Number(el.value),fill=max>min?Math.max(0,Math.min(100,(value-min)/(max-min)*100)):0;
         el.style.setProperty('--ui-range-fill',fill+'%');

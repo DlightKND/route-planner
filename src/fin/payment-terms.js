@@ -148,7 +148,7 @@ export function mountPaymentTerms({ root, db, scopeKind, scopeId, onSaved } = {}
         </div>`}
         <div class="fin-alert fin-alert-error" data-fin-error-summary role="alert" hidden></div>
         <div class="fin-actions">
-          <button type="button" class="fin-btn fin-btn-primary" data-fin-action="terms-save"${busy ? ' disabled' : ''}>Сохранить условия</button>
+          <button type="button" class="fin-btn fin-btn-secondary" data-fin-action="terms-save"${busy ? ' disabled' : ''}>Сохранить условия</button>
           ${hasLocal ? `<button type="button" class="fin-btn fin-btn-secondary" data-fin-action="terms-reset"${busy ? ' disabled' : ''}>${finEsc(resetButtonLabel(scopeKind))}</button>` : ''}
           <span class="fin-status-text" role="status">${finEsc(statusNotice)}</span>
         </div>
