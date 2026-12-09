@@ -1,6 +1,20 @@
 // Pending edits take precedence over both a cached request and a fresh server
 // response until the queue has actually acknowledged them.
-import {mergePendingRequestFinance} from './request-finance-row.js';
+function mergePendingRows(serverRows = [], pendingRows = []) {
+  const seen = new Set();
+  const out = [];
+  for (const row of serverRows || []) {
+    out.push(row);
+    [row.id, row.canonical_task_item_id, row.legacy_task_item_id].filter(Boolean).forEach(k => seen.add(String(k)));
+  }
+  for (const row of pendingRows || []) {
+    const keys = [row.id, row.canonical_task_item_id, row.legacy_task_item_id].filter(Boolean).map(String);
+    if (keys.some(k => seen.has(k))) continue;
+    out.push(row);
+    keys.forEach(k => seen.add(k));
+  }
+  return out;
+}
 
 export function pendingJobState(items, jobId, serverParts = [], serverWorks = []) {
   const pending = (items || []).filter(it => it.payload?.jobId === jobId)
@@ -11,10 +25,10 @@ export function pendingJobState(items, jobId, serverParts = [], serverWorks = []
     ? payload.parts.map(p => ({...p, id: p.id, local_only: !!p.local_only}))
     : serverParts.map(p => ({...p}));
   const works = payload?.works_complete && Array.isArray(payload.works)
-    ? (payload.canonical_generation === 1 ? mergePendingRequestFinance(serverWorks, payload.works) : payload.works)
+    ? (payload.canonical_generation === 1 ? mergePendingRows(serverWorks, payload.works) : payload.works)
     : serverWorks;
   if (payload?.canonical_generation === 1 && payload.parts_complete)
-    parts = mergePendingRequestFinance(serverParts, parts);
+    parts = mergePendingRows(serverParts, parts);
   for (const it of pending) {
     if (it.kind !== 'part' || (latest && it.id < latest.id && payload?.parts_complete)) continue;
     const p = it.payload;

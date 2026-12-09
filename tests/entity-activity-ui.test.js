@@ -36,17 +36,15 @@ it('shows archived shadow-task events in trip history with their source labelled
   expect(html).not.toContain('<план>');
 });
 
-it('preserves comment drafts across remounts and filters typed result events',async()=>{
-  db.rpc=async()=>({data:[{id:'result-1',recorded_at:'2026-10-09T12:00:00Z',actual_date:'2026-10-08',actor_id:user,snapshot:{title:'Проверка оборудования',note:'Результат сохранён',items:[{title:'Диагностика',planned_qty:5,done_qty:3,unit:'ч'}]}}],error:null});
+it('preserves comment drafts across remounts',async()=>{
   rows.job_comments=[{id:'comment-1',author_id:user,created_at:'2026-10-09T11:00:00Z',body:'Обычный комментарий'}];
   const opts={root,db,entity:'job',id:'draft-job',userId:()=>user,people:()=>[{id:user,full_name:'Анна'}]};
   let mounted=mountEntityActivity(opts);await mounted.refresh();
   const input=root.querySelector('textarea');input.value='Неотправленный текст';input.dispatchEvent(new win.Event('input'));
   mounted=mountEntityActivity(opts);await mounted.refresh();
   expect(root.querySelector('textarea').value).toBe('Неотправленный текст');
-  expect(root.textContent).toContain('08.10.2026');expect(root.textContent).toContain('3 / 5 ч');expect(root.textContent).toContain('Анна');
+  expect(root.textContent).toContain('Анна');
   expect(root.querySelector('.entity-activity-feed').textContent).toContain('Обычный комментарий');
-  expect(root.querySelector('.activity-entry.is-result .activity-type').textContent).toBe('Результат');
   expect(writes).toEqual([]);mounted.destroy();
 });
 

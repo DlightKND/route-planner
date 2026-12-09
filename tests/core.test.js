@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { kmBetween, circuitKm, tspOrder, dedupeStops, simplifyLine } from '../src/core/geo.js';
 import { money, hhmm, businessDays } from '../src/core/format.js';
-import { jobRoadPayer, rateFrom } from '../src/core/tariff.js';
+import { rateFrom } from '../src/core/equipment-service.js';
 
 // Заглушка turf: гаверсинус, чтобы geo-тесты не тянули настоящую библиотеку.
 const turf = {
@@ -58,17 +58,7 @@ describe('format', () => {
   });
 });
 
-describe('tariff', () => {
-  it('jobRoadPayer: гарантийная работа перебивает платную', () => {
-    const j = { job_works: [
-      { billable: true, tariff_profile: 'client' },
-      { billable: false, tariff_profile: 'warranty' }
-    ] };
-    expect(jobRoadPayer(j)).toBe('warranty');
-  });
-  it('jobRoadPayer: нет профилей → null', () => {
-    expect(jobRoadPayer({ job_works: [{ billable: true }] })).toBe(null);
-  });
+describe('equipment-service rateFrom', () => {
   it('rateFrom: меньше двух показаний → 0', () => {
     expect(rateFrom([{ taken_on: '2026-01-01', moto_hours: 10 }])).toBe(0);
   });

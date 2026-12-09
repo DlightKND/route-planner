@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
 import {auditApplicationDesign} from './application-design-audit.mjs';
 import {mkdirSync} from 'node:fs';
-async function boot(page,info,route='dash',role='logist'){
+async function boot(page,info,route='dash',role='admin'){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
  await page.clock.setFixedTime(new Date('2026-10-05T07:00:00Z'));
@@ -11,7 +11,7 @@ async function boot(page,info,route='dash',role='logist'){
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  await page.evaluate(()=>document.fonts.ready);return errors;
 }
-for(const role of ['logist','engineer','admin'])test('production components cover every accessible section: '+role,async({page},info)=>{
+for(const role of ['admin','engineer'])test('production components cover every accessible section: '+role,async({page},info)=>{
  test.setTimeout(120000);const errors=await boot(page,info,'dash',role);
  const routes=['dash','notifications','job/'+fixtureIDs.job,'order/'+fixtureIDs.activeOrder,'trip/'+fixtureIDs.trip,'settings'];
  if(role!=='engineer')routes.push('planner/jobs','planner/orders','planner/trips','catalog','map');

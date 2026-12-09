@@ -1,6 +1,5 @@
 import { Window } from 'happy-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { calculateEntityFinance, mountEntityFinance } from '../src/scoped-finance.js';
+import { afterEach, describe, expect, it } from 'vitest';
 import { getInfoHintsVisible, installInfoHints, setInfoHintsVisible } from '../src/info-hints.js';
 import { crewLabel, metadataList } from '../src/workflow-meta.js';
 import { relatedTable, relatedWorkPreview, wireRelatedTable } from '../src/workflow-related-table.js';
@@ -18,84 +17,6 @@ afterEach(async () => {
 });
 
 describe('mockup v65 conformance', () => {
-  it('distinguishes unknown rates and unstarted fact from zero in calculateEntityFinance', () => {
-    const model = {
-      scope: 'order',
-      id: 'o1',
-      currency: 'грн',
-      corrections: {},
-      pricing: {},
-      lines: [
-        {
-          id: 'w1',
-          kind: 'work',
-          title: 'Диагностика',
-          plan_qty: 2,
-          fact_qty: 0,
-          snapshot_qty: 2,
-          base_revenue: 500,
-          base_cost: 100,
-          hour_cost: 100,
-          plan_hours: 2,
-          fact_hours: null,
-          hourly: true,
-          sources: []
-        },
-        {
-          id: 'm1',
-          kind: 'material',
-          title: 'Фильтр',
-          plan_qty: 0,
-          fact_qty: 0,
-          base_revenue: null,
-          base_cost: null,
-          sources: []
-        }
-      ],
-      trips: []
-    };
-    const data = calculateEntityFinance(model);
-    expect(data.lines[0].computed.plan.revenue).toBe(1000);
-    expect(data.lines[0].computed.fact.revenue).toBeNull();
-    expect(data.lines[0].computed.fact.cost).toBeNull();
-    expect(data.lines[1].computed.plan.revenue).toBeNull();
-    expect(data.lines[1].computed.fact.revenue).toBeNull();
-    expect(data.modes.fact.partial).toBe(true);
-  });
-
-  it('mounts engineer Plan/Fact without Economy or money cards via fallbackModel', async () => {
-    const win = makeWindow('<div id="host"></div>');
-    const root = win.document.getElementById('host');
-    const db = () => ({ rpc: vi.fn(async () => ({ data: null, error: null })) });
-    const onReady = vi.fn();
-    const finance = mountEntityFinance(root, {
-      db,
-      scope: 'order',
-      id: 'o1',
-      current: () => true,
-      hideEconomy: true,
-      onReady,
-      fallbackModel: async () => ({
-        scope: 'order',
-        id: 'o1',
-        currency: 'грн',
-        editable: false,
-        hide_economy: true,
-        corrections: {},
-        pricing: {},
-        lines: [{ id: 'w1', order_id: 'o1', number: 1, kind: 'work', title: 'Замена насоса', unit: 'ч', plan_qty: 3, fact_qty: 1, snapshot_qty: 3, plan_hours: 3, fact_hours: 1, sources: [] }],
-        trips: []
-      })
-    });
-    await finance.load();
-    expect(root.hidden).toBe(false);
-    expect(root.querySelector('.scoped-finance-layout.is-without-economy')).toBeTruthy();
-    expect(root.querySelector('.scoped-finance-head')).toBeNull();
-    expect(root.querySelector('.scoped-finance-details')).toBeNull();
-    expect(root.textContent).toContain('Замена насоса');
-    expect(onReady).toHaveBeenCalledWith(expect.objectContaining({ hide_economy: true }), { fallback: true });
-  });
-
   it('persists Show Hints toggle state and syncs data-hide-hints on documentElement', () => {
     const win = makeWindow('<input type="checkbox" id="toggleInfoHints" checked>');
     const doc = win.document;

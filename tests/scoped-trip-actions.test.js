@@ -32,7 +32,7 @@ it('retains owner and global manager authority, while a crew engineer waits for 
   const trip={id:'trip',status:'finished',owner_id:'owner',curator_id:'curator'};
   const block={kind:'trip',tripId:'trip',status:'finished',engineerIds:['crew']};
   expect(actions({user:'owner',trips:[trip]}).gtTripAction(block,true)?.kind).toBe('confirm');
-  expect(actions({role:'logist',user:'manager',trips:[trip]}).gtTripAction(block,true)?.kind).toBe('confirm');
+  expect(actions({role:'admin',user:'manager',trips:[trip]}).gtTripAction(block,true)?.kind).toBe('confirm');
   expect(actions({user:'crew',trips:[trip]}).gtTripAction(block,true)).toMatchObject({kind:'wait',passive:true});
 });
 it('enables kanban drag only for authorized cards and rejects a forged drop id',async()=>{

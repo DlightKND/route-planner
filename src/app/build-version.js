@@ -3,18 +3,17 @@
 
 const SCHEMA_MARKS = [
   { sql: 'sql/16', table: 'job_visits', col: 'id', what: 'отметки приезда' },
-  { sql: 'sql/17', table: 'job_parts', col: 'id', what: 'запчасти' },
   { sql: 'sql/23', table: 'trips', col: 'fact_km_source', what: 'источник факт-пробега' },
   { sql: 'sql/24', table: 'settings', col: 'track_slack', what: 'пороги проверки трека' },
   { sql: 'migration/multi-engineer', table: 'jobs', col: 'engineer_ids', what: 'несколько инженеров' },
   { sql: 'sql/25', table: 'trip_tracks', col: 'trip_id', what: 'сохранённый разбор трека' },
-  { sql: 'sql/26', table: 'job_parts', col: 'approved_at', what: 'подтверждение внесённого' },
   { sql: 'sql/26', table: 'job_change_requests', col: 'id', what: 'предложения правок' },
   { sql: 'sql/27', table: 'trips', col: 'day_plan', what: 'ручная расстановка' },
   { sql: 'sql/27', table: 'settings', col: 'day_start', what: 'начало смены' },
   { sql: '20260911', table: 'vehicle_state', col: 'current_depot_id', what: 'текущее депо машины' },
   { sql: '20260911', table: 'trip_tracking_sessions', col: 'planned_start_at', what: 'ожидание автоматического старта' },
-  { sql: '20260911', table: 'vehicle_odometer_log', col: 'value_km', what: 'история ручного одометра' }
+  { sql: '20260911', table: 'vehicle_odometer_log', col: 'value_km', what: 'история ручного одометра' },
+  { sql: '20261207', table: 'trips', col: 'route_plan', what: 'план маршрута выезда' }
 ];
 
 export function createBuildVersionUI(ctx) {

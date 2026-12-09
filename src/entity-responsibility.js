@@ -14,9 +14,9 @@ export function mountEntityResponsibility({
   const person=pid=>people().find(p=>p.id===pid);
   const name=pid=>pid?entityPersonLabel(person(pid)):'Не назначен';
   let owner=record.owner_id||null,curator=record.curator_id||null;
-  const actor=userId(),admin=role()==='admin',logist=role()==='logist';
-  const canOwner=admin||owner===actor||(!owner&&logist);
-  const canCurator=canOwner||curator===actor||(!curator&&logist);
+  const actor=userId(),admin=role()==='admin';
+  const canOwner=admin||owner===actor;
+  const canCurator=canOwner||curator===actor;
   root.dataset.responsibilityId=id;
   root.innerHTML=`<h3>Ответственность ${infoHint('Куратор ведёт стадии, рассматривает изменения и получает уведомления. Владелец сохраняет права редактирования.', 'О владельце и кураторе')}</h3>
     <p class="hint">Владелец: <b data-owner>${esc(name(owner))}</b> · куратор: <b data-curator>${esc(name(curator))}</b></p>

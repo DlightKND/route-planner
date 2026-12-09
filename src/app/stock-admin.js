@@ -31,7 +31,7 @@ export function createStockAdmin(ctx) {
     const showInactive = $('stockShowInactive').checked;
     const rows = stockCatalog.filter(x => (showInactive || x.active) && (!q || (x.name + ' ' + x.sku).toLowerCase().includes(q)));
     const role = ctx.role();
-    const mayManage = role === 'admin' || role === 'logist';
+    const mayManage = role === 'admin';
     $('stockAdd').hidden = !mayManage;
     const currency = ctx.currency();
     const money = value => value == null ? '—' : Number(value).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });

@@ -3,7 +3,7 @@ import {installMockBackend} from './mock-backend.mjs';
 import {mkdirSync} from 'node:fs';
 import {TRACK_STYLE} from '../../src/core/track-style.js';
 const engineer='00000000-0000-4000-8000-000000000002',other='00000000-0000-4000-8000-000000000003',date='2026-10-05';
-async function boot(page,info,role='logist',canonicalPlanner=true){
+async function boot(page,info,role='admin',canonicalPlanner=true){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());await page.clock.install({time:new Date('2026-10-05T10:00Z')});await page.addInitScript(installMockBackend,{role,theme:info.project.metadata.theme,canonicalPlanner});await page.goto('/#/schedule');if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.pw-plan')).toHaveCount(role==='engineer'?3:6);return errors;
 }
 async function filters(page){await page.getByRole('button',{name:'Открыть мультифильтр',exact:true}).filter({visible:true}).first().click();await expect(page.locator('#pw-filter-panel')).toBeVisible();return page.locator('#pw-filter-panel');}
@@ -46,11 +46,11 @@ test('planner worktime: engineers keep a personal frame and cannot edit working 
  const errors=await boot(page,info,'engineer');await expect(page.locator('.pw-day').first()).toHaveAttribute('data-start','7');await expect(page.locator('.pw-day-boundary')).toHaveCount(0);const panel=await filters(page);await expect(panel.locator('[name=showFact]')).toBeVisible();await expect(panel.locator('[name=hideOffHours]')).toHaveCount(0);expect(await page.evaluate(()=>window.__visualQA.staffDayWrites)).toEqual([]);await clean(page,errors);
 });
 
-for(const role of ['logist','engineer'])test(`planner worktime: ${role} weekend shading stays inside each day at every daily zoom`,async({page},info)=>{
+for(const role of ['admin','engineer'])test(`planner worktime: ${role} weekend shading stays inside each day at every daily zoom`,async({page},info)=>{
  const errors=await boot(page,info,role);
  await page.evaluate(({other,role})=>{
   const key=Object.keys(localStorage).find(k=>k.startsWith('dlight:planner-view:'));
-  localStorage.setItem(key,JSON.stringify({...JSON.parse(localStorage.getItem(key)),from:'2026-10-09',to:'2026-10-13',hideOffHours:role==='logist',zoom:18,contextOpen:false}));
+  localStorage.setItem(key,JSON.stringify({...JSON.parse(localStorage.getItem(key)),from:'2026-10-09',to:'2026-10-13',hideOffHours:role==='admin',zoom:18,contextOpen:false}));
   localStorage.setItem('qa:planner-staff-days',JSON.stringify([{engineer:other,date:'2026-10-11',start_h:10,end_h:14,tol_h:.5}]));
  },{other,role});
  await page.clock.setFixedTime(new Date('2026-10-10T10:00Z'));await page.reload();
@@ -82,7 +82,7 @@ for(const role of ['logist','engineer'])test(`planner worktime: ${role} weekend 
 
 
 test('planner fact palette: daily ribbons, legend, details and week cards match the main map',async({page},info)=>{
- const errors=await boot(page,info,'logist','palette');await expect(page.locator('.pw-fact-mark')).toHaveCount(10);
+ const errors=await boot(page,info,'admin','palette');await expect(page.locator('.pw-fact-mark')).toHaveCount(10);
  const rgb=hex=>'rgb('+hex.slice(1).match(/../g).map(n=>parseInt(n,16)).join(', ')+')';
  const colors={gps:TRACK_STYLE.measured,stop:TRACK_STYLE.stop,estimated:TRACK_STYLE.road,unknown:TRACK_STYLE.gap};
  for(const [tone,color] of Object.entries(colors)){

@@ -1,5 +1,5 @@
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-export const roleName = role => ({admin:'Администратор',logist:'Логист',engineer:'Инженер'}[role] || role || 'Сотрудник');
+export const roleName = role => ({admin:'Администратор',engineer:'Инженер'}[role] || role || 'Сотрудник');
 export const initials = name => String(name || '').trim().split(/\s+/).filter(Boolean).slice(0,2).map(n=>n[0]).join('').toLocaleUpperCase('ru-RU') || 'Я';
 export function openAccountProfile({profile, user, readOrg, logout, settings, trigger}) {
   const dialog = document.createElement('dialog');

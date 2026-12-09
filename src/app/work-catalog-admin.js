@@ -1,5 +1,6 @@
-// Work catalog administration UI (work_catalog).
-// Extracted from src/app.js during Phase 5 modularization.
+// Work catalog administration UI backed by fin_catalog_list / fin_catalog_save RPCs.
+import { finDecimal, finInt } from '../fin/format.js';
+import { clearFinErrors, finOperationId, showFinError } from '../fin/errors.js';
 
 export function parseMaterials(txt) {
   return String(txt || '').split('\n').map(l => l.trim()).filter(Boolean).map(l => {
@@ -26,20 +27,35 @@ export function fmtManuals(arr) {
 export function createWorkCatalogAdmin(ctx) {
   let catalogError = null;
   let cwEditId = null;
+  let cwEditRevision = null;
   let cwScope = 'all';
   let cwModelSel = new Set();
+  let catalogLoaded = false;
 
   const $ = ctx.$;
   const esc = ctx.esc;
 
   async function load() {
     try {
-      const { data, error } = await ctx.db().from('work_catalog').select('*').order('name');
+      const { data, error } = await ctx.db().rpc('fin_catalog_list', { p_include_inactive: true });
       if (error) throw error;
-      ctx.setCatalog(data || []);
+      ctx.setCatalog(data?.items || []);
+      catalogLoaded = true;
       catalogError = null;
     } catch (e) {
       catalogError = e;
+    }
+  }
+
+  function updateNormPreview() {
+    const out = $('cwNormPreview');
+    if (!out) return;
+    const labor = Number(String($('cwLaborHours')?.value || '').replace(',', '.'));
+    const crew = parseInt($('cwCrewSize')?.value || '1', 10);
+    if (Number.isFinite(labor) && labor > 0 && Number.isInteger(crew) && crew >= 1) {
+      out.value = finDecimal(Math.round((labor / crew) * 1000) / 1000, 3) + ' н/ч';
+    } else {
+      out.value = '—';
     }
   }
 
@@ -89,17 +105,18 @@ export function createWorkCatalogAdmin(ctx) {
   function setScope(s) {
     cwScope = s;
     document.querySelectorAll('#cwScope [data-cs]').forEach(b => b.classList.toggle('on', b.dataset.cs === s));
-    $('cwKindsBox').style.display = s === 'kinds' ? '' : 'none';
-    $('cwModelsBox').style.display = s === 'models' ? '' : 'none';
+    if ($('cwKindsBox')) $('cwKindsBox').style.display = s === 'kinds' ? '' : 'none';
+    if ($('cwModelsBox')) $('cwModelsBox').style.display = s === 'models' ? '' : 'none';
     if (s === 'models') renderModelsTree();
   }
 
   async function render() {
-    if (!ctx.catalog().length) await load();
+    if (!catalogLoaded && !ctx.catalog().length) await load();
     if (!ctx.models().length) await ctx.loadModels();
-    const q = $('catSearch').value.trim().toLowerCase();
+    const q = ($('catSearch')?.value || '').trim().toLowerCase();
     const fil = $('catFilter')?.value || '';
     const box = $('catList');
+    if (!box) return;
     if (catalogError) {
       ctx.listLoadError(box, catalogError, async () => { await load(); await render(); });
       return;
@@ -108,12 +125,16 @@ export function createWorkCatalogAdmin(ctx) {
     const applicability = w => w.model_ids?.length
       ? (workModelNames(w).length ? workModelNames(w) : ['Модель недоступна'])
       : w.applicable_kinds?.length ? w.applicable_kinds : ['Все модели'];
-    const hourTariff = ctx.hourTariff();
-    const price = w => Number(w.price) || Number(w.norm_hours || 0) * Number(hourTariff || 0);
+    const isMaint = w => !!(w.is_service ?? w.is_maintenance);
+    const laborOf = w => Number(w.labor_hours ?? w.norm_hours ?? 0);
+    const crewOf = w => Number(w.crew_size || 1);
+    const normOf = w => Number(w.norm_hours ?? (crewOf(w) > 0 ? laborOf(w) / crewOf(w) : 0));
+
     const rows = catalog.filter(w =>
       (!q || (w.name + ' ' + applicability(w).join(' ')).toLowerCase().includes(q))
-      && (!fil || fil === 'warranty' && w.warranty_eligible || fil === 'paid' && !w.warranty_eligible || fil === 'maint' && w.is_maintenance)
+      && (!fil || (fil === 'warranty' && w.warranty_eligible) || (fil === 'paid' && !w.warranty_eligible) || (fil === 'maint' && isMaint(w)))
     );
+
     ctx.renderCatalogTable(box, {
       label: 'Нормированные работы',
       scope: ctx.role(),
@@ -122,28 +143,66 @@ export function createWorkCatalogAdmin(ctx) {
       rowLabel: w => w.name,
       empty: catalog.length ? 'По запросу ничего не найдено.' : 'Справочник работ пуст. Добавьте нормированную работу.',
       columns: [
-        { key: 'name', label: 'Работа', value: w => w.name, render: w => '<button type="button" class="catalog-record-link" data-cwedit="' + esc(w.id) + '">' + esc(w.name) + '</button>' },
-        { key: 'hours', label: 'Норма, ч', type: 'number', value: w => w.norm_hours },
-        { key: 'applicability', label: 'Применимость', value: applicability, render: w => esc(applicability(w).join(', ')) },
-        { key: 'type', label: 'Тип работ', value: w => [w.warranty_eligible ? 'Гарантийная' : 'Платная', ...(w.is_maintenance ? ['ТО / сервис'] : [])], render: w => esc((w.warranty_eligible ? 'Гарантийная' : 'Платная') + (w.is_maintenance ? ' · ТО / сервис' : '')) },
-        { key: 'price', label: 'Цена, ' + ctx.currency(), type: 'number', value: price, render: w => price(w).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + (!Number(w.price) ? '<small>по тарифу</small>' : '') }
+        {
+          key: 'name',
+          label: 'Работа',
+          value: w => w.name,
+          render: w => '<button type="button" class="catalog-record-link" data-cwedit="' + esc(w.id) + '">' + esc(w.name) + '</button>'
+            + (w.active === false ? ' <small>в архиве</small>' : '')
+        },
+        {
+          key: 'labor_hours',
+          label: 'Чел·ч',
+          type: 'number',
+          value: laborOf,
+          render: w => esc(finDecimal(laborOf(w), 3))
+        },
+        {
+          key: 'crew_size',
+          label: 'Регламент',
+          type: 'number',
+          value: crewOf,
+          render: w => esc(finInt(crewOf(w)))
+        },
+        {
+          key: 'norm_hours',
+          label: 'Норма, н/ч',
+          type: 'number',
+          value: normOf,
+          render: w => esc(finDecimal(normOf(w), 3))
+        },
+        {
+          key: 'applicability',
+          label: 'Применимость',
+          value: applicability,
+          render: w => esc(applicability(w).join(', '))
+        },
+        {
+          key: 'type',
+          label: 'Тип работ',
+          value: w => [w.warranty_eligible ? 'Гарантийная' : 'Платная', ...(isMaint(w) ? ['ТО / сервис'] : [])],
+          render: w => esc((w.warranty_eligible ? 'Гарантийная' : 'Платная') + (isMaint(w) ? ' · ТО / сервис' : ''))
+        }
       ],
       actions: [
         { attribute: 'data-cwedit', label: 'Редактировать', run: open },
-        { attribute: 'data-cwdel', label: 'Удалить работу', danger: true, run: remove }
+        { attribute: 'data-cwdel', label: 'Архив / вернуть', danger: true, run: toggleArchive }
       ]
     });
   }
 
   function open(id) {
-    cwEditId = id;
+    cwEditId = id || null;
     const w = id ? ctx.catalog().find(x => x.id == id) : null;
+    cwEditRevision = w ? Number(w.revision ?? 1) : null;
+    clearFinErrors($('catOverlay'));
     $('catFormTitle').textContent = id ? 'Правка работы' : 'Новая работа';
     $('cwName').value = w ? w.name : '';
-    $('cwHours').value = w ? w.norm_hours : '';
-    $('cwPrice').value = w ? w.price : '';
+    $('cwLaborHours').value = w ? (w.labor_hours ?? w.norm_hours ?? '') : '';
+    $('cwCrewSize').value = w ? (w.crew_size || 1) : 1;
     $('cwWarranty').checked = w ? !!w.warranty_eligible : true;
-    $('cwMaint').checked = w ? !!w.is_maintenance : false;
+    $('cwMaint').checked = w ? !!(w.is_service ?? w.is_maintenance) : false;
+    if ($('cwActive')) $('cwActive').checked = w ? (w.active !== false) : true;
     $('cwKinds').value = w && w.applicable_kinds ? w.applicable_kinds.join(', ') : '';
     $('cwMaterials').value = w ? fmtMaterials(w.materials) : '';
     $('cwProc').value = w ? w.procedure || '' : '';
@@ -151,50 +210,109 @@ export function createWorkCatalogAdmin(ctx) {
     $('cwErr').textContent = '';
     cwModelSel = new Set((w && w.model_ids) ? w.model_ids : []);
     setScope((w && w.model_ids && w.model_ids.length) ? 'models' : ((w && w.applicable_kinds && w.applicable_kinds.length) ? 'kinds' : 'all'));
+    updateNormPreview();
     $('catOverlay').classList.add('on');
   }
 
   async function save() {
+    clearFinErrors($('catOverlay'));
     const name = $('cwName').value.trim();
     if (!name) {
-      $('cwErr').textContent = 'Введи название.';
+      showFinError($('catOverlay'), {
+        message: 'Укажите название работы.',
+        details: JSON.stringify({ code: 'invalid_name', target: 'name' })
+      }, '#cwErr');
       return;
     }
+    const laborHours = Number(String($('cwLaborHours').value || '').replace(',', '.'));
+    if (!Number.isFinite(laborHours) || laborHours <= 0) {
+      showFinError($('catOverlay'), {
+        message: 'Укажите трудоёмкость в человеко-часах больше 0.',
+        details: JSON.stringify({ code: 'invalid_labor_hours', target: 'labor_hours' })
+      }, '#cwErr');
+      return;
+    }
+    const crewSize = parseInt($('cwCrewSize').value || '1', 10);
+    if (!Number.isInteger(crewSize) || crewSize < 1) {
+      showFinError($('catOverlay'), {
+        message: 'Регламент исполнителей должен быть целым числом не меньше 1.',
+        details: JSON.stringify({ code: 'invalid_crew_size', target: 'crew_size' })
+      }, '#cwErr');
+      return;
+    }
+
     const rec = {
       name,
-      norm_hours: parseFloat($('cwHours').value) || 0,
-      price: parseFloat($('cwPrice').value) || 0,
+      labor_hours: laborHours,
+      crew_size: crewSize,
       warranty_eligible: $('cwWarranty').checked,
-      is_maintenance: $('cwMaint').checked,
+      is_service: $('cwMaint').checked,
+      active: $('cwActive') ? $('cwActive').checked : true,
       applicable_kinds: cwScope === 'kinds' ? $('cwKinds').value.split(',').map(s => s.trim()).filter(Boolean) : [],
       model_ids: cwScope === 'models' ? [...cwModelSel] : [],
       materials: parseMaterials($('cwMaterials').value),
       procedure: $('cwProc').value.trim(),
       manuals: parseManuals($('cwManuals').value)
     };
+
     $('cwSave').disabled = true;
-    let error;
-    if (cwEditId) ({ error } = await ctx.db().from('work_catalog').update(rec).eq('id', cwEditId));
-    else ({ error } = await ctx.db().from('work_catalog').insert(rec));
-    $('cwSave').disabled = false;
-    if (error) {
-      $('cwErr').textContent = 'Ошибка: ' + error.message;
-      return;
+    try {
+      const { data, error } = await ctx.db().rpc('fin_catalog_save', {
+        p_operation_id: finOperationId('cat'),
+        p_id: cwEditId,
+        p_revision: cwEditId ? cwEditRevision : null,
+        p_data: rec
+      });
+      if (error) {
+        showFinError($('catOverlay'), error, '#cwErr');
+        return;
+      }
+      $('catOverlay').classList.remove('on');
+      if (Array.isArray(data?.list)) ctx.setCatalog(data.list);
+      else await load();
+      ctx.onMutated?.();
+      await render();
+    } catch (err) {
+      showFinError($('catOverlay'), err, '#cwErr');
+    } finally {
+      $('cwSave').disabled = false;
     }
-    $('catOverlay').classList.remove('on');
-    ctx.setCatalog([]);
-    ctx.onMutated?.();
-    await render();
   }
 
-  async function remove(id) {
-    if (!await ctx.confirmDialog('Удалить работу из справочника?', { danger: true, okText: 'Удалить' })) return;
-    const { error } = await ctx.db().from('work_catalog').delete().eq('id', id);
+  async function toggleArchive(id) {
+    const w = ctx.catalog().find(x => x.id === id);
+    if (!w) return;
+    const nextActive = w.active === false;
+    const ok = await ctx.confirmDialog(
+      nextActive ? 'Вернуть работу в активный каталог?' : 'Перенести работу в архив? В прошлых сметах она сохранится.',
+      { danger: !nextActive, okText: nextActive ? 'Вернуть' : 'В архив' }
+    );
+    if (!ok) return;
+
+    const { data, error } = await ctx.db().rpc('fin_catalog_save', {
+      p_operation_id: finOperationId('cat-arch'),
+      p_id: w.id,
+      p_revision: Number(w.revision ?? 1),
+      p_data: {
+        name: w.name,
+        labor_hours: Number(w.labor_hours ?? w.norm_hours ?? 1),
+        crew_size: Number(w.crew_size || 1),
+        warranty_eligible: !!w.warranty_eligible,
+        is_service: !!(w.is_service ?? w.is_maintenance),
+        applicable_kinds: w.applicable_kinds || [],
+        model_ids: w.model_ids || [],
+        materials: w.materials || [],
+        procedure: w.procedure || '',
+        manuals: w.manuals || [],
+        active: nextActive
+      }
+    });
     if (error) {
       ctx.notify('Ошибка: ' + error.message, 'err');
       return;
     }
-    ctx.setCatalog([]);
+    if (Array.isArray(data?.list)) ctx.setCatalog(data.list);
+    else await load();
     ctx.onMutated?.();
     await render();
   }
@@ -206,7 +324,9 @@ export function createWorkCatalogAdmin(ctx) {
     if ($('catAdd')) $('catAdd').onclick = () => open(null);
     if ($('cwCancel')) $('cwCancel').onclick = () => $('catOverlay').classList.remove('on');
     if ($('cwSave')) $('cwSave').onclick = save;
+    if ($('cwLaborHours')) $('cwLaborHours').addEventListener('input', updateNormPreview);
+    if ($('cwCrewSize')) $('cwCrewSize').addEventListener('input', updateNormPreview);
   }
 
-  return { bind, load, render, open, remove };
+  return { bind, load, render, open, remove: toggleArchive };
 }

@@ -632,7 +632,7 @@
       "recommendation": "Видимый остаток, объяснение блокировки, валидный ноль отдельно от пустого, явный commit.",
       "source": {
         "file": "src/presence-review-controls.js",
-        "marker": "data-task-allocation-share"
+        "marker": "data-recovery-part"
       },
       "base_example_v04": false
     },

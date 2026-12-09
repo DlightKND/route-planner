@@ -5,7 +5,7 @@ const engineer='00000000-0000-4000-8000-000000000002',other='00000000-0000-4000-
 const day=(page,date=sat)=>page.locator('.pw-day[data-date="'+date+'"]');
 const access=(page,date=sat,person=engineer)=>day(page,date).locator('[data-pw=workday-edit][data-person="'+person+'"]');
 const panel=page=>page.locator('.pw-workday-dialog');
-async function boot(page,info,role='logist'){
+async function boot(page,info,role='admin'){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());await page.clock.install({time:new Date('2026-10-05T10:00Z')});await page.addInitScript(installMockBackend,{role,theme:info.project.metadata.theme,canonicalPlanner:true});await page.goto('/#/schedule');if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.pw-plan')).toHaveCount(role==='engineer'?3:6);
  await page.locator('[data-pw=period]').click();await page.locator('.pw-dialog [name=from]').fill('2026-10-09');await page.locator('.pw-dialog [name=to]').fill(sun);await page.locator('.pw-dialog [type=submit]').click();await expect(day(page)).toBeVisible();
  if(role!=='engineer'){await page.getByRole('button',{name:'Открыть мультифильтр',exact:true}).filter({visible:true}).first().click();await page.locator('#pw-filter-panel [name=hideOffHours]').check();await page.locator('#pw-filter-panel [type=submit]').click();}

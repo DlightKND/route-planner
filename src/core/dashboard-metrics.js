@@ -8,30 +8,43 @@ const sum = (rows, get) => {
   return values.some(v => v == null) ? null : values.reduce((a, b) => a + b, 0);
 };
 const ratio = (a, b, scale = 1) => a != null && b > 0 ? a / b * scale : null;
-const hourUnits = new Set(['ч','час','часа','часов','год','година','години','годин','h','hr','hour','hours']);
-// Work hours follow the planned labour hours when they are set, as the schedule does;
-// otherwise the quantity counts as hours only for an hour unit.
-const laborHours = i => i.planned_labor_hours != null && i.planned_labor_hours !== '' && Number.isFinite(+i.planned_labor_hours);
-const validItem = i => i.kind === 'work' && !i.request_finance_void_event_id && !i.legacy_snapshot?.request_finance_voided_at && (laborHours(i) || hourUnits.has(String(i.unit || '').trim().toLowerCase()));
-const hoursFor = (i, qty) => !laborHours(i) ? qty : qty == null ? null : (+i.planned_qty > 0 ? +i.planned_labor_hours * qty / +i.planned_qty : +i.planned_labor_hours);
-const planQty = i => hoursFor(i, Math.max(0, (+i.planned_qty || 0) - (+i.transferred_qty || 0)));
-const doneHours = i => hoursFor(i, i.done_qty == null ? null : +i.done_qty);
+const orderWorks = o => Array.isArray(o?.fin_summary?.works) ? o.fin_summary.works : [];
+const workPlanHours = w => number(w?.plan_man_hours ?? w?.norm_hours);
+const workDoneHours = w => w?.done_hours != null ? number(w.done_hours) : (w?.status === 'done' ? workPlanHours(w) : 0);
 const inPeriod = (d, period) => d && d >= period.from && d <= period.to;
 
-export function statisticsPlanBlocks(trips=[],orders=[],period) {
+export function tripPlannedWorkHours(trip, orders = [], links = []) {
+  const orderIds = links.filter(l => l.trip_id === trip.id).map(l => l.order_id);
+  if (orderIds.length) {
+    const byId = new Map(orders.map(o => [o.id, o]));
+    let total = 0;
+    for (const orderId of orderIds) {
+      const order = byId.get(orderId);
+      if (!order || order.deleted_at || order.status === 'cancelled') return null;
+      const works = orderWorks(order);
+      if (!works.length) return null;
+      const hrs = sum(works, workPlanHours);
+      if (hrs == null) return null;
+      total += hrs;
+    }
+    return total;
+  }
+  return number(trip.route_plan?.work_h);
+}
+
+export function statisticsPlanBlocks(trips=[],orders=[],period,links=[]) {
   const blocks=[];let unknown=0;
   const crew=row=>[...new Set([row.lead_engineer,...(row.engineer_ids||[])].filter(Boolean))];
   for(const t of trips){
     if(t.deleted_at||t.status==='cancelled'||!inPeriod(t.date_from,period))continue;
-    const e=t.econ_snapshot||{},people=crew(t);
-    if(number(e.workH)==null||number(e.driveH)==null||!people.length){unknown++;continue;}
-    people.forEach(engineer=>blocks.push({id:`stats:${t.id}:${engineer}`,kind:'trip',tripId:t.id,engineer,from:t.date_from,to:t.date_to||t.date_from,workH:+e.workH/people.length,driveToH:+e.driveH/2,driveBackH:+e.driveH/2,jobIds:[t.id],plan:t.day_plan?.start?{start:t.day_plan.start}:null}));
+    const driveH=number(t.route_plan?.drive_h),workH=tripPlannedWorkHours(t,orders,links),people=crew(t);
+    if(workH==null||driveH==null||!people.length){unknown++;continue;}
+    people.forEach(engineer=>blocks.push({id:`stats:${t.id}:${engineer}`,kind:'trip',tripId:t.id,engineer,from:t.date_from,to:t.date_to||t.date_from,workH:workH/people.length,driveToH:driveH/2,driveBackH:driveH/2,jobIds:[t.id],plan:t.day_plan?.start?{start:t.day_plan.start}:null}));
   }
   for(const o of orders){
     if(o.deleted_at||o.status==='cancelled'||!['depot','remote'].includes(o.work_mode)||!inPeriod(o.date_from,period))continue;
-    const people=crew(o),items=(o.service_order_items||[]).filter(validItem);
-    if(!people.length||!items.length){unknown++;continue;}
-    const hours=items.reduce((n,i)=>n+planQty(i),0);
+    const people=crew(o),works=orderWorks(o),hours=works.length?sum(works,workPlanHours):null;
+    if(!people.length||hours==null){unknown++;continue;}
     people.forEach(engineer=>blocks.push({id:`stats:${o.id}:${engineer}`,kind:'job',engineer,from:o.date_from,to:o.date_to||o.date_from,workH:hours/people.length,jobIds:[o.id]}));
   }
   return {blocks,unknown};
@@ -78,7 +91,7 @@ export function roadPersonHours({trips=[],tracks=[],presence=[],period,engineerI
   return {daily,hours:daily.reduce((n,r)=>n+r.hours,0),known,unknown,complete:unknown===0};
 }
 
-export function dashboardMetrics({trips = [], orders = [], links = [], tracks = [], period, engineerIds = [], factHours = {}, extraPartCosts = []}) {
+export function dashboardMetrics({trips = [], orders = [], links = [], tracks = [], period, engineerIds = [], factHours = {}}) {
   const ids = new Set(engineerIds.map(String));
   const team = row => [row.lead_engineer, ...(row.engineer_ids || [])].some(id => ids.has(String(id)));
   const scoped = trips.filter(t => !t.deleted_at && t.status !== 'cancelled' && inPeriod(t.date_from, period) && team(t));
@@ -90,53 +103,32 @@ export function dashboardMetrics({trips = [], orders = [], links = [], tracks = 
   const outside = new Set(links.filter(l => !tripIds.has(l.trip_id)).map(l => l.order_id));
   const tasks = orders.filter(o => !o.deleted_at && o.status !== 'cancelled' && (linked.has(o.id) || (['depot','remote'].includes(o.work_mode) && inPeriod(o.date_from, period) && team(o))));
   const accepted = tasks.filter(o => o.status === 'completed');
-  const items = tasks.flatMap(o => o.service_order_items || []).filter(validItem);
-  const doneItems = accepted.flatMap(o => o.service_order_items || []).filter(validItem);
-  const fieldItems = accepted.filter(o => fieldDone.has(o.id) && !outside.has(o.id)).flatMap(o => o.service_order_items || []).filter(validItem);
-  const doneNorm = sum(doneItems, doneHours);
-  const fieldNorm = sum(fieldItems, doneHours);
-  const warranty = sum(doneItems, i => i.billable === false ? doneHours(i) : 0);
+  const works = tasks.flatMap(orderWorks);
+  const doneWorks = accepted.flatMap(orderWorks);
+  const fieldWorks = accepted.filter(o => fieldDone.has(o.id) && !outside.has(o.id)).flatMap(orderWorks);
+  const doneNorm = sum(doneWorks, workDoneHours);
+  const fieldNorm = sum(fieldWorks, workDoneHours);
+  const warranty = sum(doneWorks, w => w?.warranty ? workDoneHours(w) : 0);
   const kmDone = completed.filter(t => number(t.fact_km) != null);
   const motion = tracks.filter(t => completedIds.has(t.trip_id)).map(t => trackMotion(t.segments || t.data?.segments));
   const motionKm = motion.reduce((n, m) => n + m.km, 0), motionHours = motion.reduce((n, m) => n + m.hours, 0);
-  const financial = completed.filter(t => t.econ_snapshot?.cost_basis === 'fact' && t.econ_snapshot?.presence_basis === 'person_hours_v1' && number(factHours[t.id]) != null && number(t.econ_snapshot?.cost_fact) != null && number(t.econ_snapshot?.profit_fact) != null);
-  const extraByTrip = new Map();
-  for (const row of extraPartCosts) extraByTrip.set(row.trip_id, (extraByTrip.get(row.trip_id) || 0) + (number(row.cost) ?? 0));
-  const components = (row, fact) => {
-    const e = row.econ_snapshot || {}, p = row.plan_econ_snapshot || e, rates = row.tariffs_snapshot?.costs;
-    const base = fact ? e : p;
-    const labor = fact || base.cost_basis === 'plan' ? number(base.cLabor) : rates && number(base.workH) != null ? base.workH * rates.hour : null;
-    const road = fact || base.cost_basis === 'plan' ? sum([base.cKm, base.cDay, base.cNight], x => x) : rates ? sum([number(base.km) == null ? null : base.km * rates.km, number(base.days) == null ? null : base.days * rates.day, number(base.nights) == null ? null : base.nights * rates.night], x => x) : null;
-    const extra = fact ? extraByTrip.get(row.id) || 0 : 0;
-    const partsCost = number(base.cParts), cost = number(fact ? e.cost_fact : e.cost_plan), profit = number(fact ? e.profit_fact : e.profit_plan);
-    return { revenue: number(base.revenue), work: number(base.rWork), road: sum([base.rTravel, base.rPerDiem], x => x), parts: number(base.rParts), labor, travelCost: road,
-      partsCost: partsCost == null ? null : partsCost + extra, cost: cost == null ? null : cost + extra, profit: profit == null ? null : profit - extra };
-  };
-  const totals = (rows, fact) => {
-    const values = rows.map(t => components(t, fact));
-    const out = Object.fromEntries(['revenue','work','road','parts','labor','travelCost','partsCost','cost','profit'].map(key => [key, sum(values, v => v[key])]));
-    out.revenueAdjustment = out.revenue != null && [out.work,out.road,out.parts].every(v => v != null) ? out.revenue-out.work-out.road-out.parts : null;
-    out.costAdjustment = out.cost != null && [out.labor,out.travelCost,out.partsCost].every(v => v != null) ? out.cost-out.labor-out.travelCost-out.partsCost : null;
-    out.margin = ratio(out.profit, out.revenue, 100);
-    return out;
-  };
   const normCoverage = completed.every(t => {
     const taskIds=[...new Set(links.filter(l=>l.trip_id===t.id).map(l=>l.order_id))];
-    return taskIds.length>0 && taskIds.every(id => accepted.some(o => o.id===id && !outside.has(id) && (o.service_order_items||[]).filter(validItem).length>0));
+    return taskIds.length>0 && taskIds.every(id => accepted.some(o => o.id===id && !outside.has(id) && orderWorks(o).length>0));
   });
   const elapsed=completed.map(t=>tripTimeSummary(t,tracks.find(x=>x.trip_id===t.id),[]));
   return {
     tripDuration:sum(elapsed,x=>x.total==null?null:x.total/60),roadDuration:sum(elapsed,x=>x.road==null?null:x.road/60),durationKnown:elapsed.filter(x=>x.total!=null&&x.road!=null).length,
     trips: scoped.length, completed: completed.length, hoursKnown: completed.filter(t => number(factHours[t.id]) != null).length,
     kmKnown: kmDone.length, tasks: tasks.length, accepted: accepted.length,
-    normPlan: sum(items, planQty), normFact: doneNorm,
-    presencePlan: sum(scoped, t => t.econ_snapshot?.workH), presenceFact: sum(completed, t => factHours[t.id]),
-    kmPlan: sum(scoped, t => t.econ_snapshot?.km), kmFact: sum(completed, t => t.fact_km),
+    normPlan: sum(works, workPlanHours), normFact: doneNorm,
+    presencePlan: sum(scoped, t => tripPlannedWorkHours(t, orders, links)), presenceFact: sum(completed, t => factHours[t.id]),
+    kmPlan: sum(scoped, t => t.route_plan?.km), kmFact: sum(completed, t => t.fact_km),
     // The distance cohort and the work cohort must both be complete; no partial ratio.
     distancePerNorm: normCoverage && fieldNorm > 0 ? ratio(sum(completed, t => t.fact_km), fieldNorm) : null,
     averageTripKm: ratio(sum(completed, t => t.fact_km), completed.length),
     speed: ratio(motionKm, motionHours), motionTrips: motion.filter(m => m.hours > 0).length,
     warrantyPct: ratio(warranty, doneNorm, 100),
-    financePlan: totals(scoped, false), financeFact: totals(financial, true), financeKnown: financial.length,
+    financePlan: null, financeFact: null, financeKnown: 0,
   };
 }

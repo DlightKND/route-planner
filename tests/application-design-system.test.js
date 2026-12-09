@@ -47,3 +47,35 @@ it('updates range fill directly on input without triggering full DOM rescan on t
  text.value='hello';text.dispatchEvent(new w.Event('input',{bubbles:true}));
  expect(text.value).toBe('hello');
 });
+
+it('classifies controls inside [data-fin-surface] but leaves its layout containers alone',async()=>{
+ const w=new Window();windows.push(w);const d=w.document;
+ d.body.innerHTML=`<section data-fin-surface>
+  <div class="card"><span class="pill">OK</span><b class="cnt">3</b></div>
+  <div class="seg"><button>План</button><button>Факт</button></div>
+  <div class="chips"><button class="chip">Все</button></div>
+  <button class="fin-btn fin-btn-primary" id="finBtn">Сохранить</button>
+  <button class="fin-btn fin-btn-secondary fin-btn-xs" id="finSmall">Повторить</button>
+  <input id="finInput" value="10">
+  <select id="finSelect"><option>А</option></select>
+  <table id="finTable"><tr><td>1</td></tr></table>
+ </section>`;
+ controllers.push(installApplicationDesignSystem(d));
+ const surface=d.querySelector('[data-fin-surface]');
+ const dynamic=d.createElement('button');dynamic.className='fin-btn fin-btn-ghost';dynamic.textContent='Добавить';
+ surface.append(dynamic);
+ await new Promise(r=>setTimeout(r,10));
+ expect(d.getElementById('finBtn').dataset.ui).toBe('button');
+ expect(d.getElementById('finBtn').dataset.uiVariant).toBe('primary');
+ expect(d.getElementById('finSmall').dataset.uiVariant).toBe('secondary');
+ expect(d.getElementById('finSmall').dataset.uiSize).toBe('s');
+ expect(dynamic.dataset.uiVariant).toBe('tertiary');
+ expect(d.getElementById('finInput').dataset.ui).toBe('field');
+ expect(d.getElementById('finSelect').dataset.ui).toBe('field');
+ for(const el of surface.querySelectorAll('table,.card,.pill,.cnt,.seg,.chips')){
+  expect(el.dataset.ui).toBeUndefined();
+  expect(el.dataset.uiSurface).toBeUndefined();
+  expect(el.dataset.uiGroup).toBeUndefined();
+ }
+ expect(surface.querySelector('[data-ui-table-frame]')).toBeNull();
+});

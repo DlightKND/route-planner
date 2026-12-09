@@ -40,7 +40,7 @@ it('preserves owner and global manager scheduling rights without granting crew r
   const block={id:'town',kind:'trip'};
   expect(schedule({user:'owner'}).gtCanEditBlock(block)).toBe(true);
   expect(schedule({user:'crew'}).gtCanEditBlock(block)).toBe(false);
-  expect(schedule({user:'manager',role:'logist'}).gtCanEditBlock(block)).toBe(true);
+  expect(schedule({user:'manager',role:'admin'}).gtCanEditBlock(block)).toBe(true);
 });
 it('extends the stored calendar frame and restores its original bounds and plan on undo',async()=>{
   const row={...own,date_from:'2026-10-01',date_to:'2026-10-09',day_plan:null};

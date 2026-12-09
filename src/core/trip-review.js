@@ -63,7 +63,7 @@ export function planMembership(previous, next) {
 // A background read may advance fact revision, but must not silently attach a
 // newer plan revision to old form values (which would defeat optimistic locking).
 export function sameEditablePlan(a,b,oldJobs,newJobs) {
-  const fields=['date_from','date_to','vehicle_id','lead_engineer','engineer_ids','status','notes','route_stops','route_geometry','overrides','main_job_id','road_km_by_payer','tariffs_snapshot','remaining_route','plan_econ_snapshot'];
+  const fields=['date_from','date_to','vehicle_id','lead_engineer','engineer_ids','status','notes','route_stops','route_geometry','main_job_id','remaining_route','route_plan'];
   return fields.every(k=>JSON.stringify(a?.[k]??null)===JSON.stringify(b?.[k]??null))
     && JSON.stringify([...oldJobs].sort())===JSON.stringify([...newJobs].sort());
 }

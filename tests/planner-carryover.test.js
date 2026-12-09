@@ -51,7 +51,7 @@ it('retains explicit cuts as independent work chunks and joins them through the 
 });
 it('checks conflicts in the carried day even if that assignment is hidden from the current view',()=>{
  const original=group(),other={...group(1),source_key:'work:other',order_id:'other',parts:[{id:'other',date:next,start:7,end:8,offset:0}]},data={settings,groups:[original,other],orders:[{id:'o'},{id:'other'}],trips:[]};
- expect(plannerChangeIssue([movePlannerPart(original,'p',date,13,settings)],data,{id:'manager',role:'logist'})).toMatch(/уже есть/);
+ expect(plannerChangeIssue([movePlannerPart(original,'p',date,13,settings)],data,{id:'manager',role:'admin'})).toMatch(/уже есть/);
 });
 it('fails safely when there are no open days for the assigned crew',()=>{
  const g=group(),before=structuredClone(g);expect(()=>movePlannerPart(g,'p',date,13,{...settings,weekend:[0,1,2,3,4,5,6]})).toThrow(/рабочий день/);expect(g).toEqual(before);

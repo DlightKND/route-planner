@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {installMockBackend} from './mock-backend.mjs';
 import {mkdirSync,writeFileSync} from 'node:fs';
-async function boot(page,info,route='catalog',role='logist'){
+async function boot(page,info,route='catalog',role='admin'){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());await page.clock.install({time:new Date('2026-10-05T10:00Z')});await page.addInitScript(installMockBackend,{role,theme:info.project.metadata.theme,canonicalPlanner:true,catalogueJourney:true});await page.goto('/#/'+route);if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();return errors;
 }
 async function capture(page,info,name){const dir='test-results/approved-workspace/'+info.project.name;mkdirSync(dir,{recursive:true});await page.screenshot({path:dir+'/'+name+'.png'});writeFileSync(dir+'/'+name+'.json',JSON.stringify(await page.evaluate(()=>Object.fromEntries(['.pw-title-row','.pw-tabs','.pw-tabs button','.desktop-scale','.desktop-scale output','.pw-toolbar','.settings-body','.settings-param-shell','.settings-param-section'].map(s=>{const e=document.querySelector(s);if(!e)return [s,null];const r=e.getBoundingClientRect(),c=getComputedStyle(e);return [s,{x:r.x,y:r.y,w:r.width,h:r.height,display:c.display,font:c.font,min:c.minHeight,pad:c.padding}];}))),null,2));}

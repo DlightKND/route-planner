@@ -15,12 +15,12 @@ const dimensions = [
   { name: 'mobile-390', width: 390, height: 844, touch: true },
   { name: 'desktop-1440', width: 1440, height: 900, touch: false },
 ];
-const roles = ['admin', 'logist', 'engineer'];
+const roles = ['admin', 'engineer'];
 const themes = ['light', 'dark'];
 const scenes = [
   { name: 'request', route: `job/${fixtureIDs.job}`, view: 'job', ready: '#jobTitle' },
   { name: 'task', route: `order/${fixtureIDs.order}`, view: 'order', ready: '#orderEditor .order-grid' },
-  { name: 'taskactive', route: `order/${fixtureIDs.activeOrder}`, view: 'order', ready: '#orderRecordResult' },
+  { name: 'taskactive', route: `order/${fixtureIDs.activeOrder}`, view: 'order', ready: '#orderOverviewState h2' },
   { name: 'trip', route: `trip/${fixtureIDs.trip}`, view: 'trip', ready: '#tpReviewSummary' },
 ];
 const report = {

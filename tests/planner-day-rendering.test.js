@@ -5,7 +5,7 @@ import {plannerTimelineHTML} from '../src/planner-view.js';
 
 let win;
 afterEach(async()=>{await win?.happyDOM.close();});
-const manager={id:'manager',role:'logist'};
+const manager={id:'manager',role:'admin'};
 function calendar({actor=manager,zoom=18,scale=45,from='2026-10-23',to='2026-10-26',showFact=true,groups=[],facts=[],staffDay={}}={}){
  const data=normalizePlannerData({trips:[{id:'t'}],profiles:[{id:'a'},{id:'b'}],groups,settings:{dayStart:7,dayEnd:16,toleranceH:1,weekend:[0,6],staffDay}});
  win=new Window();win.document.body.innerHTML=plannerTimelineHTML(data,{from,to,people:['a','b'],hideOffHours:true,showFact,viewDays:1,calendarHeight:600,zoom,scale},actor,plannerAssignments(data),facts);

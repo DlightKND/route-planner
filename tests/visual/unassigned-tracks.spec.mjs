@@ -76,7 +76,7 @@ test('restores unlinked stop choices and carries the decision into the linked vi
  await transferred.getByRole('button',{name:'Проверить стоянку'}).click();
  await expect(page.locator('.journal-review-note')).toHaveValue('Объект сверили с инженером');
  await expect(page.locator('[data-presence-kind=visit]')).toHaveAttribute('aria-pressed','true');
- expect(await page.evaluate(()=>window.__visualQA.reads.some(name=>name==='rpc:trip_presence_save_tasks'))).toBe(false);
+ expect(await page.evaluate(()=>window.__visualQA.reads.some(name=>name==='rpc:trip_presence_save'))).toBe(false);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width+1);
  await clean(page);
 });
@@ -170,37 +170,6 @@ test('previews and confirms supplemental GPS accounting while keeping an odomete
  await page.locator('.journal-trip-documents').getByRole('link',{name:/Запись №/}).click();
  await expect(page.locator('.journal-trip-settlement .gps-supplement-note')).toContainText('Запись учтена в основном треке');
  await expect(apply).toHaveCount(0);
- await clean(page);
-});
-test('prepares a road cut before GPS linking and applies it with the trip road editor',async({page},info)=>{
- await open(page,info,'admin',1,'road-draft');await openOrphanOverview(page);
- await page.getByRole('button',{name:'Дорога',exact:true}).click();
- const road=page.locator('.journal-road-sections'),split=page.getByRole('form',{name:'Разделение участка'});
- await expect(road.getByRole('table',{name:'Участки дороги'})).toBeVisible();
- await expect(road).toContainText('Пробег неизвестен');
- await road.locator('[data-road-expand]').first().click();
- await road.getByRole('button',{name:'Разделить участок'}).click();
- const cut=Date.parse('2026-10-04T08:00:00Z')/1000;
- await split.getByRole('slider').fill(String(cut/60));
- await split.getByRole('button',{name:'Сохранить разделение'}).click();
- await expect(road.locator('[data-road-row]')).toHaveCount(2);
- await page.reload();
- if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
- await expect(road.locator('[data-road-row]')).toHaveCount(2);
- await page.getByRole('button',{name:'Разбор трека',exact:true}).click();
- await page.getByRole('button',{name:'Связать с выездом',exact:true}).click();
- const prompt=page.locator('#promptOverlay');
- await prompt.locator('[data-pf=trip]').selectOption({index:1});
- await prompt.locator('[data-pf=reason]').fill('Поездка и дорога проверены');
- await page.locator('#promptYes').click();
- await page.locator('[data-journal-pane=documents]').click();
- await page.getByRole('button',{name:'Проверить разделение'}).click();
- await expect(split.getByRole('slider')).toHaveValue(String(cut/60));
- expect(await page.evaluate(()=>window.__visualQA.roadWrites)).toEqual([]);
- await split.getByRole('button',{name:'Разделить',exact:true}).click();
- await expect(road.locator('[data-road-row]')).toHaveCount(2);
- expect(await page.evaluate(()=>window.__visualQA.roadWrites.map(write=>write.p_value))).toEqual([cut]);
- expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width+1);
  await clean(page);
 });
 test('charge shows the cost basis and requires a separate amount confirmation',async({page},info)=>{
@@ -305,7 +274,7 @@ test('GPS register previews a linked trip track from its saved review',async({pa
  errors.length=0;page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
  await page.clock.install({time:new Date('2026-10-05T17:00Z')});
- await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,preserveRanges:true,unifiedJournalJourney:true});
+ await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,preserveRanges:true,unifiedJournalJourney:true});
  await page.goto('/#/journal');if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  await page.locator('[data-ut-mode=all]').click();
  await page.locator('[data-ut-peek^="trip:"]').first().click();

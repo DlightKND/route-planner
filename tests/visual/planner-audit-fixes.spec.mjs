@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {installMockBackend} from './mock-backend.mjs';
 async function boot(page,info,{plans=6,...options}={}){
  await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
- await page.clock.install({time:new Date('2026-10-05T10:00Z')});await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,canonicalPlanner:true,...options});
+ await page.clock.install({time:new Date('2026-10-05T10:00Z')});await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,canonicalPlanner:true,...options});
  await page.goto('/#/schedule');if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.pw-plan')).toHaveCount(plans);
  return page.locator('.pw-root').evaluate(e=>e.classList.contains('pw-mobile'));
 }
@@ -14,14 +14,15 @@ test('planner audit: panel geometry, tool states, error fields and Escape preser
  await filter.click();const panel=page.locator('#pw-filter-panel');await expect(panel).toHaveAccessibleName('Фильтры');
  await expect(overview).toHaveAttribute('aria-expanded','false');await expect(context).toBeHidden();
  await expect(panel).toHaveCSS('box-shadow','none');await expect(panel.locator('.dialog-scroll')).toHaveCSS('padding','16px');
- await expect(panel.locator('[name=profitMin]')).toHaveCSS('font-size',mobile?'16px':'14px');
+ await panel.locator('.filter-group:has([name=durationMin])>summary').click();
+ await expect(panel.locator('[name=durationMin]')).toHaveCSS('font-size',mobile?'16px':'14px');
  await expect(panel.locator('[type=submit]')).toHaveCSS('min-height',mobile?'48px':'40px');
  const style=await filter.evaluate(e=>{const c=getComputedStyle(e);return {color:c.color,background:c.backgroundColor,shadow:c.boxShadow,outline:c.outlineStyle};});
  expect(style.background).not.toBe('rgb(255, 225, 0)');expect(style.shadow).toContain('inset');expect(style.outline).toBe('none');
- await panel.locator('[name=profitMin]').fill('10');await panel.locator('[name=profitMax]').fill('5');await panel.locator('[type=submit]').click();
- await expect(panel.locator('[name=profitMin]')).toHaveAttribute('aria-invalid','true');await expect(panel.locator('[name=profitMin]')).toHaveAttribute('aria-describedby','pw-dialog-error');await expect(panel.locator('[name=profitMin]')).toBeFocused();
- await expect(panel.locator('[type=submit]')).toBeEnabled();await panel.locator('[name=profitMax]').fill('20');await expect(panel.locator('[aria-invalid]')).toHaveCount(0);
- await panel.locator('[name=profitMax]').press('Escape');await page.locator('#confirmYes').click();await expect(panel).toHaveCount(0);await expect(overview).toHaveAttribute('aria-expanded','true');
+ await panel.locator('[name=durationMin]').fill('10');await panel.locator('[name=durationMax]').fill('5');await panel.locator('[type=submit]').click();
+ await expect(panel.locator('[name=durationMin]')).toHaveAttribute('aria-invalid','true');await expect(panel.locator('[name=durationMin]')).toHaveAttribute('aria-describedby','pw-dialog-error');await expect(panel.locator('[name=durationMin]')).toBeFocused();
+ await expect(panel.locator('[type=submit]')).toBeEnabled();await panel.locator('[name=durationMax]').fill('20');await expect(panel.locator('[aria-invalid]')).toHaveCount(0);
+ await panel.locator('[name=durationMax]').press('Escape');await page.locator('#confirmYes').click();await expect(panel).toHaveCount(0);await expect(overview).toHaveAttribute('aria-expanded','true');
  if(!mobile){await filter.click();await filter.click();await expect(filter).toHaveAttribute('aria-expanded','true');await page.locator('#pw-filter-panel [data-pw-dialog-close]').first().click();await expect(filter).toHaveAttribute('aria-expanded','false');}
  await expect(page.locator('.pw-plan')).toHaveCount(6);expect(await page.evaluate(()=>window.__visualQA.plannerWrites)).toEqual([]);
 });

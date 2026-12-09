@@ -6,13 +6,13 @@ import { journalIcon } from './journal-icons.js';
 import { metadataList, metaDate, requestLabel } from './workflow-meta.js';
 import { createEntityTabs } from './entity-tabs.js';
 import { mountEntityActions } from './entity-actions.js';
+import { fetchTaskSummaries } from './fin/task-estimate.js';
 
 export const NO_CUSTOMER = 'none';
 const OPEN = new Set(['open', 'planned', 'in_progress']);
 const JOB_STATUS = { open: 'открыта', planned: 'запланирована', in_progress: 'в работе', done: 'закрыта', cancelled: 'отменена' };
 const PERIODS = [['quarter', 'Квартал', 91], ['year', '12 месяцев', 365], ['all', 'Всё время', null]];
 const MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
-const HOUR_UNITS = new Set(['ч', 'час', 'часа', 'часов', 'год', 'година', 'години', 'годин', 'h', 'hr', 'hour', 'hours']);
 const num = v => { const n = Number(v); return Number.isFinite(n) ? String(Math.round(n * 10) / 10).replace('.', ',') : '—'; };
 const money = v => Math.round(Number(v) || 0).toLocaleString('ru-RU');
 
@@ -25,9 +25,10 @@ export function customerSummary({ jobs = [], orders = [], visits = [], equipment
   const scoped = jobs.filter(j => inPeriod(j.created_at));
   const ids = new Set(scoped.map(j => j.id));
   const seen = visits.filter(v => ids.has(v.job_id) && v.started_at).map(v => v.started_at).sort();
-  const items = orders.filter(o => ids.has(o.job_id)).flatMap(o => o.service_order_items || []).filter(i => !i.request_finance_void_event_id);
-  const done = i => Number(i.done_qty) > 0 ? Number(i.done_qty) : 0;
-  const hours = items.filter(i => i.kind !== 'material' && HOUR_UNITS.has(String(i.unit || '').trim().toLowerCase())).reduce((s, i) => s + done(i), 0);
+  const scopedOrders = orders.filter(o => ids.has(o.job_id));
+  const works = scopedOrders.flatMap(o => o.fin_summary?.works || []);
+  const materials = scopedOrders.flatMap(o => o.fin_summary?.materials || []);
+  const hours = works.reduce((s, w) => s + (w.done_hours != null ? Number(w.done_hours) : (w.status === 'done' ? Number(w.plan_man_hours ?? w.norm_hours ?? 0) : 0)), 0);
   const tally = (rows, key, amount) => { const m = new Map(); for (const r of rows) { const k = key(r); if (!k) continue; const x = m.get(k) || { label: k, n: 0, unit: r.unit || '' }; x.n += amount(r); m.set(k, x); } return [...m.values()].filter(x => x.n > 0).sort((a, b) => b.n - a.n || a.label.localeCompare(b.label, 'ru')); };
   const eqName = id => { const e = equipment.find(x => x.id === id); return e ? (e.model || 'Техника') + (e.serial ? ' № ' + e.serial : '') : null; };
   const months = [];
@@ -40,7 +41,7 @@ export function customerSummary({ jobs = [], orders = [], visits = [], equipment
     visits: seen.length, lastVisit: seen.at(-1) || null, hours,
     overdue: plans.filter(p => p.f?.state === 'overdue').length, soon: plans.filter(p => p.f?.state === 'soon').length,
     months, breakdowns: tally(scoped, j => eqName(j.equipment_id), () => 1).slice(0, 5),
-    parts: tally(items.filter(i => i.kind === 'material'), i => String(i.title || '').trim(), i => done(i) || Number(i.planned_qty) || 0).slice(0, 5),
+    parts: tally(materials, m => String(m.title || '').trim(), m => Number(m.qty_fact ?? m.qty_plan) || 0).slice(0, 5),
     openJobs: jobs.filter(j => OPEN.has(j.status)).sort((a, b) => String(a.due_date || '9999').localeCompare(String(b.due_date || '9999')))
   };
 }
@@ -94,12 +95,19 @@ export function createCustomerPage(ctx) {
       }
       const jobIds = jobs.map(j => j.id);
       const [orders, visits] = jobIds.length ? await Promise.all([
-        sb.from('service_orders').select('id,number,status,date_from,date_to,job_id,service_order_items(kind,title,unit,planned_qty,done_qty,request_finance_void_event_id)').in('job_id', jobIds),
+        sb.from('service_orders').select('id,number,status,date_from,date_to,job_id').in('job_id', jobIds),
         sb.from('job_visits').select('job_id,started_at').in('job_id', jobIds)
       ]) : [{ data: [] }, { data: [] }];
       if (orders.error) throw orders.error;
+      const orderRows = orders.data || [];
+      if (orderRows.length) {
+        try {
+          const summaries = await fetchTaskSummaries(ctx.db(), orderRows.map(o => o.id));
+          for (const o of orderRows) o.fin_summary = summaries.get(o.id) || null;
+        } catch (e) { console.warn('customer-page fin_task_summaries:', e); }
+      }
       if (ticket !== token) return;
-      data = { jobs, orders: orders.data || [], visits: visits.error ? [] : visits.data || [] }; loadError = null;
+      data = { jobs, orders: orderRows, visits: visits.error ? [] : visits.data || [] }; loadError = null;
     } catch (e) { if (ticket !== token) return; loadError = e; }
     loading = false; paintData();
   }
@@ -145,14 +153,13 @@ export function createCustomerPage(ctx) {
   // ---------- Обзор ----------
   function paintOverview() {
     const box = $('customerPane-overview'); if (!box) return;
-    const s = summary(), manager = ctx.canWrite(), stats = manager ? points().map(p => ctx.stats(p.id)).filter(Boolean) : [];
-    const rev = stats.reduce((a, x) => a + (x.rev || 0), 0), profit = stats.reduce((a, x) => a + (x.profit || 0), 0);
+    const s = summary(), manager = ctx.canWrite();
     const tile = (label, value, note, action) => `<div class="customer-stat"><span>${label}</span><b>${value}</b>${note ? `<small>${action ? `<button type="button" class="ref-link inline" data-customer-go="${action}">${note}</button>` : note}</small>` : ''}</div>`;
     const max = Math.max(1, ...s.months.map(m => m.n));
     const list = (title, rows, render, empty) => `<section class="card customer-card"><h3>${title}</h3>${rows.length ? '<ol class="customer-rank">' + rows.map(render).join('') + '</ol>' : `<p class="hint">${empty}</p>`}</section>`;
     const status = loadError ? `<p class="err" role="alert">Заявки клиента не загрузились: ${esc(loadError.message || 'нет связи')} <button type="button" class="btn sm" data-customer-retry>Повторить</button></p>` : loading && !data.jobs.length ? '<p class="hint" role="status">Загружаем заявки клиента…</p>' : '';
     box.innerHTML = `${status}<div class="customer-overview-head"><h3>Сводка</h3><div class="seg customer-period" role="group" aria-label="Период сводки">${PERIODS.map(([k, l]) => `<button type="button" data-customer-period="${k}" aria-pressed="${k === period}">${l}</button>`).join('')}</div></div>
-     <div class="customer-stats">${tile('Заявки', s.jobs, s.open ? s.open + ' ' + ctx.plural(s.open, 'открыта', 'открыты', 'открыто') + ' сейчас' : 'открытых нет')}${tile('Визиты', s.visits, s.lastVisit ? 'последний ' + metaDate(s.lastVisit) : 'визитов не было')}${tile('Часы работ', num(s.hours), 'по отчётам заданий')}${tile('ТО просрочено', s.overdue + ' ед.', s.overdue || s.soon ? (s.soon ? 'ещё ' + s.soon + ' в течение 30 дней' : 'открыть технику') : 'всё в срок', s.overdue || s.soon ? 'equipment' : '')}${manager && stats.length ? tile('Выручка · всё время', money(rev) + ' ' + esc(ctx.currency()), rev > 0 ? 'маржа ' + Math.round(profit / rev * 100) + '%' : 'выручки нет') : ''}</div>
+     <div class="customer-stats">${tile('Заявки', s.jobs, s.open ? s.open + ' ' + ctx.plural(s.open, 'открыта', 'открыты', 'открыто') + ' сейчас' : 'открытых нет')}${tile('Визиты', s.visits, s.lastVisit ? 'последний ' + metaDate(s.lastVisit) : 'визитов не было')}${tile('Часы работ', num(s.hours), 'по отчётам заданий')}${tile('ТО просрочено', s.overdue + ' ед.', s.overdue || s.soon ? (s.soon ? 'ещё ' + s.soon + ' в течение 30 дней' : 'открыть технику') : 'всё в срок', s.overdue || s.soon ? 'equipment' : '')}</div>
      <section class="card customer-card customer-months"><h3>Заявки по месяцам</h3><div class="customer-bars" role="img" aria-label="Заявки по месяцам за год: ${s.months.map(m => m.label + ' ' + m.n).join(', ')}">${s.months.map((m, i) => `<div class="customer-bar${i === s.months.length - 1 ? ' is-current' : ''}"><span class="customer-bar-value">${m.n || ''}</span><i style="height:${m.n ? Math.max(6, m.n / max * 100) : 2}%"></i><span>${m.label}</span></div>`).join('')}</div></section>
      <div class="customer-columns">${list('Что ломается чаще', s.breakdowns, r => `<li><span>${esc(r.label)}</span><b>${r.n} ${ctx.plural(r.n, 'заявка', 'заявки', 'заявок')}</b></li>`, 'Заявок по технике за период нет.')}${list('Запчасти чаще всего', s.parts, r => `<li><span>${esc(r.label)}</span><b>${num(r.n)} ${esc(r.unit)}</b></li>`, 'Запчасти за период не ставились.')}</div>
      ${list('Открытые заявки', s.openJobs, j => `<li><button type="button" class="ref-link" data-customer-job="${esc(j.id)}"><b>${esc(requestLabel(j))}</b><small>${esc([pointName(j.client_id), j.due_date ? 'срок ' + metaDate(j.due_date) : '', JOB_STATUS[j.status] || j.status].filter(Boolean).join(' · '))}</small></button></li>`, 'Открытых заявок нет.')}`;

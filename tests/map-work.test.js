@@ -13,10 +13,12 @@ const jobsById = {
   j3: { id: 'j3', number: 113, client_id: 'b', due_date: null, created_at: '2026-11-20', status: 'open' },
 };
 const trip = (status, extra = {}) => ({ trips: { id: 't' + status, number: 17, date_from: '2026-11-26', status, ...extra } });
-const order = (id, job, extra = {}) => ({ id, number: Number(id.slice(1)), title: 'Работа ' + id, status: 'assigned', work_mode: 'onsite', job_id: job, service_order_items: [{ kind: 'work', unit: 'ч', planned_qty: 2 }], trip_service_orders: [], ...extra });
+const order = (id, job, extra = {}) => ({ id, number: Number(id.slice(1)), title: 'Работа ' + id, status: 'assigned', work_mode: 'onsite', job_id: job, fin_summary: { chain_hours: 2, works: [{ id: 'w-' + id, norm_hours: 2 }] }, trip_service_orders: [], ...extra });
 
 describe('map work', () => {
-  it('counts labor hours, not materials', () => {
+  it('counts chain or labor hours, not materials', () => {
+    expect(taskHours({ chain_hours: 6, works: [{ norm_hours: 4 }, { norm_hours: 6 }] })).toBe(6);
+    expect(taskHours({ works: [{ norm_hours: 3 }, { norm_hours: 1.5 }] })).toBe(4.5);
     expect(taskHours([{ kind: 'work', planned_labor_hours: 3 }, { kind: 'work', unit: 'ч', planned_qty: 1.5 }, { kind: 'material', unit: 'ч', planned_qty: 9 }, { kind: 'work', unit: 'шт', planned_qty: 4 }])).toBe(4.5);
   });
 

@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {installMockBackend} from './mock-backend.mjs';
 test('planner zoom: dense month keeps cards and headers mounted while zooming',async({page},info)=>{
- await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());await page.clock.setFixedTime(new Date('2026-10-05T10:00Z'));await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,canonicalPlanner:'week-facts'});
+ await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());await page.clock.setFixedTime(new Date('2026-10-05T10:00Z'));await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,canonicalPlanner:'week-facts'});
  await page.addInitScript(()=>{const key=Object.keys(localStorage).find(k=>k.startsWith('dlight:planner-view:'));localStorage.setItem(key,JSON.stringify({...JSON.parse(localStorage.getItem(key)),from:'2026-10-01',to:'2026-10-31',zoom:18}));});
  await page.goto('/#/schedule');await expect(page.locator('.pw-day')).toHaveCount(31);if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();if(await page.locator('.pw-context').isVisible())await page.locator('[data-pw=context-close]').click();
  await page.locator('.pw-calendar').evaluate(el=>{const day=el.querySelector('[data-date="2026-10-05"]'),body=day.querySelector('.pw-day-body');el.scrollTop=body.getBoundingClientRect().top-el.getBoundingClientRect().top+el.scrollTop+(8-Number(day.dataset.start))*Number(day.dataset.scale)-150;});

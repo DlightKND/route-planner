@@ -4,8 +4,6 @@
 export function createChangeRequestsUI(ctx) {
   let fixTarget = null;
   let jobFixes = [];
-  let jobFinanceVoidEvents = [];
-  let jobFinanceCorrectionLinks = [];
 
   const $ = ctx.$;
   const esc = ctx.esc;
@@ -50,33 +48,6 @@ export function createChangeRequestsUI(ctx) {
     }
   }
 
-  function replacementLabel(id) {
-    const row = [...ctx.curWorks(), ...ctx.jobParts()].find(r => r.canonical_task_item_id === id);
-    return row ? (row.name || row.title || 'Строка') + ' · ' + String(id).slice(0, 8) : String(id).slice(0, 8);
-  }
-
-  async function linkFinanceCorrection(eventId) {
-    const ev = jobFinanceVoidEvents.find(e => e.id === eventId);
-    if (!ev || !ctx.canWriteJob()) return;
-    const s = ev.original_snapshot || {};
-    const isWork = s.kind === 'work';
-    const linked = new Set(jobFinanceCorrectionLinks.map(l => l.replacement_item_id));
-    const options = (isWork ? ctx.curWorks() : ctx.jobParts())
-      .filter(r => r.canonical_task_item_id && !r.legacy_task_item_id && !r.voided && !linked.has(r.canonical_task_item_id))
-      .map(r => ({ value: r.canonical_task_item_id, label: (r.name || r.title || 'Строка') + ' · ' + String(r.canonical_task_item_id).slice(0, 8) }));
-    if (!options.length) return;
-    const picked = await ctx.promptDialog('Связать исправленную строку', [{ key: 'replacement', label: 'Новая строка того же типа', type: 'select', options }], { okText: 'Связать' });
-    if (!picked) return;
-    try {
-      const { error } = await ctx.db().rpc('job_request_finance_link_correction', { p_event: eventId, p_replacement: picked.replacement });
-      if (error) throw error;
-      await load();
-      ctx.showToast('Замена связана с аннулированием');
-    } catch (e) {
-      ctx.notify('Не удалось связать замену: ' + ((e && e.message) || e), 'err');
-    }
-  }
-
   async function decide(id, st) {
     if (!ctx.canWriteJob()) return;
     try {
@@ -98,7 +69,7 @@ export function createChangeRequestsUI(ctx) {
     const canWrite = ctx.canWriteJob();
     const show = canWrite ? jobFixes : openList;
     const frozen = !canWrite && !!ctx.jobEditId() && (!ctx.canEditWorks() || !ctx.canEditParts());
-    if (card) card.style.display = (show.length || frozen || jobFinanceVoidEvents.length) ? '' : 'none';
+    if (card) card.style.display = (show.length || frozen) ? '' : 'none';
     box.innerHTML = '';
     if (frozen) {
       const a = document.createElement('div');
@@ -120,37 +91,12 @@ export function createChangeRequestsUI(ctx) {
           + '<button class="btn sm ghost" data-fno="' + f.id + '">Отклонить</button></div>') : '');
       box.appendChild(d);
     });
-    jobFinanceVoidEvents.forEach(e => {
-      const s = e.original_snapshot || {};
-      const d = document.createElement('div');
-      d.className = 'fixrow done';
-      const eventLinks = jobFinanceCorrectionLinks.filter(l => l.event_id === e.id);
-      const linkedIds = new Set(jobFinanceCorrectionLinks.map(l => l.replacement_item_id));
-      const isWork = s.kind === 'work';
-      const candidates = (isWork ? ctx.curWorks() : ctx.jobParts()).filter(r => {
-        const id = r.canonical_task_item_id;
-        return id && !r.legacy_task_item_id && !r.voided && !linkedIds.has(id);
-      });
-      const qty = s.planned_qty ?? '—';
-      const unit = s.unit || '';
-      const money = s.kind === 'material'
-        ? ' · цена ' + Number(s.unit_price_snapshot || 0).toLocaleString('ru-RU') + ' · закупка ' + Number(s.unit_cost_snapshot || 0).toLocaleString('ru-RU')
-        : ' · выручка ' + Number(s.financial_revenue_snapshot || 0).toLocaleString('ru-RU') + ' · себестоимость ' + Number(s.financial_cost_snapshot || 0).toLocaleString('ru-RU');
-      d.innerHTML = '<div class="fix-h"><span class="fix-who">' + esc(ctx.personName(e.actor_id)) + '</span><span class="fix-d">' + esc(String(e.created_at || '').slice(0, 10)) + '</span><span class="fix-st">аннулирована</span></div>'
-        + '<div class="fix-w">' + esc(s.title || 'Финансовая строка') + ' · ' + esc(qty) + ' ' + esc(unit) + esc(money) + '</div><div class="hint">Причина: ' + esc(e.reason) + '</div>'
-        + (eventLinks.length ? eventLinks.map(l => '<div class="hint">Связана замена: ' + esc(replacementLabel(l.replacement_item_id)) + '</div>').join('') : '')
-        + (canWrite && candidates.length ? '<div class="fix-a"><button class="btn sm ghost" data-finance-correction="' + esc(e.id) + '">Связать замену</button></div>' : '');
-      box.appendChild(d);
-    });
     box.querySelectorAll('[data-fok]').forEach(b => { b.onclick = () => decide(b.dataset.fok, 'accepted'); });
     box.querySelectorAll('[data-fno]').forEach(b => { b.onclick = () => decide(b.dataset.fno, 'declined'); });
-    box.querySelectorAll('[data-finance-correction]').forEach(b => { b.onclick = () => linkFinanceCorrection(b.dataset.financeCorrection); });
   }
 
   async function load() {
     jobFixes = [];
-    jobFinanceVoidEvents = [];
-    jobFinanceCorrectionLinks = [];
     const jobId = ctx.jobEditId();
     if (jobId) {
       try {
@@ -160,25 +106,6 @@ export function createChangeRequestsUI(ctx) {
       } catch (e) {
         console.warn('loadFixes change_requests:', e);
         jobFixes = [];
-      }
-      if (ctx.canWriteJob()) {
-        try {
-          const { data, error } = await ctx.db().from('request_finance_void_events')
-            .select('id,item_id,actor_id,reason,original_snapshot,created_at')
-            .eq('job_id', jobId).order('created_at', { ascending: false });
-          if (error) throw error;
-          jobFinanceVoidEvents = data || [];
-          if (jobFinanceVoidEvents.length) {
-            const { data: links, error: linkError } = await ctx.db().from('request_finance_correction_links')
-              .select('event_id,replacement_item_id,actor_id,linked_at')
-              .in('event_id', jobFinanceVoidEvents.map(e => e.id));
-            if (linkError) throw linkError;
-            jobFinanceCorrectionLinks = links || [];
-          }
-        } catch (e) {
-          console.warn('loadFixes void_events:', e);
-          jobFinanceVoidEvents = [];
-        }
       }
     }
     render();

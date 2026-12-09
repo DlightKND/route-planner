@@ -1,9 +1,7 @@
 // Единая точка ядра: реэкспорт всех чистых модулей.
 export * from './geo.js';
 export * from './format.js';
-export * from './tariff.js';
-export * from './economics.js';
-export * from './legacy-finance.js';
+export { rateFrom } from './equipment-service.js';
 export * from './vehicle.js';
 export * from './sla.js';
 export * from './track.js';

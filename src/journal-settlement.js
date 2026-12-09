@@ -1,14 +1,13 @@
-import {intervalText,distanceText} from './core/journal-display.js';
+import {intervalText} from './core/journal-display.js';
 import {routeAmounts,stopTitle,kmText,presenceRoadConflicts} from './core/gps-journal.js';
 import {presenceBounds} from './core/trip-presence-recovery.js';
 import {mountJournalRoute,timelineHTML,wireJournalTimeline,floatJournalTimeline} from './journal-route.js';
-import {calculateRoadAccounting} from './journal-road-accounting.js';
 import {ORDER_STATUS} from './service-orders.js';
+import {financePlaceholderHTML} from './fin/placeholder.js';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cssEsc=v=>typeof globalThis.CSS?.escape==='function'?globalThis.CSS.escape(String(v)):String(v).replace(/["\\]/g,'\\$&');
 const fmtNum=v=>Number(v||0).toLocaleString('ru-RU',{maximumFractionDigits:2});
-const fmtInt=v=>Math.round(Number(v||0)).toLocaleString('ru-RU');
 const clockFmt=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit'});
 const clock=ts=>{if(!ts)return '—';const d=new Date(ts);return Number.isFinite(+d)?clockFmt.format(d):'—';};
 const plural=(n,a,b,c)=>{const x=Math.abs(n)%100,y=x%10;return x>10&&x<20?c:y===1?a:y>1&&y<5?b:c;};
@@ -44,18 +43,6 @@ function stayCrew(stay,trip){
  return Array.isArray(trip?.engineer_ids)?[...new Set(trip.engineer_ids.filter(Boolean))]:[];
 }
 
-function resolveTariffs(trip,roadModel){
- const snap=trip?.tariffs_snapshot&&typeof trip.tariffs_snapshot==='object'?trip.tariffs_snapshot:{};
- const rm=roadModel?.tariffs&&typeof roadModel.tariffs==='object'?roadModel.tariffs:{};
- return {
-  ...rm,
-  ...snap,
-  costs:{...(rm.costs||{}),...(snap.costs||{})},
-  tariffs:{...(rm.tariffs||{}),...(snap.tariffs||{})},
-  tariff_profiles:Array.isArray(snap.tariff_profiles)&&snap.tariff_profiles.length?snap.tariff_profiles:(rm.tariff_profiles||[])
- };
-}
-
 // A rejected stop keeps its GPS part: the server never lets minutes_mgr fall
 // below the trusted GPS minutes, so «Не учитывать» declines only the recovery.
 export function rejectedPresence(stay){
@@ -83,7 +70,7 @@ export function buildRecoveryPayload(stay){
  return {minutes_mgr:minutes,recovery_acceptance:acceptance};
 }
 
-export function buildSettlementModel({trip,track,stays=[],jobs=[],orders=[],roadModel=null,drafts=new Map(),currency='грн'}){
+export function buildSettlementModel({trip,track,stays=[],jobs=[],orders=[],drafts=new Map()}){
  const amounts=routeAmounts(track);
  const jobById=new Map((jobs||[]).map(j=>[j.id,j]));
  const candidateIds=[...new Set([...(trip?.job_ids||[]),...(jobs||[]).map(j=>j.id),...(orders||[]).map(o=>o.job_id)].filter(Boolean))];
@@ -105,116 +92,35 @@ export function buildSettlementModel({trip,track,stays=[],jobs=[],orders=[],road
 
  const factKm=trip?.fact_km!=null&&Number.isFinite(Number(trip.fact_km))?Number(trip.fact_km):null;
  const totalKm=factKm??amounts.total??0;
- const tariffs=resolveTariffs(trip,roadModel);
- const kmRate=Number(tariffs?.costs?.km||0);
- const hourRate=Number(tariffs?.costs?.hour||0);
- const revenueKmRate=Number(tariffs?.tariffs?.km||0);
-
- const roadAcc=roadModel?.sections?.length&&roadModel?.item&&roadModel?.tariffs?calculateRoadAccounting(roadModel,factKm??amounts.total):null;
- const roadByJob=new Map();
- let unallocatedRoadKm=0,unallocatedRoadCost=0,unallocatedRoadRevenue=0;
- if(roadModel?.sections?.length){
-  const sourceRows=roadAcc?roadAcc.rows:roadModel.sections;
-  for(const sec of sourceRows){
-   const secCostRate=Number(sec.rates?.cost??sec.defaults?.cost??kmRate);
-   const secRevRate=Number(sec.rates?.revenue??sec.defaults?.revenue??revenueKmRate);
-   let assignedKm=0;
-   for(const [reqId,kmVal] of Object.entries(sec.shares||{})){
-    const km=Number(kmVal)||0;
-    if(km<=0)continue;
-    assignedKm=round2(assignedKm+km);
-    const prev=roadByJob.get(reqId)||{km:0,cost:0,revenue:0};
-    prev.km=round2(prev.km+km);
-    prev.cost=round2(prev.cost+km*secCostRate);
-    prev.revenue=round2(prev.revenue+km*secRevRate);
-    roadByJob.set(reqId,prev);
-   }
-   const rem=Math.max(0,round2((Number(sec.km??sec.measured_km)||0)-assignedKm));
-   if(rem>0){
-    unallocatedRoadKm=round2(unallocatedRoadKm+rem);
-    unallocatedRoadCost=round2(unallocatedRoadCost+rem*secCostRate);
-   }
-  }
-  const outside=roadAcc?roadAcc.outside:Math.max(0,round2(totalKm-sourceRows.reduce((s,r)=>s+(Number(r.km??r.measured_km)||0),0)));
-  if(outside>0){
-   unallocatedRoadKm=round2(unallocatedRoadKm+outside);
-   unallocatedRoadCost=round2(unallocatedRoadCost+outside*kmRate);
-  }
- }else if(totalKm>0){
-  const uniqueApprovedJobs=[...new Set(approved.map(s=>s.job_id).filter(Boolean))];
-  if(uniqueApprovedJobs.length===1){
-   roadByJob.set(uniqueApprovedJobs[0],{km:round2(totalKm),cost:round2(totalKm*kmRate),revenue:round2(totalKm*revenueKmRate)});
-  }else{
-   unallocatedRoadKm=round2(totalKm);
-   unallocatedRoadCost=round2(totalKm*kmRate);
-  }
- }
 
  const laborByJob=new Map();
- let unallocatedLaborH=0,unallocatedLaborCost=0;
+ let unallocatedLaborH=0;
  for(const stay of approved){
   if(stay.job_id){
-   const prev=laborByJob.get(stay.job_id)||{hours:0,cost:0};
-   prev.hours=round2(prev.hours+stay._personHours);
-   prev.cost=round2(prev.cost+stay._personHours*hourRate);
-   laborByJob.set(stay.job_id,prev);
+   laborByJob.set(stay.job_id,round2((laborByJob.get(stay.job_id)||0)+stay._personHours));
   }else{
    unallocatedLaborH=round2(unallocatedLaborH+stay._personHours);
-   unallocatedLaborCost=round2(unallocatedLaborCost+stay._personHours*hourRate);
   }
  }
 
- const allJobIds=[...new Set([...candidateIds,...roadByJob.keys(),...laborByJob.keys()])];
- const allocationRows=allJobIds.map(reqId=>{
-  const job=jobById.get(reqId);
-  const road=roadByJob.get(reqId)||{km:0,cost:0,revenue:0};
-  const labor=laborByJob.get(reqId)||{hours:0,cost:0};
-  return {
-   id:reqId,
-   label:jobTitle(job,reqId),
-   personHours:labor.hours,
-   roadKm:road.km,
-   laborCost:labor.cost,
-   roadCost:road.cost,
-   roadRevenue:road.revenue,
-   totalCost:round2(labor.cost+road.cost)
-  };
- }).filter(row=>row.personHours>0||row.roadKm>0||candidateIds.includes(row.id));
+ const allJobIds=[...new Set([...candidateIds,...laborByJob.keys()])];
+ const allocationRows=allJobIds.map(reqId=>({
+  id:reqId,
+  label:jobTitle(jobById.get(reqId),reqId),
+  personHours:laborByJob.get(reqId)||0,
+ })).filter(row=>row.personHours>0||candidateIds.includes(row.id));
 
- const unallocatedRow=(unallocatedRoadKm>0||unallocatedLaborH>0)?{
+ const unallocatedRow=unallocatedLaborH>0?{
   id:null,
   label:'Не распределено по заявкам',
   personHours:unallocatedLaborH,
-  roadKm:unallocatedRoadKm,
-  laborCost:unallocatedLaborCost,
-  roadCost:unallocatedRoadCost,
-  roadRevenue:unallocatedRoadRevenue,
-  totalCost:round2(unallocatedLaborCost+unallocatedRoadCost)
  }:null;
 
- const allTableRows=[...allocationRows,...(unallocatedRow?[unallocatedRow]:[])];
- const tableCostTotal=round2(allTableRows.reduce((s,r)=>s+r.totalCost,0));
- const totalRoadRevenue=roadAcc?.revenue!=null&&(!drafts||drafts.size===0)
-  ?round2(roadAcc.revenue)
-  :round2(allTableRows.reduce((s,r)=>s+r.roadRevenue,0));
- const fixedCost=round2(Number(trip?.econ_snapshot?.cDay||0)+Number(trip?.econ_snapshot?.cNight||0));
- const estimatedCost=round2(tableCostTotal+fixedCost);
- const tariffsMissing=kmRate<=0&&hourRate<=0&&revenueKmRate<=0&&roadAcc?.cost==null&&roadAcc?.revenue==null;
-
- const timeline=[];
- for(const stay of effectiveStays){
-  timeline.push({kind:'stop',id:stay.id,ts:Date.parse(stay.stay_from)||0,stay});
- }
- if(roadModel?.sections?.length){
-  for(const sec of roadModel.sections){
-   timeline.push({kind:'road',id:'road:'+sec.id,roadId:sec.id,ts:Date.parse(sec.start_at)||0,section:sec});
-  }
- }
- timeline.sort((a,b)=>a.ts-b.ts||(a.kind==='road'?-1:1));
+ const timeline=effectiveStays.map(stay=>({kind:'stop',id:stay.id,ts:Date.parse(stay.stay_from)||0,stay}))
+  .sort((a,b)=>a.ts-b.ts);
 
  return {
   amounts,
-  currency,
   effectiveStays,
   unresolved,
   approved,
@@ -222,11 +128,6 @@ export function buildSettlementModel({trip,track,stays=[],jobs=[],orders=[],road
   totalStopMinutes,
   totalKm:round2(totalKm),
   factKm,
-  totalRoadRevenue,
-  tableCostTotal,
-  fixedCost,
-  estimatedCost,
-  tariffsMissing,
   allocationRows,
   unallocatedRow,
   timeline,
@@ -241,13 +142,11 @@ export function mountJournalSettlement(root,ctx){
   stays:ctx.stays||[],
   jobs:ctx.jobs||[],
   orders:ctx.orders||[],
-  roadModel:ctx.roadModel||null,
   selectedStopId:ctx.selectedStopId||null
  };
  const drafts=ctx.drafts instanceof Map?ctx.drafts:new Map();
  const pendingJobChoice=new Map();
  const pendingCrewChoice=new Map();
- const canSeeFinance=ctx.canSeeFinance!==false;
  let activeEventId=state.selectedStopId||null;
  let editingResolvedId=null;
  let mapView=null,timelineView=null,phoneMapOpen=false,desktopMapCollapsed=false,saving=false,destroyed=false;
@@ -257,7 +156,6 @@ export function mountJournalSettlement(root,ctx){
   <div class="settlement-summary-wrap">
    <section class="settlement-summary" aria-label="Сводка сверки выезда">
     <div class="settlement-decision" data-settlement-banner></div>
-    <div class="settlement-tariff-warn" data-settlement-tariff-warn hidden></div>
     <div class="settlement-summary-body">
      <dl class="settlement-metrics" data-settlement-metrics></dl>
      <div class="settlement-action-desk" data-settlement-cta-desk></div>
@@ -326,25 +224,14 @@ export function mountJournalSettlement(root,ctx){
    leaflet:ctx.leaflet?.(),
    makeBase:ctx.makeTrackBase,
    mini:true,
-   selectedStopId:activeEventId&&!String(activeEventId).startsWith('road:')?activeEventId:null,
+   selectedStopId:activeEventId||null,
    onExpand:()=>mapView?.openFullscreen?.(),
    onStop:stayId=>{
-    mapView?.clearRoad?.();
     activeEventId=stayId;
     ctx.onSelectStop?.(stayId);
     render();
     const el=root.querySelector(`[data-settlement-event="${cssEsc(stayId)}"]`);
     el?.scrollIntoView?.({block:'nearest',behavior:'smooth'});
-   },
-   onDrive:seg=>{
-    const sections=state.roadModel?.sections||[];
-    if(sections.length){
-     const target=seg?.fromTs?sections.find(s=>Date.parse(s.start_at)<=Date.parse(seg.fromTs)&&Date.parse(s.end_at)>=Date.parse(seg.fromTs))||sections[0]:sections[0];
-     activeEventId='road:'+target.id;
-     mapView?.focusRoad?.(target);
-     render();
-     root.querySelector(`[data-settlement-event="${cssEsc(activeEventId)}"]`)?.scrollIntoView?.({block:'nearest',behavior:'smooth'});
-    }
    }
   });
   paintMapTimeline();
@@ -356,23 +243,10 @@ export function mountJournalSettlement(root,ctx){
   mapTimeline.querySelectorAll('[data-journal-stop]').forEach(btn=>{
    btn.onclick=()=>{
     const sid=btn.dataset.journalStop;
-    mapView?.clearRoad?.();
     activeEventId=sid;
     ctx.onSelectStop?.(sid);
     render();
     root.querySelector(`[data-settlement-event="${cssEsc(sid)}"]`)?.scrollIntoView?.({block:'nearest'});
-   };
-  });
-  mapTimeline.querySelectorAll('[data-journal-drive-from]').forEach(btn=>{
-   btn.onclick=()=>{
-    const sections=state.roadModel?.sections||[];
-    if(!sections.length)return;
-    const ts=Number(btn.dataset.journalDriveFrom);
-    const target=sections.find(s=>Date.parse(s.start_at)<=ts&&Date.parse(s.end_at)>=ts)||sections[0];
-    activeEventId='road:'+target.id;
-    mapView?.focusRoad?.(target);
-    render();
-    root.querySelector(`[data-settlement-event="${cssEsc(activeEventId)}"]`)?.scrollIntoView?.({block:'nearest'});
    };
   });
   timelineView=wireJournalTimeline(mapTimeline);
@@ -410,7 +284,7 @@ export function mountJournalSettlement(root,ctx){
  function render(){
   if(destroyed)return;
   const savedScroll=scrollBox.scrollTop;
-  const model=buildSettlementModel({...state,drafts,currency:ctx.currency||'грн'});
+  const model=buildSettlementModel({...state,drafts});
 
   // 1. Banner
   const banner=root.querySelector('[data-settlement-banner]');
@@ -434,35 +308,15 @@ export function mountJournalSettlement(root,ctx){
    banner.innerHTML=`<span>Выезд ещё не завершён</span><span class="settlement-decision-scope">${drafts.size?'Черновик изменений: '+drafts.size:'Принятие доступно после завершения выезда'}</span>`;
   }
 
-  // Missing tariff warning
-  const tariffWarn=root.querySelector('[data-settlement-tariff-warn]');
-  if(canSeeFinance&&model.tariffsMissing&&(model.totalKm>0||model.totalPersonHours>0)){
-   tariffWarn.hidden=false;
-   tariffWarn.innerHTML=`<span>Тарифы не настроены — суммы рассчитаны как 0 ${esc(model.currency)}.</span><button type="button" class="btn ghost sm" data-settlement-tariff-cta>Настроить тарифы →</button>`;
-  }else{
-   tariffWarn.hidden=true;
-   tariffWarn.innerHTML='';
-  }
-
-  // 2. KPI metrics (4 for managers with Приход за дорогу & Расход выезда; 3 non-financial for engineers)
+  // 2. KPI metrics (non-financial: Пробег, Труд на объектах, Сверка стоянок)
   const resolvedCount=model.effectiveStays.length-unresolvedCount;
   const metricsEl=root.querySelector('[data-settlement-metrics]');
-  metricsEl.dataset.metricCount=canSeeFinance?'4':'3';
-  if(canSeeFinance){
-   const fixedNote=model.fixedCost>0?`вкл. суточные/ночёвки ${fmtInt(model.fixedCost)} ${model.currency}`:`Сверка стоянок: ${resolvedCount} / ${model.effectiveStays.length}`;
-   metricsEl.innerHTML=`
-    <div class="settlement-metric"><dt>Пробег</dt><dd>${esc(fmtNum(model.totalKm))}<small>км</small></dd><span class="settlement-metric-note">GPS ${esc(kmText(model.amounts.gps))} · восст. ${esc(kmText(model.amounts.restored))}</span></div>
-    <div class="settlement-metric"><dt>Труд на объектах</dt><dd>${esc(fmtNum(model.totalPersonHours))}<small>чел·ч</small></dd><span class="settlement-metric-note">${model.approved.length} ${plural(model.approved.length,'стоянка','стоянки','стоянок')} · ${esc(durationText(model.totalStopMinutes))}</span></div>
-    <div class="settlement-metric"><dt>Приход за дорогу</dt><dd>${esc(fmtInt(model.totalRoadRevenue))}<small>${esc(model.currency)}</small></dd><span class="settlement-metric-note">${state.roadModel?.sections?.length?'По тарифам участков':'Оценка по тарифу км'}</span></div>
-    <div class="settlement-metric"><dt>Расход выезда</dt><dd>${esc(fmtInt(model.estimatedCost))}<small>${esc(model.currency)}</small></dd><span class="settlement-metric-note">${esc(fixedNote)}</span></div>
-   `;
-  }else{
-   metricsEl.innerHTML=`
-    <div class="settlement-metric"><dt>Пробег</dt><dd>${esc(fmtNum(model.totalKm))}<small>км</small></dd><span class="settlement-metric-note">GPS ${esc(kmText(model.amounts.gps))} · восст. ${esc(kmText(model.amounts.restored))}</span></div>
-    <div class="settlement-metric"><dt>Труд на объектах</dt><dd>${esc(fmtNum(model.totalPersonHours))}<small>чел·ч</small></dd><span class="settlement-metric-note">${model.approved.length} ${plural(model.approved.length,'стоянка','стоянки','стоянок')} · ${esc(durationText(model.totalStopMinutes))}</span></div>
-    <div class="settlement-metric"><dt>Сверка стоянок</dt><dd>${resolvedCount} / ${model.effectiveStays.length}</dd><span class="settlement-metric-note">${unresolvedCount?`Осталось: ${unresolvedCount}`:'Вопросов нет'}</span></div>
-   `;
-  }
+  metricsEl.dataset.metricCount='3';
+  metricsEl.innerHTML=`
+   <div class="settlement-metric"><dt>Пробег</dt><dd>${esc(fmtNum(model.totalKm))}<small>км</small></dd><span class="settlement-metric-note">GPS ${esc(kmText(model.amounts.gps))} · восст. ${esc(kmText(model.amounts.restored))}</span></div>
+   <div class="settlement-metric"><dt>Труд на объектах</dt><dd>${esc(fmtNum(model.totalPersonHours))}<small>чел·ч</small></dd><span class="settlement-metric-note">${model.approved.length} ${plural(model.approved.length,'стоянка','стоянки','стоянок')} · ${esc(durationText(model.totalStopMinutes))}</span></div>
+   <div class="settlement-metric"><dt>Сверка стоянок</dt><dd>${resolvedCount} / ${model.effectiveStays.length}</dd><span class="settlement-metric-note">${unresolvedCount?`Осталось: ${unresolvedCount}`:'Вопросов нет'}</span></div>
+  `;
 
   // 3. Primary CTA (desktop + mobile)
   const ctaHtml=renderCtaButton(model);
@@ -479,34 +333,6 @@ export function mountJournalSettlement(root,ctx){
    listEl.innerHTML='<li class="settlement-empty hint">Остановок и участков трека в этой записи пока нет.</li>';
   }else{
    listEl.innerHTML=model.timeline.map(item=>{
-    if(item.kind==='road'){
-     const sec=item.section;
-     const assignedEntries=Object.entries(sec.shares||{}).filter(([,km])=>Number(km)>0);
-     const assignedNames=assignedEntries.map(([reqId,km])=>{
-      const lbl=model.candidateJobs.find(j=>j.id===reqId)?.label||'Заявка';
-      return `${lbl} (${fmtNum(km)} км)`;
-     });
-     const selected=activeEventId===item.id;
-     const canEditRoad=ctx.editable&&state.roadModel?.editable&&typeof ctx.onSaveRoad==='function';
-     const singleJobId=assignedEntries.length===1?assignedEntries[0][0]:'';
-     return `<li class="settlement-event" data-settlement-event="${esc(item.id)}">
-      <button type="button" class="settlement-event-row" data-settlement-pick-road="${esc(item.roadId)}" aria-pressed="${selected}">
-       <span class="settlement-time">${esc(clock(sec.start_at))}</span>
-       <span class="settlement-node" aria-hidden="true">→</span>
-       <span class="settlement-event-name"><strong>${esc(sec.title||'Участок дороги')}</strong><small>${esc(assignedNames.length?assignedNames.join(', '):'Дорога · без привязки к заявке')}</small></span>
-       <span class="settlement-event-val">${esc(distanceText(sec.km??sec.measured_km))}<span>дорога</span></span>
-      </button>
-      ${selected?`<div class="settlement-issue-body settlement-road-inline">
-       <div class="settlement-issue-actions">
-        ${canEditRoad&&model.candidateJobs.length?`<select data-settlement-road-job="${esc(item.roadId)}" aria-label="Заявка для участка дороги"><option value="">Без привязки к заявке</option>${model.candidateJobs.map(j=>`<option value="${esc(j.id)}" ${j.id===singleJobId?'selected':''}>${esc(j.label)}</option>`).join('')}</select><button type="button" class="btn" data-settlement-road-assign="${esc(item.roadId)}" ${sec.km==null?'disabled':''}>Отнести весь участок</button>`:''}
-        <button type="button" class="btn ghost" data-settlement-dissect-road-id="${esc(item.roadId)}">Делить / ручной км / тарифы →</button>
-        ${ctx.editable&&ctx.onRebuild?`<button type="button" class="btn ghost" data-settlement-rebuild>Пересчитать трек</button>`:''}
-       </div>
-       ${canEditRoad&&sec.km==null?`<p class="hint">Пробег участка не подтверждён целиком: в треке есть разрыв. Распределите километры вручную через «Делить / ручной км» или пересчитайте трек.</p>`:''}
-       <p class="err" data-settlement-road-error role="alert" hidden></p>
-      </div>`:''}
-     </li>`;
-    }
     const stay=item.stay;
     const isIssue=!stay._resolved;
     const showControls=ctx.editable&&(isIssue||editingResolvedId===stay.id);
@@ -541,7 +367,7 @@ export function mountJournalSettlement(root,ctx){
       <span class="settlement-event-val">${esc(durationText(stay._minutes))}<span>${stay.status==='rejected'?'не в учёте':fmtNum(stay._personHours)+' чел·ч'}</span></span>
      </button>
      ${showControls?`<div class="settlement-issue-body">
-      <p>${isIssue?'Подтвердите рабочую стоянку по заявке или исключите её из учёта.': 'Измените решение по стоянке или настройте состав экипажа и доли в разборе трека.'}</p>
+      <p>${isIssue?'Подтвердите рабочую стоянку по заявке или исключите её из учёта.': 'Измените решение по стоянке или настройте состав экипажа в разборе трека.'}</p>
       ${conflictNote}${crewWarn}${crewPicker}
       <div class="settlement-issue-actions">
        ${jobPicker}
@@ -567,34 +393,28 @@ export function mountJournalSettlement(root,ctx){
   // 5. Map footer detail
   const mapDetail=root.querySelector('[data-settlement-map-detail]');
   const activeStop=model.effectiveStays.find(s=>s.id===activeEventId);
-  const activeRoad=state.roadModel?.sections?.find(s=>'road:'+s.id===activeEventId);
   if(activeStop){
    mapDetail.innerHTML=`<div><strong>${esc(stopTitle(activeStop,state.jobs,activeStop._index))}</strong><p>${esc(intervalText(activeStop.stay_from,activeStop.stay_to))} · экипаж ${activeStop._crew.length} чел.</p></div><strong>${esc(durationText(activeStop._minutes))}</strong>`;
-  }else if(activeRoad){
-   mapDetail.innerHTML=`<div><strong>${esc(activeRoad.title||'Участок дороги')}</strong><p>${esc(intervalText(activeRoad.start_at,activeRoad.end_at))}</p></div><strong>${esc(distanceText(activeRoad.km??activeRoad.measured_km))}</strong>`;
   }else{
    mapDetail.innerHTML=`<div><strong>Весь маршрут записи</strong><p>${esc(intervalText(state.trip?.started_at,state.trip?.finished_at))}</p></div><strong>${esc(kmText(model.totalKm))}</strong>`;
   }
 
-  // 6. Allocation breakdown card
+  // 6. Allocation breakdown card (non-financial: 2 columns + Stage 2 placeholder)
   const allocBox=root.querySelector('[data-settlement-allocation]');
   const rows=[...model.allocationRows,...(model.unallocatedRow?[model.unallocatedRow]:[])];
   const totH=round2(rows.reduce((s,r)=>s+r.personHours,0));
-  const totKm=round2(rows.reduce((s,r)=>s+r.roadKm,0));
-  const totRev=round2(rows.reduce((s,r)=>s+r.roadRevenue,0));
-  const totCost=round2(rows.reduce((s,r)=>s+r.totalCost,0));
   allocBox.innerHTML=`
    <header class="settlement-panel-head">
     <h3>Разбивка по заявкам</h3>
-    <button type="button" class="btn ghost" data-settlement-dissect-road>Настроить дорогу в разборе →</button>
    </header>
    <div class="settlement-table-scroll">
-    <table class="settlement-alloc-table" aria-label="Разбивка пробега и времени по заявкам">
-     <thead><tr><th scope="col">Заявка</th><th scope="col">Стоянки, чел·ч</th><th scope="col">Дорога, км</th>${canSeeFinance?`<th scope="col">Приход дорога, ${esc(model.currency)}</th><th scope="col">Расход, ${esc(model.currency)}</th>`:''}</tr></thead>
-     <tbody>${rows.length?rows.map(r=>`<tr><th scope="row">${esc(r.label)}</th><td>${esc(fmtNum(r.personHours))} чел·ч</td><td>${esc(fmtNum(r.roadKm))} км</td>${canSeeFinance?`<td>${esc(fmtInt(r.roadRevenue))} ${esc(model.currency)}</td><td>${esc(fmtInt(r.totalCost))} ${esc(model.currency)}</td>`:''}</tr>`).join(''):`<tr><td colspan="${canSeeFinance?5:3}">Связанные заявки не указаны.</td></tr>`}</tbody>
-     <tfoot><tr><th scope="row">Итого</th><td>${esc(fmtNum(totH))} чел·ч</td><td>${esc(fmtNum(totKm))} км</td>${canSeeFinance?`<td>${esc(fmtInt(totRev))} ${esc(model.currency)}</td><td>${esc(fmtInt(totCost))} ${esc(model.currency)}</td>`:''}</tr></tfoot>
+    <table class="settlement-alloc-table" aria-label="Разбивка присутствия по заявкам">
+     <thead><tr><th scope="col">Заявка</th><th scope="col">Стоянки, чел·ч</th></tr></thead>
+     <tbody>${rows.length?rows.map(r=>`<tr><th scope="row">${esc(r.label)}</th><td>${esc(fmtNum(r.personHours))} чел·ч</td></tr>`).join(''):`<tr><td colspan="2">Связанные заявки не указаны.</td></tr>`}</tbody>
+     <tfoot><tr><th scope="row">Итого</th><td>${esc(fmtNum(totH))} чел·ч</td></tr></tfoot>
     </table>
    </div>
+   ${financePlaceholderHTML({compact:true,title:'Финансы выезда перестраиваются',note:'Разбивка дороги по заявкам, выручка и себестоимость вернутся после перехода на серверную финансовую схему.'})}
   `;
 
   // 7. Linked orders card
@@ -647,50 +467,11 @@ export function mountJournalSettlement(root,ctx){
   root.querySelectorAll('[data-settlement-pick-stop]').forEach(btn=>{
    btn.onclick=()=>{
     const sid=btn.dataset.settlementPickStop;
-    mapView?.clearRoad?.();
     activeEventId=activeEventId===sid?null:sid;
     if(activeEventId!==editingResolvedId)editingResolvedId=null;
     ctx.onSelectStop?.(activeEventId);
     render();
    };
-  });
-
-  root.querySelectorAll('[data-settlement-pick-road]').forEach(btn=>{
-   btn.onclick=()=>{
-    const rid=btn.dataset.settlementPickRoad;
-    const nextId='road:'+rid;
-    activeEventId=activeEventId===nextId?null:nextId;
-    const sec=activeEventId?state.roadModel?.sections?.find(s=>s.id===rid):null;
-    if(sec)mapView?.focusRoad?.(sec);else mapView?.clearRoad?.();
-    render();
-   };
-  });
-
-  root.querySelectorAll('[data-settlement-road-assign]').forEach(btn=>{
-   btn.onclick=async()=>{
-    const rid=btn.dataset.settlementRoadAssign;
-    const sec=state.roadModel?.sections?.find(s=>s.id===rid);
-    const sel=root.querySelector(`[data-settlement-road-job="${cssEsc(rid)}"]`);
-    if(!sec||!ctx.onSaveRoad)return;
-    const targetJob=sel?.value||'';
-    if(sec.km==null)return;
-    const km=Math.round(Number(sec.km)*100)/100;
-    const shares=targetJob&&km>0?{[targetJob]:km}:{};
-    btn.disabled=true;
-    setError('');
-    try{
-     const updated=await ctx.onSaveRoad(rid,'shares',shares);
-     if(updated&&!destroyed){state.roadModel=updated;render();}
-    }catch(error){
-     if(!destroyed){const box=btn.closest('.settlement-road-inline')?.querySelector('[data-settlement-road-error]'),msg=error?.message||'Не удалось сохранить привязку дороги';if(box){box.textContent=msg;box.hidden=false;}else setError(msg);}
-    }finally{
-     if(btn.isConnected)btn.disabled=false;
-    }
-   };
-  });
-
-  root.querySelectorAll('[data-settlement-rebuild]').forEach(btn=>{
-   btn.onclick=()=>ctx.onRebuild?.();
   });
 
   root.querySelectorAll('[data-settlement-job]').forEach(sel=>{
@@ -724,15 +505,13 @@ export function mountJournalSettlement(root,ctx){
     const crew=pendingCrewChoice.has(sid)?pendingCrewChoice.get(sid):stayCrew(stay,state.trip);
     if(!crew.length){setError('Укажите хотя бы одного инженера в составе стоянки.');return;}
     const recoveryPayload=buildRecoveryPayload(stay);
-    const sameJob=stay.job_id===jobId;
     drafts.set(sid,{
      status:'approved',
      stop_kind:'visit',
      job_id:jobId,
      ...recoveryPayload,
      crew_ids:crew,
-     crew_source:stay.crew_source==='snapshot'&&!pendingCrewChoice.has(sid)?'snapshot':'manager',
-     task_allocations:sameJob?(stay.task_allocations||[]):[]
+     crew_source:stay.crew_source==='snapshot'&&!pendingCrewChoice.has(sid)?'snapshot':'manager'
     });
     pendingJobChoice.delete(sid);
     pendingCrewChoice.delete(sid);
@@ -749,8 +528,7 @@ export function mountJournalSettlement(root,ctx){
     drafts.set(sid,{
      status:'rejected',
      stop_kind:'later',
-     ...rejectedPresence(stay),
-     task_allocations:[]
+     ...rejectedPresence(stay)
     });
     pendingJobChoice.delete(sid);
     pendingCrewChoice.delete(sid);
@@ -768,12 +546,6 @@ export function mountJournalSettlement(root,ctx){
   root.querySelectorAll('[data-settlement-dissect-stop]').forEach(btn=>{
    btn.onclick=()=>ctx.onOpenDissection?.({pane:'stops',stopId:btn.dataset.settlementDissectStop,reason:'Точная настройка стоянки и состава экипажа'});
   });
-  root.querySelectorAll('[data-settlement-dissect-road],[data-settlement-tariff-cta]').forEach(btn=>{
-   btn.onclick=()=>ctx.onOpenDissection?.({pane:'route',reason:'Настройка участков дороги и распределения км'});
-  });
-  root.querySelectorAll('[data-settlement-dissect-road-id]').forEach(btn=>{
-   btn.onclick=()=>ctx.onOpenDissection?.({pane:'route',roadId:btn.dataset.settlementDissectRoadId,reason:'Настройка участка дороги и тарифов'});
-  });
   root.querySelectorAll('[data-settlement-open-order]').forEach(btn=>{
    btn.onclick=()=>ctx.onOpenOrder?.(btn.dataset.settlementOpenOrder);
   });
@@ -784,7 +556,6 @@ export function mountJournalSettlement(root,ctx){
     if(action==='next-issue'){
      const first=model.unresolved[0];
      if(!first)return;
-     mapView?.clearRoad?.();
      activeEventId=first.id;
      ctx.onSelectStop?.(first.id);
      render();
@@ -838,7 +609,6 @@ export function mountJournalSettlement(root,ctx){
    if(next.stays)state.stays=next.stays;
    if(next.jobs)state.jobs=next.jobs;
    if(next.orders)state.orders=next.orders;
-   if(next.roadModel!==undefined)state.roadModel=next.roadModel;
    if(next.selectedStopId!==undefined)activeEventId=next.selectedStopId;
    mapView?.refreshPresence?.();
    paintMapTimeline();
@@ -846,7 +616,6 @@ export function mountJournalSettlement(root,ctx){
   },
   select(stopId){
    if(activeEventId===stopId)return;
-   mapView?.clearRoad?.();
    activeEventId=stopId;
    render();
   },
