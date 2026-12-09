@@ -12,7 +12,7 @@ function table(rows, label) {
 }
 const kpi = (label, value, unit, note) => `<div class="summary-kpi"><dt>${esc(label)} ${infoHint(note, `О показателе «${label}»`)}</dt><dd>${fmt(value)}${value == null?'':` <small>${esc(unit)}</small>`}</dd></div>`;
 
-export function dashboardSummaryHTML(metrics, load, {mode = 'charts', canonicalPlan = false} = {}) {
+export function dashboardSummaryHTML(metrics, load, {mode = 'charts', canonicalPlan = false, finReview = false} = {}) {
   const m=metrics;
   const operations = row('Выполненные работы',m.normPlan,m.normFact,'нормо-ч')
     +row('Присутствие на объектах',m.presencePlan,m.presenceFact,'чел.-ч')
@@ -29,7 +29,7 @@ export function dashboardSummaryHTML(metrics, load, {mode = 'charts', canonicalP
 
     </section>
     <section class="card summary-section" data-dcard="fin"><header><span class="summary-step">02</span><h3>Финансы</h3></header>
-    ${financePlaceholderHTML({ title: 'Финансы перестраиваются', note: 'Выручка, себестоимость, прибыль и маржа вернутся после перехода на серверную финансовую схему.' })}
+    ${finReview ? '<div id="finReviewHost"></div>' : financePlaceholderHTML({ title: 'Финансы перестраиваются', note: 'Выручка, себестоимость, прибыль и маржа вернутся после перехода на серверную финансовую схему.' })}
     </section>
     <section class="card summary-section" data-dcard="load"><header><span class="summary-step">03</span><h3>Выездная работа</h3>${infoHint('Показатели рассчитываются по подтверждённым выездам и принятым заданиям выбранного периода. Факт загрузки включает проверенное присутствие и измеренную дорогу. По дням план раскладывается по сохранённому началу и рабочим окнам команды.', 'О выездной работе')}</header>
     <dl class="summary-kpis">${kpi('Км на нормочас',m.distancePerNorm,'км/нормо-ч','Пробег подтверждённых выездов / принятый объём работ')}${kpi('Средний выезд',m.averageTripKm,'км','Суммарный факт-пробег / подтверждённые выезды')}${kpi('Средняя скорость GPS',m.speed,'км/ч',`Измеренные участки ${m.motionTrips} выездов; без достроек`)}${kpi('Гарантийность',m.warrantyPct,'%','Гарантийные нормочасы / принятые нормочасы')}</dl>

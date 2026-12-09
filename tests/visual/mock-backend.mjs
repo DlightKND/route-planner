@@ -1,5 +1,5 @@
 // Synthetic company. Never reuse real sessions, credentials, or customer data.
-export function installMockBackend({ maintenancePlanJourney = false, maintenanceJourney = false, depotJourney = false, role = "admin", theme = "light", legacyCrewMissing = false, unassignedJourney = false, unassignedCount = 1, preserveRanges = false, scheduleJourney = false, tinySchedulePiece = false, roadSliverJourney = false, lateScheduleCut = false, signedOut = false, financeJourney = false, entityAudit = false, entityJourney = false, presenceRecoveryJourney = false, unifiedJournalJourney = false, decisionQueue = false, reviewOrder = false, designTripChoices = false, mapTrackDesign = false, summaryOrphans = false, runningSchedule = false, managerJourney = false, canonicalPlanner = false, staffDayDelay = 0, staffDayFailures = 0, catalogueJourney = false, remainderJourney = false, mapWork = false, directoryJourney = false, finGolden = false, stage6AcceptJourney = false } = {}) {
+export function installMockBackend({ maintenancePlanJourney = false, maintenanceJourney = false, depotJourney = false, role = "admin", theme = "light", legacyCrewMissing = false, unassignedJourney = false, unassignedCount = 1, preserveRanges = false, scheduleJourney = false, tinySchedulePiece = false, roadSliverJourney = false, lateScheduleCut = false, signedOut = false, financeJourney = false, entityAudit = false, entityJourney = false, presenceRecoveryJourney = false, unifiedJournalJourney = false, decisionQueue = false, reviewOrder = false, designTripChoices = false, mapTrackDesign = false, summaryOrphans = false, runningSchedule = false, managerJourney = false, canonicalPlanner = false, staffDayDelay = 0, staffDayFailures = 0, catalogueJourney = false, remainderJourney = false, mapWork = false, directoryJourney = false, finGolden = false, stage6AcceptJourney = false, reviewQueueJourney = false } = {}) {
   if(managerJourney){financeJourney=true;entityAudit=true;}
   const manager = "00000000-0000-4000-8000-000000000001",
     engineer = "00000000-0000-4000-8000-000000000002",
@@ -2728,6 +2728,22 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
         return {data:structuredClone(resolveMockTerms(args.p_scope_kind,args.p_scope_id)),error:null};
       }
       // ---- Этап 7: факт задания, закрытие, итоги заявки ----
+      if(['fin_review_queue','fin_review_open_ids','fin_review_resolve'].includes(name)){
+        const review=globalThis.__finReview||(globalThis.__finReview={resolved:new Set(),flags:reviewQueueJourney?[
+          {flag_id:'review-trip',kind:'trip',entity_id:'30000000-0000-4000-8000-000000000001',number:1,title:'',date:'2026-10-05',reason:'Подтверждён по старым правилам — примите выезд заново',rereview:true,legacy:{revenue:9500,cost:3953.88,km:87.4},new:{revenue:11175.81,cost:7242.3,km:87.4},diff:{revenue:1675.81,cost:3288.42},extra:{stays_undecided:1,issues:0,tasks:2}},
+          {flag_id:'review-task',kind:'task',entity_id:'20000000-0000-4000-8000-000000000001',number:1,title:'Плановое ТО',date:'2026-10-05',reason:'Материал перенесён без привязки к работе — проверьте',rereview:false,legacy:null,new:{revenue:4200,cost:1800,hours:3},diff:null,extra:{data_check:true}},
+          {flag_id:'review-job',kind:'job',entity_id:'10000000-0000-4000-8000-000000000001',number:1,title:'',date:'2026-10-05',reason:'Выполнена по старым правилам — итоги пересчитаются после закрытия заданий',rereview:true,legacy:{revenue:12000,cost:5100},new:{revenue:0,cost:0},diff:{revenue:-12000,cost:-5100},extra:{tasks_total:2,tasks_closed:0}}
+        ]:[]});
+        const settled=globalThis.__finStage6?.settlements;
+        const open=()=>review.flags.filter(f=>!review.resolved.has(f.flag_id)&&!(f.kind==='trip'&&settled?.has(f.entity_id)));
+        if(name==='fin_review_queue')return {data:{items:open(),open:open().length,total:review.flags.length},error:null};
+        if(name==='fin_review_open_ids'){const ids=k=>[...new Set(open().filter(f=>f.kind===k).map(f=>f.entity_id))];return {data:{trip:ids('trip'),task:ids('task'),job:ids('job')},error:null};}
+        const flag=review.flags.find(f=>f.flag_id===args.p_flag_id);
+        if(!flag)return {data:null,error:{message:'Флаг не найден.',code:'P0002',details:'{"code":"not_found"}'}};
+        if(flag.rereview&&flag.kind!=='job')return {data:null,error:{message:'Выезд снимается с перепроверки приёмкой.',code:'55000',details:'{"code":"use_trip_accept"}'}};
+        review.resolved.add(flag.flag_id);
+        return {data:{flag_id:flag.flag_id,resolved:true},error:null};
+      }
       if(['fin_task_fact_view','fin_work_fact_save','fin_task_close','fin_task_reopen','fin_task_economics_view','fin_request_view'].includes(name)){
         const st6=globalThis.__finStage6||(globalThis.__finStage6={hours:new Map(),settlements:new Map()});
         const st7=globalThis.__finStage7||(globalThis.__finStage7={facts:new Map(),materials:new Map(),closures:new Map()});
