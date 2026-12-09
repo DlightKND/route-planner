@@ -20,7 +20,7 @@ const themes = ['light', 'dark'];
 const scenes = [
   { name: 'request', route: `job/${fixtureIDs.job}`, view: 'job', ready: '#jobTitle' },
   { name: 'task', route: `order/${fixtureIDs.order}`, view: 'order', ready: '#orderEditor .order-grid' },
-  { name: 'taskactive', route: `order/${fixtureIDs.activeOrder}`, view: 'order', ready: '#orderRecordResult' },
+  { name: 'taskactive', route: `order/${fixtureIDs.activeOrder}`, view: 'order', ready: '#orderOverviewState h2' },
   { name: 'trip', route: `trip/${fixtureIDs.trip}`, view: 'trip', ready: '#tpReviewSummary' },
 ];
 const report = {

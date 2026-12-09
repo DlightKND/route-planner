@@ -29,7 +29,7 @@ for(const accepted of [0,30,60])test('audit 01/02/04: explicit '+accepted+' minu
  await expect(page.locator('.journal-person-total')).toContainText(accepted===0?'3 ч':accepted===30?'3 ч 30 мин':'4 ч');await expect(page.locator('.presence-review-result')).toContainText((180+accepted)*2/60+' чел.-ч');
  await capture(page,info,'02-before-confirm-'+accepted);await page.locator('[data-presence-save]').click();await expect(page.locator('.journal-trip-message')).toContainText('Решение сохранено');
  await expect(page.locator('[data-ut-mode=pending]')).toHaveText('Нужна сверка 1');await expect(page.locator('.presence-review-sidebar')).toContainText('Подтверждено 3 из 5');await capture(page,info,'03-queue-finished-'+accepted);
- const saved=(await page.evaluate(()=>window.__visualQA.recoveryWrites)).find(w=>w.name==='trip_presence_save_tasks').args.p_stays[0];expect(saved.minutes_mgr).toBe(180+accepted);expect(saved.recovery_acceptance).toEqual({'restored-1':accepted});
+ const saved=(await page.evaluate(()=>window.__visualQA.recoveryWrites)).find(w=>w.name==='trip_presence_save').args.p_stays[0];expect(saved.minutes_mgr).toBe(180+accepted);expect(saved.recovery_acceptance).toEqual({'restored-1':accepted});
  await page.locator('[data-review-edit]').click();await expect(page.locator('[data-recovery-part]')).toHaveValue(String(accepted));await clean(page,errors);
 });
 test('audit 05/06/07/09: route quality is visible, stops are distinguishable and timeline labels do not collide',async({page},info)=>{
