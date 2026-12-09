@@ -77,6 +77,8 @@ import { installEngineerPickers } from './engineer-picker.js';
 import { mountFinancePlaceholder } from './fin/placeholder.js';
 import { createCircleRouter, parseCircleOrsGeojson } from './fin/circle-router.js';
 import { mountTripPlan } from './fin/trip-plan.js';
+import { openTripAcceptance } from './fin/trip-accept.js';
+import { mountTripFact } from './fin/trip-fact.js';
 import { mountPaymentTerms } from './fin/payment-terms.js';
 import { fetchTaskSummaries } from './fin/task-estimate.js';
 import { createCostRatesAdmin } from './fin/cost-rates-admin.js';
@@ -4979,14 +4981,14 @@ const ST_TRIP={planned:'план',assigned:'назначен',in_progress:'в р
 const SERVICE_ORDER_STATUS={draft:'черновик',assigned:'назначено',in_progress:'в работе',paused:'приостановлено',review:'на проверке',completed:'завершено',cancelled:'отменено'};
 let tripRoute={km:0,driveH:0,geometry:null,legs:[]}, tripRouteStops=[], tripStart=null;
 let tripNewPlanId=null,tripGpsSource=null;
-let tripWorkbench=null, tripPlanDirty=false, tripPresenceDirty=false, tripRemainingRoute=null, presenceMaps=null,tripFinance=null;
+let tripWorkbench=null, tripPlanDirty=false, tripPresenceDirty=false, tripRemainingRoute=null, presenceMaps=null,tripFinance=null,tripFact=null;
 const tripTabs=createEntityTabs(document.querySelector('.view-trip'),{
   tabSelector:'[data-trip-tab]',panelSelector:'[data-trip-pane]',tabKey:'tripTab',panelKey:'tripPane',initial:'overview',
   scrollOnChange:false,
   onChange:name=>{
     if(document.querySelector('.view-trip.active'))routeSet(routeForView('trip'));
     if(name==='overview')requestAnimationFrame(()=>window._miniMaps?.tpMap?.invalidateSize());
-    if(name==='economy')void tripFinance?.load();
+    if(name==='economy'){void tripFinance?.load();void tripFact?.load();}
   }
 });
 function setTripPane(name,{notify=true}={}){tripTabs.select(({history:'overview',presence:'overview',tasks:'plan','plan-fact':'economy'})[name]||name,{notify});}
@@ -5389,6 +5391,7 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
   $('tpTabOverview').hidden=!id;
   if($('tpTabEconomy'))$('tpTabEconomy').hidden=!id;
   tripFinance?.destroy?.();
+  tripFact?.destroy?.();tripFact=null;
   const tpEconPane=$('tpEconomyPane');
   tpEconPane?.querySelectorAll('[data-fin-trip-plan],[data-fin-surface]').forEach(el=>el.remove());
   if(id&&tpEconPane){
@@ -5396,6 +5399,12 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
     tpFinHost.setAttribute('data-fin-trip-plan','');
     tpFinHost.setAttribute('data-fin-surface','');
     tpEconPane.prepend(tpFinHost);
+    const tpFactHost=document.createElement('div');
+    tpFactHost.setAttribute('data-fin-trip-fact','');
+    tpFactHost.setAttribute('data-fin-surface','');
+    tpFinHost.after(tpFactHost);
+    tripFact=mountTripFact({root:tpFactHost,db:sb,tripId:id,currency:appSettings.currency||'грн',
+      onOpenTask:async taskId=>{ if(await leaveTripEditor()) await serviceOrders.open(taskId,null); }});
     const jobCoords=new Map(tripJobsAll.map(j=>[j.id,{lat:j.equipment?.lat??j.clients?.lat??null,lng:j.equipment?.lng??j.clients?.lng??null,client_name:j.clients?.name||''}]));
     const availableTasks=tripOrdersAll.map(o=>({...o,...(jobCoords.get(o.job_id)||{})}));
     const tripVehicles=vehicles.map(v=>({id:v.id,label:v.name+(v.plate?' · '+v.plate:'')}));
@@ -5425,7 +5434,7 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
   }
   const initialTripPane=requestedPane||(!id||newPlan||includeIds.length?'plan':'overview');
   setTripPane(initialTripPane,{notify:false});
-  if(id&&initialTripPane==='economy') void tripFinance?.load();
+  if(id&&initialTripPane==='economy'){void tripFinance?.load();void tripFact?.load();}
   await switchTab('trip');
   await loadWorkbench(id); if(id)mountEntityActivity({root:$('tripActivity'),db:sb,entity:'trip',id,userId:()=>session?.user?.id,people:()=>profilesList,canPin:()=>canWriteTrip(t),onOpenResult:()=>setTripPane('economy')}); if(id&&t)mountEntityResponsibility({root:$('tripResponsibilitySection'),db:sb,kind:'trip',id,record:t,people:()=>profilesList,userId:()=>session?.user?.id,role:()=>role,showHistory:false,beforeAssign:()=>settleTripDraft(id),onChange:data=>canWrite()||[data.owner_id,data.curator_id].includes(session?.user?.id)?openTrip(id):switchTab('planner','trips'),onError:e=>notify(e.message,'err')}); await serviceOrders.tripParent(t);syncTripSave();
   let edit=$('tripEditData');
@@ -6010,6 +6019,24 @@ if($('staysMap')) $('staysMap').onclick=async()=>{
 };
 
 // ---------- выезд: старт / финиш / подтверждение ----------
+// Приёмка выезда: сначала фиксируем факт пробега (он уходит в расход и
+// одометр), затем сервер собирает часы по заданиям, дни, ночи и расход.
+async function acceptTripFin(id){
+  const row=trips.find(t=>t.id===id)||getTrip(id)||tripCache[id];
+  if(!canWriteTrip(row||null)){ notify('Принимает менеджер выезда.','err'); return {ok:false}; }
+  if(!await settleFactKm(id)) return {ok:false,cancelled:true};
+  const outcome=await openTripAcceptance({
+    db:sb,tripId:id,currency:appSettings.currency||'грн',
+    onOpenTask:taskId=>serviceOrders.open(taskId,null),
+    onAccepted:async()=>{
+      showToast('Выезд принят');
+      await loadAll(); await loadVehicles(); await loadFactHours();
+      if(plannerCur==='mine') renderMine(); else if(dispCur!=='tracking') renderTripsView();
+      notifications.refreshBadge();
+    }
+  });
+  return outcome?.ok?{ok:true,status:'done'}:{ok:false,cancelled:!!outcome?.cancelled};
+}
 // Всё через RPC. Инженеру НЕ дан UPDATE на trips: функции на сервере сами
 // проверяют lead_engineer и допустимость перехода.
 const TRIP_RPC={start:'trip_start',finish:'trip_finish',confirm:'trip_confirm'};
@@ -6089,6 +6116,8 @@ async function settleFactKm(tid){
 }
 
 async function tripAction(id,kind,engineerName){
+  // Приёмка выезда — это сверка факта (этап 6), а не смена статуса.
+  if(kind==='confirm') return acceptTripFin(id);
   const a=TRIP_ASK[kind];
   const row=trips.find(t=>t.id===id)||getTrip(id)||tripCache[id];
   // Без машины GPS не попадёт в выезд: трек ляжет в журнал GPS отдельной

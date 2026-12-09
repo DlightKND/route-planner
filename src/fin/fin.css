@@ -998,3 +998,65 @@
     margin-left: 0;
   }
 }
+
+/* Этап 6: приёмка выезда */
+dialog.fin-accept-dialog {
+  width: min(640px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--line, #d8d2c4);
+  border-radius: 16px;
+  background: var(--bg, #fffdf7);
+  color: inherit;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+dialog.fin-accept-dialog:not([open]) { display: none; }
+dialog.fin-accept-dialog::backdrop { background: rgb(20 18 12 / 45%); }
+dialog.fin-accept-dialog > .modal-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 16px 20px 8px;
+}
+dialog.fin-accept-dialog > .modal-head h3 { margin: 0; font-size: 20px; }
+dialog.fin-accept-dialog > :not(.modal-head):not(.modal-actions) { margin: 0 20px 12px; }
+dialog.fin-accept-dialog > section,
+dialog.fin-accept-dialog > ul,
+dialog.fin-accept-dialog > p { flex: none; }
+dialog.fin-accept-dialog { overflow-y: auto; }
+dialog.fin-accept-dialog > .modal-actions {
+  position: sticky; bottom: 0; margin-top: auto;
+  display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap;
+  padding: 12px 20px 16px;
+  background: var(--bg, #fffdf7);
+  border-top: 1px solid var(--line, #d8d2c4);
+}
+.fin-accept-tasks { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.fin-accept-tasks > li {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: baseline;
+  padding: 10px 0; border-bottom: 1px solid var(--line, #e6e0d2);
+}
+.fin-accept-tasks > li:last-child { border-bottom: 0; }
+.fin-accept-task-name { overflow-wrap: anywhere; }
+.fin-accept-tasks > li.is-empty .fin-accept-task-hours { color: var(--warn, #9a5b00); }
+.fin-accept-zero { grid-column: 1 / -1; display: flex; gap: 8px; align-items: center; }
+@media (max-width: 560px) {
+  dialog.fin-accept-dialog { width: 100vw; max-height: 100dvh; border-radius: 16px 16px 0 0; margin: auto 0 0; }
+  dialog.fin-accept-dialog > .modal-actions > * { flex: 1 1 auto; }
+}
+.fin-fact-split { list-style: none; margin: 8px 0 12px; padding: 0; display: grid; gap: 8px; }
+.fin-fact-split > li { padding: 10px 0; border-bottom: 1px solid var(--line, #e6e0d2); display: grid; gap: 6px; }
+.fin-fact-split > li:last-child { border-bottom: 0; }
+.fin-fact-split-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 4px 16px; margin: 0; }
+.fin-fact-split-nums dt { font-size: 12px; opacity: .75; }
+.fin-fact-split-nums dd { margin: 0; font-variant-numeric: tabular-nums; }
+.fin-fact-split-nums small { display: block; opacity: .75; }
+.fin-fact-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 12px 24px; }
+.fin-fact-tables > *, [data-fin-trip-fact] .fin-card { min-width: 0; }
+[data-fin-trip-fact] .fin-table th, [data-fin-trip-fact] .fin-table td { white-space: normal; }
+.fin-fact-split .fin-link-btn { justify-self: start; text-align: left; white-space: normal; max-width: 100%; overflow-wrap: anywhere; height: auto; }
+.fin-accept-dialog .fin-link-btn { white-space: normal; text-align: left; height: auto; }
+[data-fin-trip-fact] .fin-card,
+dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
+.fin-fact-task-link { font-weight: 600; overflow-wrap: anywhere; }

@@ -1,0 +1,253 @@
+import { finEsc, finHours, finInt, finKm, finMoneySummary, finMoneyTable } from './format.js';
+import { finOperationId, parseFinError } from './errors.js';
+
+// Приёмка выезда (этап 6). Сервер собирает всё: факт км, дни, ночи, людей,
+// часы по заданиям, стоянки без распределения, расход против прихода.
+// Окно только показывает это, даёт поправить ночи, распределить спорные
+// стоянки и подтвердить задания без часов.
+
+function taskLabel(task) {
+  const number = task?.number != null ? `№${task.number}` : 'Задание';
+  return task?.title ? `${number} · ${task.title}` : number;
+}
+
+function round3(value) {
+  return Math.round(Number(value || 0) * 1000) / 1000;
+}
+
+export function buildSplitDraft(issue, tasks) {
+  const candidates = (issue?.candidates?.length ? issue.candidates : tasks.map(t => t.task_id)).map(String);
+  const hours = round3(issue?.hours);
+  const rows = candidates.map((taskId, index) => ({ task_id: taskId, hours: index === 0 ? hours : 0 }));
+  return { stayId: issue.stay_id, hours, rows };
+}
+
+export function splitDraftError(draft) {
+  const sum = round3(draft.rows.reduce((acc, row) => acc + Number(row.hours || 0), 0));
+  if (draft.rows.some(row => !Number.isFinite(Number(row.hours)) || Number(row.hours) < 0)) return 'Часы не могут быть отрицательными.';
+  if (Math.abs(sum - draft.hours) > 0.001) return `Сумма ${finHours(sum)} должна равняться ${finHours(draft.hours)}.`;
+  return '';
+}
+
+export function openTripAcceptance({ db, tripId, currency = 'грн', onOpenTask = null, onAccepted = null, doc = document } = {}) {
+  return new Promise(resolve => {
+    const dialog = doc.createElement('dialog');
+    dialog.className = 'fin-accept-dialog';
+    dialog.setAttribute('data-fin-surface', '');
+    dialog.setAttribute('aria-labelledby', 'finAcceptTitle');
+    let preview = null;
+    let busy = false;
+    let accepted = null;
+    let nights = null;
+    const zero = new Set();
+    const splitDrafts = new Map();
+    let errorText = '';
+
+    const finish = outcome => {
+      if (dialog.open) dialog.close();
+      dialog.remove();
+      resolve(outcome);
+    };
+
+    async function load() {
+      const { data, error } = await db.rpc('fin_trip_accept_preview', { p_trip_id: tripId, p_fact_nights: nights });
+      if (error) throw error;
+      preview = data;
+      if (nights == null) nights = Number(data?.fact_nights ?? data?.default_nights ?? 0);
+      for (const issue of data?.issues || []) {
+        if (!splitDrafts.has(issue.stay_id)) splitDrafts.set(issue.stay_id, buildSplitDraft(issue, data.tasks || []));
+      }
+      for (const id of [...splitDrafts.keys()]) {
+        if (!(data?.issues || []).some(issue => issue.stay_id === id)) splitDrafts.delete(id);
+      }
+    }
+
+    function tasksById() {
+      return new Map((preview?.tasks || []).map(t => [String(t.task_id), t]));
+    }
+
+    function renderIssues() {
+      const issues = preview?.issues || [];
+      if (!issues.length) return '';
+      const byId = tasksById();
+      return `<section class="fin-card" aria-label="Стоянки без распределения">
+        <h3 class="fin-card-title">Стоянки без распределения по заданиям · ${issues.length}</h3>
+        ${issues.map(issue => {
+          const draft = splitDrafts.get(issue.stay_id);
+          const err = draft ? splitDraftError(draft) : '';
+          return `<div class="fin-inline-form" data-accept-issue="${finEsc(issue.stay_id)}">
+            <p class="fin-card-sub">${finEsc(issue.text)} Принято ${finEsc(finHours(issue.hours))}.</p>
+            ${(draft?.rows || []).map((row, index) => `<label class="fin-field">
+              <span>${finEsc(taskLabel(byId.get(String(row.task_id))))}</span>
+              <input type="number" min="0" step="0.01" inputmode="decimal" value="${finEsc(row.hours)}"
+                data-accept-split-input="${finEsc(issue.stay_id)}" data-index="${index}" aria-label="Часы для задания ${finEsc(taskLabel(byId.get(String(row.task_id))))}">
+            </label>`).join('')}
+            <p class="fin-field-error" data-accept-split-error="${finEsc(issue.stay_id)}" ${err ? '' : 'hidden'}>${finEsc(err)}</p>
+            <div class="fin-btn-row"><button type="button" class="fin-btn fin-btn-secondary fin-btn-sm" data-accept-split-save="${finEsc(issue.stay_id)}" ${busy ? 'disabled' : ''}>Сохранить распределение</button></div>
+          </div>`;
+        }).join('')}
+      </section>`;
+    }
+
+    function renderTasks() {
+      const tasks = preview?.tasks || [];
+      return `<section class="fin-card" aria-label="Часы по заданиям">
+        <h3 class="fin-card-title">Часы присутствия по заданиям</h3>
+        <ul class="fin-accept-tasks">${tasks.map(task => {
+          const empty = Number(task.hours || 0) === 0;
+          return `<li data-accept-task="${finEsc(task.task_id)}" class="${empty ? 'is-empty' : ''}">
+            <span class="fin-accept-task-name">${finEsc(taskLabel(task))}</span>
+            <b class="fin-accept-task-hours">${finEsc(finHours(task.hours))}</b>
+            ${empty ? `<label class="fin-accept-zero"><input type="checkbox" data-accept-zero="${finEsc(task.task_id)}" ${zero.has(String(task.task_id)) ? 'checked' : ''}> Работ не было — принять без часов</label>` : ''}
+          </li>`;
+        }).join('')}</ul>
+      </section>`;
+    }
+
+    function render() {
+      if (!preview) {
+        dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приёмка выезда</h3></div><p role="status">Собираем факт выезда…</p>`;
+        return;
+      }
+      if (accepted) {
+        dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Выезд принят</h3></div>
+          <p class="fin-card-sub">Распределите часы в заданиях выезда.</p>
+          <ul class="fin-flag-list">${(accepted.tasks || []).map(task => `<li>
+            <a class="fin-fact-task-link" href="#/order/${encodeURIComponent(task.task_id)}" data-accept-open-task="${finEsc(task.task_id)}">${finEsc(taskLabel(task))}</a>
+            <span class="fin-cell-sub">${finEsc(finHours(task.hours))}</span></li>`).join('')}</ul>
+          <div class="fin-btn-row modal-actions"><button type="button" class="fin-btn fin-btn-primary" data-accept-done>Готово</button></div>`;
+        dialog.querySelector('[data-accept-done]').onclick = () => finish({ ok: true, accepted });
+        dialog.querySelectorAll('[data-accept-open-task]').forEach(btn => {
+          btn.onclick = event => { event.preventDefault(); finish({ ok: true, accepted }); onOpenTask?.(btn.dataset.acceptOpenTask); };
+        });
+        return;
+      }
+      const cost = preview.fact_cost || {};
+      const undecided = Number(preview.stays_undecided || 0);
+      const issues = (preview.issues || []).length;
+      const zeroMissing = (preview.tasks || []).filter(t => Number(t.hours || 0) === 0 && !zero.has(String(t.task_id))).length;
+      const kmMissing = preview.fact_km == null || !['track', 'odometer'].includes(preview.fact_km_source);
+      const blocked = undecided > 0 || issues > 0 || zeroMissing > 0 || kmMissing || !preview.can_manage;
+      const reasons = [
+        !preview.can_manage ? 'Принимает менеджер выезда.' : '',
+        kmMissing ? 'Нет подтверждённого пробега: проверьте трек или укажите одометр.' : '',
+        undecided ? `Не решено стоянок: ${undecided}.` : '',
+        issues ? `Стоянок без распределения по заданиям: ${issues}.` : '',
+        zeroMissing ? `Подтвердите задания без часов: ${zeroMissing}.` : ''
+      ].filter(Boolean);
+      dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приёмка выезда</h3>
+          <button type="button" class="fin-btn fin-btn-ghost fin-btn-sm modal-close" data-accept-cancel aria-label="Закрыть окно">✕</button></div>
+        <section class="fin-card" aria-label="Факт выезда">
+          <dl class="fin-trip-kpi-grid">
+            <div class="fin-kpi-card"><dt class="fin-kpi-label">Пробег</dt><dd class="fin-kpi-val">${finEsc(finKm(preview.fact_km))}</dd></div>
+            <div class="fin-kpi-card"><dt class="fin-kpi-label">Дни</dt><dd class="fin-kpi-val">${finEsc(finInt(preview.fact_days))}</dd></div>
+            <div class="fin-kpi-card"><dt class="fin-kpi-label">Люди</dt><dd class="fin-kpi-val">${finEsc(finInt(preview.people_count))}</dd></div>
+          </dl>
+          <label class="fin-field"><span>Ночи</span>
+            <input type="number" min="0" max="${finEsc(preview.fact_days)}" step="1" inputmode="numeric" value="${finEsc(nights)}" data-accept-nights aria-describedby="finAcceptNightsHint">
+            <small id="finAcceptNightsHint" class="fin-cell-sub">По умолчанию дни − 1 = ${finEsc(preview.default_nights)}.</small>
+          </label>
+        </section>
+        ${renderIssues()}
+        ${renderTasks()}
+        <section class="fin-card" aria-label="Расход и приход">
+          <div class="fin-table-wrap"><table class="fin-table">
+            <tbody>
+              <tr><th scope="row">Расход: км</th><td>${finEsc(finMoneyTable(cost.km, currency))}</td></tr>
+              <tr><th scope="row">Расход: суточные</th><td>${finEsc(finMoneyTable(cost.per_diem, currency))}</td></tr>
+              <tr><th scope="row">Расход: проживание</th><td>${finEsc(finMoneyTable(cost.lodging, currency))}</td></tr>
+              <tr><th scope="row">Расход всего</th><td><b>${finEsc(finMoneyTable(cost.total, currency))}</b></td></tr>
+              <tr><th scope="row">Плановый приход</th><td><b>${finEsc(finMoneyTable(preview.plan_income, currency))}</b></td></tr>
+            </tbody>
+          </table></div>
+          ${preview.cost_exceeds_income ? `<p class="fin-alert fin-alert-warn" role="status" data-accept-cost-warning>Расход превысил приход на ${finEsc(finMoneySummary(Number(cost.total || 0) - Number(preview.plan_income || 0), currency))}. После приёмки приход можно поправить в выезде.</p>` : ''}
+        </section>
+        ${reasons.length ? `<ul class="fin-alert fin-alert-muted" data-accept-blockers>${reasons.map(r => `<li>${finEsc(r)}</li>`).join('')}</ul>` : ''}
+        <p class="fin-alert fin-alert-error" role="alert" data-accept-error ${errorText ? '' : 'hidden'}>${finEsc(errorText)}</p>
+        <div class="fin-btn-row modal-actions">
+          <button type="button" class="fin-btn fin-btn-secondary" data-accept-cancel>Отмена</button>
+          <button type="button" class="fin-btn fin-btn-primary" data-accept-confirm ${blocked || busy ? 'disabled' : ''}>${busy ? 'Принимаем…' : 'Принять выезд'}</button>
+        </div>`;
+      bind();
+    }
+
+    function bind() {
+      dialog.querySelectorAll('[data-accept-cancel]').forEach(btn => { btn.onclick = () => { if (!busy) finish({ ok: false, cancelled: true }); }; });
+      const nightsInput = dialog.querySelector('[data-accept-nights]');
+      if (nightsInput) nightsInput.onchange = async () => {
+        const value = Math.max(0, Math.round(Number(nightsInput.value)));
+        if (!Number.isFinite(value) || value === nights) return;
+        nights = value;
+        await refresh();
+      };
+      dialog.querySelectorAll('[data-accept-zero]').forEach(box => {
+        box.onchange = () => { if (box.checked) zero.add(box.dataset.acceptZero); else zero.delete(box.dataset.acceptZero); render(); };
+      });
+      dialog.querySelectorAll('[data-accept-split-input]').forEach(input => {
+        input.oninput = () => {
+          const draft = splitDrafts.get(input.dataset.acceptSplitInput);
+          if (!draft) return;
+          draft.rows[Number(input.dataset.index)].hours = Number(String(input.value).replace(',', '.'));
+          const err = splitDraftError(draft);
+          const box = [...dialog.querySelectorAll('[data-accept-split-error]')].find(el => el.dataset.acceptSplitError === input.dataset.acceptSplitInput);
+          if (box) { box.textContent = err; box.hidden = !err; }
+        };
+      });
+      dialog.querySelectorAll('[data-accept-split-save]').forEach(btn => {
+        btn.onclick = async () => {
+          const draft = splitDrafts.get(btn.dataset.acceptSplitSave);
+          if (!draft || busy) return;
+          const err = splitDraftError(draft);
+          if (err) { errorText = err; render(); return; }
+          busy = true; errorText = ''; render();
+          try {
+            const { error } = await db.rpc('fin_stay_tasks_set', {
+              p_operation_id: finOperationId('stay-split'),
+              p_stay_id: draft.stayId,
+              p_task_hours: draft.rows.filter(row => Number(row.hours) > 0).map(row => ({ task_id: row.task_id, hours: round3(row.hours) }))
+            });
+            if (error) throw error;
+            splitDrafts.delete(draft.stayId);
+            await load();
+          } catch (error) {
+            errorText = parseFinError(error).message;
+          } finally { busy = false; render(); }
+        };
+      });
+      const confirm = dialog.querySelector('[data-accept-confirm]');
+      if (confirm) confirm.onclick = async () => {
+        if (busy) return;
+        busy = true; errorText = ''; render();
+        try {
+          const { data, error } = await db.rpc('fin_trip_accept', {
+            p_operation_id: finOperationId('trip-accept'),
+            p_trip_id: tripId,
+            p_fact_nights: nights,
+            p_zero_tasks_confirmed: [...zero]
+          });
+          if (error) throw error;
+          accepted = data;
+          await onAccepted?.(data);
+        } catch (error) {
+          errorText = parseFinError(error).message;
+        } finally { busy = false; render(); }
+      };
+    }
+
+    async function refresh() {
+      busy = true; render();
+      try { await load(); errorText = ''; } catch (error) { errorText = parseFinError(error).message; }
+      finally { busy = false; render(); }
+    }
+
+    dialog.addEventListener('cancel', event => { event.preventDefault(); if (!busy) finish(accepted ? { ok: true, accepted } : { ok: false, cancelled: true }); });
+    doc.body.append(dialog);
+    if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
+    render();
+    load().then(render).catch(error => {
+      errorText = parseFinError(error).message;
+      preview = preview || { tasks: [], issues: [], fact_cost: {}, can_manage: false };
+      render();
+    });
+  });
+}
