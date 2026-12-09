@@ -35,6 +35,7 @@ export function controlKind(el) {
 // Repeated records expose quiet commands; the page/editor owns the main action.
 export function controlVariant(el){
   if(el.matches('.journal-back'))return 'secondary';
+  if(el.matches('.fin-link-btn'))return 'tertiary';
   if(el.matches('.fin-btn-primary'))return 'primary';
   if(el.matches('.fin-btn-ghost'))return 'tertiary';
   if(el.matches('.fin-btn'))return 'secondary';
