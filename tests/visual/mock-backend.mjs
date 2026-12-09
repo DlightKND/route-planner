@@ -3158,7 +3158,8 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
         let seed=target.service_orders.find(o=>o.seed_request_id===target.id);
         if(!seed){seed={...task,id:crypto.randomUUID(),job_id:target.id,seed_request_id:target.id,status:'draft',service_order_items:[]};target.service_orders=[seed];}
         const saved={job_id:target.id,works:null,parts:null};
-        for(const [kind,key] of [['work','works'],['material','parts']]){
+        // Since stage 4 the server writes only the request card; works and materials live in fin.
+        for(const [kind,key] of (financeJourney==='legacy-request-works'?[['work','works'],['material','parts']]:[])){
           const incoming=args['p_'+key];if(incoming==null)continue;
           if(!['draft','assigned','paused'].includes(seed.status))return {data:null,error:{message:'Финансовый состав нельзя менять после начала выполнения задания'}};
           if(incoming.some(r=>seed.service_order_items.some(i=>i.id===r.id&&(i.legacy_job_work_id||i.legacy_job_part_id))))return {data:null,error:{message:'Историческую строку заявки нельзя менять обычным сохранением'}};
