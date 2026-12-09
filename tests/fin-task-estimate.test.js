@@ -195,9 +195,10 @@ describe('src/fin/task-estimate UI', () => {
       host.querySelector('[data-fin-action="mat-save"]').click();
       await vi.waitFor(() => expect(host.querySelector('[data-fin-metric="materials"]').textContent).toContain('2 поз.'));
 
-      // Segmented toggle to actual placeholder
+      // Segmented toggle mounts the fact screen and asks the server for it.
       host.querySelector('[data-fin-mode="actual"]').click();
-      expect(host.textContent).toContain('Приёмка факта перестраивается');
+      expect(host.querySelector('[data-task-fact-host]')).not.toBeNull();
+      await vi.waitFor(() => expect(db.rpc.mock.calls.some(([fn]) => fn === 'fin_task_fact_view')).toBe(true));
 
       const map = await fetchTaskSummaries(db, ['task-202']);
       expect(map.get('task-202').works_count).toBe(1);

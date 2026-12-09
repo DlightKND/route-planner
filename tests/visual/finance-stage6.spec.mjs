@@ -90,5 +90,42 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  await expect(fact).toContainText('Правка прихода: Клиент оплатил дополнительный пробег');
  await auditApplicationDesign(page);
  await fact.screenshot({path:info.outputPath('stage6-trip-fact.png')});
+
+ // ---- Этап 7: факт задания → закрытие → итоги заявки ----
+ await fact.locator('[data-fact-open-task]').first().click();
+ await expect(page.locator('.view-order.active')).toBeVisible();
+ await page.getByRole('tab',{name:'Работы',exact:true}).click();
+ await page.locator('[data-fin-mode="actual"]').click();
+ const factHost=page.locator('[data-task-fact-host]');
+ const pool=factHost.locator('.fin-fact-pool');
+ await expect(pool).toContainText('осталось');
+ // Больше присутствия — сервер отклоняет.
+ const firstHours=factHost.locator('[data-fact-hours]').first();
+ await firstHours.fill('999');
+ await expect(pool.locator('li').first()).toHaveClass(/is-over/);
+ await factHost.locator('[data-fact-save]').click();
+ await expect(factHost.locator('[data-fact-error]')).toContainText('распределено больше');
+ // Разложить по нормам, отметить работы завершёнными, сохранить.
+ await factHost.locator('[data-fact-norms]').click();
+ await expect(pool).toContainText('всё распределено');
+ for(const box of await factHost.locator('[data-fact-done]').all())await box.check();
+ await factHost.locator('[data-fact-save]').click();
+ await expect(factHost).toContainText('Факт сохранён');
+ await auditApplicationDesign(page);
+ await factHost.screenshot({path:info.outputPath('stage7-task-fact.png')});
+ // Закрыть задание: всё распределено и завершено — без причины.
+ await factHost.locator('[data-fact-close]').click();
+ await factHost.locator('[data-fact-close-form] button[type=submit]').click();
+ await expect(factHost.locator('[data-fact-close-panel]')).toContainText('Задание закрыто');
+ const writes7=await page.evaluate(()=>window.__visualQA?.stage7||[]);
+ expect(writes7.some(w=>w.name==='fin_task_close')).toBe(true);
+ // План-факт задания и итоги заявки.
+ await page.getByRole('tab',{name:'План/факт',exact:true}).click();
+ await expect(page.locator('[data-fin-task-economics]')).toContainText('цифры зафиксированы');
+ await page.evaluate(id=>{location.hash='#/job/'+id+'/estimate';},fixtureIDs.job);
+ const totals=page.locator('[data-fin-request-totals]');
+ await expect(totals).toContainText(/Закрыто заданий: 1 из \d/);
+ await expect(totals.locator('li').first()).toContainText('закрыто · приход');
+ await totals.screenshot({path:info.outputPath('stage7-request-totals.png')});
  expect(errors).toEqual([]);
 });

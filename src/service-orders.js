@@ -1,4 +1,4 @@
-import {mountFinancePlaceholder} from './fin/placeholder.js';
+import {mountTaskEconomics} from './fin/task-fact.js';
 import {mountPaymentTerms} from './fin/payment-terms.js';
 import {fetchTaskSummaries,mountTaskEstimate} from './fin/task-estimate.js';
 import {renderTaskCirclesReadOnly} from './fin/trip-plan.js';
@@ -208,7 +208,8 @@ export function createServiceOrders(ctx){
  wireChildren(box);box.querySelectorAll('[data-order-status]').forEach(el=>el.onchange=()=>transition(orders.find(o=>o.id===el.dataset.orderStatus),el.value,true));ctx.wireDrag(box,(id,status)=>{const o=orders.find(o=>o.id===id);if(o)return transition(o,status,true);},id=>manager(orders.find(o=>o.id===id)||null),id=>{const o=orders.find(o=>o.id===id);if(!o)return [];const next=new Set([o.status,...nextOrderStates(o.status,manager(o))]);return Object.keys(ORDER_STATUS).filter(s=>next.has(s)).map(s=>[s,ORDER_STATUS[s]]);});
  $('orderAdd').hidden=!manager();
  }catch(e){box.innerHTML=`<p class="err">${esc(e.message)}</p><button class="btn" id="orderRetry">Повторить загрузку</button>`;$('orderRetry').onclick=board;}}
- async function transition(o,status,onBoard=false){if(status===o.status)return;if(!nextOrderStates(o.status,manager(o)).includes(status)){ctx.notify('Этот переход недоступен. Используй следующий этап задания.','warn');if(onBoard)await board();return;}
+ async function transition(o,status,onBoard=false){if(status===o.status)return;
+ if(status==='completed'){if(onBoard)await open(o.id,scope,{pane:'scope'});else entityTabs?.select('scope');taskEstimate?.setMode('actual');ctx.notify('Задание закрывается в «Приёмке факта»: распределите часы и нажмите «Закрыть задание».','info');return;}if(!nextOrderStates(o.status,manager(o)).includes(status)){ctx.notify('Этот переход недоступен. Используй следующий этап задания.','warn');if(onBoard)await board();return;}
  const blocker=orderTransitionBlocker(o,status);if(blocker){ctx.notify(blocker,'warn');if(onBoard)await board();return;}
  if(!onBoard&&dirty){ctx.notify('Сначала сохрани изменения задания.','warn');return;}
  let reason='';const intervention=o.owner_id===ctx.userId()&&o.curator_id!==ctx.userId();if(['paused','cancelled'].includes(status)||intervention){reason=await ctx.reason(intervention?'Причина вмешательства владельца':'Причина '+(status==='paused'?'приостановки':'отмены'));if(reason===null){if(onBoard)await board();return;}if(intervention&&reason.trim().length<5){ctx.notify('Укажи причину вмешательства не короче пяти символов.','warn');if(onBoard)await board();return;}}
@@ -257,7 +258,7 @@ export function createServiceOrders(ctx){
  if(o.id){
   const host=document.createElement('section'),pane=$('orderPane-plan-fact');
   pane.prepend(host);
-  finance=mountFinancePlaceholder(host,{title:'Финансы перестраиваются',note:'Плановые и фактические суммы задания будут доступны после переноса экономики на сервер (этапы 4–7).'});
+  if(ctx.role?.()!=='engineer')finance=mountTaskEconomics({root:host,db:api(),taskId:o.id,currency:'грн'});
  }
  tabEntity=identity;entityTabs=createEntityTabs(editor,{initial,scrollOnChange:false,onChange:value=>{tabValue=value;if(value==='plan-fact')void finance?.load();ctx.onOrderViewChange?.();}});tabValue=entityTabs.value;
  if(tabValue==='plan-fact')void finance?.load();
@@ -337,7 +338,8 @@ export function createServiceOrders(ctx){
     updateSaveState();
    },
    onTermsChanged:()=>{void orderPaymentTerms?.load();},
-   onNavigateTab:tab=>{entityTabs?.select(tab);}
+   onNavigateTab:tab=>{entityTabs?.select(tab);},
+   onFactChanged:async change=>{void finance?.load();if(change?.closed!==undefined){await open(o.id,scope,{pane:'scope'});taskEstimate?.setMode('actual');}}
   });
   void taskEstimate.load();
  }

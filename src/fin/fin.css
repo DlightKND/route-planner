@@ -1060,3 +1060,36 @@ dialog.fin-accept-dialog > .modal-actions {
 [data-fin-trip-fact] .fin-card,
 dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
 .fin-fact-task-link { font-weight: 600; overflow-wrap: anywhere; }
+
+/* Этап 7: приёмка факта задания */
+[data-task-fact-host] { display: grid; gap: 12px; }
+[data-task-fact-host] .fin-card { grid-template-columns: minmax(0, 1fr); margin-top: 0; }
+.fin-fact-pool { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.fin-fact-pool > li {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px;
+  padding: 8px 12px; border-radius: 10px; background: var(--panel-2, rgba(0, 0, 0, .03));
+  font-variant-numeric: tabular-nums;
+}
+.fin-fact-pool .fin-fact-person { font-weight: 600; min-width: 10em; }
+.fin-fact-pool > li > b { margin-left: auto; font-weight: 600; }
+.fin-fact-pool > li.is-over { background: rgba(190, 40, 30, .08); }
+.fin-fact-pool > li.is-over > b { color: #a3271c; }
+.fin-fact-pool > li.is-left > b { color: var(--warn, #9a5b00); }
+.fin-fact-pool > li.is-done > b { color: #2f6b3a; }
+.fin-fact-works { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.fin-fact-works > li { display: grid; gap: 10px; padding: 14px 0; border-bottom: 1px solid var(--line, rgba(0, 0, 0, .08)); }
+.fin-fact-works > li:first-child { padding-top: 0; }
+.fin-fact-work-head { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+.fin-fact-hours, .fin-fact-materials { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr)); gap: 8px 12px; }
+.fin-fact-hours .fin-field, .fin-fact-materials .fin-field { display: grid; gap: 4px; margin: 0; }
+.fin-fact-hours input, .fin-fact-materials input { max-width: 180px; }
+.fin-fact-done { display: inline-flex; align-items: center; gap: 8px; justify-self: start; }
+.fin-fact-close {
+  position: sticky; bottom: 0; z-index: 1;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+  padding: 12px 16px; border: 1px solid var(--line, rgba(0, 0, 0, .12)); border-radius: var(--r-md, 10px);
+  background: var(--panel, #fff); box-shadow: 0 -6px 16px rgba(0, 0, 0, .05);
+}
+.fin-fact-close > p, .fin-fact-close > ul { margin: 0; }
+.fin-fact-close .fin-inline-form { flex: 1 1 100%; display: grid; gap: 8px; }
+.fin-fact-close.is-closed { position: static; box-shadow: none; }
