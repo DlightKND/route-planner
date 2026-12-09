@@ -241,7 +241,7 @@ for(const role of ['admin','engineer'])for(const source of scenes.filter(scene=>
       await expect(active.locator('[data-summary-mode=charts]').first()).toBeHidden();
       await expect(active.locator('[data-summary-mode=tables]').first()).toBeVisible();
 
-      await expect(active.locator('[data-dcard=fin]')).toContainText('Финансы перестраиваются');
+      await expect(active.locator('[data-dcard=fin]')).toContainText('Перепроверка');
       await expect(active.locator('.rangebar')).toHaveCount(0);await expect(active.locator('#summaryPeriod')).toHaveCount(1);
       await expect(active.locator('#dashBody .summary-section')).toHaveCount(3);
     }

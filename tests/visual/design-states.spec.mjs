@@ -66,7 +66,7 @@ test('design state: summary shares its header period and opens real quick action
  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('dl_range_summary')))).toEqual({from:'2026-09-01',to:'2026-09-30'});
  await expect(page.locator('#attnBody .wkrow[data-wk="2026-41"]')).toHaveCount(0);
  if(page.viewportSize().width<=1180)await page.locator('#dashSeg [data-dv=cards]').click();
- await expect(page.locator('#dashBody .summary-controls')).toBeVisible();await expect(page.locator('#dashBody [data-dcard=fin]')).toContainText('Финансы перестраиваются');await expect(period.locator('[data-summary-dates]')).toContainText('01.09 — 30.09.2026');
+ await expect(page.locator('#dashBody .summary-controls')).toBeVisible();await expect(page.locator('#dashBody [data-dcard=fin]')).toContainText('Перепроверка');await expect(period.locator('[data-summary-dates]')).toContainText('01.09 — 30.09.2026');
  if(page.viewportSize().width<=1180)await page.locator('#dashSeg [data-dv=feed]').click();
  await page.locator('[data-summary-create=order]').click();await expect(page.locator('#orderTitle')).toBeVisible();await expect(page.locator('#orderSave')).toBeVisible();
  await page.goto('/#/dash');await expect(period.locator('[data-summary-dates]')).toContainText('01.09 — 30.09.2026');await expect(page.locator('[data-summary-create=trip]')).toBeVisible();await page.locator('[data-summary-create=trip]').click();await expect(page.locator('#tpFrom')).toBeVisible();
