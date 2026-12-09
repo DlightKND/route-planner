@@ -194,7 +194,7 @@ function requestWorkRows(job){
  if(!Array.isArray(job.service_orders))return Array.isArray(job.job_works)?job.job_works:[];
  const rows=[];
  for(const order of requestOrderPool(job))for(const w of order.fin_summary?.works||[]){
-  rows.push({id:w.id,canonical_task_item_id:w.id,job_id:job.id,work_id:w.catalog_id||null,title:w.title||'',hours:Number(w.plan_man_hours??w.norm_hours??0),billable:!w.warranty,billable_reason:'',tariff_profile:null,approved_at:null,approved_by:null,legacy_task_item_id:order.seed_request_id===job.id?null:w.id});
+  rows.push({id:w.id,canonical_task_item_id:w.id,job_id:job.id,work_id:w.catalog_id||null,title:w.title||'',hours:Number(w.norm_hours??0),billable:!w.warranty,billable_reason:'',tariff_profile:null,approved_at:null,approved_by:null,legacy_task_item_id:order.seed_request_id===job.id?null:w.id});
  }
  return rows;
 }

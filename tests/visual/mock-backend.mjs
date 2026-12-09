@@ -174,7 +174,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
   if(lateScheduleCut)ride.day_plan={start:{d:'2026-10-05',t:7},cuts:[{after:2,at:{d:'2026-10-05',t:18}}]};
   if(managerJourney?.routeBuilder)ride.route_stops.push({type:'wp',name:'Промежуточная точка',lat:49.97,lng:36.24});
   task.trip_service_orders = [{ trip_id: trip, trips: ride }];
-  if(runningSchedule){ride.status='in_progress';ride.started_at='2026-10-05T04:00:00Z';ride.route_plan.work_h=24;ride.day_plan={start:{d:'2026-10-05',t:7},cuts:[{after:9,at:{d:'2026-10-06',t:7}}]};}
+  if(runningSchedule){ride.status='in_progress';ride.started_at='2026-10-05T04:00:00Z';ride.route_plan.work_h=24;if(request.job_works?.[0])request.job_works[0].hours=24;ride.day_plan={start:{d:'2026-10-05',t:7},cuts:[{after:9,at:{d:'2026-10-06',t:7}}]};}
   if(legacyCrewMissing){ride.lead_engineer=null;ride.engineer_ids=[];ride.status='done';}
   const stays = [
     {

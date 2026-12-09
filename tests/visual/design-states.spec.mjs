@@ -20,11 +20,12 @@ async function capture(page,info,name,errors){
 }
 test('design state: assignment timeline and explicit independent composer',async({page},info)=>{
  const errors=await start(page,info,'order/'+fixtureIDs.activeOrder);await page.locator('#orderTab-overview').click();
- const activity=page.locator('#orderActivity');await expect(activity.locator('.activity-entry')).toHaveCount(5);await expect(activity.locator('[data-activity-more]')).toHaveText('Показать ещё · 2');
+ const activity=page.locator('#orderActivity');await expect(activity.locator('.activity-entry')).toHaveCount(5);await expect(activity.locator('[data-activity-more]')).toHaveText('Показать ещё · 1');
  await expect(activity.getByRole('heading',{name:'Комментарии и события'})).toBeVisible();await expect(activity.locator('textarea')).toBeVisible();
  await capture(page,info,'assignment-timeline',errors);
- await activity.locator('[data-activity-more]').click();await expect(activity.locator('.activity-entry')).toHaveCount(7);await expect(activity.locator('.is-result')).toHaveCount(1);
- await activity.locator('[data-activity-open-result]').click();await expect(page.locator('#orderPane-scope')).toBeVisible();
+ await activity.locator('[data-activity-more]').click();await expect(activity.locator('.activity-entry')).toHaveCount(6);await expect(activity.locator('.is-result')).toHaveCount(0);
+ // Result entries left with the old result reporting; the feed has no result link.
+ await expect(activity.locator('[data-activity-open-result]')).toHaveCount(0);
  await page.locator('#orderTab-overview').click();await activity.locator('textarea').fill('Черновик комментария');
  await page.locator('#orderTab-travel').click();await page.locator('#orderTab-overview').click();await expect(activity.locator('textarea')).toHaveValue('Черновик комментария');
  expect(await page.evaluate(()=>window.__visualQA.entityWrites)).toEqual([]);
@@ -43,19 +44,6 @@ test('design state: assignment travel and crew-aware trip selection',async({page
  const dialog=page.locator('dialog.entity-trip-picker-dialog');await expect(dialog).toBeVisible();await expect(dialog.locator('.trip-choice-card')).toHaveCount(2);
  await capture(page,info,'trip-selection',errors);await dialog.locator('[data-trip-choice-crew]').check();await expect(dialog.locator('.trip-choice-card')).toHaveCount(1);
  expect(await page.evaluate(()=>window.__visualQA.entityWrites)).toEqual([]);
-});
-test('design state: result draft remains distinct from saved data and review',async({page},info)=>{
- const errors=await start(page,info,'order/'+fixtureIDs.activeOrder);await page.locator('#orderRecordResult').click();
- const dialog=page.locator('dialog.entity-result-dialog');await expect(dialog.locator('#orderResultSavedState')).toContainText('Сохранённый результат');
- await dialog.locator('[data-result-qty]').first().fill('3');await expect(dialog.locator('#orderResultSubmitReview')).toBeDisabled();
- await expect(dialog.locator('#orderResultSavedState')).toContainText('несохранённые');await expect(dialog.locator('[data-result-projection]').first()).toContainText('3 ч');
- await capture(page,info,'result-editor-draft',errors);await dialog.locator('#orderResultLater').click();await page.locator('#confirmNo').click();await expect(dialog.locator('[data-result-qty]').first()).toHaveValue('3');
-});
-test('design state: curator review explains both remaining work and active travel',async({page},info)=>{
- const errors=await start(page,info,'order/'+fixtureIDs.activeOrder,{reviewOrder:true});await page.locator('#orderTab-scope').click();await page.locator('[data-open-result-review]').click();
- const dialog=page.locator('dialog.entity-review-dialog');await expect(dialog).toBeVisible();await expect(dialog.locator('[data-review-accept]')).toBeDisabled();
- await expect(dialog.locator('.review-blockers')).toContainText('Выезд не завершён');await expect(dialog.locator('.review-blockers')).toContainText('количественный остаток');
- await capture(page,info,'result-review-blocked',errors);
 });
 test('design state: schedule trip workspace exposes time parts and direct navigation',async({page},info)=>{
  const errors=await start(page,info,'dash',{lateScheduleCut:true});
@@ -78,7 +66,7 @@ test('design state: summary shares its header period and opens real quick action
  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('dl_range_summary')))).toEqual({from:'2026-09-01',to:'2026-09-30'});
  await expect(page.locator('#attnBody .wkrow[data-wk="2026-41"]')).toHaveCount(0);
  if(page.viewportSize().width<=1180)await page.locator('#dashSeg [data-dv=cards]').click();
- await expect(page.locator('#dashBody .summary-controls')).toBeVisible();await expect(page.locator('#dashBody .finance-scope-summary')).toContainText('подтверждено 1 из 1');await expect(period.locator('[data-summary-dates]')).toContainText('01.09 — 30.09.2026');
+ await expect(page.locator('#dashBody .summary-controls')).toBeVisible();await expect(page.locator('#dashBody [data-dcard=fin]')).toContainText('Финансы перестраиваются');await expect(period.locator('[data-summary-dates]')).toContainText('01.09 — 30.09.2026');
  if(page.viewportSize().width<=1180)await page.locator('#dashSeg [data-dv=feed]').click();
  await page.locator('[data-summary-create=order]').click();await expect(page.locator('#orderTitle')).toBeVisible();await expect(page.locator('#orderSave')).toBeVisible();
  await page.goto('/#/dash');await expect(period.locator('[data-summary-dates]')).toContainText('01.09 — 30.09.2026');await expect(page.locator('[data-summary-create=trip]')).toBeVisible();await page.locator('[data-summary-create=trip]').click();await expect(page.locator('#tpFrom')).toBeVisible();
@@ -141,7 +129,7 @@ test('design state: current decisions remain separate from incoming notification
  const errors=await start(page,info,'notifications',{decisionQueue:true});const queue=page.locator('.notice-decisions');
  await expect(queue.locator('.notice-decision-card')).toHaveCount(2);await expect(queue).toContainText('Проверка результата');await expect(queue).toContainText('Проверка присутствия');
  await expect(page.locator('.notice-incoming .notice-toolbar')).toBeVisible();await capture(page,info,'notifications-decisions',errors);
- await queue.getByRole('link',{name:'Проверить результат',exact:true}).click();await expect(page.locator('[data-open-result-review]')).toBeVisible();await page.goBack();await queue.getByRole('link',{name:'Проверить присутствие',exact:true}).click();await expect(page.locator('.journal-trip-head')).toBeVisible();expect(await page.evaluate(()=>window.__visualQA.entityWrites)).toEqual([]);
+ await queue.getByRole('link',{name:'Проверить результат',exact:true}).click();await expect(page.locator('.view-order.active')).toBeVisible();await page.goBack();await queue.getByRole('link',{name:'Проверить присутствие',exact:true}).click();await expect(page.locator('.journal-trip-head')).toBeVisible();expect(await page.evaluate(()=>window.__visualQA.entityWrites)).toEqual([]);
 });
 async function expandMapSheet(page){if(page.viewportSize().width<=760)await page.locator('#sideHandle').click();}
 test('design state: map work and directory have one scope navigation and working filters',async({page},info)=>{
