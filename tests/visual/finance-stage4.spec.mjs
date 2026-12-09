@@ -84,9 +84,10 @@ test('Demo Task #202 estimate displays golden numbers, handles crew/norm/materia
   await addedRow.locator('[data-fin-action="mat-remove"]').click();
   await expect(host.locator('[data-fin-metric="materials"]')).toContainText('2 поз.');
 
-  // Toggle actual fact placeholder & back
+  // Toggle to the fact screen (stage 7) & back. The demo task has no accepted trip yet.
   await host.locator('[data-fin-mode="actual"]').click();
-  await expect(host).toContainText('Приёмка факта перестраивается');
+  await expect(host.locator('[data-task-fact-host]')).toBeVisible();
+  await expect(host.locator('[data-fact-close-panel]')).toBeVisible();
   await host.locator('[data-fin-mode="estimate"]').click();
   await expect(host.locator('[data-fin-metric="duration"]')).toContainText('9');
 
