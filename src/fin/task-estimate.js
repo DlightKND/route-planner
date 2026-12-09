@@ -1,3 +1,4 @@
+import { mountTaskFact } from './task-fact.js';
 import { finEsc, finHours, finMoneySummary, finMoneyTable, finInt } from './format.js';
 import { clearFinErrors, finOperationId, showFinError } from './errors.js';
 
@@ -108,8 +109,10 @@ export function mountTaskEstimate({
   workCatalog = [],
   onViewChange,
   onTermsChanged,
-  onNavigateTab
+  onNavigateTab,
+  onFactChanged
 } = {}) {
+  let factModule = null;
   let destroyed = false;
   let busy = false;
   let view = null;
@@ -494,14 +497,24 @@ export function mountTaskEstimate({
     </div>`;
 
     if (mode === 'actual') {
+      factModule?.destroy();
       root.innerHTML = `<section class="fin-card fin-estimate-shell" aria-label="Приёмка факта">
         ${toolbar}
-        <div class="fin-placeholder is-compact">
-          <span class="fin-placeholder-badge">Этап 7</span>
-          <h4 class="fin-placeholder-title">Приёмка факта перестраивается</h4>
-          <p class="fin-placeholder-note">Распределение часов присутствия из выездов и факт по людям появятся после подключения этапов 5–7. Плановая смета полностью готова на вкладке «Смета».</p>
-        </div>
+        <div data-task-fact-host></div>
       </section>`;
+      factModule = mountTaskFact({
+        root: root.querySelector('[data-task-fact-host]'),
+        db,
+        taskId,
+        currency,
+        // Факт меняет статусы работ и стадию задания: обновляем сведения задания, не перерисовывая факт.
+        onChanged: async change => {
+          const res = await db.rpc('fin_task_view', { p_task_id: taskId });
+          if (!res.error && !destroyed) { view = res.data; onViewChange?.(view); }
+          onFactChanged?.(change);
+        }
+      });
+      void factModule.load();
       wireHandlers(termProfiles);
       return;
     }
@@ -611,7 +624,11 @@ export function mountTaskEstimate({
 
     root.querySelectorAll('[data-fin-mode]').forEach(btn => {
       btn.addEventListener('click', () => {
-        mode = btn.dataset.finMode || 'estimate';
+        const next = btn.dataset.finMode || 'estimate';
+        if (next === mode) return;
+        if (mode === 'actual' && factModule?.isDirty() && !root.ownerDocument.defaultView.confirm('Несохранённый факт будет потерян. Перейти к смете?')) return;
+        mode = next;
+        if (mode !== 'actual') { factModule?.destroy(); factModule = null; }
         render();
       });
     });
@@ -1004,8 +1021,11 @@ export function mountTaskEstimate({
     load,
     reload: load,
     getView: () => view,
+    setMode(next) { if (next === mode) return; mode = next === 'actual' ? 'actual' : 'estimate'; if (view) render(); },
+    isFactDirty: () => !!factModule?.isDirty(),
     destroy() {
       destroyed = true;
+      factModule?.destroy();
       if (root) root.innerHTML = '';
     }
   };

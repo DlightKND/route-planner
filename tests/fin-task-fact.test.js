@@ -1,0 +1,30 @@
+import {describe,it,expect} from 'vitest';
+import {applySuggestion,buildFactDraft,draftPeopleTotals,sourceKey} from '../src/fin/task-fact.js';
+
+const view={works:[
+ {id:'w1',status:'planned',norm_hours:6,materials:[{id:'m1',qty_plan:2,unit:'шт'}]},
+ {id:'w2',status:'done',norm_hours:3,materials:[]}
+]};
+const source={trip_id:'t1',people:[{profile_id:'ivan',full_name:'Иван',available:7.79},{profile_id:'anna',full_name:'Анна',available:6.29}],
+ facts:[{work_id:'w2',hours:{anna:1}}],materials:[{material_id:'m1',qty:1.5}]};
+
+describe('task fact draft',()=>{
+ it('starts from saved facts, statuses and material usage',()=>{
+  const d=buildFactDraft(view,source);
+  expect(d.works).toEqual([{work_id:'w1',done:false,hours:{},revenue_override:null},{work_id:'w2',done:true,hours:{anna:1},revenue_override:null}]);
+  expect(d.materials).toEqual([{material_id:'m1',work_id:'w1',qty:1.5}]);
+ });
+ it('applies the norms suggestion and recomputes each person remainder',()=>{
+  const d=buildFactDraft(view,source);
+  applySuggestion(d,[{work_id:'w1',profile_id:'ivan',hours:5.193},{work_id:'w2',profile_id:'ivan',hours:2.597},{work_id:'w1',profile_id:'anna',hours:4.193},{work_id:'w2',profile_id:'anna',hours:2.097}]);
+  const totals=draftPeopleTotals(source,d);
+  expect(totals.map(p=>[p.profile_id,p.distributed,p.remainder])).toEqual([['ivan',7.79,0],['anna',6.29,0]]);
+ });
+ it('shows overdraw as a negative remainder and depot as unlimited',()=>{
+  const d=buildFactDraft(view,source);d.works[0].hours.ivan=9;
+  expect(draftPeopleTotals(source,d)[0].remainder).toBe(-1.21);
+  const depot={trip_id:null,people:[{profile_id:'ivan',full_name:'Иван',available:null}]};
+  expect(draftPeopleTotals(depot,d)[0].remainder).toBeNull();
+  expect(sourceKey(depot)).toBe('depot');
+ });
+});
