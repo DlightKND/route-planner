@@ -8,7 +8,7 @@
 
 ## Как проверено
 
-Просканированы 127 файлов: index.html и production-модули src/**/*.js, кроме демонстрационных модулей каталога (design-system-preview.js, design-system-controls.js, design-system-guidance.js и design-system-comparison.js). Новые компоненты src/ui в сканирование включаются. Собраны явные input types и значения DOM .type (включая button), роли в HTML/JS и роли через setAttribute; затем вручную сопоставлены маршруты, обработчики pointer/keyboard, сохранение, медиа, карта, график, уведомления и offline-очередь с пользовательскими задачами. Для каждой строки проверено существование конкретного маркера в исходном файле. Указатели строк рассчитаны автоматически.
+Просканированы 128 файлов: index.html и production-модули src/**/*.js, кроме демонстрационных модулей каталога (design-system-preview.js, design-system-controls.js, design-system-guidance.js и design-system-comparison.js). Новые компоненты src/ui в сканирование включаются. Собраны явные input types и значения DOM .type (включая button), роли в HTML/JS и роли через setAttribute; затем вручную сопоставлены маршруты, обработчики pointer/keyboard, сохранение, медиа, карта, график, уведомления и offline-очередь с пользовательскими задачами. Для каждой строки проверено существование конкретного маркера в исходном файле. Указатели строк рассчитаны автоматически.
 
 Сканирование не исполняет интерфейс и не понимает произвольную генерацию HTML/ARIA через переменные. Оно не может автоматически обнаружить новый пользовательский сценарий из того же button. Новые режимы, права, сторонние Leaflet-контролы и touch/assistive-tech требуют ручного просмотра. Скриншоты каталога 0.2 и его 60 Chromium-проверок не являются проверкой всех этих семейств на рабочих экранах. В 0.7 отдельные production-проверки измеряют реальные элементы в разделах и окнах; статический реестр дополняет эти проверки.
 
@@ -108,7 +108,7 @@
 - `date` → `date-field` (7 файлов)
 - `email` → `text-field` (1 файл)
 - `file` → `photo-upload` (2 файла)
-- `number` → `number-unit` (13 файлов)
+- `number` → `number-unit` (14 файлов)
 - `password` → `auth-session` (1 файл)
 - `radio` → `decision-radio` (3 файла)
 - `range` → `range-slider` (3 файла)
@@ -119,11 +119,11 @@
 
 ### Явные ARIA-роли
 
-- `alert` → `feedback` (19 файлов)
+- `alert` → `feedback` (20 файлов)
 - `button` → `action-button` (2 файла)
 - `combobox` → `search-result-picker` (1 файл)
 - `dialog` → `modal-editor`, `context-panel`, `multi-select-popover` (6 файлов)
-- `group` → `view-segment`, `checkbox-group`, `filter-chip` (16 файлов)
+- `group` → `view-segment`, `checkbox-group`, `filter-chip` (17 файлов)
 - `img` → `map-explorer`, `charts-tables` (4 файла)
 - `listbox` → `search-result-picker` (1 файл)
 - `note` → `feedback` (1 файл)
@@ -139,4 +139,4 @@
 
 Связь type/role с ID классифицирует сигнал, а не автоматически распознаёт смысл каждого его вхождения.
 
-Хеш проверенных production-исходников: `073c960bb1083fa096a2acca469d69fa6e5f0aa16662491172fd09ec2f55d590`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.
+Хеш проверенных production-исходников: `a570e22878d488e584b38e1846fbf9db92b0d5de4a03f2a8db30aeb14a7bce13`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.

@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
 import {auditApplicationDesign} from './application-design-audit.mjs';
 
-test('GPS journal Сверка tab passes DLIGHT DS 0.7 audit, aligns 50/50 split with Разбор трека, and supports seamless return',async({page},info)=>{
+test('GPS record review page passes DLIGHT DS audit, aligns 50/50 split with Разбор трека, and supports seamless return',async({page},info)=>{
  const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>{
@@ -18,9 +18,10 @@ test('GPS journal Сверка tab passes DLIGHT DS 0.7 audit, aligns 50/50 spli
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  await page.evaluate(()=>document.fonts.ready);
 
- // 1. Lands on Сверка by default with Сверка / Разбор трека / Данные tabs
+ // 1. One review page: no section tabs, data folded at the bottom
  await expect(page.locator('.journal-trip-settlement')).toBeVisible();
- await expect(page.locator('[data-journal-pane]')).toHaveText(['Сверка','Разбор трека','Данные']);
+ await expect(page.locator('[data-journal-pane]')).toHaveCount(0);
+ await expect(page.locator('.journal-gps-data > summary')).toContainText('Данные GPS');
  await expect(page.locator('.journal-gps-activity')).toBeVisible();
 
  // Never renders «В пути» classification button
@@ -49,21 +50,14 @@ test('GPS journal Сверка tab passes DLIGHT DS 0.7 audit, aligns 50/50 spli
   }
  }
 
- // 4. Inline stop confirmation updates summary live without leaving Сверка
- const approve=page.locator('[data-settlement-approve]').first();
- if(await approve.isVisible()){
-  await approve.click();
-  await expect(page.locator('[data-settlement-banner]')).toContainText(/Черновик изменений: 1|Несохранённых решений: 1/);
- }
+ // 4. The summary counts decided stays and offers the next one
+ await expect(page.locator('[data-settlement-banner]')).toContainText('Разобрано');
+ await expect(page.locator('[data-settlement-allocation]')).toBeHidden();
 
- // 5. Stage 2 fin-surface placeholder + Deep-link to Разбор трека shows contextual return bar, zero overlap with list/map, and preserves shared activity feed
- await expect(page.locator('[data-settlement-allocation] [data-fin-surface]')).toBeVisible();
- let dissect=page.locator('[data-settlement-dissect-stop]').first();
- if(!(await dissect.isVisible())){
-  await page.locator('[data-settlement-pick-stop]').first().click();
-  dissect=page.locator('[data-settlement-dissect-stop]').first();
- }
- await dissect.click();
+ // 5. Deep-link to Разбор трека shows contextual return bar, zero overlap with list/map, and preserves shared activity feed
+ await page.locator('[data-settlement-primary="next-issue"]:visible').click();
+ await page.locator('[data-fin-stay] .fin-stay-menu > summary').click();
+ await page.locator('[data-fin-stay] [data-settlement-dissect-stop]').click();
  await expect(page.locator('[data-journal-return-bar]')).toBeVisible();
  await expect(page.locator('.journal-gps-activity')).toBeVisible();
  // Also switch to Стоянки inside Разбор трека to verify non-overlapping 50/50 grid

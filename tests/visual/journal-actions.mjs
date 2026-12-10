@@ -5,10 +5,33 @@ export async function showJournalOverview(page,mode){
 
 export async function openOrphanOverview(page){
  await page.locator('[data-ut-details]').first().click();
- const dissect=page.locator('.journal-trip-tabs [data-orphan-pane="stops"]');
- await page.locator('.journal-orphan-overview, .journal-trip-tabs [data-orphan-pane="stops"]').first().waitFor();
- if(await dissect.isVisible())await dissect.click();
+ await openOrphanDissection(page);
+}
+// A GPS record without a trip is one page too; its track dissection lives in the record menu.
+export async function openOrphanDissection(page){
+ await page.locator('.journal-orphan-overview, .workflow-gps-menu > summary').first().waitFor();
+ if(await page.locator('.journal-orphan-overview').isVisible())return;
+ await page.locator('.workflow-gps-menu > summary').click();
+ await page.locator('[data-journal-dissect]').click();
  await page.locator('.journal-orphan-overview').waitFor();
+}
+
+// The GPS record is one review page; track dissection lives in the record menu.
+export async function openJournalDissection(page){
+ if(await page.locator('.journal-trip-stops').isVisible())return;
+ await page.locator('.workflow-gps-menu > summary').click();
+ await page.locator('[data-journal-dissect]').click();
+ await page.locator('.journal-trip-stops').waitFor();
+}
+export async function openJournalData(page){
+ if(!await page.locator('.journal-gps-data:visible').count())await page.locator('[data-ut-back]:visible').first().click();
+ const data=page.locator('.journal-gps-data:visible').first();
+ if(!await data.evaluate(e=>e.open))await data.locator(':scope>summary').click();
+}
+// Back from track dissection returns to the review page first, then to the journal list.
+export async function leaveJournalRecord(page){
+ await page.locator('[data-ut-back]:visible').first().click();
+ if(await page.locator('.journal-trip-settlement:visible').count())await page.locator('[data-ut-back]:visible').first().click();
 }
 
 export async function openJournalPane(page,pane){
@@ -16,15 +39,15 @@ export async function openJournalPane(page,pane){
   const stopMap=page.locator('.presence-review-map [data-presence-route]');
   await openLocation(page);
   if(await stopMap.isVisible()){await stopMap.click();return;}
-  if(await page.locator('.journal-trip-settlement').isVisible()){
-   await page.locator('[data-journal-pane="stops"]').click();
-  }
+  if(await page.locator('.journal-trip-settlement').isVisible())await openJournalDissection(page);
   const mode=page.locator('.journal-list-modes:not(.orphan-route-modes) [data-journal-list-mode=route], .orphan-list-modes [data-orphan-pane=route]').first();
   if(!await mode.isVisible())await showJournalOverview(page,'list');
   await mode.click();
   return;
  }
- await page.locator('[data-journal-pane="'+pane+'"]').click();
+ if(pane==='stops')return openJournalDissection(page);
+ if(pane==='documents')return openJournalData(page);
+ if(pane==='settlement'){if(!await page.locator('.journal-trip-settlement').isVisible())await page.locator('[data-ut-back]').click();return;}
 }
 export async function openLocation(page){const disclosure=page.locator('.journal-location-preview');if(await disclosure.isVisible()&&!await disclosure.evaluate(e=>e.open))await disclosure.locator('summary').click();}
 export async function openChoice(row,key){const caption=row.locator('[data-choice-summary="'+key+'"]');if(await caption.count()&&!await caption.locator('..').evaluate(e=>e.open))await caption.click();}

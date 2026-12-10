@@ -88,14 +88,15 @@ describe('journal-settlement',()=>{
     const tables={trips:[data.trip],trip_stays:data.stays,trip_jobs:[{job_id:'j1'},{job_id:'j2'}],trip_tracks:[],trip_service_orders:[{order_id:'o1',service_orders:baseOrders[0]}]};
     const db={rpc:vi.fn(async()=>({data:structuredClone(data)})),from:table=>{const q={select:()=>q,eq:()=>q,in:()=>q,is:()=>q,order:()=>q,maybeSingle:async()=>({data:tables[table]?.[0]||null}),then:(resolve,reject)=>Promise.resolve({data:tables[table]||[]}).then(resolve,reject)};return q;}};
     const controller=createJournalTrips({
-      db:()=>db,userId:()=>'mgr1',role:()=>'admin',vehicles:()=>[],people:()=>[{id:'e1',role:'engineer',full_name:'Иван'},{id:'e2',role:'engineer',full_name:'Пётр'}],
+      db:()=>db,userId:()=>'mgr1',role:()=>'logist',vehicles:()=>[],people:()=>[{id:'e1',role:'engineer',full_name:'Иван'},{id:'e2',role:'engineer',full_name:'Пётр'}],
       jobs:async()=>baseJobs,canEdit:()=>true,leaflet:()=>null,makeTrackBase:()=>null,renderAllocations:()=>{},
       save:vi.fn(async()=>4),confirmTrip:vi.fn(),openTrip:vi.fn(),openOrder:vi.fn(),onNavigate:vi.fn()
     });
 
     await controller.mount(root,{id:'trip-1'},{});
-    const tabs=[...root.querySelectorAll('[data-journal-pane]')].map(b=>b.textContent);
-    expect(tabs).toEqual(['Сверка','Разбор трека','Данные']);
+    expect(root.querySelectorAll('[data-journal-pane]').length).toBe(0);
+    expect(root.querySelector('[data-journal-dissect]').textContent).toBe('Разбор трека');
+    expect(root.querySelector('.journal-gps-data summary').textContent).toContain('Данные GPS');
     expect(root.dataset.journalSection).toBe('settlement');
     expect(root.querySelector('.journal-trip-settlement').hidden).toBe(false);
     expect(root.querySelector('.journal-gps-activity').hidden).toBe(false);
@@ -114,7 +115,7 @@ describe('journal-settlement',()=>{
     controller.destroy();
   });
 
-  it('isolates Stage 2 finance placeholder in [data-fin-surface] and hides legacy road money',()=>{
+  it('shows no finance placeholder and hides legacy road money',()=>{
     const win=new Window();windows.push(win);
     const root=win.document.createElement('div');win.document.body.append(root);
     const view=mountJournalSettlement(root,{
@@ -122,7 +123,7 @@ describe('journal-settlement',()=>{
       stays:baseStays,jobs:baseJobs,orders:baseOrders,
       editable:true,canSeeFinance:true,currency:'грн',leaflet:()=>null,makeTrackBase:()=>null
     });
-    expect(root.querySelector('[data-settlement-allocation] [data-fin-surface]')).toBeTruthy();
+    expect(root.querySelector('[data-settlement-allocation] [data-fin-surface]')).toBeNull();
     expect(root.textContent).not.toContain('Приход за дорогу');
     expect(root.textContent).not.toContain('Оценка себест.');
     expect(root.textContent).not.toContain('грн');

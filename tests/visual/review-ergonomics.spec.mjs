@@ -1,4 +1,4 @@
-import {openLocation} from './journal-actions.mjs';
+import {openLocation,openOrphanDissection,leaveJournalRecord} from './journal-actions.mjs';
 import {test,expect} from '@playwright/test';
 import {mkdirSync} from 'node:fs';
 import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
@@ -41,7 +41,7 @@ test('GPS list detail and resolution form preserve context on mobile and desktop
   await expect(page.locator('[data-ut-card]')).toHaveCount(14);await shot(page,info,'gps-list');
   const last=page.locator('[data-ut-details]').last();await last.scrollIntoViewIfNeeded();await last.click();
   if(mobile){await expect(page.locator('[data-ut-back]')).toBeInViewport();if(page.viewportSize().width<=760)await expect(page.locator('#tripJournalPeriod')).toBeHidden();}
-  await page.locator('.journal-trip-tabs [data-orphan-pane="stops"]').click();
+  await openOrphanDissection(page);
   await expect(page.locator('.journal-orphan-overview .leaflet-container')).toBeVisible();await expect(page.locator('.journal-orphan-overview .leaflet-tile-loaded').first()).toBeVisible();await shot(page,info,'gps-detail');
   await page.getByRole('button',{name:'Связать с выездом',exact:true}).click();await page.locator('#promptOverlay [data-gps-choice=create]').click();
   await expect(page.locator('#promptOverlay [data-pf=reason]')).toBeInViewport();
@@ -50,6 +50,6 @@ test('GPS list detail and resolution form preserve context on mobile and desktop
   await page.locator('[data-gps-choice=charge]').click();await expect(page.locator('[data-pf=km]')).toBeVisible();await shot(page,info,'gps-charge');
   await page.locator('[data-gps-choice=create]').click();await expect(page.locator('[data-pf=reason]')).toHaveValue('Черновик визуальной проверки');
   await page.locator('#promptNo').click();if(await page.locator('#confirmOverlay').isVisible())await page.locator('#confirmYes').click();
-  await page.locator('[data-ut-back]').click();await expect(last).toBeInViewport();await expect(last).toBeFocused();
+  await leaveJournalRecord(page);await expect(last).toBeInViewport();await expect(last).toBeFocused();
   await shot(page,info,'gps-return-to-list');await clean(page,errors);
 });

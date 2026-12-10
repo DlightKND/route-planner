@@ -1,4 +1,4 @@
-import {openOrphanOverview} from './journal-actions.mjs';
+import {openOrphanOverview,openJournalDissection} from './journal-actions.mjs';
 import {test,expect} from '@playwright/test';
 import {clickDispatcherControl} from './dispatcher-controls.mjs';
 import {mkdirSync} from 'node:fs';
@@ -101,7 +101,7 @@ test('design state: schedule ellipsis leaves room for the stop action',async({pa
  await capture(page,info,'summary-schedule-stop',errors);await group.locator('[data-gtools]').click();await expect(page.locator('.gpop-workspace')).toBeVisible();
 });
 test('design state: presence evidence and decision stay separate',async({page},info)=>{
- const errors=await start(page,info,'trip/'+fixtureIDs.trip);await page.locator('#tpTabEconomy').click();await page.locator('#tpReviewPresence').click();await page.locator('[data-journal-pane=stops]').click();
+ const errors=await start(page,info,'trip/'+fixtureIDs.trip);await page.locator('#tpTabEconomy').click();await page.locator('#tpReviewPresence').click();await openJournalDissection(page);
  const workspace=page.locator('.presence-review-workspace');await expect(workspace).toBeVisible();
  await expect(workspace.locator('.presence-review-sidebar')).toBeVisible();await expect(workspace.locator('.presence-review-detail')).toBeHidden();await capture(page,info,'presence-list',errors);await workspace.locator('[data-review-stop]').first().click();await expect(workspace.locator('.presence-review-detail')).toBeVisible();
  await capture(page,info,'presence-review',errors);

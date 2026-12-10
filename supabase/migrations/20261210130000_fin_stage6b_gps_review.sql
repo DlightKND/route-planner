@@ -301,12 +301,17 @@ begin
       'decision', d.decision,
       'recovery', d.recovery,
       'presence_hours', coalesce(d.presence_hours, fin.stay_presence_hours(s)),
-      'split', fin.stay_split(s)
+      'split', x.split,
+      'open', x.open
     ) order by s.stay_from, s.id), '[]'::jsonb),
-    count(*), count(*) filter (where s.status in ('approved', 'rejected'))
+    count(*), count(*) filter (where not x.open)
     into v_stays, v_total, v_decided
   from public.trip_stays s
   left join fin.stay_decisions d on d.stay_id = s.id
+  cross join lateral (select fin.stay_split(s) as split) sp
+  cross join lateral (select sp.split as split,
+    -- Разобрана: отклонена или подтверждена с распределением по заданиям.
+    not (s.status = 'rejected' or (s.status = 'approved' and sp.split->>'state' = 'ok')) as open) x
   where s.trip_id = p_trip_id;
 
   begin
