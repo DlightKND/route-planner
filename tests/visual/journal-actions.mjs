@@ -18,10 +18,15 @@ export async function openOrphanDissection(page){
 
 // The GPS record is one review page; track dissection lives in the record menu.
 export async function openJournalDissection(page){
- if(await page.locator('.journal-trip-stops').isVisible())return;
- await page.locator('.workflow-gps-menu > summary').click();
- await page.locator('[data-journal-dissect]').click();
- await page.locator('.journal-trip-stops').waitFor();
+ if(await page.locator('.journal-trip-settlement').isVisible()){
+  await page.locator('.workflow-gps-menu > summary').click();
+  await page.locator('[data-journal-dissect]').click();
+  await page.locator('.journal-trip-settlement').waitFor({state:'hidden'});
+  return;
+ }
+ // Inside the dissection the route view switches back to its stops list.
+ const stops=page.locator('.journal-list-modes:not(.orphan-route-modes) [data-journal-list-mode=stops]');
+ if(await page.locator('.journal-trip-route').isVisible()&&await stops.count())await stops.first().click();
 }
 export async function openJournalData(page){
  if(!await page.locator('.journal-gps-data:visible').count())await page.locator('[data-ut-back]:visible').first().click();
