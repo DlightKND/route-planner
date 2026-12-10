@@ -1,4 +1,4 @@
-import {openOrphanOverview} from './journal-actions.mjs';
+import {openOrphanOverview,openJournalDissection,openJournalData,openOrphanDissection,leaveJournalRecord} from './journal-actions.mjs';
 import {revealDispatcherActions,clickDispatcherControl} from './dispatcher-controls.mjs';
 import {test,expect} from '@playwright/test';
 import {installMockBackend} from './mock-backend.mjs';
@@ -24,9 +24,7 @@ test('GPS register and GPS preview remain usable at each width',async({page},inf
  expect(button.x).toBeGreaterThanOrEqual(0);expect(button.x+button.width).toBeLessThanOrEqual(page.viewportSize().width);expect(button.height).toBeGreaterThanOrEqual(36);
  await openButton.click();
  await expect(page.getByRole('table',{name:'Записи GPS'})).toBeHidden();
- const orphanOverviewTab=page.locator('.journal-trip-tabs [data-orphan-pane="stops"]');
- await page.locator('.journal-orphan-overview, .journal-trip-tabs [data-orphan-pane="stops"]').first().waitFor();
- if(await orphanOverviewTab.isVisible())await orphanOverviewTab.click();
+ await openOrphanDissection(page);
  // The record overview keeps a compact route map beside the stops; the full view opens on the main map.
  const mini=page.locator('.gps-journal-detail .orphan-map .journal-route-map');
  await expect(mini).toBeVisible();
@@ -70,7 +68,7 @@ test('restores unlinked stop choices and carries the decision into the linked vi
  await page.locator('[data-pf=trip]').selectOption({index:1});
  await page.locator('[data-pf=reason]').fill('Поездку проверили');
  await page.locator('#promptYes').click();
- await page.locator('[data-journal-pane=stops]').click();
+ await openJournalDissection(page);
  const transferred=page.locator('.journal-source-choices').filter({has:page.getByRole('heading',{name:'Выбор до привязки GPS',exact:true})});
  await expect(transferred).toContainText('Объект сверили с инженером');
  await transferred.getByRole('button',{name:'Проверить стоянку'}).click();
@@ -105,7 +103,7 @@ test('prepares a manual visit before linking and confirms it in the trip',async(
  await prompt.locator('[data-pf=trip]').selectOption({index:1});
  await prompt.locator('[data-pf=reason]').fill('Поездку проверили');
  await page.locator('#promptYes').click();
- await page.locator('[data-journal-pane=stops]').click();
+ await openJournalDissection(page);
  await expect(manual).toContainText('Ручные посещения до привязки GPS');
  expect(await page.evaluate(()=>window.__visualQA.reads.includes('rpc:gps_manual_visit_draft_confirm'))).toBe(false);
  await manual.getByRole('button',{name:'Проверить посещение'}).click();
@@ -140,7 +138,7 @@ test('links extra GPS evidence to a completed trip as a separate journal record'
  await expect(page.locator('.journal-trip-settlement .gps-supplement-note')).toBeVisible();
  await page.getByRole('button',{name:'К журналу GPS выезда'}).click();
  await expect(page.locator('.journal-trip-head')).toBeVisible();
- await page.locator('[data-journal-pane=documents]').click();
+ await openJournalData(page);
  const supplement=page.locator('.journal-trip-documents').getByRole('link',{name:/Запись №/});
  await expect(supplement).toBeVisible();await supplement.click();
  await expect(page.locator('.journal-trip-settlement .gps-supplement-note')).toBeVisible();
@@ -166,7 +164,7 @@ test('previews and confirms supplemental GPS accounting while keeping an odomete
  await page.locator('#confirmYes').click();
  await expect(page.locator('.journal-trip-settlement')).toBeVisible();
  expect(await page.evaluate(()=>window.__visualQA.supplementWrites.length)).toBe(1);
- await page.locator('[data-journal-pane=documents]').click();
+ await openJournalData(page);
  await page.locator('.journal-trip-documents').getByRole('link',{name:/Запись №/}).click();
  await expect(page.locator('.journal-trip-settlement .gps-supplement-note')).toContainText('Запись учтена в основном треке');
  await expect(apply).toHaveCount(0);
@@ -177,7 +175,7 @@ test('charge shows the cost basis and requires a separate amount confirmation',a
  await expect(page.locator('.gps-resolution-summary')).toContainText('12,5');await page.locator('[data-pf=engineer]').selectOption('00000000-0000-4000-8000-000000000002');
  await page.locator('[data-pf=reason]').fill('Подтверждённая личная поездка');await page.locator('#promptYes').click();
  await expect(page.locator('#confirmOverlay')).toBeVisible();await expect(page.locator('#confirmOverlay')).toContainText('1 500');
- await page.locator('#confirmNo').click();await page.locator('[data-ut-back]').click();await expect(page.locator('[data-ut-card]')).toBeVisible();await clean(page);
+ await page.locator('#confirmNo').click();await leaveJournalRecord(page);await expect(page.locator('[data-ut-card]')).toBeVisible();await clean(page);
 });
 test('engineer sees own charge without manager resolution controls',async({page},info)=>{
  await open(page,info,'engineer');await expect(page.locator('[data-ut-card]')).toContainText('Списание инженеру');

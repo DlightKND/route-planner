@@ -236,15 +236,16 @@ export function createUnassignedTracks(ctx){
      :'Дополнительная запись. Пробег и часы учитываются по основному треку выезда.')+'</p>':'')
    +(r.state==='linked'?'<button type="button" class="btn" data-ut-trip>Открыть выезд</button>':'')+(manager()&&r.state==='charged'?'<button type="button" class="btn ghost" data-ut-cancel>Отменить списание</button>':'')
    +'<details class="gps-event-history"><summary>История решения · '+(events||[]).length+'</summary>'+(events||[]).map(e=>'<p class="unassigned-event">'+date(e.created_at)+' · '+escape(e.reason)+'</p>').join('')+'</details>';
-  const documents=document.createElement('section');documents.className='journal-trip-documents';documents.hidden=true;for(const node of [...box.querySelectorAll('.gps-event-history,.card,[data-ut-trip],[data-ut-cancel]')])documents.append(node);
+  const documents=document.createElement('details');documents.className='journal-trip-documents journal-gps-data';documents.hidden=true;documents.innerHTML='<summary><span>Данные GPS</span><span class="journal-gps-data-source"></span></summary>';documents.querySelector('.journal-gps-data-source').textContent='GPS · '+vehicleName(r.vehicle_id);for(const node of [...box.querySelectorAll('.gps-event-history,.card,[data-ut-trip],[data-ut-cancel]')])documents.append(node);
   const discussion=document.createElement('section');discussion.className='entity-activity journal-gps-activity';
   const trip={id:r.id,started_at:r.started_at,finished_at:r.ended_at||r.last_ts},parts=gpsSegments(points),track={trackKm:Number(quote.km),roadKm:0,segments:parts.flatMap((p,i)=>[{kind:'track',line:p.map(x=>[+x.lng,+x.lat]),fromTs:p[0].ts,toTs:p.at(-1).ts},...(i<parts.length-1?[{kind:'line',fromTs:p.at(-1).ts,toTs:parts[i+1][0].ts,fromPt:p.at(-1),toPt:parts[i+1][0],why:'Нет последовательных GPS-точек. Расстояние не измерено.'}]:[])])};
   const sourceHead=box.querySelector('.gps-detail-head'),sourceTitle=document.createElement('div'),sourceTabs=document.createElement('div');
   sourceTitle.append(...sourceHead.childNodes);sourceHead.classList.add('journal-trip-head');
   sourceHead.append(box.querySelector('[data-ut-back]'),sourceTitle);
-  sourceTabs.className='journal-trip-tabs seg';sourceTabs.setAttribute('role','group');sourceTabs.setAttribute('aria-label','Разделы GPS-записи');
-  sourceTabs.innerHTML='<button type="button" data-orphan-pane="settlement">Сверка</button><button type="button" data-orphan-pane="stops">Разбор трека</button><button type="button" data-orphan-pane="documents">Данные</button>';
-  sourceHead.append(sourceTabs);
+  sourceTabs.className='journal-actions journal-record-actions';
+  sourceTabs.innerHTML='<summary aria-label="Действия с записью">⋯</summary><div class="journal-record-menu"><button type="button" class="btn ghost sm" data-orphan-pane="stops" data-journal-dissect>Разбор трека</button></div>';
+  sourceTabs.remove();const sourceMenuNode=document.createElement('details');sourceMenuNode.className=sourceTabs.className;sourceMenuNode.innerHTML=sourceTabs.innerHTML;
+  sourceHead.append(sourceMenuNode);headerMenus.push(wireDetailsPopover(sourceMenuNode,{label:'Действия с записью'}));
   frameGpsRecordHead(sourceHead,{back:()=>sourceHead.querySelector('[data-ut-back]')?.click(),linkLabel:r.trip_id?tripLabel(null,r.trip_id):'Без выезда',linkHref:r.trip_id?'#/trip/'+encodeURIComponent(r.trip_id):'',openLink:r.trip_id&&ctx.openTrip?()=>ctx.openTrip(r.trip_id):null,source:'GPS · '+vehicleName(r.vehicle_id),status:r.state==='linked'||r.trip_id?'Связана с выездом':r.state==='charged'?'Внутренний расход':r.state==='recording'?'Идёт запись':'Без выезда'});
   const stays=observedSourceStops(parts);
 
@@ -368,16 +369,17 @@ export function createUnassignedTracks(ctx){
   let sourcePane='settlement';function switchOrphanPane(pane,notify=true){
    sourcePane=pane;box.dataset.orphanSection=pane;
    box.querySelector('[data-ut-back]').setAttribute('aria-label',pane==='route'?'К разбору трека':'К журналу');
-   settlement.hidden=pane!=='settlement';overview.hidden=pane!=='stops';route.hidden=pane!=='route';documents.hidden=pane!=='documents';display.hidden=pane!=='stops';
-   discussion.hidden=pane==='documents';
+   if(pane==='documents'){pane='settlement';sourcePane=pane;box.dataset.orphanSection=pane;documents.open=true;}
+   box.querySelector('.journal-record-actions')?.removeAttribute('open');
+   settlement.hidden=pane!=='settlement';overview.hidden=pane!=='stops';route.hidden=pane!=='route';documents.hidden=pane!=='settlement';display.hidden=pane!=='stops';
+   discussion.hidden=false;
    box.classList.toggle('journal-route-open',pane==='route');
    host().classList.toggle('journal-map-expanded',pane==='route');
    const routeBox=pane==='route'&&route.querySelector('.journal-route-map');
    if(routeBox){routeBox.after(timeline);floatJournalTimeline(timeline,true);routeView.fitRoute?.();}
    else if(pane==='stops'){miniBox.after(timeline);floatJournalTimeline(timeline,true);miniView.fitRoute?.();}
    else if(pane==='settlement'){orphanSettlementMap.fitRoute?.();}
-   const tabKey=pane==='route'?'stops':pane;
-   box.querySelectorAll('[data-orphan-pane]').forEach(b=>{const on=b.dataset.orphanPane===pane||b.closest('.journal-trip-tabs')&&b.dataset.orphanPane===tabKey;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+   box.querySelectorAll('.journal-list-modes [data-orphan-pane]').forEach(b=>{const on=b.dataset.orphanPane===pane;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
    if(notify)ctx.onSource?.(id,pane);
   }
   const draftResponse=canResolve?await ctx.db().from('gps_record_stop_drafts').select('revision,source_revision,source_points,stops').eq('track_id',id).maybeSingle():null;
@@ -393,7 +395,7 @@ export function createUnassignedTracks(ctx){
    const manualPanel=document.createElement('section');
    stopsPanel.after(manualPanel);manualWorking=mountManualDraftEditor(manualPanel,r);
   }
-  sourceView={id,...draftUI,isSaving:()=>draftUI.isSaving()||manualWorking()||merging,navigate:pane=>switchOrphanPane(pane,false)};switchOrphanPane(state.pane||'settlement',open);box.querySelector('[data-ut-back]').onclick=async()=>{if(sourcePane==='route'){switchOrphanPane('stops');return;}if(!await leave())return;box.classList.remove('journal-route-open');delete box.dataset.journalMapMode;delete box.dataset.orphanSection;host().classList.remove('gps-show-detail','journal-map-expanded');ctx.onList?.();window.requestAnimationFrame(()=>{host().querySelector('.gps-journal-sidebar').scrollTop=listScroll;host().querySelector('[data-ut-details="'+id+'"]')?.focus({preventScroll:true});});};box.querySelectorAll('[data-ut-action]').forEach(b=>b.onclick=()=>perform(b,()=>resolve(id,b.dataset.utAction)));box.querySelectorAll('[data-ut-trip]').forEach(b=>b.addEventListener('click',()=>ctx.openTrip(r.trip_id)));box.querySelectorAll('[data-ut-cancel]').forEach(b=>b.addEventListener('click',e=>perform(e.currentTarget,()=>cancel(id))));paintList();if(open&&mobile)window.requestAnimationFrame(()=>{if(pane)pane.scrollTop=0;box.querySelector('[data-ut-back]')?.focus({preventScroll:true});});
+  sourceView={id,...draftUI,isSaving:()=>draftUI.isSaving()||manualWorking()||merging,navigate:pane=>switchOrphanPane(pane,false)};switchOrphanPane(state.pane||'settlement',open);box.querySelector('[data-ut-back]').onclick=async()=>{if(sourcePane==='route'){switchOrphanPane('stops');return;}if(sourcePane==='stops'){switchOrphanPane('settlement');return;}if(!await leave())return;box.classList.remove('journal-route-open');delete box.dataset.journalMapMode;delete box.dataset.orphanSection;host().classList.remove('gps-show-detail','journal-map-expanded');ctx.onList?.();window.requestAnimationFrame(()=>{host().querySelector('.gps-journal-sidebar').scrollTop=listScroll;host().querySelector('[data-ut-details="'+id+'"]')?.focus({preventScroll:true});});};box.querySelectorAll('[data-ut-action]').forEach(b=>b.onclick=()=>perform(b,()=>resolve(id,b.dataset.utAction)));box.querySelectorAll('[data-ut-trip]').forEach(b=>b.addEventListener('click',()=>ctx.openTrip(r.trip_id)));box.querySelectorAll('[data-ut-cancel]').forEach(b=>b.addEventListener('click',e=>perform(e.currentTarget,()=>cancel(id))));paintList();if(open&&mobile)window.requestAnimationFrame(()=>{if(pane)pane.scrollTop=0;box.querySelector('[data-ut-back]')?.focus({preventScroll:true});});
   }catch(e){if(activeId===id&&box.isConnected)detailFailure(box,id,e,state);}
  }
  async function resolve(id,action){const uid=ctx.userId(),row=rows.find(x=>x.id===id);if(!row)return;

@@ -2832,7 +2832,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
         }
       }
       // ---- Этап 6: сверка и приёмка выезда ----
-      if(['fin_trip_accept_preview','fin_trip_accept','fin_stay_tasks_set','fin_trip_fact_view','fin_trip_income_correct'].includes(name)){
+      if(['fin_trip_accept_preview','fin_trip_accept','fin_stay_tasks_set','fin_trip_fact_view','fin_trip_income_correct','fin_gps_review_view','fin_stay_decide'].includes(name)){
         const stage6=globalThis.__finStage6||(globalThis.__finStage6={hours:new Map(),settlements:new Map()});
         const tripTasks=tripId=>tables.trip_service_orders.filter(r=>r.trip_id===tripId).map(r=>tables.service_orders.find(o=>o.id===r.order_id)).filter(Boolean);
         const r3=v=>Math.round(Number(v||0)*1000)/1000;
@@ -2863,6 +2863,38 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
           return {trip_id:tripId,status:trip.status,fact_km:km,fact_km_source:trip.fact_km_source||'track',fact_days:days,fact_nights:n,default_nights:Math.max(0,days-1),people_count:people,fact_cost:cost,plan_income:income,cost_exceeds_income:cost.total>income,stays_undecided:undecided,issues,tasks,task_count:tasks.length,can_manage:role==='admin'};
         };
         audit.stage6=audit.stage6||[];audit.stage6.push({name,args:structuredClone(args)});
+        const decisions=stage6.decisions||(stage6.decisions=new Map());
+        const gpsMinutes=stay=>{const ev=stay.presence_evidence;if(!ev)return null;return r3((ev.gps_intervals||[]).reduce((a,i)=>a+(Date.parse(i.to)-Date.parse(i.from))/60000,0));};
+        const parts=stay=>(stay.presence_evidence?.recovery_parts||[]).map(p=>({key:p.key,from:p.from,to:p.to,minutes:Number(p.minutes)||0,accepted:stay.recovery_acceptance?.[p.key]??null}));
+        if(name==='fin_gps_review_view'){
+          const trip=tables.trips.find(t=>t.id===args.p_trip_id);
+          const stays=(tables.trip_stays||[]).filter(x=>x.trip_id===args.p_trip_id).sort((a,b)=>Date.parse(a.stay_from)-Date.parse(b.stay_from));
+          const tasks=tripTasks(args.p_trip_id).map(o=>({task_id:o.id,job_id:o.job_id,number:o.number,title:o.title||'',hours:r3(stays.filter(x=>x.status==='approved').reduce((a,x)=>a+Number((split(x).rows.find(r=>r.task_id===o.id)||{}).hours||0),0))}));
+          const rows=stays.map(x=>{const d=decisions.get(x.id);const gm=gpsMinutes(x);return {id:x.id,stay_from:x.stay_from,stay_to:x.stay_to,lat:x.lat,lng:x.lng,status:x.status,job_id:x.job_id,crew_ids:x.crew_ids||[],manual:!!x.manual_origin,gps_minutes:gm,minutes:x.status==='approved'?Number(x.minutes_mgr):gm??Number(x.minutes_raw||Math.round((Date.parse(x.stay_to)-Date.parse(x.stay_from))/60000)),recovery_parts:parts(x),decision:d?.decision||null,recovery:d?.recovery||null,presence_hours:d?.presence_hours??r3(Number(x.minutes_mgr||0)/60),split:split(x),open:!(x.status==='rejected'||(x.status==='approved'&&split(x).state==='ok'))};});
+          const decided=rows.filter(r=>!r.open).length,settled=stage6.settlements.has(args.p_trip_id);
+          const d=draft(args.p_trip_id,null);
+          return {data:{trip:{id:trip.id,number:trip.number,status:trip.status,started_at:trip.started_at,finished_at:trip.finished_at,fact_km:trip.fact_km,workbench_revision:trip.workbench_revision},settled,editable:!settled&&['in_progress','finished','done'].includes(trip.status)&&role==='admin',can_accept:!settled&&['finished','done'].includes(trip.status),counts:{total:rows.length,decided,open:rows.length-decided},tasks,tasks_without_hours:tasks.filter(t=>!t.hours),stays:rows,money:{plan_income:d.plan_income,fact_cost:d.fact_cost,cost_exceeds_income:d.cost_exceeds_income,issues:d.issues}},error:null};
+        }
+        if(name==='fin_stay_decide'){
+          if(role!=='admin')return finError('forbidden','Сверяет только менеджер выезда.','stay_id','42501');
+          const stay=(tables.trip_stays||[]).find(x=>x.id===args.p_stay_id);if(!stay)return finError('not_found','Стоянка не найдена.','stay_id','P0002');
+          if(stage6.settlements.has(stay.trip_id))return finError('trip_accepted','Выезд уже принят — сверка закрыта.','trip_id','55000');
+          const ps=parts(stay),gm=gpsMinutes(stay),mode=args.p_recovery?.mode||'full';
+          const acc={};for(const p of ps)acc[p.key]=args.p_decision==='ignore'||mode==='reject'?0:mode==='partial'?Math.min(p.minutes,Number(args.p_recovery.minutes)||0):p.minutes;
+          const minutes=r3(gm==null?Number(stay.minutes_mgr??stay.minutes_raw??Math.round((Date.parse(stay.stay_to)-Date.parse(stay.stay_from))/60000)):gm+Object.values(acc).reduce((a,v)=>a+v,0));
+          const hours=r3(minutes/60);let rowsOut=[];
+          if(args.p_decision!=='ignore'){
+            const list=args.p_task_hours||[];if(!list.length)return finError('task_required','Выберите задание для стоянки.','task_hours','22023');
+            if(args.p_decision==='task')rowsOut=[{task_id:list[0].task_id,hours}];
+            else{const sum=r3(list.reduce((a,r)=>a+Number(r.hours),0));if(Math.abs(sum-hours)>0.001)return finError('hours_mismatch',`Сумма по заданиям (${sum} ч) должна равняться времени стоянки (${hours} ч).`,'task_hours','22023');rowsOut=list.map(r=>({task_id:r.task_id,hours:r3(r.hours)}));}
+          }
+          const firstTask=rowsOut[0]&&tables.service_orders.find(o=>o.id===rowsOut[0].task_id);
+          const trip=tables.trips.find(t=>t.id===stay.trip_id);
+          Object.assign(stay,{status:args.p_decision==='ignore'?'rejected':'approved',minutes_mgr:minutes,recovery_acceptance:acc,job_id:firstTask?.job_id||stay.job_id,crew_ids:args.p_crew||stay.crew_ids||trip?.engineer_ids||[],crew_source:'manager'});
+          stage6.hours.set(stay.id,rowsOut);decisions.set(stay.id,{decision:args.p_decision,recovery:ps.length?(args.p_decision==='ignore'?'reject':mode):'none',presence_hours:hours});
+          if(trip)trip.workbench_revision=(trip.workbench_revision||0)+1;
+          return {data:{stay_id:stay.id,decision:args.p_decision,presence_hours:hours,minutes,trip_revision:trip?.workbench_revision,rows:rowsOut},error:null};
+        }
         if(name==='fin_trip_accept_preview')return {data:{...draft(args.p_trip_id,args.p_fact_nights),accepted:stage6.settlements.has(args.p_trip_id)},error:null};
         if(name==='fin_stay_tasks_set'){
           const stay=(tables.trip_stays||[]).find(x=>x.id===args.p_stay_id);const hours=r3(Number(stay?.minutes_mgr||0)/60);

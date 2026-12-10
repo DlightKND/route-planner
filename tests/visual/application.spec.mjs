@@ -1,3 +1,4 @@
+import {openJournalDissection} from './journal-actions.mjs';
 import { test, expect } from '@playwright/test';
 import { installMockBackend, fixtureIDs } from './mock-backend.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -391,7 +392,7 @@ for(const role of ['admin','engineer'])for(const source of scenes.filter(scene=>
       await expect(active.locator('#tpTabPresence')).toHaveCount(0);
       await active.locator('#tpTabEconomy').click();
       await active.locator('#tpReviewPresence').click();
-      await page.locator('[data-journal-pane=stops]').click();
+      await openJournalDissection(page);
       await expect(page.locator('.view-planner.active .presence-review-workspace')).toBeVisible();
       await page.locator('[data-review-stop]').first().click();
       await expect(page.locator('.presence-review-detail')).toBeVisible();

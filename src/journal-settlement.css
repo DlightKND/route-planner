@@ -706,3 +706,92 @@ html#dlight-ui[data-ui-system] .view .journal-trip-route [data-road-split-editor
   .journal-trip-documents { padding: 16px; }
   .journal-trip-documents .journal-data-card { padding: 16px; }
 }
+
+/* Этап 6: сверка GPS-записи одной страницей (макет v17). */
+.settlement-event.is-road .settlement-event-row { cursor: default; }
+.settlement-event.is-road .settlement-event-name strong { font-weight: 500; }
+.settlement-node.is-road {
+  color: var(--ink-dim, var(--muted));
+  border-style: dashed;
+  font-size: 11px;
+}
+.fin-gps-review .settlement-event.is-current:not(.has-issue) {
+  margin: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm, 8px);
+}
+.fin-stay-decide { display: grid; gap: 10px; }
+.fin-stay-bar {
+  display: flex;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--panel-2, var(--surface));
+}
+.fin-stay-bar .is-gps { background: var(--green, #25845a); }
+.fin-stay-bar .is-recovery {
+  background: repeating-linear-gradient(135deg, var(--warning, #d97706) 0 4px, transparent 4px 8px);
+}
+.fin-stay-parts { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; font-size: 13px; }
+.fin-stay-parts .is-recovery { color: var(--warning, #b45309); }
+.fin-stay-recovery { display: grid; gap: 8px; }
+.fin-stay-recovery-choice { display: flex; flex-wrap: wrap; gap: 8px; }
+.fin-stay-recovery-choice [aria-pressed="true"] {
+  border-color: var(--accent, #f5d000);
+  box-shadow: inset 0 0 0 1px var(--accent, #f5d000);
+}
+.fin-stay-task, .fin-stay-partial { display: grid; gap: 4px; font-size: 12px; color: var(--ink-dim, var(--muted)); }
+.fin-stay-task select, .fin-stay-partial input { width: 100%; min-height: 40px; }
+.fin-stay-split { display: grid; gap: 6px; }
+.fin-stay-split label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+}
+.fin-stay-hint { margin: 0; font-size: 12px; color: var(--ink-dim, var(--muted)); }
+.fin-stay-hint.is-error { color: var(--danger, #b42318); }
+.fin-stay-menu { position: relative; }
+.fin-stay-menu > summary { list-style: none; cursor: pointer; padding: 8px 4px; font-weight: 600; font-size: 13px; }
+.fin-stay-menu > summary::-webkit-details-marker { display: none; }
+.fin-stay-menu-list { display: grid; gap: 4px; padding-top: 4px; }
+.journal-record-actions > summary { list-style: none; }
+.journal-record-actions > summary::-webkit-details-marker { display: none; }
+.journal-record-menu { display: grid; gap: 4px; padding: 8px; }
+.journal-gps-data {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.journal-gps-data > summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 4px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.journal-gps-data-source { color: var(--ink-dim, var(--muted)); font-weight: 400; font-size: 13px; }
+@media (max-width: 760px) {
+  .fin-gps-review .settlement-issue-body { padding: 4px 12px 12px; }
+}
+.workflow-gps-crumbs > .workflow-gps-menu { margin-left: auto; }
+.workflow-gps-menu > summary {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm, 8px);
+  cursor: pointer;
+}
+.settlement-event-row .settlement-event-name strong,
+.settlement-event-row .settlement-event-name small { white-space: normal; }
+.fin-stay-decide .settlement-issue-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.fin-stay-decide .fin-stay-menu > summary { white-space: nowrap; }
+.fin-stay-recovery-choice { width: fit-content; max-width: 100%; }

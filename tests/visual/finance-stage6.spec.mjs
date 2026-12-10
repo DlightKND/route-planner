@@ -18,7 +18,21 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  await expect(page.locator('.journal-trip-settlement')).toBeVisible();
 
- const primary=page.locator('[data-settlement-primary="accept"]:visible').first();
+ // Стоянки разбираются на странице сверки: каждой — первое задание выезда.
+ const record=page.locator('[data-journal-trip]');
+ const panel=record.locator('[data-fin-stay]');
+ await record.locator('[data-settlement-primary="next-issue"]:visible').click();
+ const firstTask=await panel.locator('[data-fin-task] option').nth(1).getAttribute('value');
+ while(await record.locator('[data-settlement-primary="next-issue"]:visible').count()){
+  await expect(panel).toBeVisible();
+  const stayId=await panel.getAttribute('data-fin-stay');
+  if(await panel.locator('[data-fin-recovery="full"]').count())await panel.locator('[data-fin-recovery="full"]').click();
+  await panel.locator('[data-fin-task]').selectOption(firstTask);
+  await panel.locator('[data-fin-save]').click();
+  await expect(record.locator(`[data-settlement-event="${stayId}"] .settlement-node.is-stop`)).toBeVisible();
+  if(await record.locator('[data-settlement-primary="next-issue"]:visible').count()&&!await panel.count())await record.locator('[data-settlement-primary="next-issue"]:visible').click();
+ }
+ const primary=record.locator('[data-settlement-primary="fin-accept"]:visible');
  await expect(primary).toHaveText('Принять выезд');
  await primary.click();
 
@@ -31,29 +45,7 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  const dialog=page.locator('dialog.fin-accept-dialog');
  await expect(dialog).toBeVisible();
  await expect(dialog.getByRole('heading',{name:'Приёмка выезда'})).toBeVisible();
- // Стоянки одной заявки с двумя заданиями требуют распределения — приёмка заблокирована.
- const issues=dialog.locator('[data-accept-issue]');
- await expect(issues.first()).toBeVisible();
- await expect(dialog.locator('[data-accept-confirm]')).toBeDisabled();
- await expect(dialog.locator('[data-accept-blockers]')).toContainText('Стоянок без распределения по заданиям');
-
- // Неверная сумма — ошибка рядом с полями, без запроса на сервер.
- const firstInput=issues.first().locator('[data-accept-split-input]').first();
- await firstInput.fill('0.1');
- await expect(issues.first().locator('[data-accept-split-error]')).toBeVisible();
- await firstInput.fill(await firstInput.getAttribute('value'));
-
- // Каждая стоянка целиком — первому заданию.
- while(await issues.count()){
-  const first=issues.first();
-  const stayId=await first.getAttribute('data-accept-issue');
-  const inputs=first.locator('[data-accept-split-input]');
-  const total=Number(await inputs.first().getAttribute('value'));
-  await inputs.first().fill(String(total));
-  for(let i=1;i<await inputs.count();i++)await inputs.nth(i).fill('0');
-  await first.locator('[data-accept-split-save]').click();
-  await expect(dialog.locator(`[data-accept-issue="${stayId}"]`)).toHaveCount(0);
- }
+ await expect(dialog.locator('[data-accept-issue]')).toHaveCount(0);
 
  // Второе задание осталось без часов — нужно подтверждение «Работ не было».
  const zero=dialog.locator('[data-accept-zero]');
@@ -71,7 +63,7 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  const writes=await page.evaluate(()=>window.__visualQA?.stage6||[]);
  const accept=writes.find(w=>w.name==='fin_trip_accept');
  expect(accept?.args?.p_zero_tasks_confirmed?.length).toBe(1);
- expect(writes.filter(w=>w.name==='fin_stay_tasks_set').length).toBeGreaterThan(0);
+ expect(writes.filter(w=>w.name==='fin_stay_decide').length).toBeGreaterThan(0);
  await dialog.locator('[data-accept-done]').click();
  await expect(dialog).toHaveCount(0);
 

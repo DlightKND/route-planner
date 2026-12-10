@@ -3,7 +3,8 @@ import {routeAmounts,stopTitle,kmText,presenceRoadConflicts} from './core/gps-jo
 import {presenceBounds} from './core/trip-presence-recovery.js';
 import {mountJournalRoute,timelineHTML,wireJournalTimeline,floatJournalTimeline} from './journal-route.js';
 import {ORDER_STATUS} from './service-orders.js';
-import {financePlaceholderHTML} from './fin/placeholder.js';
+import {buildReviewFeed,unmeasuredRoads,initialChoice,choiceError,decidePayload,decisionHTML,stayParts,acceptedMinutes,durationText as finDuration,hoursText,kmValue} from './fin/gps-review.js';
+import {finOperationId,parseFinError} from './fin/errors.js';
 
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cssEsc=v=>typeof globalThis.CSS?.escape==='function'?globalThis.CSS.escape(String(v)):String(v).replace(/["\\]/g,'\\$&');
@@ -150,6 +151,9 @@ export function mountJournalSettlement(root,ctx){
  let activeEventId=state.selectedStopId||null;
  let editingResolvedId=null;
  let mapView=null,timelineView=null,phoneMapOpen=false,desktopMapCollapsed=false,saving=false,destroyed=false;
+ const fin=ctx.fin||null;
+ let review=null,reviewError='',finSaving=null;
+ const finChoices=new Map(),finErrors=new Map();
 
  root.classList.add('settlement-view');
  root.innerHTML=`
@@ -283,6 +287,7 @@ export function mountJournalSettlement(root,ctx){
 
  function render(){
   if(destroyed)return;
+  if(fin){renderFin();return;}
   const savedScroll=scrollBox.scrollTop;
   const model=buildSettlementModel({...state,drafts});
 
@@ -414,7 +419,6 @@ export function mountJournalSettlement(root,ctx){
      <tfoot><tr><th scope="row">Итого</th><td>${esc(fmtNum(totH))} чел·ч</td></tr></tfoot>
     </table>
    </div>
-   ${financePlaceholderHTML({compact:true,title:'Финансы выезда перестраиваются',note:'Разбивка дороги по заявкам, выручка и себестоимость вернутся после перехода на серверную финансовую схему.'})}
   `;
 
   // 7. Linked orders card
@@ -443,7 +447,178 @@ export function mountJournalSettlement(root,ctx){
   timelineView?.syncSelected?.();
  }
 
- function bind(model){
+ async function loadReview(){
+  if(!fin||destroyed)return;
+  try{
+   const {data,error}=await fin.db.rpc('fin_gps_review_view',{p_trip_id:state.trip.id});
+   if(error)throw error;
+   review=data;reviewError='';
+  }catch(error){review=null;reviewError=parseFinError(error).message;}
+  if(!destroyed)render();
+ }
+
+ function reviewRow(id){return review?.stays?.find(r=>r.id===id)||null;}
+ function choiceFor(row){
+  if(!finChoices.has(row.id))finChoices.set(row.id,initialChoice(row,review?.tasks||[]));
+  return finChoices.get(row.id);
+ }
+ function openRows(){
+  const order=new Map((state.stays||[]).map(s=>[s.id,Date.parse(s.stay_from)||0]));
+  return (review?.stays||[]).filter(r=>r.open??!['approved','rejected'].includes(r.status)).sort((a,b)=>(order.get(a.id)||0)-(order.get(b.id)||0));
+ }
+ function nextOpenAfter(id){
+  const rows=openRows().filter(r=>r.id!==id);
+  if(!rows.length)return null;
+  const from=Date.parse(state.stays.find(s=>s.id===id)?.stay_from)||0;
+  return rows.find(r=>(Date.parse(state.stays.find(s=>s.id===r.id)?.stay_from)||0)>from)||rows[0];
+ }
+ function decisionLabel(row){
+  if(!row)return 'Требует решения';
+  if(row.status==='rejected')return 'Не учитывается';
+  if(row.status!=='approved')return 'Требует решения';
+  const rows=row.split?.rows||[];
+  const tasks=review?.tasks||[];
+  if(!rows.length)return 'Подтверждено · выберите задание';
+  return rows.map(r=>{const t=tasks.find(x=>x.task_id===r.task_id);return (t?'№'+t.number:'Задание')+' · '+hoursText(r.hours);}).join(', ');
+ }
+ function selectStop(id,{scroll=true}={}){
+  activeEventId=id;ctx.onSelectStop?.(id);render();
+  if(!scroll||!id)return;
+  const node=root.querySelector(`[data-settlement-event="${cssEsc(id)}"]`);
+  node?.scrollIntoView?.({block:'center',behavior:'smooth'});
+ }
+ async function finDecide(row,override=null){
+  const choice={...choiceFor(row),...(override||{})};
+  const error=choiceError(row,choice,review?.tasks||[]);
+  if(error){finErrors.set(row.id,error);render();return;}
+  finErrors.delete(row.id);finSaving=row.id;render();
+  try{
+   const crew=pendingCrewChoice.has(row.id)?pendingCrewChoice.get(row.id):null;
+   const {error:rpcError}=await fin.db.rpc('fin_stay_decide',{p_operation_id:finOperationId('stay'),...decidePayload(row,choice,crew)});
+   if(rpcError)throw rpcError;
+   finChoices.delete(row.id);pendingCrewChoice.delete(row.id);
+   const next=nextOpenAfter(row.id);
+   finSaving=null;
+   await fin.onDecided?.(next?.id||null);
+   if(!destroyed){activeEventId=next?.id||null;await loadReview();}
+  }catch(e){finErrors.set(row.id,parseFinError(e).message);finSaving=null;if(!destroyed)render();}
+ }
+
+ function renderFin(){
+  const savedScroll=scrollBox.scrollTop;
+  const amounts=buildSettlementModel({...state,drafts:new Map()}).amounts;
+  const banner=root.querySelector('[data-settlement-banner]');
+  const metricsEl=root.querySelector('[data-settlement-metrics]');
+  const listEl=root.querySelector('[data-settlement-timeline]');
+  root.querySelector('[data-settlement-allocation]').hidden=true;
+  root.querySelector('[data-settlement-orders]').hidden=true;
+  root.classList.add('fin-gps-review');
+  if(!review){
+   banner.classList.add('is-neutral');
+   banner.innerHTML=reviewError?`<span>${esc(reviewError)}</span>`:'<span>Загружаем сверку…</span>';
+   metricsEl.innerHTML='';listEl.innerHTML='';
+   root.querySelector('[data-settlement-cta-desk]').innerHTML=reviewError?'<button type="button" class="btn" data-fin-retry>Повторить</button>':'';
+   root.querySelector('[data-settlement-cta-phone]').innerHTML='';
+   root.querySelector('[data-fin-retry]')?.addEventListener('click',()=>{reviewError='';render();void loadReview();});
+   return;
+  }
+  const counts=review.counts||{total:0,decided:0,open:0};
+  const feed=buildReviewFeed({trip:state.trip,track:state.track,stays:state.stays,name:(stay,index)=>stopTitle(stay,state.jobs,index)});
+  const unmeasured=unmeasuredRoads(feed);
+  banner.classList.remove('is-warning','is-neutral');
+  if(review.settled){banner.innerHTML=`<span>Выезд принят</span><span class="settlement-decision-scope">Разобрано ${counts.decided} из ${counts.total}</span>`;}
+  else if(counts.open>0){banner.classList.add('is-warning');banner.innerHTML=`<span>Сверьте стоянки выезда · Разобрано ${counts.decided} из ${counts.total}</span>`;}
+  else if(review.can_accept){banner.innerHTML=`<span>Все стоянки разобраны · можно принять выезд</span>`;}
+  else{banner.classList.add('is-neutral');banner.innerHTML=`<span>Выезд ещё не завершён · Разобрано ${counts.decided} из ${counts.total}</span>`;}
+  metricsEl.dataset.metricCount='4';
+  metricsEl.innerHTML=`
+   <div class="settlement-metric"><dt>По GPS</dt><dd>${esc(fmtNum(amounts.gps))}<small>км</small></dd></div>
+   <div class="settlement-metric"><dt>Достроено</dt><dd>${esc(fmtNum(amounts.restored))}<small>км</small></dd></div>
+   <div class="settlement-metric"><dt>Всего известно</dt><dd>${esc(fmtNum(amounts.total))}<small>км</small></dd></div>
+   <div class="settlement-metric"><dt>Стоянки</dt><dd>${counts.total}</dd>${unmeasured?`<span class="settlement-metric-note">${unmeasured} ${plural(unmeasured,'участок','участка','участков')} без измеренного пробега</span>`:''}</div>`;
+  let cta='';
+  if(counts.open>0)cta='<button type="button" class="btn amber" data-settlement-primary="next-issue">Следующая стоянка</button>';
+  else if(review.can_accept&&ctx.editable)cta='<button type="button" class="btn amber" data-settlement-primary="fin-accept">Принять выезд</button>';
+  else cta='<button type="button" class="btn" data-settlement-primary="open-trip">Открыть выезд →</button>';
+  root.querySelector('[data-settlement-cta-desk]').innerHTML=cta;
+  root.querySelector('[data-settlement-cta-phone]').innerHTML=cta;
+  root.querySelector('[data-settlement-timeline-sub]').textContent=`${counts.total} ${plural(counts.total,'стоянка','стоянки','стоянок')}${counts.open?' · '+counts.open+' к решению':''}`;
+  root.querySelector('[data-settlement-map-sub]').textContent=`GPS ${kmText(amounts.gps)} · всего ${kmText(amounts.total)}`;
+  const editable=!!review.editable&&ctx.editable;
+  if(!feed.length){listEl.innerHTML='<li class="settlement-empty hint">Остановок и участков трека в этой записи пока нет.</li>';}
+  else listEl.innerHTML=feed.map(item=>{
+   if(item.kind==='road')return `<li class="settlement-event is-road" data-settlement-road="${esc(item.id)}">
+     <div class="settlement-event-row"><span class="settlement-time">${esc(clock(item.from))}</span><span class="settlement-node is-road" aria-hidden="true">⇢</span>
+     <span class="settlement-event-name"><strong>${esc(item.title)}</strong><small>${esc(intervalText(item.from,item.to))}</small></span>
+     <span class="settlement-event-val">${item.measured?esc(kmValue(item.km)):'—'}</span></div></li>`;
+   const stay=item.stay,row=reviewRow(stay.id),open=!row||(row.open??!['approved','rejected'].includes(row.status));
+   const selected=activeEventId===stay.id;
+   const nodeCls=open?'is-issue':row.status==='approved'?'is-stop':'is-rejected';
+   const nodeChar=open?'!':row.status==='approved'?'✓':'×';
+   const parts=row?stayParts(row):{gps:0,recovery:0,parts:[]};
+   const minutes=row?(row.status==='approved'||row.status==='rejected'?Number(row.minutes)||0:parts.gps+parts.recovery):0;
+   const sub=[decisionLabel(row),intervalText(stay.stay_from,stay.stay_to)].filter(Boolean).join(' · ');
+   const body=selected&&row?(editable&&!review.settled?`<div class="settlement-issue-body fin-stay-decide" data-fin-stay="${esc(stay.id)}">${decisionHTML(row,choiceFor(row),{tasks:review.tasks||[],error:finErrors.get(stay.id)||'',saving:finSaving===stay.id})}
+     ${engineerPicker(stay)}</div>`:`<div class="settlement-issue-body"><div class="settlement-issue-actions"><button type="button" class="btn ghost" data-settlement-dissect-stop="${esc(stay.id)}">Открыть в разборе трека →</button></div></div>`):'';
+   return `<li class="settlement-event${open&&selected?' has-issue':''}${selected?' is-current':''}" data-settlement-event="${esc(stay.id)}" data-stop-status="${esc(row?.status||'detected')}">
+     <button type="button" class="settlement-event-row" data-settlement-pick-stop="${esc(stay.id)}" aria-pressed="${selected}" aria-expanded="${selected}">
+      <span class="settlement-time">${esc(clock(stay.stay_from))}</span>
+      <span class="settlement-node ${nodeCls}" aria-hidden="true">${nodeChar}</span>
+      <span class="settlement-event-name"><strong>${esc(item.title)}</strong><small>${esc(sub)}</small></span>
+      <span class="settlement-event-val">${esc(finDuration(minutes))}${parts.recovery&&open?`<span>достройка ${esc(finDuration(parts.recovery))}</span>`:''}</span>
+     </button>${body}</li>`;
+  }).join('');
+  scrollBox.scrollTop=savedScroll;
+  const mapDetail=root.querySelector('[data-settlement-map-detail]');
+  const activeStop=state.stays.find(s=>s.id===activeEventId),activeRow=activeStop&&reviewRow(activeStop.id);
+  mapDetail.innerHTML=activeStop
+   ?`<div><strong>${esc(stopTitle(activeStop,state.jobs,state.stays.indexOf(activeStop)))}</strong><p>${esc(intervalText(activeStop.stay_from,activeStop.stay_to))}</p></div><strong>${esc(finDuration(activeRow?(acceptedMinutes(activeRow,choiceFor(activeRow))??Number(activeRow.minutes)):0))}</strong>`
+   :`<div><strong>Весь маршрут записи</strong><p>${esc(intervalText(state.trip?.started_at,state.trip?.finished_at))}</p></div><strong>${esc(kmText(amounts.total))}</strong>`;
+  workspace.classList.toggle('is-map-collapsed',desktopMapCollapsed);
+  bindFin();
+  mapView?.select(activeStop?.id||null);
+  mapTimeline.querySelectorAll('[data-journal-stop]').forEach(b=>b.classList.toggle('is-selected',b.dataset.journalStop===activeStop?.id));
+  timelineView?.syncSelected?.();
+ }
+
+ function engineerPicker(stay){
+  const engineers=peopleList();
+  if(!engineers.length)return '';
+  const row=reviewRow(stay.id);
+  const crew=pendingCrewChoice.has(stay.id)?pendingCrewChoice.get(stay.id):(row?.crew_ids?.length?row.crew_ids:stayCrew(stay,state.trip));
+  return `<fieldset class="settlement-crew-picker"><legend>Состав стоянки (${crew.length})</legend><div class="settlement-crew-list">${engineers.map(p=>`<label><input type="checkbox" data-settlement-crew="${esc(stay.id)}" value="${esc(p.id)}" ${crew.includes(p.id)?'checked':''}> ${esc(p.full_name||p.name||p.email||'Инженер')}</label>`).join('')}</div></fieldset>`;
+ }
+
+ function bindFin(){
+  bindShared();
+  root.querySelectorAll('[data-settlement-pick-stop]').forEach(btn=>{
+   btn.onclick=()=>{const sid=btn.dataset.settlementPickStop;selectStop(activeEventId===sid?null:sid,{scroll:false});};
+  });
+  const box=root.querySelector('[data-fin-stay]');
+  if(box){
+   const row=reviewRow(box.dataset.finStay),choice=row&&choiceFor(row);
+   box.querySelectorAll('[data-fin-recovery]').forEach(b=>b.onclick=()=>{choice.recovery=b.dataset.finRecovery;if(choice.recovery==='partial'&&choice.partial==null)choice.partial=Math.round(stayParts(row).recovery);finErrors.delete(row.id);render();});
+   const partial=box.querySelector('[data-fin-partial]');if(partial)partial.onchange=()=>{choice.partial=Number(partial.value);finErrors.delete(row.id);render();};
+   const task=box.querySelector('[data-fin-task]');if(task)task.onchange=()=>{if(task.value==='__split'){choice.decision='split';}else{choice.decision=null;choice.task=task.value;}finErrors.delete(row.id);render();};
+   box.querySelectorAll('[data-fin-split]').forEach(input=>input.onchange=()=>{choice.split={...choice.split,[input.dataset.finSplit]:Number(input.value)||0};finErrors.delete(row.id);render();});
+   box.querySelector('[data-fin-save]')?.addEventListener('click',()=>finDecide(row));
+   box.querySelector('[data-fin-ignore]')?.addEventListener('click',()=>finDecide(row,{decision:'ignore'}));
+   box.querySelectorAll('[data-settlement-crew]').forEach(input=>input.onchange=()=>{const boxes=[...box.querySelectorAll('[data-settlement-crew]')];pendingCrewChoice.set(row.id,boxes.filter(b=>b.checked).map(b=>b.value));render();});
+  }
+  root.querySelectorAll('[data-settlement-dissect-stop]').forEach(btn=>{
+   btn.onclick=()=>ctx.onOpenDissection?.({pane:'stops',stopId:btn.dataset.settlementDissectStop,reason:'Точная настройка стоянки'});
+  });
+  root.querySelectorAll('[data-settlement-primary]').forEach(btn=>{
+   btn.onclick=async()=>{
+    const action=btn.dataset.settlementPrimary;
+    if(action==='next-issue'){const first=activeEventId?nextOpenAfter(activeEventId)||openRows()[0]:openRows()[0];if(first)selectStop(first.id);return;}
+    if(action==='fin-accept'){await fin.onAccept?.();return;}
+    if(action==='open-trip')ctx.onOpenTrip?.(state.trip.id);
+   };
+  });
+ }
+
+ function bindShared(){
   root.querySelector('[data-settlement-map-collapse]').onclick=()=>{
    desktopMapCollapsed=!desktopMapCollapsed;
    workspace.classList.toggle('is-map-collapsed',desktopMapCollapsed);
@@ -452,7 +627,6 @@ export function mountJournalSettlement(root,ctx){
    btn.textContent=desktopMapCollapsed?'Показать карту':'Свернуть карту';
    if(!desktopMapCollapsed){ensureMap();mapView?.fitRoute?.();}
   };
-
   const setPhoneMap=open=>{
    phoneMapOpen=open;
    mapWrap.classList.toggle('is-open-phone',phoneMapOpen);
@@ -463,7 +637,10 @@ export function mountJournalSettlement(root,ctx){
   };
   root.querySelector('[data-settlement-map-toggle]').onclick=()=>setPhoneMap(!phoneMapOpen);
   root.querySelector('[data-settlement-map-close]').onclick=()=>setPhoneMap(false);
+ }
 
+ function bind(model){
+  bindShared();
   root.querySelectorAll('[data-settlement-pick-stop]').forEach(btn=>{
    btn.onclick=()=>{
     const sid=btn.dataset.settlementPickStop;
@@ -601,6 +778,7 @@ export function mountJournalSettlement(root,ctx){
 
  ensureMap();
  render();
+ void loadReview();
 
  return {
   sync(next={}){
@@ -613,6 +791,7 @@ export function mountJournalSettlement(root,ctx){
    mapView?.refreshPresence?.();
    paintMapTimeline();
    render();
+   if(fin)void loadReview();
   },
   select(stopId){
    if(activeEventId===stopId)return;
