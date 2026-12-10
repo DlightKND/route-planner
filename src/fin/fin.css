@@ -1093,3 +1093,44 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
 .fin-fact-close > p, .fin-fact-close > ul { margin: 0; }
 .fin-fact-close .fin-inline-form { flex: 1 1 100%; display: grid; gap: 8px; }
 .fin-fact-close.is-closed { position: static; box-shadow: none; }
+
+/* Этап 8: очередь перепроверки и бейдж «На перепроверке». */
+.fin-review-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--amber, #c98a00);
+  color: var(--amber, #8a5a00);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+[data-fin-surface].fin-review { grid-template-columns: minmax(0, 1fr); }
+[data-fin-surface] .fin-muted { color: var(--ink-dim, #666); font-weight: 400; }
+[data-fin-surface] .fin-review-section { display: grid; gap: 8px; min-width: 0; }
+[data-fin-surface] .fin-review-section > h4 { margin: 0; font-size: 14px; }
+[data-fin-surface] .fin-review-section > p { margin: 0; font-size: 12px; }
+[data-fin-surface] .fin-review-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+[data-fin-surface] .fin-review-item {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line, rgba(0, 0, 0, .12));
+  border-radius: var(--r-sm, 8px);
+  background: var(--panel-2, transparent);
+}
+[data-fin-surface] .fin-review-reason { margin: 2px 0 0; font-size: 12px; color: var(--ink-dim, #666); }
+[data-fin-surface] .fin-review-money { display: grid; gap: 6px; margin: 0; }
+[data-fin-surface] .fin-review-money-row { display: grid; gap: 2px; min-width: 0; }
+[data-fin-surface] .fin-review-money-row dt { font-size: 12px; color: var(--ink-dim, #666); }
+[data-fin-surface] .fin-review-money-row dd { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-variant-numeric: tabular-nums; }
+[data-fin-surface] .fin-review-diff { font-size: 12px; color: var(--ink-dim, #666); }
+[data-fin-surface] .fin-review-diff.is-up { color: var(--good, #1a7f37); }
+[data-fin-surface] .fin-review-diff.is-down { color: var(--bad, #b42318); }
+[data-fin-surface] .fin-review-notes { margin: 0; padding-left: 18px; font-size: 12px; color: var(--amber, #8a5a00); }
+[data-fin-surface] .fin-review-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
