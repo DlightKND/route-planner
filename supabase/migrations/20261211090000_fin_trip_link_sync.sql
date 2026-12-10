@@ -81,7 +81,10 @@ begin
   update fin.trip_plans set updated_at = now(), updated_by = p_actor, revision = revision + 1 where trip_id = p_trip_id;
   insert into fin.plan_history(trip_id, plan_version, kind, reason, snapshot, created_by)
   values (p_trip_id, v_plan.plan_version, 'add_circle'::fin.plan_history_kind, p_reason, fin.trip_snapshot_payload(p_trip_id), p_actor);
-  perform fin.log_audit('trip_circle', v_cid, 'add_running', p_reason, v_before, fin.trip_snapshot_payload(p_trip_id));
+  -- Аудит требует автора: служебные записи без входа пользователя остаются в plan_history.
+  if auth.uid() is not null then
+    perform fin.log_audit('trip_circle', v_cid, 'add_running', p_reason, v_before, fin.trip_snapshot_payload(p_trip_id));
+  end if;
   return v_cid;
 end
 $$;
@@ -162,7 +165,9 @@ begin
   update fin.trip_plans set updated_at = now(), updated_by = v_actor, revision = revision + 1 where trip_id = v_trip_id;
   insert into fin.plan_history(trip_id, plan_version, kind, reason, snapshot, created_by)
   values (v_trip_id, v_plan.plan_version, 'cancel_circle'::fin.plan_history_kind, v_reason, fin.trip_snapshot_payload(v_trip_id), v_actor);
-  perform fin.log_audit('trip_circle', v_circle.id, 'cancel_unlinked', v_reason, v_before, fin.trip_snapshot_payload(v_trip_id));
+  if auth.uid() is not null then
+    perform fin.log_audit('trip_circle', v_circle.id, 'cancel_unlinked', v_reason, v_before, fin.trip_snapshot_payload(v_trip_id));
+  end if;
   return null;
 end
 $$;
