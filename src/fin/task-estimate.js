@@ -39,6 +39,8 @@ export function applyTaskSituation({ root, view, onNavigateTab } = {}) {
   if (!root || !view?.next_step) return;
   const step = view.next_step;
   const doc = root.ownerDocument || document;
+  // У диспетчера ситуацию задаёт финансовая стадия (fin/situation.js).
+  if (doc.getElementById('orderOverviewState')?.dataset.finSituation) return;
 
   const overviewState = doc.getElementById('orderOverviewState');
   if (overviewState) {
