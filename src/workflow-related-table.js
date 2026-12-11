@@ -8,7 +8,7 @@ const plural=new Intl.PluralRules('ru');
 const counted=(count,one,few,many)=>count+' '+({one,few,many}[plural.select(count)]||many);
 const tableState=new WeakMap();
 
-export function relatedTable({idPrefix,title,searchLabel,placeholder,columns,rows,actions='',filter='',review=false,totalHours=false,empty}){
+export function relatedTable({idPrefix,title,searchLabel,placeholder,columns,rows,actions='',filter='',review=false,totalHours=false,kind='task',empty}){
  return `<section class="related-records" aria-label="${title}">
   <header class="related-table-head"><div><h3>${title}</h3><div class="related-header-actions">${actions}</div></div>
    <div><label><span class="sr-only">${searchLabel}</span><input type="search" data-related-search placeholder="${placeholder}"></label>
@@ -24,7 +24,7 @@ export function relatedTable({idPrefix,title,searchLabel,placeholder,columns,row
      <td class="related-row-actions"><div>${row.actions?`<div class="related-action-buttons">${row.actions}</div>`:''}<button type="button" class="btn ghost related-disclose" aria-expanded="false"
       aria-controls="${esc(key)}" aria-label="Раскрыть ${esc(row.label)}" data-related-toggle="${esc(row.label)}">${journalIcon('chevron')}</button></div></td></tr>
     <tr class="related-detail" id="${esc(key)}" hidden><td colspan="${columns.length+1}">${row.detail}</td></tr>`;
-   }).join('')}</tbody><tfoot><tr><th scope="row" colspan="2" data-related-total>Итого</th>
+   }).join('')}</tbody><tfoot><tr><th scope="row" colspan="2" data-related-total data-related-kind="${kind}">Итого</th>
     <td>${totalHours?'<span data-related-hours></span>':''}</td>${'<td></td>'.repeat(Math.max(0,columns.length-2))}</tr></tfoot>
   </table></div><p class="hint related-empty" data-related-empty hidden>${rows.length?'Ничего не найдено. Измените поиск.':empty}</p></section>`;
 }
@@ -63,7 +63,7 @@ export function wireRelatedTable(node,key){
   footer.hidden=!visible.length;
   const hours=footer.querySelector('[data-related-hours]');
   const works=visible.reduce((sum,row)=>sum+Number(row.dataset.works||0),0);
-  const summary=hours?counted(visible.length,'выезд','выезда','выездов'):
+  const summary=hours||footer.querySelector('[data-related-total]').dataset.relatedKind==='trip'?counted(visible.length,'выезд','выезда','выездов'):
    counted(visible.length,'задание','задания','заданий')+' · '+counted(works,'работа','работы','работ');
   footer.querySelector('[data-related-total]').textContent=(search||reviewOnly?'Итого по фильтру':'Итого')+' · '+summary;
   if(hours){
@@ -126,13 +126,13 @@ export function relatedTripRows(trips,{people,status,visits,linkedTasks,open,ope
   const reference=trip.number||String(trip.id).slice(0,8);
   const slaText=sla?sla(trip.id):'';
   return {id:trip.id,label:'выезд · '+vehicle,search:[reference,vehicle,period,...crew].join(' '),review,hours,
-   cells:[`${open(trip,'Выезд №'+reference)}<small>${esc(period)}</small>`,
-    `<strong>${esc(vehicle)}</strong><small>${esc(crew.join(', ')||'Команда не назначена')}</small>`,
-    `${hours==null?'—':quantity(hours)+' чел·ч'}${visit?.presence?.confirmed&&visit.presence.available!=null?`<small>Доступно заданию ${quantity(visit.presence.available)} чел·ч</small>`:''}`,
+   // Макет v17: «Выезд · Исполнители · Сроки · Состояние»; часы по посещениям — в раскрытии строки.
+   cells:[`${open(trip,'Выезд №'+reference)}<small>${esc(vehicle)}</small>`,
+    crew.length?`<span class="related-crew">${crew.map(person=>`<span>${esc(person)}</span>`).join('')}</span>`:esc('Команда не назначена'),
+    `<span class="order-child-period">${esc(period)}</span>${slaText?`<small>SLA ${esc(slaText)}</small>`:''}`,
     `<span class="related-status${review?' is-review':''}">${esc(trip.status==='finished'&&visit?.presence?.confirmed?'Посещения подтверждены':status(trip.status))}</span>`],
    actions:report(trip,visit),
-   detail:`<dl class="related-trip-facts"><div><dt>Команда</dt><dd>${esc(crew.join(' · ')||'Не назначена')}</dd></div>
-    ${slaText?`<div><dt>SLA</dt><dd>${esc(slaText)}</dd></div>`:''}
+   detail:`<dl class="related-trip-facts"><div><dt>Часы по посещениям</dt><dd>${hours==null?'—':quantity(hours)+' чел·ч'}${visit?.presence?.confirmed&&visit.presence.available!=null?` · доступно заданию ${quantity(visit.presence.available)} чел·ч`:''}</dd></div>
     <div><dt>Журнал GPS</dt><dd>${openGPS(trip)}</dd></div></dl><div class="related-work-head"><h4>Задания выезда</h4>${open(trip,'Открыть выезд')}</div>
     ${tasks||'<p class="hint">Связанных заданий пока нет.</p>'}<div class="related-trip-circle" data-related-trip-circle="${esc(trip.id)}" hidden></div>`};
  });

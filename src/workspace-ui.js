@@ -292,9 +292,11 @@ export function presentRequestWorkspace({saved,editable,client,customer,equipmen
   if(!edit.isConnected)context.prepend(edit);
  }
  context.querySelector('.request-description').textContent=notes||'Описание не указано.';
- const rows=[['Клиент',customer||'Без клиента'],['Точка',client],['Техника',equipment||'Без привязки'],['Контакт',contact||'Не указан'],['Телефон',phone||'Не указан']];
+ // Макет v17: четыре поля в ряд — «Клиент · Техника · Контакт · Телефон»; точка обслуживания — второй строкой у клиента.
+ const point=client&&client!=='Не указана'&&client!==customer?client:'';
+ const rows=[['Клиент',customer||client||'Без клиента',point],['Техника',equipment||'Без привязки'],['Контакт',contact||'Не указан'],['Телефон',phone||'Не указан']];
  const tel=phone?String(phone).replace(/[^\d+]/g,''):'';
- context.querySelector('dl').innerHTML=rows.map(([label,value])=>`<div><dt>${label}</dt><dd>${label==='Телефон'&&tel?`<a class="link" href="tel:${escape(tel)}">${escape(value)}</a>`:escape(value)}</dd></div>`).join('');
+ context.querySelector('dl').innerHTML=rows.map(([label,value,note])=>`<div><dt>${label}</dt><dd>${label==='Телефон'&&tel?`<a class="link" href="tel:${escape(tel)}">${escape(value)}</a>`:escape(value)}${note?`<small class="request-context-note">${escape(note)}</small>`:''}</dd></div>`).join('');
  const edit=root.getElementById('requestEditContext');edit.hidden=!saved||!editable;edit.onclick=()=>editContext?editContext(edit):openEntityPanel({title:'Изменить заявку',panel:form,trigger:edit,confirmDiscard});
 }
 

@@ -6,9 +6,12 @@ html#dlight-ui[data-ui-system] .view.workflow-card :is(#jobActivitySection,#trip
 }
 html#dlight-ui[data-ui-system] .view.workflow-card .workflow-trip-details>#tripActivitySection { margin-top:24px!important; }
 @media(max-width:760px){ html#dlight-ui[data-ui-system] .view.workflow-card :is(#jobActivitySection,#tripActivitySection,#orderHistory) { padding:12px 14px!important; } }
+/* Макет v17: «Суть обращения» и «Описание задания» — карточки. */
 html#dlight-ui[data-ui-system] .view.workflow-card :is(#requestContext,#orderBrief) {
- padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;margin:0 0 4px!important;
+ padding:16px 20px!important;border:1px solid var(--line)!important;border-radius:var(--r-md,12px)!important;background:var(--panel)!important;box-shadow:none!important;margin:16px 0 0!important;
 }
+html#dlight-ui[data-ui-system] .view.workflow-card :is(#requestContext,#orderBrief) :is(h2,h3) { font:600 16px/24px var(--sans)!important;margin:0 0 8px!important; }
+html#dlight-ui[data-ui-system] .view.workflow-card .request-context-note { display:block;margin-top:2px;font-size:12px;line-height:18px;color:var(--ink-dim); }
 
 /* Current situation: one primary and at most one secondary action. */
 .workflow-overview-state>.workflow-overview-actions { display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;flex:0 1 auto;min-width:0; }
@@ -430,3 +433,7 @@ html#dlight-ui[data-ui-system] .view .journal-map-controls>button,
  .gps-journal-detail[data-journal-map-mode="map"] .journal-orphan-split>.orphan-list { display:none!important; }
  .gps-journal-detail[data-journal-map-mode="map"] .journal-orphan-split>.orphan-map { display:grid!important; }
 }
+
+/* Макет v17: комментарии GPS-записи — карточка, как на заявке, задании и выезде. */
+html#dlight-ui[data-ui-system] .view .journal-trip-detail>.journal-gps-activity { padding:16px 20px!important;border:1px solid var(--line);border-radius:var(--r-md,12px);background:var(--panel);margin-inline:var(--journal-gutter,24px); }
+@media(max-width:760px){ html#dlight-ui[data-ui-system] .view .journal-trip-detail>.journal-gps-activity { padding:12px 14px!important;margin-inline:12px; } }

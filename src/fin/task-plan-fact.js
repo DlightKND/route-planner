@@ -114,7 +114,8 @@ export function renderTaskPlanFact(model, { currency = 'грн', mode = compareM
   return head + moneyOverview(
     { revenue: model.totals.planIncome, cost: model.totals.planCost },
     { revenue: model.totals.factIncome, cost: model.totals.factCost },
-    { partial: model.partial, currency }) +
+    // Макет v17: в задании расходная сторона называется «Себестоимость».
+    { partial: model.partial, currency, expense: 'Себестоимость' }) +
     compareToolbar(mode) + summary + labor + shares + footer;
 }
 

@@ -36,7 +36,7 @@ test('design state: assignment travel and crew-aware trip selection',async({page
  await expect(trips).toBeVisible();
  const tableCard=await page.locator('#orderTrips .related-records').boundingBox(),pane=await page.locator('#orderPane-travel').boundingBox();
  expect(Math.abs(pane.width-tableCard.width-17)).toBeLessThanOrEqual(1);
- await expect(trips.getByRole('columnheader',{name:'Часы по посещениям'})).toBeAttached();
+ await expect(trips.getByRole('columnheader',{name:'Исполнители'})).toBeAttached();
  await trips.getByRole('button',{name:/Раскрыть выезд/}).click();
  await expect(trips.getByRole('heading',{name:'Задания выезда'})).toBeVisible();
  await capture(page,info,'assignment-travel',errors);await page.locator('#orderMore').click();

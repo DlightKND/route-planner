@@ -795,3 +795,15 @@ html#dlight-ui[data-ui-system] .view .journal-trip-route [data-road-split-editor
 }
 .fin-stay-decide .fin-stay-menu > summary { white-space: nowrap; }
 .fin-stay-recovery-choice { width: fit-content; max-width: 100%; }
+
+/* «Действия с треком» выглядит как вторичная кнопка с раскрытием (макет v17), а не как подпись. */
+.settlement-track-tools { margin: 12px 0 0; }
+html#dlight-ui[data-ui-system] .settlement-track-tools > summary {
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px !important;
+  border: 1px solid var(--line-strong, var(--line)) !important; border-radius: var(--r-sm, 8px);
+  background: var(--panel) !important; font-weight: 500; cursor: pointer; list-style: none;
+}
+.settlement-track-tools > summary::-webkit-details-marker { display: none; }
+.settlement-track-tools > summary::after { content: ""; width: 7px; height: 7px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(45deg) translateY(-2px); }
+.settlement-track-tools[open] > summary::after { transform: rotate(-135deg) translateY(-1px); }
+.settlement-track-tools > .settlement-issue-actions { margin-top: 8px; }

@@ -88,7 +88,7 @@ test('M7: related record tables keep search, work details and trip actions in th
  await shot(page,info,'request-task-table');
  await page.locator('#jobTabTrips').click();
  const trips=page.locator('#jobLinkedTrips').getByRole('table',{name:'Выезды',exact:true});
- await expect(trips.locator('thead th').nth(2)).toHaveText('Часы по посещениям');
+ await expect(trips.locator('thead th').nth(2)).toHaveText('Сроки');
  await expect(page.locator('#jobLinkedTrips').getByRole('searchbox',{name:'Найти выезд'})).toBeVisible();
  await trips.getByRole('button',{name:/Раскрыть выезд/}).first().click();
  const status=trips.locator('.related-task-reference .related-status').first();

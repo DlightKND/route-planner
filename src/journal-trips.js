@@ -84,6 +84,8 @@ export function createJournalTrips(ctx){
   const message=root.querySelector('.journal-trip-message');
   const actions=root.ownerDocument.createElement('section');actions.className='journal-gps-actions';
   root.querySelector('.journal-gps-activity').before(actions);
+  // Макет v17: «Данные GPS» стоят перед комментариями.
+  root.querySelector('.journal-gps-activity').before(root.querySelector('.journal-gps-data'));
   const noWorkDone=['finished','done'].includes(data.trip.status);
   if(noWorkDone&&ctx.prompt){
    const noWork=root.ownerDocument.createElement('section');noWork.className='journal-no-work';
@@ -255,7 +257,10 @@ export function createJournalTrips(ctx){
    })();
   }
   const discussion=root.querySelector('.journal-gps-activity');
-  const activity=mountEntityActivity({root:discussion,db:ctx.db(),entity:'gpsTrip',id,userId:ctx.userId,people:ctx.people});
+  // Макет v17: фильтры «Все связанные · GPS-запись · Ещё» — рядом комментарии самого выезда.
+  const gpsNumber=workbench.trip?.number!=null?String(workbench.trip.number):String(entry.recordNumber||id).slice(0,8);
+  const activity=mountEntityActivity({root:discussion,db:ctx.db(),entity:'gpsTrip',id,userId:ctx.userId,people:ctx.people,label:'GPS-запись №'+gpsNumber,
+   related:data.trip?[{entity:'trip',id,label:'Выезд №'+(data.trip.number??gpsNumber)}]:null});
   let historyLoaded=!data.history_deferred,historyLoading=false;
   async function loadHistory(){if(historyLoaded||historyLoading)return;historyLoading=true;const box=root.querySelector('.journal-history');box.innerHTML='<p role="status">Загружаем историю изменений…</p>';try{const response=await ctx.db().rpc('trip_workbench_read',{p_trip:id});if(response.error)throw response.error;if(!current())return;box.innerHTML=historyHTML({...data,history:response.data.history||[]},ctx.people());historyLoaded=true;}catch(error){if(current()){box.innerHTML='<p class="err" role="alert">Не удалось загрузить историю: '+esc(error.message)+'</p><button class="btn ghost" data-history-retry>Повторить</button>';box.querySelector('button').onclick=loadHistory;}}finally{historyLoading=false;}}
   function mountSettlement(){

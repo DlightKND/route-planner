@@ -680,6 +680,10 @@
   gap: 6px;
   align-items: center;
 }
+td.fin-row-actions:has(.fin-work-disclose) { flex-wrap: nowrap; justify-content: flex-end; }
+html#dlight-ui[data-ui-system] [data-fin-surface] .fin-work-disclose { flex: none; width: 44px !important; min-width: 44px; padding: 8px !important; }
+[data-fin-surface] .fin-work-disclose svg { display: block; transition: transform .15s; }
+[data-fin-surface] .fin-work-disclose[aria-expanded="true"] svg { transform: rotate(180deg); }
 
 [data-fin-surface] .fin-status-msg {
   font-size: 12px;
