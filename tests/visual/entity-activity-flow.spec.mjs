@@ -13,7 +13,12 @@ async function open(page,info,role){
   if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
   await expect(page.locator('.overlay.on')).toHaveCount(0);
   await page.locator('#orderTab-overview').click();
+  // Лента по умолчанию — «Все связанные»: свои комментарии плюс комментарии заявки и выездов.
+  await expect(page.locator('#orderActivity [data-activity-filter="all"]')).toHaveAttribute('aria-pressed','true');
+  await expect(page.locator('#orderActivity .activity-origin').first()).toBeVisible();
+  await page.locator('#orderActivity [data-activity-filter="self"]').click();
   await expect(page.locator('#orderActivity .entity-activity-feed .is-comment')).toHaveCount(3);
+  await expect(page.locator('#orderActivity .activity-origin')).toHaveCount(0);
   await page.evaluate(()=>document.fonts.ready);
   return failures;
 }

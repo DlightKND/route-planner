@@ -13,6 +13,7 @@ export function mountPaymentTerms({ root, db, scopeKind, scopeId, onSaved } = {}
   let model = null;
   let busy = false;
   let statusNotice = '';
+  let editing = false;
 
   const surfaceHost = () => {
     if (!root) return null;
@@ -37,7 +38,7 @@ export function mountPaymentTerms({ root, db, scopeKind, scopeId, onSaved } = {}
     root.innerHTML = `<section class="fin-card fin-terms"${attr} aria-label="Платёжные условия">
       <div class="fin-card-head">
         <div>
-          <h3 class="fin-card-title">Условия оплаты</h3>
+          <h3 class="fin-card-title">Платёжные условия</h3>
           <p class="fin-card-sub">Загружаем условия…</p>
         </div>
       </div>
@@ -50,7 +51,7 @@ export function mountPaymentTerms({ root, db, scopeKind, scopeId, onSaved } = {}
     const msg = err?.message || 'Не удалось загрузить условия оплаты.';
     root.innerHTML = `<section class="fin-card fin-terms"${attr} aria-label="Платёжные условия">
       <div class="fin-card-head">
-        <div><h3 class="fin-card-title">Условия оплаты</h3></div>
+        <div><h3 class="fin-card-title">Платёжные условия</h3></div>
       </div>
       <div class="fin-alert fin-alert-error" role="alert">
         <span>${finEsc(msg)}</span>
@@ -81,28 +82,17 @@ export function mountPaymentTerms({ root, db, scopeKind, scopeId, onSaved } = {}
       originLabel = d.origin_label || 'По умолчанию';
     }
 
-    const rateLine = d.hide_money
-      ? ''
-      : `<div class="fin-summary-item">
-          <span class="fin-summary-label">Ставка работ</span>
-          <strong class="fin-summary-value">${finEsc(finMoneyTable(d.effective_work_rate, d.currency || 'грн'))}/ч</strong>
-          ${d.special_rate != null ? '<span class="fin-tag is-manual">изменено вручную</span>' : ''}
-        </div>`;
-
-    const summaryHTML = `<dl class="fin-terms-summary">
-      <div class="fin-summary-item">
-        <span class="fin-summary-label">Режим</span>
-        <strong class="fin-summary-value">${finEsc(warrantyText(d.warranty))}</strong>
-      </div>
-      <div class="fin-summary-item">
-        <span class="fin-summary-label">Плательщик</span>
-        <strong class="fin-summary-value">${finEsc(d.payer_name || 'Не выбран')}</strong>
-      </div>
-      ${rateLine}
-    </dl>`;
+    // Макет v17: условия одной строкой — режим · плательщик · ставка · откуда взяты.
+    const source = scopeKind === 'job' ? 'Наследуются заданиями' : (overridden ? '' : (d.origin_label || ''));
+    const summaryHTML = `<div class="fin-inline-meta fin-terms-line" data-fin-terms-line>
+      <strong>${finEsc(warrantyText(d.warranty))}</strong>
+      <span>${finEsc(d.payer_name || 'Плательщик не выбран')}</span>
+      ${d.hide_money ? '' : `<strong>${finEsc(finMoneyTable(d.effective_work_rate, d.currency || 'грн'))}/чел·ч</strong>${d.special_rate != null ? '<span class="fin-tag is-manual">изменено вручную</span>' : ''}`}
+      ${source ? `<span class="fin-terms-source">${finEsc(source)}</span>` : ''}
+    </div>`;
 
     let formHTML = '';
-    if (d.editable) {
+    if (d.editable && editing) {
       const inhWarrLabel = scopeKind === 'job'
         ? 'По умолчанию (Платные)'
         : `Наследовать · ${warrantyText(inh.warranty)}`;
@@ -136,7 +126,7 @@ export function mountPaymentTerms({ root, db, scopeKind, scopeId, onSaved } = {}
         </div>
         ${d.hide_money ? '' : `<div class="fin-grid-2">
           <div class="fin-field">
-            <label for="finTermsRate-${finEsc(scopeKind)}">Спецставка за час, ${finEsc(d.currency || 'грн')}</label>
+            <label for="finTermsRate-${finEsc(scopeKind)}">Спецставка, ${finEsc(d.currency || 'грн')}/чел·ч</label>
             <input id="finTermsRate-${finEsc(scopeKind)}" type="number" step="0.01" min="0" data-fin-field="special_rate" value="${finEsc(curRate)}" placeholder="по профилю тарифа"${busy ? ' disabled' : ''}>
             <p class="fin-field-error" data-fin-error="special_rate" role="alert" hidden></p>
           </div>
@@ -148,9 +138,8 @@ export function mountPaymentTerms({ root, db, scopeKind, scopeId, onSaved } = {}
         </div>`}
         <div class="fin-alert fin-alert-error" data-fin-error-summary role="alert" hidden></div>
         <div class="fin-actions">
-          <button type="button" class="fin-btn fin-btn-secondary" data-fin-action="terms-save"${busy ? ' disabled' : ''}>Сохранить условия</button>
-          ${hasLocal ? `<button type="button" class="fin-btn fin-btn-secondary" data-fin-action="terms-reset"${busy ? ' disabled' : ''}>${finEsc(resetButtonLabel(scopeKind))}</button>` : ''}
-          <span class="fin-status-text" role="status">${finEsc(statusNotice)}</span>
+          <button type="button" class="fin-btn fin-btn-primary" data-fin-action="terms-save"${busy ? ' disabled' : ''}>Сохранить условия</button>
+          <button type="button" class="fin-btn fin-btn-ghost" data-fin-action="terms-cancel"${busy ? ' disabled' : ''}>Отмена</button>
         </div>
       </div>`;
     }
@@ -171,14 +160,16 @@ export function mountPaymentTerms({ root, db, scopeKind, scopeId, onSaved } = {}
     root.innerHTML = `<section class="fin-card fin-terms"${attr} data-fin-terms="${finEsc(scopeKind)}:${finEsc(scopeId)}" aria-label="Платёжные условия">
       <div class="fin-card-head">
         <div>
-          <h3 class="fin-card-title">Условия оплаты</h3>
-          ${d.origin_label && !overridden ? `<p class="fin-card-sub" data-fin-terms-origin>${finEsc(d.origin_label)}</p>` : ''}
+          <h3 class="fin-card-title">Платёжные условия</h3>
         </div>
         <div class="fin-card-badges">
           ${finOriginBadgeHTML({ manual: overridden, label: originLabel })}
+          ${d.editable && !editing ? `<button type="button" class="fin-btn fin-btn-secondary fin-btn-sm" data-fin-action="terms-edit"${busy ? ' disabled' : ''}>Изменить условия</button>` : ''}
+          ${d.editable && hasLocal ? `<button type="button" class="fin-btn fin-btn-ghost fin-btn-sm" data-fin-action="terms-reset"${busy ? ' disabled' : ''}>${finEsc(resetButtonLabel(scopeKind))}</button>` : ''}
         </div>
       </div>
       ${summaryHTML}
+      <p class="fin-status-text" role="status">${finEsc(statusNotice)}</p>
       ${formHTML}
       ${exceptionsHTML}
     </section>`;
@@ -189,6 +180,13 @@ export function mountPaymentTerms({ root, db, scopeKind, scopeId, onSaved } = {}
   function bindHandlers() {
     const host = surfaceHost();
     if (!host) return;
+    host.querySelector('[data-fin-action="terms-edit"]')?.addEventListener('click', () => {
+      editing = true; statusNotice = ''; render();
+      surfaceHost()?.querySelector('[data-fin-field="warranty"]')?.focus();
+    });
+    host.querySelector('[data-fin-action="terms-cancel"]')?.addEventListener('click', () => {
+      editing = false; render();
+    });
     host.querySelector('[data-fin-action="terms-save"]')?.addEventListener('click', () => {
       void save(false);
     });
@@ -254,6 +252,7 @@ export function mountPaymentTerms({ root, db, scopeKind, scopeId, onSaved } = {}
       }
       busy = false;
       model = data;
+      editing = false;
       statusNotice = resetting ? 'Наследование восстановлено' : 'Сохранено';
       render();
       onSaved?.(data);
