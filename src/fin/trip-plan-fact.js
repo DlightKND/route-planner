@@ -183,3 +183,19 @@ export function mountTripPlanFact({ root, db, tripId, tripLabel = 'выезда'
   render();
   return { load, destroy() { destroyed = true; if (root) root.innerHTML = ''; } };
 }
+
+// «План выезда» в обзоре выезда (макет v17, finTripPlanSummary): плановый приход и расход,
+// разница, километры кругов и маршрута; экономия при объединении кругов.
+export function tripPlanSummaryHTML(planView, { canReplan = false, currency = 'грн' } = {}) {
+  const num = v => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+  const circles = Array.isArray(planView?.circles) ? planView.circles.filter(c => c.state !== 'cancelled') : [];
+  const revenue = num(planView?.plan_income?.total), cost = num(planView?.plan_cost?.total);
+  const circleKm = circles.reduce((a, c) => a + (Number(c.route_km) || 0), 0), routeKm = num(planView?.route_km);
+  const whole = (v, unit) => (v == null ? '—' : Math.round(v).toLocaleString('ru-RU') + ' ' + unit);
+  const metric = (label, value) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
+  const body = circles.length
+    ? `<dl class="fin-pf-metrics">${metric('Плановый приход', whole(revenue, currency))}${metric('Плановый расход', whole(cost, currency))}${metric('Разница', whole(revenue == null || cost == null ? null : revenue - cost, currency))}${metric('Круги / маршрут', whole(circleKm, 'км') + ' / ' + whole(routeKm, 'км'))}</dl>` +
+      (routeKm && circleKm > routeKm ? `<p class="fin-pf-note fin-pf-positive">Экономия пробега при объединении: ${esc(whole(circleKm - routeKm, 'км'))}.</p>` : '')
+    : empty('Круги выезда ещё не спланированы.');
+  return card('План выезда', body, { actions: canReplan ? '<button type="button" class="fin-btn fin-btn-secondary fin-btn-sm" data-fin-trip-replan>Перепланировать</button>' : '', cls: 'fin-pf-trip-plan' });
+}

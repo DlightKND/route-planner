@@ -15,7 +15,7 @@ export function relatedTable({idPrefix,title,searchLabel,placeholder,columns,row
     <p class="hint" data-related-count role="status"></p></div>
    ${review?`<button class="chip related-review-filter" type="button" aria-pressed="false" data-related-review>На проверке
     <span>${rows.filter(row=>row.review).length}</span></button>`:filter}</header>
-  <div class="related-table-scroll"><table class="related-record-table" aria-label="${title}"><colgroup><col><col class="related-people-col"><col class="related-detail-col"><col class="related-status-col"><col class="related-commands-col"></colgroup>
+  <div class="related-table-scroll"><table class="related-record-table${columns.length>4?' is-wide':''}" aria-label="${title}"><colgroup>${columns.length>4?`<col class="related-name-col">${columns.slice(1,-1).map(()=>'<col class="related-metric-col">').join('')}<col class="related-status-col">`:'<col><col class="related-people-col"><col class="related-detail-col"><col class="related-status-col">'}<col class="related-commands-col"></colgroup>
    <thead><tr>${columns.map(column=>`<th scope="col" title="${column}">${column}</th>`).join('')}<th scope="col"><span class="sr-only">Действия и раскрытие</span></th></tr></thead>
    <tbody>${rows.map(row=>{
     const key=idPrefix+'-'+row.id;
@@ -23,9 +23,9 @@ export function relatedTable({idPrefix,title,searchLabel,placeholder,columns,row
      <th scope="row">${row.cells[0]}</th>${row.cells.slice(1).map((cell,i)=>`<td data-label="${columns[i+1]}">${cell}</td>`).join('')}
      <td class="related-row-actions"><div>${row.actions?`<div class="related-action-buttons">${row.actions}</div>`:''}<button type="button" class="btn ghost related-disclose" aria-expanded="false"
       aria-controls="${esc(key)}" aria-label="Раскрыть ${esc(row.label)}" data-related-toggle="${esc(row.label)}">${journalIcon('chevron')}</button></div></td></tr>
-    <tr class="related-detail" id="${esc(key)}" hidden><td colspan="5">${row.detail}</td></tr>`;
+    <tr class="related-detail" id="${esc(key)}" hidden><td colspan="${columns.length+1}">${row.detail}</td></tr>`;
    }).join('')}</tbody><tfoot><tr><th scope="row" data-related-total>Итого</th><td></td>
-    <td>${totalHours?'<span data-related-hours></span>':''}</td><td></td><td></td></tr></tfoot>
+    <td>${totalHours?'<span data-related-hours></span>':''}</td>${'<td></td>'.repeat(Math.max(2,columns.length-1))}</tr></tfoot>
   </table></div><p class="hint related-empty" data-related-empty hidden>${rows.length?'Ничего не найдено. Измените поиск.':empty}</p></section>`;
 }
 
@@ -134,6 +134,6 @@ export function relatedTripRows(trips,{people,status,visits,linkedTasks,open,ope
    detail:`<dl class="related-trip-facts"><div><dt>Команда</dt><dd>${esc(crew.join(' · ')||'Не назначена')}</dd></div>
     ${slaText?`<div><dt>SLA</dt><dd>${esc(slaText)}</dd></div>`:''}
     <div><dt>Журнал GPS</dt><dd>${openGPS(trip)}</dd></div></dl><div class="related-work-head"><h4>Задания выезда</h4>${open(trip,'Открыть выезд')}</div>
-    ${tasks||'<p class="hint">Связанных заданий пока нет.</p>'}`};
+    ${tasks||'<p class="hint">Связанных заданий пока нет.</p>'}<div class="related-trip-circle" data-related-trip-circle="${esc(trip.id)}" hidden></div>`};
  });
 }

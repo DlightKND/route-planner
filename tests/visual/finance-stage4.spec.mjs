@@ -38,11 +38,10 @@ test('Demo Task #202 estimate displays golden numbers, handles crew/norm/materia
   await expect(host).toContainText('Иван Коваленко');
   await expect(host.locator('[data-fin-metric="man-hours"]')).toContainText('15');
   await expect(host.locator('[data-fin-metric="man-hours"]')).toContainText('чел·ч');
-  await expect(host.locator('[data-fin-metric="work-revenue"]')).toContainText(/7[\s\u00a0]800/);
-  await expect(host).toContainText(/5[\s\u00a0]250/);
+  // Макет v17: сводка сметы одной строкой — без плитки «Плановый приход работ».
+  await expect(host.locator('[data-fin-metric="work-revenue"]')).toHaveCount(0);
   await expect(host.locator('[data-fin-metric="materials"]')).toContainText('2 поз.');
   await expect(host.locator('[data-fin-metric="materials"]')).toContainText(/3[\s\u00a0]200/);
-  await expect(host).toContainText(/2[\s\u00a0]080/);
 
   // Expand seal work -> remove second engineer -> understaffed -> raise norm -> reset norm -> restore crew
   await host.locator('[data-fin-work-toggle="w-202-seal"]').click();
