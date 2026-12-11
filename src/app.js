@@ -79,8 +79,8 @@ import { mountFinancePlaceholder } from './fin/placeholder.js';
 import { createCircleRouter, parseCircleOrsGeojson } from './fin/circle-router.js';
 import { mountTripPlan } from './fin/trip-plan.js';
 import { openTripAcceptance } from './fin/trip-accept.js';
-import { mountTripPlanFact } from './fin/trip-plan-fact.js';
-import { mountRequestPlanFact } from './fin/request-plan-fact.js';
+import { mountTripPlanFact, tripPlanSummaryHTML } from './fin/trip-plan-fact.js';
+import { mountRequestPlanFact, requestTotalsHTML } from './fin/request-plan-fact.js';
 import { applySituation, clearSituation, requestSituation, tripSituation } from './fin/situation.js';
 import { mountPaymentTerms } from './fin/payment-terms.js';
 import { fetchTaskSummaries } from './fin/task-estimate.js';
@@ -4192,10 +4192,10 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   }
   $('jobScopedFinance')?.remove();
   jobFinance=null;
-  clearSituation(document.querySelector('.view-job'));jobSituationView=null;jobPanelReady=null;
+  clearSituation(document.querySelector('.view-job'));jobSituationView=null;jobPanelReady=null;$('jobRequestTotals')?.remove();
   if(id&&role!=='engineer'&&$('jobEstimatePane')){
     const host=document.createElement('section');host.id='jobScopedFinance';host.className='fin-pf';host.setAttribute('data-fin-request-plan-fact','');host.setAttribute('data-fin-surface','');$('jobEstimatePane').prepend(host);
-    const totals=mountRequestPlanFact({root:host,db:sb,jobId:id,currency:appSettings.currency||'грн',onOpenTask:taskId=>serviceOrders.open(taskId,null),onOpenTrip:tripId=>openTrip(tripId),onLoaded:view=>{jobSituationView={id,view};applyJobSituation(id);}});
+    const totals=mountRequestPlanFact({root:host,db:sb,jobId:id,currency:appSettings.currency||'грн',onOpenTask:taskId=>serviceOrders.open(taskId,null),onOpenTrip:tripId=>openTrip(tripId),onLoaded:view=>{jobSituationView={id,view};applyJobSituation(id);paintJobTotals(id,view);}});
     jobFinance={load:()=>totals.load(),destroy:()=>{totals.destroy();host.remove();}};
     void jobFinance.load();
   }else if(id&&$('jobEstimatePane')){
@@ -4248,6 +4248,13 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
 // «Текущая ситуация» заявки у диспетчера — по финансовой стадии. Применяется,
 // когда готовы и старая панель заявки, и план/факт (что бы ни пришло последним).
 let jobSituationView=null,jobPanelReady=null;
+// Карточка «Итоги по заданиям» в обзоре заявки — сразу после «Текущей ситуации».
+function paintJobTotals(id,view){
+  if(role!=='admin'||jobEditId!==id)return;
+  let host=$('jobRequestTotals');
+  if(!host){host=document.createElement('div');host.id='jobRequestTotals';host.className='fin-pf';host.setAttribute('data-fin-surface','');$('jobOverviewState')?.after(host);}
+  host.innerHTML=requestTotalsHTML(view);
+}
 function applyJobSituation(id){
   if(role!=='admin'||jobEditId!==id||jobPanelReady!==id||jobSituationView?.id!==id)return;
   const situation=requestSituation({status:$('jbStatus')?.value,planFact:jobSituationView.view?.plan_fact});
@@ -5115,6 +5122,20 @@ function applyTripSituation(t){
    setTripPane(tab||'economy');
   }});
 }
+// «План выезда» в обзоре выезда: итоги плана кругов и «Перепланировать» (ведёт к плану кругов).
+let tripCirclesView=null;
+async function paintTripPlanSummary(id,t,planner){
+  $('tripPlanSummary')?.remove();
+  if(role!=='admin'||!id)return;
+  const {data,error}=await sb.rpc('fin_trip_view',{p_trip_id:id});
+  if(error||tripEditId!==id)return;
+  tripCirclesView={id,circles:Array.isArray(data?.circles)?data.circles:[]};renderTripLinkedOrders();
+  const host=document.createElement('div');host.id='tripPlanSummary';host.className='fin-pf';host.setAttribute('data-fin-surface','');
+  const canReplan=!!data?.can_replan;
+  host.innerHTML=tripPlanSummaryHTML(data,{canReplan,currency:appSettings.currency||'грн'});
+  $('tripOverviewState')?.after(host);
+  host.querySelector('[data-fin-trip-replan]')?.addEventListener('click',()=>{setTripPane('economy');if(planner){planner.open=true;planner.scrollIntoView?.({block:'start'});}});
+}
 async function openPresenceLocation(stayId){if(tripWorkbench?.trip?.id)return openJournalTrip(tripWorkbench.trip.id,{stopId:stayId,pane:'route'});}
 async function openJournalTrip(tid,options={}){
  if(!await leaveTripEditor()||!await leaveJobEditor())return;
@@ -5448,6 +5469,8 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
   $('tpTaskPicker').hidden=ro;
   const includeIds=[...new Set([...(includeOrderIds||[]),...(includeOrderId?[includeOrderId]:[])])];
   $('tpTaskPicker').open=!id||newPlan||!!includeIds.length;
+  // Макет v17: у сохранённого выезда привязка заданий — в меню ⋯ («Привязать задание»), отдельной карточки нет.
+  if(id&&!newPlan&&!includeIds.length)$('tpTaskPicker').hidden=true;
   $('tpSave').hidden=ro;
   $('tpChangeReasonGroup').hidden=ro||!id||tripNewPlanId===id;
   configureTripPlanStatus($('tpStatus'),t,!ro);
@@ -5486,6 +5509,7 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
     tpFinHost.setAttribute('data-fin-surface','');
     tpPlanner.append(tpFinHost);
     tpPfHost.after(tpPlanner);
+    void paintTripPlanSummary(id,t,tpPlanner);
     tripFact=mountTripPlanFact({root:tpPfHost,db:sb,tripId:id,tripLabel:'выезда №'+(t?.number??''),currency:appSettings.currency||'грн',
       onOpenGps:()=>openJournalTrip(id),
       onOpenTask:async taskId=>{ if(await leaveTripEditor()) await serviceOrders.open(taskId,null); }});
@@ -5609,7 +5633,7 @@ function renderTripLinkedOrders(){
   const request=tripJobsAll.find(job=>job.id===tripResultRequest);
   const requestLabel=tripResultRequest?(request?.clients?.name?'Заявка · '+request.clients.name:'Заявка'):'';
   const orders=tripOrdersAll.filter(order=>curTripOrders.has(order.id)&&(!tripResultRequest||order.job_id===tripResultRequest));
-  serviceOrders.renderTaskTable(box,orders,tripResultRequest||'',tripEditId,requestLabel);
+  serviceOrders.renderTaskTable(box,orders,tripResultRequest||'',tripEditId,requestLabel,{circles:tripCirclesView?.id===tripEditId?tripCirclesView.circles:null});
   const clear=box.querySelector('[data-related-clear-request]');
   if(clear)clear.onclick=()=>{tripResultRequest=null;renderTripLinkedOrders();box.querySelector('[data-related-search]').focus();};
 }

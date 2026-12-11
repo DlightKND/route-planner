@@ -1,4 +1,5 @@
 import {mountTaskPlanFact} from './fin/task-plan-fact.js';
+import {finWindow} from './fin/format.js';
 import {applySituation,taskSituation} from './fin/situation.js';
 import {mountPaymentTerms} from './fin/payment-terms.js';
 import {fetchTaskSummaries,mountTaskEstimate} from './fin/task-estimate.js';
@@ -72,24 +73,52 @@ export function createServiceOrders(ctx){
  function wireChildren(root){root.querySelectorAll('[data-order-open]').forEach(b=>b.onclick=e=>{e.stopPropagation();open(b.dataset.orderOpen,b.dataset.orderOrigin);});root.querySelectorAll('[data-order-new]').forEach(b=>b.onclick=e=>{e.stopPropagation();open(null,b.dataset.orderNew);});root.querySelectorAll('[data-order-scope]').forEach(b=>b.onclick=e=>{e.stopPropagation();scope=b.dataset.orderScope;ctx.showBoard();});root.querySelectorAll('.order-children').forEach(d=>d.addEventListener('dragstart',e=>{e.preventDefault();e.stopPropagation();}));}
  async function attachJobs(root){try{await load();root.querySelectorAll('.kcard[data-kid]').forEach(card=>{card.querySelector('.order-children')?.remove();card.insertAdjacentHTML('beforeend',childHtml(card.dataset.kid));});wireChildren(root);}catch(e){ctx.notify('Не удалось загрузить задания: '+e.message,'err');}}
  const taskButton=(task,origin,label=task.title,action='data-order-open')=>`<button type="button" class="btn ghost related-record-link" ${action}="${esc(task.id)}" data-order-origin="${esc(origin)}">${esc(label)}</button>`;
- function taskTable(tasks,origin,trip,requestLabel){
+ function taskTable(tasks,origin,trip,requestLabel,{circles=null}={}){
   const actions=trip?'':(manager()? `<button class="btn amber" type="button" data-order-new="${esc(origin)}">Создать задание</button>`:'')+
     `<button type="button" data-order-scope="${esc(origin)}" hidden>Канбан заданий заявки</button>`;
-  return relatedTable({idPrefix:trip?'trip-linked-task':'request-linked-task',title:trip?'Задания выезда':'Задания',searchLabel:'Найти задание',placeholder:'Номер, название или исполнитель',
-   columns:['Задание','Исполнители','Сроки','Состояние'],actions,empty:'Заданий пока нет.',
+  return relatedTable({idPrefix:trip?'trip-linked-task':'request-linked-task',title:trip?(circles?'Задания и круги':'Задания выезда'):'Задания',searchLabel:'Найти задание',placeholder:'Номер, название или исполнитель',
+   // В выезде с планом кругов — «Задания и круги» (макет v17): км к выставлению, дни и ночи, доли.
+   columns:trip&&circles?['Задание / круг','Исполнители','Км к выставлению','Дни и ночи','Доли','Состояние']:['Задание','Исполнители','Сроки','Состояние'],actions,empty:'Заданий пока нет.',
    filter:requestLabel?`<button type="button" class="chip related-review-filter" data-related-clear-request aria-label="Снять фильтр по заявке">${esc(requestLabel)} ×</button>`:'',rows:tasks.map(task=>{
     const summary=task.fin_summary||{works:[],materials:[]},crew=(task.engineer_ids||[]).map(name);
     const works=summary.works_count??(summary.works?.length||0);
     return {id:task.id,label:'задание №'+task.number,search:[task.number,task.title,...crew].join(' '),works,
      cells:[`${taskButton(task,origin)}${ctx.reviewBadge?.('task',task.id)||''}<small>№${esc(task.number)} · работ ${works}</small>`,
-      crew.length?`<span class="related-crew">${crew.map(person=>`<span>${esc(person)}</span>`).join('')}</span>`:esc('Команда не назначена'),`<span class="order-child-period">${esc(planningPeriod(task.date_from,task.date_to))}</span>${task.jobs?.due_date?`<small>SLA ${esc(planningDate(task.jobs.due_date))}</small>`:''}`,
+      crew.length?`<span class="related-crew">${crew.map(person=>`<span>${esc(person)}</span>`).join('')}</span>`:esc('Команда не назначена'),...(trip&&circles?circleCells(circles.find(c=>c.task_id===task.id&&c.state!=='cancelled')):[`<span class="order-child-period">${esc(planningPeriod(task.date_from,task.date_to))}</span>${task.jobs?.due_date?`<small>SLA ${esc(planningDate(task.jobs.due_date))}</small>`:''}`]),
       `<span class="related-status">${esc(ORDER_STATUS[task.status]||task.status)}</span>${historicalClosedDraft(task)?`<small aria-label="${esc(historicalClosedNote)}">${esc(historicalClosedNote)}</small>`:''}`],
-     actions:task.status==='completed'?`<button type="button" class="btn" data-related-order-view="${esc(task.id)}">Посмотреть результат</button>`:'',
+     actions:relatedTaskAction(task,trip),
      detail:`<div data-related-work-details="${esc(task.id)}">${relatedWorkPreview(summary,{catalog:workCatalog,tripScoped:!!trip,open:taskButton(task,origin,'Открыть работы','data-related-order-works')})}</div>`};
    })});
  }
- function renderTaskTable(root,tasks,origin='',trip=null,requestLabel=''){
-  root.innerHTML=taskTable(tasks,origin,trip,requestLabel);
+ // Действие строки задания по стадии (макет v17, finRelatedAction): в выезде — «Открыть задание»;
+ // иначе «К приёмке работ» после принятого выезда, «Посмотреть результат» у закрытого, «Открыть работы».
+ function fillTripCircles(root,circles,{hideMoney=false,currency='грн'}={}){
+  const slots=[...(root?.querySelectorAll('[data-related-trip-circle]')||[])];if(!slots.length)return false;
+  const money=v=>v==null?'—':Number(v).toLocaleString('ru-RU',{maximumFractionDigits:0})+' '+currency;
+  for(const slot of slots){
+   const c=circles.find(x=>String(x.trip_id)===slot.dataset.relatedTripCircle&&x.state!=='cancelled');
+   slot.hidden=!c;if(!c){slot.innerHTML='';continue;}
+   slot.innerHTML=`<h4>Круг задания</h4><dl class="related-trip-facts"><div><dt>Окно</dt><dd>${esc(finWindow(c.departure_local,c.return_local))}</dd></div><div><dt>Км к выставлению</dt><dd>${esc(c.route_km==null?'—':Number(c.route_km).toLocaleString('ru-RU',{maximumFractionDigits:1})+' км')}</dd></div><div><dt>Дни и ночи</dt><dd>${esc((c.days??'—')+' / '+(c.nights??'—'))}</dd></div><div><dt>Доли</dt><dd>${esc(Math.round(Number(c.share_km_pct)||0)+'% км · '+Math.round(Number(c.share_duration_pct)||0)+'% длит.')}</dd></div>${hideMoney?'':`<div><dt>Приход · себестоимость</dt><dd>${esc(money(c.income?.total)+' · '+money(c.plan_cost_split?.total))}</dd></div>`}</dl>`;
+  }
+  return true;
+ }
+ function circleCells(c){
+  if(!c)return ['—','—','<small>Круг не спланирован</small>'];
+  const km=c.route_km==null?'—':Number(c.route_km).toLocaleString('ru-RU',{maximumFractionDigits:1})+' км';
+  return [esc(km)+`<small>${esc(finWindow(c.departure_local,c.return_local))}</small>`,esc(`${c.days??'—'} дн. · ${c.nights??'—'} ноч.`),
+   `${esc(Math.round(Number(c.share_km_pct)||0)+'% по пробегу')}<small>${esc(Math.round(Number(c.share_duration_pct)||0)+'% по длительности')}</small>`];
+ }
+ function relatedTaskAction(task,trip){
+  const id=esc(task.id);
+  if(trip)return `<button type="button" class="btn" data-related-order-open="${id}">Открыть задание</button>`;
+  if(task.status==='completed')return `<button type="button" class="btn" data-related-order-view="${id}">Посмотреть результат</button>`;
+  if(task.status==='cancelled')return '';
+  const accepted=(task.trip_service_orders||[]).map(x=>x.trips).some(t=>t&&!t.deleted_at&&t.status==='done');
+  if(accepted&&!['draft','paused'].includes(task.status))return `<button type="button" class="btn" data-related-order-fact="${id}">${manager(task)?'К приёмке работ':'Отчитаться о работах'}</button>`;
+  return `<button type="button" class="btn" data-related-order-scope="${id}">Открыть работы</button>`;
+ }
+ function renderTaskTable(root,tasks,origin='',trip=null,requestLabel='',options={}){
+  root.innerHTML=taskTable(tasks,origin,trip,requestLabel,options);
   wireRelatedTable(root,`${ctx.userId()}:${trip||origin}`);wireChildren(root);
   const bindWorks=node=>node.querySelector('[data-related-order-works]').onclick=()=>{
    const id=node.dataset.relatedWorkDetails;
@@ -97,6 +126,9 @@ export function createServiceOrders(ctx){
   };
   root.querySelectorAll('[data-related-work-details]').forEach(bindWorks);
   root.querySelectorAll('[data-related-order-view]').forEach(button=>button.onclick=()=>open(button.dataset.relatedOrderView,origin,{pane:'plan-fact',trip}));
+  root.querySelectorAll('[data-related-order-open]').forEach(button=>button.onclick=()=>open(button.dataset.relatedOrderOpen,origin,{pane:'overview',trip}));
+  root.querySelectorAll('[data-related-order-scope]').forEach(button=>button.onclick=()=>open(button.dataset.relatedOrderScope,origin,{pane:'scope',trip}));
+  root.querySelectorAll('[data-related-order-fact]').forEach(button=>button.onclick=async()=>{if(await open(button.dataset.relatedOrderFact,origin,{pane:'scope',trip})!==false)taskEstimate?.setMode('actual');});
   const loadDetails=control=>{
    const detail=control.closest('tr').nextElementSibling.querySelector('[data-related-work-details]');
    const task=tasks.find(row=>row.id===detail?.dataset.relatedWorkDetails);
@@ -134,8 +166,8 @@ export function createServiceOrders(ctx){
     const pending=['done','finished'].includes(trip.status)?linkedTasks.filter(task=>reportAllowed(task)&&!accepted(task)):[];
     const canReport=pending.length>0;
     const canView=linkedTasks.some(accepted);
-    if(!canReport&&!canView)return '';
-    return `<button class="btn" type="button" data-related-trip-result="${esc(trip.id)}"${canReport&&pending.length===1?` data-related-report-order="${esc(pending[0].id)}"`:''}${canReport?'':' data-related-view-result'}>${canReport?'Отчитаться о работах':'Посмотреть результат'}</button>`;
+    if(!canReport&&!canView)return trip.status==='cancelled'?'':`<button class="btn" type="button" data-order-trip="${esc(trip.id)}" data-related-trip-plan>Открыть план выезда</button>`;
+    return `<button class="btn" type="button" data-related-trip-result="${esc(trip.id)}"${canReport&&pending.length===1?` data-related-report-order="${esc(pending[0].id)}"`:''}${canReport?'':' data-related-view-result'}>${canReport?(manager()?'К приёмке работ':'Отчитаться о работах'):'Посмотреть результат'}</button>`;
    }});
   return relatedTable({idPrefix:order?'task-linked-trip':'request-linked-trip',title:'Выезды',searchLabel:'Найти выезд',placeholder:'Номер, техника или инженер',
    columns:['Выезд','Техника / команда','Часы по посещениям','Состояние'],rows,actions,review:true,totalHours:true,
@@ -330,7 +362,9 @@ export function createServiceOrders(ctx){
     taskCircles?.destroy();
     taskCircles=null;
     const circlesHost=$('orderTaskCirclesHost');
-    if(circlesHost){
+    // Макет v17: круг задания показывается внутри строки выезда, отдельной карточки «Круги в выездах» нет.
+    if(fillTripCircles($('orderTravel'),Array.isArray(view.circles)?view.circles:[],{hideMoney:!!view.hide_money,currency:view.currency||'грн'})&&circlesHost)circlesHost.hidden=true;
+    else if(circlesHost){
      taskCircles=renderTaskCirclesReadOnly({
       root:circlesHost,
       circles:Array.isArray(view.circles)?view.circles:[],

@@ -1,6 +1,6 @@
 import {
   esc, stat, compareMode, setCompareMode, moneyOverview, compareToolbar, statSummary, statTable,
-  detail, card, compactTable, compactPair, note, empty, badge
+  detail, card, compactTable, compactPair, note, empty, badge, wholeValue, tableValue
 } from './plan-fact-ui.js';
 import { parseFinError } from './errors.js';
 
@@ -144,4 +144,21 @@ export function mountRequestPlanFact({ root, db, jobId, currency = 'грн', onO
 
   render();
   return { load, destroy() { destroyed = true; if (root) root.innerHTML = ''; } };
+}
+
+// «Итоги по заданиям» в обзоре заявки (макет v17, finRequestTotals): только закрытые
+// задания — их результат зафиксирован; пока ни одно не закрыто, итоги не показываются.
+export function requestTotalsHTML(view) {
+  const tasks = Array.isArray(view?.plan_fact?.tasks) ? view.plan_fact.tasks : [];
+  const closed = tasks.filter(t => t.closed);
+  const tally = `<span class="fin-pf-tally">Закрыто ${closed.length} из ${tasks.length}</span>`;
+  if (!closed.length) return card('Итоги по заданиям', empty('Итоги появятся после закрытия первого задания.'), { actions: tally, cls: 'fin-pf-request-totals' });
+  const known = closed.filter(t => t.fact);
+  const sum = key => known.reduce((acc, t) => acc + (Number(t.fact?.[key]) || 0), 0);
+  const withHours = known.filter(t => t.fact?.man_hours != null);
+  const revenue = known.length ? sum('income') : null, cost = known.length ? sum('cost') : null;
+  const metric = (label, value) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
+  const body = `<dl class="fin-pf-metrics">${metric('Приход', wholeValue(revenue, 'грн'))}${metric('Расход', wholeValue(cost, 'грн'))}${metric('Результат', wholeValue(revenue == null ? null : revenue - cost, 'грн'))}${metric('Фактические трудозатраты', tableValue(withHours.length ? withHours.reduce((a, t) => a + Number(t.fact.man_hours), 0) : null, 'чел·ч'))}</dl>`;
+  const missing = closed.length - known.length;
+  return card('Итоги по заданиям', body + (missing ? empty(`Нет факта по ${missing} из закрытых заданий.`) : ''), { actions: tally, cls: 'fin-pf-request-totals' });
 }

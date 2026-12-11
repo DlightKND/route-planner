@@ -531,26 +531,11 @@ export function mountTaskEstimate({
         </div>`
       : '';
 
-    const summaryStrip = `<dl class="fin-estimate-totals">
-      <div class="fin-summary-item">
-        <span class="fin-summary-label">Длительность задания</span>
-        <strong class="fin-summary-value" data-fin-metric="duration">${finEsc(finHours(chain.hours ?? totals.duration_hours ?? 0, 'н/ч'))}</strong>
-        ${chain.person_name ? `<small class="fin-card-sub">${finEsc(chain.person_name)}</small>` : ''}
-      </div>
-      <div class="fin-summary-item">
-        <span class="fin-summary-label">Плановый объём</span>
-        <strong class="fin-summary-value" data-fin-metric="man-hours">${finEsc(finHours(totals.plan_man_hours ?? 0, 'чел·ч'))}</strong>
-      </div>
-      <div class="fin-summary-item">
-        <span class="fin-summary-label">Материалы</span>
-        <strong class="fin-summary-value" data-fin-metric="materials">${finEsc(String(totals.materials_count ?? 0))} поз.${hideMoney ? '' : ` · продажа ${finEsc(finMoneySummary(totals.materials_plan_sale ?? 0, currency))}`}</strong>
-        ${hideMoney ? '' : `<small class="fin-card-sub">себест. ${finEsc(finMoneySummary(totals.materials_plan_cost ?? 0, currency))}</small>`}
-      </div>
-      ${hideMoney ? '' : `<div class="fin-summary-item">
-        <span class="fin-summary-label">Плановый приход работ</span>
-        <strong class="fin-summary-value" data-fin-metric="work-revenue">${finEsc(finMoneySummary(totals.plan_work_revenue ?? 0, currency))}</strong>
-        <small class="fin-card-sub">себест. ${finEsc(finMoneySummary(totals.plan_work_cost ?? 0, currency))}</small>
-      </div>`}
+    // Макет v17: одна строка «Длительность · Плановый объём · Материалы».
+    const summaryStrip = `<dl class="fin-estimate-totals fin-estimate-line">
+      <div><dt>Длительность задания</dt><dd data-fin-metric="duration">${finEsc(finHours(chain.hours ?? totals.duration_hours ?? 0, 'н/ч'))}</dd></div>
+      <div><dt>Плановый объём</dt><dd data-fin-metric="man-hours">${finEsc(finHours(totals.plan_man_hours ?? 0, 'чел·ч'))}</dd></div>
+      <div><dt>Материалы</dt><dd data-fin-metric="materials">${finEsc(String(totals.materials_count ?? 0))} поз.${hideMoney ? '' : ` · ${finEsc(finMoneySummary(totals.materials_plan_sale ?? 0, currency))}`}</dd></div>
     </dl>`;
 
     const searchBox = works.length
@@ -617,7 +602,10 @@ export function mountTaskEstimate({
       ${renderAddPanel()}
       ${searchBox}
       ${tableHtml}
-    </section>`;
+    </section>
+    ${works.length && !['completed', 'cancelled', 'paused'].includes(d.task?.status)
+      ? '<footer class="fin-works-footer" data-fin-works-footer><button type="button" class="fin-btn fin-btn-primary" data-fin-works-fact>К приёмке факта <span aria-hidden="true">→</span></button></footer>'
+      : ''}`;
 
     wireHandlers(termProfiles);
   }
@@ -634,6 +622,13 @@ export function mountTaskEstimate({
         if (mode !== 'actual') { factModule?.destroy(); factModule = null; }
         render();
       });
+    });
+
+    // Закреплённая кнопка под сметой (макет v17): переход к приёмке факта.
+    root.querySelector('[data-fin-works-fact]')?.addEventListener('click', () => {
+      mode = 'actual';
+      render();
+      root.scrollIntoView?.({ block: 'start' });
     });
 
     root.querySelector('[data-fin-search]')?.addEventListener('input', e => {

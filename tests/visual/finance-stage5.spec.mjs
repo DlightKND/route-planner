@@ -94,11 +94,15 @@ test('Trip #58 golden circles lifecycle: draft KPIs, confirm vehicle, launch, ad
   await host.locator('[data-fin-circle-row="circle-58-202"] [data-fin-action="open-task"]').click();
   await expect(page.locator('#orderEditor')).toBeVisible();
   await page.locator('#orderTab-travel').click();
-  const taskCircles = page.locator('#orderTaskCirclesHost[data-fin-surface]');
+  // Макет v17: круг задания — внутри строки выезда, карточки «Круги в выездах» нет.
+  await expect(page.locator('#orderTaskCirclesHost')).toBeHidden();
+  const tripRow = page.locator('#orderTravel tr', { hasText: '16.11.2026' }).first();
+  await tripRow.locator('[data-related-toggle]').click();
+  const taskCircles = page.locator(`#orderTravel [data-related-trip-circle="${fixtureIDs.trip58}"]`);
   await expect(taskCircles).toBeVisible();
-  await expect(taskCircles).toContainText('Выезд №58');
+  await expect(taskCircles).toContainText('Круг задания');
   await expect(taskCircles).toContainText(/7[\s\u00a0]200/);
-  await expect(taskCircles).toContainText(/77[.,]17/);
+  await expect(taskCircles).toContainText('77%');
 
   await assertClean(page, errors);
 });
@@ -125,9 +129,11 @@ test('engineer views Trip #58 circles and Task #202 travel circles read-only wit
   await host.locator('[data-fin-circle-row="circle-58-202"] [data-fin-action="open-task"]').click();
   await expect(page.locator('#orderEditor')).toBeVisible();
   await page.locator('#orderTab-travel').click();
-  const taskCircles = page.locator('#orderTaskCirclesHost[data-fin-surface]');
+  const tripRow = page.locator('#orderTravel tr', { hasText: '16.11.2026' }).first();
+  await tripRow.locator('[data-related-toggle]').click();
+  const taskCircles = page.locator(`#orderTravel [data-related-trip-circle="${fixtureIDs.trip58}"]`);
   await expect(taskCircles).toBeVisible();
-  await expect(taskCircles).toContainText(/77[.,]17/);
+  await expect(taskCircles).toContainText('77%');
   await expect(taskCircles).not.toContainText('грн');
 
   await assertClean(page, errors);
