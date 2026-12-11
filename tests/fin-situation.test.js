@@ -23,6 +23,16 @@ describe('finance situation',()=>{
     expect(taskSituation({status:'draft',trips:[],economics:econ(0,2)}).title).toBe('Проверьте смету задания');
     expect(taskSituation({status:'completed'}).action.tab).toBe('plan-fact');
   });
+  it('engineer sees money-free stages',()=>{
+    expect(taskSituation({role:'engineer',status:'assigned',trips:[{id:'r1',number:58,status:'in_progress'}]}).title).toBe('Дождитесь возвращения выезда');
+    expect(taskSituation({role:'engineer',status:'in_progress',trips:[{id:'r1',number:58,status:'finished'}]})).toMatchObject({title:'Сверьте стоянки выезда №58',action:{key:'gps',value:'r1'}});
+    expect(taskSituation({role:'engineer',status:'in_progress',trips:[{id:'r1',status:'done'}]})).toMatchObject({title:'Отметьте выполненные работы',action:{label:'Отчитаться о работах',key:'fact'}});
+    expect(taskSituation({role:'engineer',status:'review'}).title).toBe('Работы переданы диспетчеру');
+    expect(taskSituation({role:'engineer',status:'completed'}).title).toBe('Работы приняты');
+    expect(JSON.stringify(taskSituation({role:'engineer',status:'in_progress',trips:[{id:'r1',status:'done'}]}))).not.toMatch(/грн|приход|расход/i);
+    expect(tripSituation({role:'engineer',status:'done',openTasks:[{id:'t1'}]})).toMatchObject({action:{label:'Отчитаться о работах',value:'t1'}});
+    expect(tripSituation({role:'engineer',status:'planned'}).native).toBe(true);
+  });
   it('trip keeps native start/finish and leads to the fact',()=>{
     expect(tripSituation({status:'planned'}).native).toBe(true);
     expect(tripSituation({status:'finished',number:58}).title).toBe('Сверьте стоянки выезда №58');

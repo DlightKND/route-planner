@@ -30,8 +30,22 @@ export function requestSituation({ status, planFact } = {}) {
   return { stage: 'work', title: 'Посмотрите этапы выполнения заявки', hint: 'Текущие работы и итоги доступны по заданиям заявки.', action: { label: 'Открыть задания', key: 'tab', tab: 'tasks' } };
 }
 
+// Инженер: те же стадии без денег — дождаться выезда → сверить стоянки → отметить работы → передать.
+function engineerTaskSituation({ status, trips = [] }) {
+  if (status === 'completed') return { stage: 'closed', title: 'Работы приняты', hint: 'Диспетчер закрыл задание, результат зафиксирован.', action: { label: 'Открыть работы', key: 'estimate', tab: 'scope' } };
+  if (status === 'cancelled' || status === 'paused') return { stage: 'hold', title: status === 'paused' ? 'Задание на паузе' : 'Задание отменено', hint: status === 'paused' ? 'Работы приостановлены диспетчером.' : 'Работы по заданию не нужны.' };
+  if (status === 'review') return { stage: 'handed', title: 'Работы переданы диспетчеру', hint: 'Диспетчер проверит факт и закроет задание.', action: { label: 'Открыть работы', key: 'fact', tab: 'scope' } };
+  const live = trips.filter(t => t && t.status !== 'cancelled');
+  const review = live.find(t => t.status === 'finished');
+  if (review) return { stage: 'gps', title: `Сверьте стоянки выезда${review.number != null ? ' №' + review.number : ''}`, hint: 'Подтвердите стоянки — часы перейдут в задание.', action: { label: 'Сверить данные GPS', key: 'gps', value: review.id } };
+  if (live.some(t => t.status === 'done')) return { stage: 'fact', title: 'Отметьте выполненные работы', hint: 'Выезд принят — отметьте, что сделано по каждой работе.', action: { label: 'Отчитаться о работах', key: 'fact', tab: 'scope' } };
+  if (live.some(t => OPEN_TRIP.includes(t.status))) return { stage: 'wait', title: 'Дождитесь возвращения выезда', hint: 'Часы появятся после сверки стоянок.', action: { label: 'Открыть работы', key: 'estimate', tab: 'scope' } };
+  return { stage: 'plan', title: 'Посмотрите состав работ', hint: 'Работы и материалы задания — во вкладке «Работы».', action: { label: 'Открыть работы', key: 'estimate', tab: 'scope' } };
+}
+
 // trips: [{id, number, status}] — выезды задания; economics: ответ fin_task_economics_view.
-export function taskSituation({ status, trips = [], economics = null } = {}) {
+export function taskSituation({ status, trips = [], economics = null, role = null } = {}) {
+  if (role === 'engineer') return engineerTaskSituation({ status, trips });
   if (status === 'completed') return { stage: 'closed', title: 'Посмотрите принятый результат', hint: 'Принятые часы, материалы и расходы доступны в план/факте.', action: { label: 'Открыть план/факт', key: 'tab', tab: 'plan-fact' } };
   if (status === 'cancelled' || status === 'paused') return { stage: 'hold', title: 'Проверьте сохранённые результаты', hint: status === 'paused' ? 'Работы приостановлены.' : 'Принятые данные сохранены.' };
   const live = trips.filter(t => t && t.status !== 'cancelled');
@@ -61,8 +75,14 @@ export function taskSituation({ status, trips = [], economics = null } = {}) {
 }
 
 // openTasks: незакрытые задания выезда [{id, number}].
-export function tripSituation({ status, number, openTasks = [] } = {}) {
+export function tripSituation({ status, number, openTasks = [], role = null } = {}) {
   const label = number != null ? '№' + number : '';
+  if (role === 'engineer' && status === 'done') {
+    return openTasks.length
+      ? { stage: 'fact', title: 'Отметьте выполненные работы', hint: 'Выезд принят — отметьте работы в заданиях выезда.', action: { label: 'Отчитаться о работах', key: 'fact', value: openTasks[0].id } }
+      : { stage: 'closed', title: 'Работы по выезду переданы', hint: 'Задания выезда закрыты диспетчером.', action: { label: 'Открыть задания', key: 'tab', tab: 'plan' } };
+  }
+  if (role === 'engineer' && status === 'finished') return { stage: 'gps', title: `Сверьте стоянки выезда ${label}`.trim(), hint: 'Подтвердите стоянки — часы перейдут в задания.', action: { label: 'Сверить данные GPS', key: 'gps' } };
   if (status === 'cancelled') return { stage: 'closed', title: 'Посмотрите сохранённый маршрут', hint: 'Маршрут и принятые данные доступны для просмотра.' };
   if (['planned', 'assigned'].includes(status)) return { stage: 'plan', title: 'Проверьте план перед стартом', hint: 'Проверьте маршрут и работы, запланированные на выезд.', native: true };
   if (status === 'in_progress') return { stage: 'road', title: 'Завершите выезд после возвращения', hint: 'После завершения выезда данные GPS будут готовы к проверке.', native: true };
