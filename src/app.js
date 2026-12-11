@@ -2191,7 +2191,7 @@ function renderJobChips(){ const box=$('jobStatusChips'); if(!box) return; box.i
 function jobCard(j){ const mayManage=canWriteJob(j); const w=j.job_works||[]; const hours=w.reduce((a,x)=>a+(+x.hours||0),0);
   const warr=w.some(x=>!x.billable), paid=w.some(x=>x.billable); const engs=engineerNames(jobEngineerIds(j));
   const head='<h4><button class="crumb" data-jedit="'+j.id+'">'+esc(j.clients?j.clients.name:'—')+'</button>'+(role==='admin'?reviewBadgeHTML('job',j.id):'')+'</h4>'+(j.equipment?'<div class="meta">'+esc(j.equipment.model||'')+'</div>':'');
-  const subject=[...new Set(w.map(x=>x.title||x.name).filter(Boolean))].join(' · ');
+  const subject=(j.title||'').trim()||[...new Set(w.map(x=>x.title||x.name).filter(Boolean))].join(' · ');
   const tags=(warr?'<span class="pill warn">гар.</span>':'')+(paid?'<span class="pill good">платно</span>':'');
   // Срок пишем так, как его читают: «до 11 сентября · 14 дн», а не
   // «SLA 2026-09-11». Остаток дней важнее самой даты — по нему принимают
@@ -4128,7 +4128,7 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   $('jbEng').innerHTML=profilesList.filter(p=>p.role==='engineer'&&p.active!==false).map(p=>'<option value="'+p.id+'">'+esc(personLabel(p))+'</option>').join('');
   $('jobTitle').textContent=id?requestLabel(jobs.find(x=>x.id===id),id):'Новая заявка';placeReviewBadge($('jobTitle'),'job',id);
   $('jbClient').value=j?j.client_id:(presetClient||(clients[0]?clients[0].id:'')); populateEquip();
-  $('jbStatus').value=j?j.status:'open'; setEngineerSelect('jbEng',j?jobEngineerIds(j):[]); $('jbDate').value=j?(j.scheduled_date||''):''; $('jbWindow').value=j?(j.time_window||''):''; $('jbDue').value=j?(j.due_date||''):''; $('jbNotes').value=j?(j.notes||''):''; if($('jbWarrDays')) $('jbWarrDays').value=(appSettings.repair_warranty_days==null?90:appSettings.repair_warranty_days);
+  $('jbStatus').value=j?j.status:'open'; setEngineerSelect('jbEng',j?jobEngineerIds(j):[]); $('jbDate').value=j?(j.scheduled_date||''):''; $('jbWindow').value=j?(j.time_window||''):''; $('jbDue').value=j?(j.due_date||''):''; $('jbNotes').value=j?(j.notes||''):'';if($('jbTitle'))$('jbTitle').value=j?(j.title||''):''; if($('jbWarrDays')) $('jbWarrDays').value=(appSettings.repair_warranty_days==null?90:appSettings.repair_warranty_days);
   if(presetEquip) $('jbEquip').value=presetEquip; else if(j) $('jbEquip').value=j.equipment_id||'';
   jobAtDepot=!!(j&&j.at_depot);
   const dl=depotList();
@@ -4141,7 +4141,7 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   curWorksComplete=!id||hasStableJobWorkIds(j?.job_works);
   requestWorksChanged();
   const ro=jobRO;
-  ['jbClient','jbEquip','jbEng','jbDate','jbWindow','jbDue','jbNotes','jobSave'].forEach(x=>{ if($(x)) $(x).disabled=ro; });
+  ['jbClient','jbEquip','jbEng','jbDate','jbWindow','jbDue','jbTitle','jbNotes','jobSave'].forEach(x=>{ if($(x)) $(x).disabled=ro; });
   // Инженеру — вид «задание»: работы наверх, справочные поля свёрнуты и
   // на чтение. Он их не заполняет — их заполняет диспетчер, когда принимает
   // заявку; а случайно сменить у заявки клиента или исполнителя он мог.
@@ -4326,6 +4326,7 @@ function buildJobRead(){
       ['Прежняя дата визита',dateHuman($('jbDate').value)],
       ['Окно',$('jbWindow').value.trim()||'—'],
       ['Дедлайн SLA',dateHuman($('jbDue').value)],
+      ['Название',($('jbTitle')?.value||'').trim()||'—'],
       ['Заметка',$('jbNotes').value.trim()||'—']];
   if(jobAtDepot) rows.splice(2,0,['В депо',selText('jbDepotSel')]);
   read.innerHTML='<dl>'+rows.map(r=>'<dt>'+esc(r[0])+'</dt><dd>'+esc(r[1])+'</dd>').join('')+'</dl>';
@@ -4388,7 +4389,8 @@ function jobHead(){
   const cl=clients.find(c=>c.id==$('jbClient').value); paintJobCustomer();
   const eqName=(()=>{ const sel=$('jbEquip'); return (sel&&sel.selectedIndex>0)?sel.options[sel.selectedIndex].text:''; })();
   const nm=cl?cl.name:'Новая заявка';
-  const subject=$('jbNotes').value.trim().split('\n')[0]||curWorks[0]?.title||curWorks[0]?.name||nm;
+  // Макет v17: под номером — название заявки; без названия — первая строка заметки.
+  const subject=($('jbTitle')?.value||'').trim()||$('jbNotes').value.trim().split('\n')[0]||curWorks[0]?.title||curWorks[0]?.name||nm;
   $('jobTitle').textContent=jobEditId?requestLabel(jobs.find(x=>x.id===jobEditId),jobEditId):'Новая заявка';placeReviewBadge($('jobTitle'),'job',jobEditId);
   $('jobCrumb').textContent='Диспетчер / Заявки';
   $('jbEng').setAttribute('aria-label','Инженеры заявки');
@@ -4811,6 +4813,7 @@ function jobRec(){
     time_window:entityFieldValue($('jbWindow')).trim(),
     due_date:entityFieldValue($('jbDue'))||null,
     assigned_engineer:entityFieldValue($('jbEng'))[0]||null,engineer_ids:entityFieldValue($('jbEng')),
+    ...($('jbTitle')?{title:entityFieldValue($('jbTitle')).trim()}:{}),
     notes:entityFieldValue($('jbNotes')).trim(),
     at_depot:!!entityFieldValue($('jbDepot')),
     depot_id:(entityFieldValue($('jbDepot'))?(entityFieldValue($('jbDepotSel'))||null):null)};
