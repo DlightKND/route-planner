@@ -79,7 +79,7 @@ import { mountFinancePlaceholder } from './fin/placeholder.js';
 import { createCircleRouter, parseCircleOrsGeojson } from './fin/circle-router.js';
 import { mountTripPlan } from './fin/trip-plan.js';
 import { openTripAcceptance } from './fin/trip-accept.js';
-import { mountTripFact } from './fin/trip-fact.js';
+import { mountTripPlanFact } from './fin/trip-plan-fact.js';
 import { mountRequestTotals } from './fin/task-fact.js';
 import { mountPaymentTerms } from './fin/payment-terms.js';
 import { fetchTaskSummaries } from './fin/task-estimate.js';
@@ -5404,17 +5404,27 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
   tripFinance?.destroy?.();
   tripFact?.destroy?.();tripFact=null;
   const tpEconPane=$('tpEconomyPane');
-  tpEconPane?.querySelectorAll('[data-fin-trip-plan],[data-fin-surface]').forEach(el=>el.remove());
+  tpEconPane?.querySelectorAll('[data-fin-trip-plan-fact],[data-fin-trip-planner],[data-fin-trip-plan],[data-fin-surface]').forEach(el=>el.remove());
+  // Старые блоки «Журнал GPS и присутствие» и распределение заменены «План/фактом» по макету v17.
+  $('tpPresence')?.closest('.card')?.setAttribute('hidden','');
   if(id&&tpEconPane){
+    const tpPfHost=document.createElement('div');
+    tpPfHost.className='fin-pf';
+    tpPfHost.setAttribute('data-fin-trip-plan-fact','');
+    tpPfHost.setAttribute('data-fin-surface','');
+    tpEconPane.prepend(tpPfHost);
+    const tpPlanner=document.createElement('details');
+    tpPlanner.className='fin-pf-planner';
+    tpPlanner.setAttribute('data-fin-trip-planner','');
+    tpPlanner.open=!t||t.status==='planned';
+    tpPlanner.innerHTML='<summary>План кругов и маршрут</summary>';
     const tpFinHost=document.createElement('div');
     tpFinHost.setAttribute('data-fin-trip-plan','');
     tpFinHost.setAttribute('data-fin-surface','');
-    tpEconPane.prepend(tpFinHost);
-    const tpFactHost=document.createElement('div');
-    tpFactHost.setAttribute('data-fin-trip-fact','');
-    tpFactHost.setAttribute('data-fin-surface','');
-    tpFinHost.after(tpFactHost);
-    tripFact=mountTripFact({root:tpFactHost,db:sb,tripId:id,currency:appSettings.currency||'грн',
+    tpPlanner.append(tpFinHost);
+    tpPfHost.after(tpPlanner);
+    tripFact=mountTripPlanFact({root:tpPfHost,db:sb,tripId:id,tripLabel:'выезда №'+(t?.number??''),currency:appSettings.currency||'грн',
+      onOpenGps:()=>openJournalTrip(id),
       onOpenTask:async taskId=>{ if(await leaveTripEditor()) await serviceOrders.open(taskId,null); }});
     const jobCoords=new Map(tripJobsAll.map(j=>[j.id,{lat:j.equipment?.lat??j.clients?.lat??null,lng:j.equipment?.lng??j.clients?.lng??null,client_name:j.clients?.name||''}]));
     const availableTasks=tripOrdersAll.map(o=>({...o,...(jobCoords.get(o.job_id)||{})}));
@@ -5438,6 +5448,7 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
           tripHead();
         }
         void renderTrips();
+        void tripFact?.load();
       }
     });
   }else{
