@@ -248,10 +248,12 @@ for(const role of ['admin','engineer'])for(const source of scenes.filter(scene=>
     }
     if(scene.name==='trip'){
       if(testInfo.project.use.viewport.width>1050){
-        const bounds=await active.evaluate(root=>['.workflow-overview-state','.wb-route-card'].map(selector=>{const r=root.querySelector(selector).getBoundingClientRect();return {top:r.top,height:r.height,width:r.width};}));
-        expect(Math.abs(bounds[0].top-bounds[1].top),'Overview state and route share a baseline').toBeLessThan(1);
-        expect(bounds[1].width,'The route gets the primary workspace column').toBeGreaterThan(bounds[0].width);
-        expect(bounds[1].width/bounds[0].width,'Balanced route and state widths').toBeLessThan(1.5);
+        // Макет v17: ситуация во всю ширину над маршрутом; маршрут и правая колонка начинаются на одной линии.
+        const bounds=await active.evaluate(root=>['.workflow-overview-state','.wb-route-card','.workflow-overview-side'].map(selector=>{const r=root.querySelector(selector).getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height,width:r.width};}));
+        expect(bounds[0].bottom,'Overview state sits above the route').toBeLessThanOrEqual(bounds[1].top);
+        expect(Math.abs(bounds[1].top-bounds[2].top),'Route and side column share a baseline').toBeLessThan(1);
+        expect(bounds[0].width,'Overview state spans both columns').toBeGreaterThan(bounds[1].width+bounds[2].width);
+        expect(bounds[1].width,'The route gets the primary workspace column').toBeGreaterThan(bounds[2].width);
       }
       const modal=await active.locator('#tripEditData').isVisible();
       if(modal)await active.locator('#tripEditData').click();

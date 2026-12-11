@@ -5,6 +5,7 @@ html#dlight-ui[data-ui-system] .view.workflow-card :is(#jobActivitySection,#trip
  margin:16px 0 0!important;padding:16px 20px!important;border:1px solid var(--line)!important;border-radius:var(--r-md,12px)!important;background:var(--panel)!important;box-shadow:none!important;
 }
 html#dlight-ui[data-ui-system] .view.workflow-card .workflow-trip-details>#tripActivitySection { margin-top:24px!important; }
+@media(max-width:760px){ html#dlight-ui[data-ui-system] .view.workflow-card :is(#jobActivitySection,#tripActivitySection,#orderHistory) { padding:12px 14px!important; } }
 html#dlight-ui[data-ui-system] .view.workflow-card :is(#requestContext,#orderBrief) {
  padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;margin:0 0 4px!important;
 }
