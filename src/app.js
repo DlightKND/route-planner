@@ -80,7 +80,7 @@ import { createCircleRouter, parseCircleOrsGeojson } from './fin/circle-router.j
 import { mountTripPlan } from './fin/trip-plan.js';
 import { openTripAcceptance } from './fin/trip-accept.js';
 import { mountTripPlanFact } from './fin/trip-plan-fact.js';
-import { mountRequestTotals } from './fin/task-fact.js';
+import { mountRequestPlanFact } from './fin/request-plan-fact.js';
 import { mountPaymentTerms } from './fin/payment-terms.js';
 import { fetchTaskSummaries } from './fin/task-estimate.js';
 import { createCostRatesAdmin } from './fin/cost-rates-admin.js';
@@ -4180,10 +4180,14 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   $('jobScopedFinance')?.remove();
   jobFinance=null;
   if(id&&role!=='engineer'&&$('jobEstimatePane')){
-    const host=document.createElement('section');host.id='jobScopedFinance';$('jobEstimatePane').prepend(host);
-    const totals=mountRequestTotals({root:host,db:sb,jobId:id,currency:appSettings.currency||'грн',onOpenTask:taskId=>serviceOrders.open(taskId,null)});
+    const host=document.createElement('section');host.id='jobScopedFinance';host.className='fin-pf';host.setAttribute('data-fin-request-plan-fact','');host.setAttribute('data-fin-surface','');$('jobEstimatePane').prepend(host);
+    const totals=mountRequestPlanFact({root:host,db:sb,jobId:id,currency:appSettings.currency||'грн',onOpenTask:taskId=>serviceOrders.open(taskId,null),onOpenTrip:tripId=>openTrip(tripId)});
     jobFinance={load:()=>totals.load(),destroy:()=>{totals.destroy();host.remove();}};
     void jobFinance.load();
+  }else if(id&&$('jobEstimatePane')){
+    const host=document.createElement('section');host.id='jobScopedFinance';host.className='fin-pf';host.setAttribute('data-fin-surface','');
+    host.innerHTML='<section class="fin-pf-card"><p class="fin-pf-empty">Деньги заявки видит диспетчер. Свои трудозатраты смотрите в «План/факте» задания.</p></section>';
+    $('jobEstimatePane').prepend(host);
   }
   if(id) mountEntityActivity({root:$('jobActivity'),db:sb,entity:'job',id,userId:()=>session?.user?.id,people:()=>profilesList,canPin:()=>canWriteJob(),onOpenPhoto:openActivityPhoto,onOpenResult:()=>requestTabs.select('estimate')});
   if(id&&j)mountEntityResponsibility({root:$('jobResponsibilitySection'),db:sb,kind:'job',id,record:j,people:()=>profilesList,userId:()=>session?.user?.id,role:()=>role,showHistory:false,beforeAssign:async()=>{const saved=!!(jobEditorDirty||jobSaveT||jobSaveFlight||Object.keys(partT).length);if(!await leaveJobEditor())return false;if((await qAll()).some(x=>x.payload?.jobId===id)){notify('Сначала дождитесь отправки изменений заявки на сервер.','warn');return false;}return {saved};},onChange:data=>canWrite()||[data.owner_id,data.curator_id].includes(session?.user?.id)?openJob(id):switchTab('planner','jobs'),onError:e=>notify(e.message,'err')});

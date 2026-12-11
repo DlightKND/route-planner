@@ -2823,12 +2823,41 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
           return {data:{task_id:args.p_task_id,closed:false},error:null};
         }
         if(name==='fin_task_economics_view'){const c=st7.closures.get(args.p_task_id);return {data:{task_id:args.p_task_id,closed:!!c,closed_at:c?.closed_at,reason:c?.reason,economics:c?.result||econ(args.p_task_id),live:!c},error:null};}
+        const requestPlanFact=ts=>{
+          const keys=['labor_revenue','labor_cost','man_hours','materials_sale','materials_cost','transport_income','transport_cost','income','cost'];
+          const plan=Object.fromEntries(keys.map(k=>[k,0])),fact=Object.fromEntries(keys.map(k=>[k,0]));
+          let workFact=false,tripFact=false,workPending=false,tripPending=false;
+          const tasks=ts.map(o=>{
+            const c=st7.closures.get(o.id),e=c?.result||econ(o.id);
+            const work=!!c||[...st7.facts.keys()].some(k=>k.startsWith(o.id+'|')&&st7.facts.get(k).length);
+            const trip=sources(o.id).some(s=>s.accepted),known=work||trip;
+            if(!c&&e.works>0&&(e.unfinished_works>0||!work))workPending=true;
+            workFact=workFact||work;
+            for(const k of keys){plan[k]=r3(plan[k]+Number(e.plan[k]||0));if(known)fact[k]=r3(fact[k]+Number(e.fact[k]||0));}
+            return {task_id:o.id,number:o.number,title:o.title||'',status:o.status,closed:!!c,work_fact:work,trip_fact:trip,
+              plan:{man_hours:e.plan.man_hours,income:e.plan.income,cost:e.plan.cost},
+              fact:known?{man_hours:work?e.fact.man_hours:null,income:e.fact.income,cost:e.fact.cost}:null};
+          });
+          const ids=new Set(ts.map(o=>o.id));
+          const trips=tables.trips.filter(t=>!t.deleted_at&&t.status!=='cancelled'&&tables.trip_service_orders.some(l=>l.trip_id===t.id&&ids.has(l.order_id))).map(t=>{
+            const linked=tables.trip_service_orders.filter(l=>l.trip_id===t.id),mine=linked.filter(l=>ids.has(l.order_id)).length,share=mine/Math.max(1,linked.length);
+            const settled=st6.settlements.get(t.id);
+            if(settled)tripFact=true;else tripPending=true;
+            return {trip_id:t.id,number:t.number??null,status:t.status,date_from:t.date_from,date_to:t.date_to,vehicle:t.vehicle_label||'',accepted:!!settled,
+              plan:{km:r3(Number(t.route_plan?.km??120)*share),income:r3(1500*mine),cost:r3(1046.25*mine)},
+              fact:settled?{km:r3(Number(settled.fact_km??t.fact_km??0)*share),income:r3(1750*mine),cost:r3(1046.25*mine)}:null};
+          });
+          const sumKm=(list,key)=>r3(list.reduce((a,t)=>a+Number(t[key]?.km||0),0));
+          return {plan,fact:workFact||tripFact?fact:null,plan_km:sumKm(trips,'plan'),fact_km:tripFact?sumKm(trips.filter(t=>t.fact),'fact'):null,
+            work_fact:workFact,trip_fact:tripFact,work_pending:workPending,trip_pending:tripPending,tasks,trips};
+        };
         if(name==='fin_request_view'){
           const ts=tables.service_orders.filter(o=>o.job_id===args.p_job_id&&o.status!=='cancelled');
           const closed=ts.filter(o=>st7.closures.has(o.id));
           const sum=(k,g)=>closed.reduce((a,o)=>a+Number(st7.closures.get(o.id).result[g][k]||0),0);
           return {data:{job_id:args.p_job_id,tasks_total:ts.length,tasks_closed:closed.length,plan:{income:sum('income','plan'),cost:sum('cost','plan')},fact:{income:sum('income','fact'),cost:sum('cost','fact')},
-            tasks:ts.map(o=>{const c=st7.closures.get(o.id);return {task_id:o.id,number:o.number,title:o.title||'',status:o.status,closed:!!c,reason:c?.reason||null,fact_income:c?.result.fact.income??null,fact_cost:c?.result.fact.cost??null};})},error:null};
+            tasks:ts.map(o=>{const c=st7.closures.get(o.id);return {task_id:o.id,number:o.number,title:o.title||'',status:o.status,closed:!!c,reason:c?.reason||null,fact_income:c?.result.fact.income??null,fact_cost:c?.result.fact.cost??null};}),
+            plan_fact:requestPlanFact(ts)},error:null};
         }
       }
       // ---- Этап 6: сверка и приёмка выезда ----
