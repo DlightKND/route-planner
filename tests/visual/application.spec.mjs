@@ -402,7 +402,7 @@ for(const role of ['admin','engineer'])for(const source of scenes.filter(scene=>
       await expect(active).toBeVisible();
       await active.locator('#tpTabEconomy').click();
       await checkedPane(page,active,active.locator('#tpEconomyPane'),audit,testInfo);
-      await visibleTarget(active.locator('#tpEconomyPane :is(.scoped-finance-work>summary,h3):visible').first());
+      await visibleTarget(active.locator('#tpEconomyPane :is(.scoped-finance-work>summary,h2,h3):visible').first());
       if(role==='engineer')await expect(active.locator('#tpEconomyPane :is(.scoped-finance-money,.scoped-finance-details)')).toHaveCount(0);
       await shot(page,testInfo,`${role}-trip-economics-tab`);
       await active.locator('#tpTabPlan').click();
