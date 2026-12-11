@@ -1,8 +1,17 @@
 /* Comments and events: one composer and one feed, as in the approved workflow mockup v65. */
 .entity-activity { margin-top:0;min-width:0; }
 .entity-activity [hidden] { display:none!important; }
-.entity-activity .activity-section-top { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 20px;margin:0 0 16px; }
-.entity-activity .activity-section-top h2 { margin:0;font:600 18px/26px var(--sans);letter-spacing:0; }
+.entity-activity .activity-section-top { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px 20px;margin:0 0 12px; }
+/* Фильтры ленты одной строкой: «Все связанные · эта запись · Ещё ▾» (макет v17). */
+.entity-activity .activity-filters { display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px; }
+.entity-activity .activity-filter-more { position:relative; }
+.entity-activity .activity-filter-more>summary { display:inline-flex;align-items:center;gap:4px;list-style:none;cursor:pointer;border-color:transparent;background:transparent; }
+.entity-activity .activity-filter-more>summary::-webkit-details-marker { display:none; }
+.entity-activity .activity-filter-more>summary[aria-pressed=true] { border-color:var(--line); }
+.entity-activity .activity-filter-more[open]>summary svg { transform:rotate(180deg); }
+.entity-activity .activity-filter-list { position:absolute;z-index:20;top:calc(100% + 6px);left:0;display:grid;gap:6px;min-width:200px;max-height:280px;overflow:auto;padding:8px;border:1px solid var(--line);border-radius:var(--r-md,12px);background:var(--panel);box-shadow:var(--shadow-2,0 8px 24px rgba(0,0,0,.12)); }
+.entity-activity .activity-filter-list>.chip { justify-content:flex-start;text-align:start; }
+.entity-activity .activity-section-top h2 { margin:0;font:600 16px/24px var(--sans);letter-spacing:0; }
 .entity-activity .activity-section-top .hint { margin:0;font-size:12px;color:var(--ink-dim); }
 .entity-activity .comment-form { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px 12px;margin:0 0 20px;padding:0;border:0;background:transparent; }
 .entity-activity .comment-form .comment-input { display:block;margin:0; }
@@ -21,7 +30,9 @@
 .entity-activity .activity-meta { display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;margin:0 0 4px;font-size:12px;line-height:18px;color:var(--ink-dim); }
 .entity-activity .activity-meta strong { font-size:13px;font-weight:500;color:var(--ink); }
 .entity-activity .activity-meta .activity-type { margin:0;font-size:12px; }
-.entity-activity .activity-pin { margin:-13px 0 -13px auto;width:44px;height:44px;min-width:44px;padding:0;align-self:center; }
+/* «⋯» всегда в правом верхнем углу записи, даже когда автор и время переносятся на узком экране. */
+.entity-activity .activity-pin { position:absolute;top:2px;right:-8px;margin:0;width:44px;height:44px;min-width:44px;padding:0; }
+.entity-activity .activity-meta:has(.activity-pin) { padding-right:40px; }
 .entity-activity .activity-body { margin:0;font:400 14px/22px var(--sans);color:var(--ink);overflow-wrap:anywhere; }
 .entity-activity .is-event .activity-body,.entity-activity .is-photo .activity-body,.entity-activity .is-decision .activity-body { font-size:13px;color:var(--ink-dim); }
 .entity-activity .activity-result-subject { font-weight:500; }

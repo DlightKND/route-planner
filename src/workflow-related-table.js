@@ -24,8 +24,8 @@ export function relatedTable({idPrefix,title,searchLabel,placeholder,columns,row
      <td class="related-row-actions"><div>${row.actions?`<div class="related-action-buttons">${row.actions}</div>`:''}<button type="button" class="btn ghost related-disclose" aria-expanded="false"
       aria-controls="${esc(key)}" aria-label="Раскрыть ${esc(row.label)}" data-related-toggle="${esc(row.label)}">${journalIcon('chevron')}</button></div></td></tr>
     <tr class="related-detail" id="${esc(key)}" hidden><td colspan="${columns.length+1}">${row.detail}</td></tr>`;
-   }).join('')}</tbody><tfoot><tr><th scope="row" data-related-total>Итого</th><td></td>
-    <td>${totalHours?'<span data-related-hours></span>':''}</td>${'<td></td>'.repeat(Math.max(2,columns.length-1))}</tr></tfoot>
+   }).join('')}</tbody><tfoot><tr><th scope="row" colspan="2" data-related-total>Итого</th>
+    <td>${totalHours?'<span data-related-hours></span>':''}</td>${'<td></td>'.repeat(Math.max(0,columns.length-2))}</tr></tfoot>
   </table></div><p class="hint related-empty" data-related-empty hidden>${rows.length?'Ничего не найдено. Измените поиск.':empty}</p></section>`;
 }
 

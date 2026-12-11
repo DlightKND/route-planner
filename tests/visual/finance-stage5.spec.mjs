@@ -27,6 +27,8 @@ test('Trip #58 golden circles lifecycle: draft KPIs, confirm vehicle, launch, ad
 
   // Open Economy/Plan tab of Trip #58
   await page.locator('#tpTabEconomy').click();
+  // Макет v17: старый план кругов свёрнут в «План/факте» — раскрываем его явно.
+  await page.locator('[data-fin-trip-planner] > summary').click();
   const host = page.locator('[data-fin-trip-plan][data-fin-surface]');
   await expect(host).toBeVisible();
 
@@ -111,6 +113,8 @@ test('engineer views Trip #58 circles and Task #202 travel circles read-only wit
   const errors = await boot(page, info, 'trip/' + fixtureIDs.trip58, { role: 'engineer', finGolden: true });
 
   await page.locator('#tpTabEconomy').click();
+  // Макет v17: старый план кругов свёрнут в «План/факте» — раскрываем его явно.
+  await page.locator('[data-fin-trip-planner] > summary').click();
   const host = page.locator('[data-fin-trip-plan][data-fin-surface]');
   await expect(host).toBeVisible();
 

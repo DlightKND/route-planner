@@ -19,7 +19,7 @@ html#dlight-ui[data-ui-system] .related-table-head h3{font:600 18px/26px var(--s
 /* Планшет: кнопки действий уже, чтобы колонке с номером записи хватило места. */
 @container (max-width:820px){.related-record-table:not(.is-wide){--related-action-width:248px}.related-action-buttons{flex-basis:180px}}
 /* «Задания и круги» (макет v17): шесть колонок — название шире, метрики поровну. */
-.related-record-table.is-wide{--related-action-width:220px;--related-data-width:calc(max(900px,100cqw) - var(--related-action-width));min-width:900px}
+.related-record-table.is-wide{--related-action-width:264px;--related-data-width:calc(max(900px,100cqw) - var(--related-action-width));min-width:900px}
 .related-record-table.is-wide .related-name-col{width:calc(var(--related-data-width) * .24)}
 .related-record-table.is-wide .related-metric-col{width:calc(var(--related-data-width) * .16)}
 .related-record-table.is-wide .related-status-col{width:calc(var(--related-data-width) * .12)}
@@ -32,7 +32,7 @@ html#dlight-ui[data-ui-system] .view .related-parts-table :is(th,td){padding:12p
 html#dlight-ui[data-ui-system] .related-records .related-record-link{height:auto!important;min-width:0;padding-inline:0!important;justify-content:start;text-align:start;text-decoration:underline;text-underline-offset:3px;font:500 16px/24px var(--sans)!important;white-space:normal}
 .related-row-actions>div{justify-content:flex-end;gap:8px;flex-wrap:nowrap}
 .related-action-buttons{display:grid;flex:0 1 232px;min-width:0}
-html#dlight-ui[data-ui-system] .related-action-buttons .btn{width:100%;min-width:0;white-space:normal}
+html#dlight-ui[data-ui-system] .related-action-buttons .btn{width:100%;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 html#dlight-ui[data-ui-system] .related-row-actions .related-disclose{
  flex:none;width:44px!important;min-width:44px;min-height:44px!important;padding:8px!important;border:1px solid var(--line)!important;background:var(--panel)!important
 }

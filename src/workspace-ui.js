@@ -135,8 +135,9 @@ export function installWorkspaceStructure(root=document){
   const grid=element(root,'div','workflow-trip-overview');
   const details=element(root,'div','workflow-trip-details');details.append(description,root.getElementById('tripActivitySection'));
   // Route and the side column (state, payment terms, description, comments) scroll independently on wide screens.
-  const side=element(root,'div','workflow-overview-side');side.append(state,details);
-  overview.prepend(grid);grid.append(route,side);
+  // Макет v17: «Текущая ситуация» — во всю ширину над маршрутом; комментарии остаются в правой колонке.
+  const side=element(root,'div','workflow-overview-side');side.append(details);
+  overview.prepend(grid);overview.prepend(state);state.classList.add('workflow-trip-state');grid.append(route,side);
   // The two columns fill the scroll pane below the header, so each keeps its own scroll.
   const view=root.defaultView,fitOverview=()=>{
    const pane=grid.closest('.scrollp');if(!pane||!grid.offsetParent)return;
