@@ -473,8 +473,9 @@
   background: var(--panel, #fff);
   color: var(--ink, #171717);
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, .08);
+  box-shadow: inset 0 0 0 1px var(--line-strong, var(--ink-dim)), 0 1px 2px rgba(0, 0, 0, .08);
 }
+[data-fin-surface] .fin-work-toolbar .fin-catalog-link { margin-inline-start: auto; }
 
 [data-fin-surface] .fin-btn-row {
   display: flex;
@@ -1241,4 +1242,20 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
   .fin-pf-col-delta { width: 19%; }
   .fin-pf-stat-table :is(th, td) { padding-inline: 4px; }
   .fin-pf-stat-table .fin-pf-stat-delta { font-size: 11px; }
+}
+
+/* Платёжные условия одной строкой (макет v17). */
+[data-fin-surface] .fin-terms-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; font-size: 14px; }
+[data-fin-surface] .fin-terms-line > * { overflow-wrap: anywhere; }
+[data-fin-surface] .fin-terms-line > span:not(.fin-tag) { color: var(--ink-dim); }
+[data-fin-surface] .fin-terms .fin-status-text:empty { display: none; }
+[data-fin-surface] .fin-terms .fin-card-badges { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
+
+/* Переключатель «Смета / Приёмка факта»: рамка только у выбранного пункта (макет v17). */
+html#dlight-ui[data-ui-system] [data-fin-surface] .fin-segmented > button { border-color: transparent !important; box-shadow: none; background: transparent; }
+html#dlight-ui[data-ui-system] [data-fin-surface] .fin-segmented > button[aria-pressed="true"] {
+  border-color: var(--ink-dim) !important;
+  background: var(--raised, var(--panel)) !important;
+  color: var(--ink);
+  font-weight: 600;
 }

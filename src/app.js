@@ -53,7 +53,7 @@ import * as core from './core/index.js';
 import { presenceSummary, validatePresence, remainingStops, presenceDaily, sameEditablePlan } from './core/trip-review.js';
 import { removedHTML, readPresenceForm } from './trip-workbench.js';
 import { createServiceOrders } from './service-orders.js';
-import { mountEntityActivity } from './entity-activity.js';
+import { mountEntityActivity, placeActivity } from './entity-activity.js';
 import {mountEntityActions,openEntityPanel,entityFieldValue} from './entity-actions.js';
 import {serviceForecast,planLevels} from './core/equipment-service.js';
 import {createMaintenancePlanEditor,planSummary} from './maintenance-plan.js';
@@ -4067,7 +4067,7 @@ function canWriteJob(j=null){return canWrite()||!!(j?j.id&&[j.owner_id,j.curator
 const requestTabs=createEntityTabs(document.querySelector('.view-job'),{
   tabSelector:'[data-request-tab]',panelSelector:'[data-request-pane]',tabKey:'requestTab',panelKey:'requestPane',initial:'overview',
   scrollOnChange:false,
-  onChange:name=>{updateRequestReadPane();if(name==='estimate')void jobFinance?.load();if(document.querySelector('.view-job.active'))routeSet(routeForView('job'));}
+  onChange:name=>{updateRequestReadPane();placeActivity($('jobActivitySection'),document.querySelector('.view-job [data-entity-panel="'+name+'"]'));if(name==='estimate')void jobFinance?.load();if(document.querySelector('.view-job.active'))routeSet(routeForView('job'));}
 });
 function updateRequestReadPane(){
   const read=$('jobRefRead');if(read)read.hidden=canWriteJob()||requestTabs.value!=='overview';
@@ -4192,7 +4192,8 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
     host.innerHTML='<section class="fin-pf-card"><p class="fin-pf-empty">Деньги заявки видит диспетчер. Свои трудозатраты смотрите в «План/факте» задания.</p></section>';
     $('jobEstimatePane').prepend(host);
   }
-  if(id) mountEntityActivity({root:$('jobActivity'),db:sb,entity:'job',id,userId:()=>session?.user?.id,people:()=>profilesList,canPin:()=>canWriteJob(),onOpenPhoto:openActivityPhoto,onOpenResult:()=>requestTabs.select('estimate')});
+  if(id) mountEntityActivity({root:$('jobActivity'),db:sb,entity:'job',id,userId:()=>session?.user?.id,people:()=>profilesList,canPin:()=>canWriteJob(),onOpenPhoto:openActivityPhoto,onOpenResult:()=>requestTabs.select('estimate'),label:'Заявка №'+(j?.number??''),related:()=>jobRelatedRecords(id)});
+  placeActivity($('jobActivitySection'),document.querySelector('.view-job [data-entity-panel="'+requestTabs.value+'"]'));
   if(id&&j)mountEntityResponsibility({root:$('jobResponsibilitySection'),db:sb,kind:'job',id,record:j,people:()=>profilesList,userId:()=>session?.user?.id,role:()=>role,showHistory:false,beforeAssign:async()=>{const saved=!!(jobEditorDirty||jobSaveT||jobSaveFlight||Object.keys(partT).length);if(!await leaveJobEditor())return false;if((await qAll()).some(x=>x.payload?.jobId===id)){notify('Сначала дождитесь отправки изменений заявки на сервер.','warn');return false;}return {saved};},onChange:data=>canWrite()||[data.owner_id,data.curator_id].includes(session?.user?.id)?openJob(id):switchTab('planner','jobs'),onError:e=>notify(e.message,'err')});
   configureEntityActions('job',j);
   setOverviewState($('jobOverviewState'),ST[j?.status]||'Заявка', 'Загружаем связанные задания.');
@@ -4244,6 +4245,23 @@ function applyJobSituation(id){
       requestTabs.select(tab||'tasks');
       if(key==='gps'){const review=$('jobLinkedTrips')?.querySelector('[data-related-review]');if(review&&review.getAttribute('aria-pressed')!=='true')review.click();}
     }});
+}
+// Связанные записи для ленты комментариев (фильтры «Все связанные / …»).
+async function jobRelatedRecords(id){
+  const {data:tasks}=await sb.from('service_orders').select('id,number,status').eq('job_id',id);
+  const list=(tasks||[]).filter(t=>t.status!=='cancelled').map(t=>({entity:'order',id:t.id,label:'Задание №'+t.number}));
+  const ids=list.map(t=>t.id);
+  if(ids.length){
+    const {data:links}=await sb.from('trip_service_orders').select('trip_id,trips(number,deleted_at)').in('order_id',ids);
+    const seen=new Set();
+    for(const l of links||[]){if(!l.trips||l.trips.deleted_at||seen.has(l.trip_id))continue;seen.add(l.trip_id);list.push({entity:'trip',id:l.trip_id,label:'Выезд №'+(l.trips.number??'')});}
+  }
+  return list;
+}
+function tripRelatedRecords(){
+  const tasks=tripOrdersAll.filter(o=>curTripOrders.has(o.id));
+  const jobIds=[...new Set(tasks.map(o=>o.job_id).filter(Boolean))];
+  return [...jobIds.map(jid=>({entity:'job',id:jid,label:'Заявка №'+(jobs.find(x=>x.id===jid)?.number??'')})),...tasks.map(o=>({entity:'order',id:o.id,label:'Задание №'+o.number}))];
 }
 let jobBack={name:'planner',sub:'jobs'};
 
@@ -5016,6 +5034,7 @@ const tripTabs=createEntityTabs(document.querySelector('.view-trip'),{
   tabSelector:'[data-trip-tab]',panelSelector:'[data-trip-pane]',tabKey:'tripTab',panelKey:'tripPane',initial:'overview',
   scrollOnChange:false,
   onChange:name=>{
+    placeActivity($('tripActivitySection'),document.querySelector('.view-trip [data-entity-panel="'+name+'"]'));
     if(document.querySelector('.view-trip.active'))routeSet(routeForView('trip'));
     if(name==='overview')requestAnimationFrame(()=>window._miniMaps?.tpMap?.invalidateSize());
     if(name==='economy'){void tripFinance?.load();void tripFact?.load();}
@@ -5491,7 +5510,7 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
   setTripPane(initialTripPane,{notify:false});
   if(id&&initialTripPane==='economy'){void tripFinance?.load();void tripFact?.load();}
   await switchTab('trip');
-  await loadWorkbench(id); if(id)mountEntityActivity({root:$('tripActivity'),db:sb,entity:'trip',id,userId:()=>session?.user?.id,people:()=>profilesList,canPin:()=>canWriteTrip(t),onOpenResult:()=>setTripPane('economy')}); if(id&&t)mountEntityResponsibility({root:$('tripResponsibilitySection'),db:sb,kind:'trip',id,record:t,people:()=>profilesList,userId:()=>session?.user?.id,role:()=>role,showHistory:false,beforeAssign:()=>settleTripDraft(id),onChange:data=>canWrite()||[data.owner_id,data.curator_id].includes(session?.user?.id)?openTrip(id):switchTab('planner','trips'),onError:e=>notify(e.message,'err')}); await serviceOrders.tripParent(t);syncTripSave();
+  await loadWorkbench(id); if(id)mountEntityActivity({root:$('tripActivity'),db:sb,entity:'trip',id,userId:()=>session?.user?.id,people:()=>profilesList,canPin:()=>canWriteTrip(t),onOpenResult:()=>setTripPane('economy'),label:'Выезд №'+(t?.number??''),related:()=>tripRelatedRecords()});placeActivity($('tripActivitySection'),document.querySelector('.view-trip [data-entity-panel="'+tripTabs.value+'"]')); if(id&&t)mountEntityResponsibility({root:$('tripResponsibilitySection'),db:sb,kind:'trip',id,record:t,people:()=>profilesList,userId:()=>session?.user?.id,role:()=>role,showHistory:false,beforeAssign:()=>settleTripDraft(id),onChange:data=>canWrite()||[data.owner_id,data.curator_id].includes(session?.user?.id)?openTrip(id):switchTab('planner','trips'),onError:e=>notify(e.message,'err')}); await serviceOrders.tripParent(t);syncTripSave();
   let edit=$('tripEditData');
   if(!edit){
     edit=document.createElement('button');edit.id='tripEditData';edit.type='button';edit.className='btn workflow-edit';edit.innerHTML=journalIcon('edit')+'<span>Изменить</span>';edit.setAttribute('aria-label','Изменить данные');

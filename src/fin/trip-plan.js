@@ -6,7 +6,8 @@ import {
   finKm,
   finMoneySummary,
   finMoneyTable,
-  finPercent
+  finPercent,
+  finWindow
 } from './format.js';
 import {
   clearFinErrors,
@@ -80,7 +81,8 @@ export function renderTaskCirclesReadOnly({
   circles = [],
   hideMoney = false,
   currency = 'грн',
-  onOpenTrip = null
+  onOpenTrip = null,
+  tripNumbers = null
 } = {}) {
   if (!root) return { destroy() {} };
   if (!root.hasAttribute('data-fin-surface')) {
@@ -101,13 +103,12 @@ export function renderTaskCirclesReadOnly({
   }
 
   const rowsHTML = list.map(c => {
-    const tripTitle = `Выезд #${finEsc(c.trip_id)}`;
+    const tripNumber = c.trip_number ?? tripNumbers?.get?.(String(c.trip_id));
+    const tripTitle = tripNumber != null ? `Выезд №${finEsc(tripNumber)}` : 'Выезд';
     const tripDates = c.trip_date_from
       ? `${finDate(c.trip_date_from)}${c.trip_date_to && c.trip_date_to !== c.trip_date_from ? ' – ' + finDate(c.trip_date_to) : ''}`
       : '—';
-    const windowText = (c.departure_local || c.return_local)
-      ? `${c.departure_local || '—'} → ${c.return_local || '—'}`
-      : '—';
+    const windowText = finWindow(c.departure_local, c.return_local);
     const sharesText = `${finPercent(c.share_km_pct)} км · ${finPercent(c.share_duration_pct)} дл.`;
     const warrantyText = c.warranty ? 'Гарантия' : 'Платный';
     const moneyCols = hideMoney
@@ -372,7 +373,7 @@ export function mountTripPlan({
           <label for="finAddTaskSelect">Задание</label>
           <select id="finAddTaskSelect" name="task_id" data-fin-field="task_id"${busy ? ' disabled' : ''}>
             <option value="">Выберите задание…</option>
-            ${candidates.map(t => `<option value="${finEsc(t.id)}">#${finEsc(t.number || t.id)} · ${finEsc(t.client_name || t.title)}</option>`).join('')}
+            ${candidates.map(t => `<option value="${finEsc(t.id)}">${t.number != null ? '№' + finEsc(t.number) : 'Задание'} · ${finEsc(t.client_name || t.title)}</option>`).join('')}
           </select>
           <p class="fin-field-error" data-fin-error="task_id" hidden></p>
         </div>
@@ -600,7 +601,7 @@ export function mountTripPlan({
             <span>Создайте виртуальные круги для прикреплённых заданий, чтобы включить их в план выезда.</span>
           </div>
           ${canMutate ? `<div class="fin-btn-row">
-            ${missingTasks.map(t => `<button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-action="create-missing-circle" data-fin-task="${finEsc(t.task_id)}"${busy ? ' disabled' : ''}>Создать круг · #${finEsc(t.task_number || t.task_id)}</button>`).join('')}
+            ${missingTasks.map(t => `<button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-action="create-missing-circle" data-fin-task="${finEsc(t.task_id)}"${busy ? ' disabled' : ''}>Создать круг · ${t.task_number != null ? 'задание №' + finEsc(t.task_number) : 'задание'}</button>`).join('')}
           </div>` : ''}
         </div>`
       : '';
@@ -630,9 +631,7 @@ export function mountTripPlan({
       ? circles.map(c => {
         const isExpanded = expandedCircles.has(String(c.id));
         const colCount = hideMoney ? 5 : 7;
-        const windowText = (c.departure_local || c.return_local)
-          ? `${c.departure_local || '—'} → ${c.return_local || '—'}`
-          : '—';
+        const windowText = finWindow(c.departure_local, c.return_local);
         const moneyCols = hideMoney
           ? ''
           : `<td class="fin-num">
@@ -646,8 +645,8 @@ export function mountTripPlan({
             <div class="fin-circle-title-cell">
               <span class="fin-circle-ord">#${finEsc(c.ordinal)}</span>
               ${typeof onOpenTask === 'function'
-                ? `<button type="button" class="fin-link-btn" data-fin-action="open-task" data-fin-task="${finEsc(c.task_id)}">Задание #${finEsc(c.task_number || c.task_id)}</button>`
-                : `<strong>Задание #${finEsc(c.task_number || c.task_id)}</strong>`}
+                ? `<button type="button" class="fin-link-btn" data-fin-action="open-task" data-fin-task="${finEsc(c.task_id)}">${c.task_number != null ? `Задание №${finEsc(c.task_number)}` : 'Задание'}</button>`
+                : `<strong>${c.task_number != null ? `Задание №${finEsc(c.task_number)}` : 'Задание'}</strong>`}
             </div>
             <div class="fin-cell-sub">${finEsc(c.client_name || c.task_title || '')}</div>
             <div class="fin-circle-badges">

@@ -44,11 +44,40 @@ export async function loadEntityActivityRows(db,entity,id){
  photos.forEach(r=>add({...r,label:'Фото · '+({before:'До работ',after:'После работ',defect:'Дефект',signature:'Подпись заказчика'}[r.kind]||r.kind)},'photo','job_photos'));
  return attachFiles(db,entity,[...map.values()].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||b.key.localeCompare(a.key)));
 }
+// Комментарии связанных записей (макет v17: «Все связанные / Заявка №… / Ещё»):
+// только комментарии, без событий — события остаются в ленте своей записи.
+export async function loadRelatedComments(db,related=[]){
+ const lists=await Promise.all(related.filter(r=>CONFIG[r.entity]?.comments&&r.id).map(async r=>{
+  const c=CONFIG[r.entity];
+  try{const rows=await read(db.from(c.comments).select('id,author_id,created_at,body').eq(c.owner,r.id).order('created_at',{ascending:false}).limit(50));
+   return rows.map(row=>({...row,type:'comment',source:c.comments,key:r.entity+':'+r.id+':'+row.id,actor_id:row.author_id,at:row.created_at,origin:{key:r.entity+':'+r.id,label:r.label}}));
+  }catch{return [];}
+ }));
+ return lists.flat();
+}
+// Лента комментариев видна на каждой вкладке записи: переносим секцию в конец
+// активной вкладки; на «Обзоре» она возвращается на своё место.
+const homes=new WeakMap();
+export function placeActivity(section,panel){
+ if(!section)return;
+ if(!homes.has(section)){
+  // Дом — место в «Обзоре»; пока секция туда не поставлена, переносить нечего.
+  if(!section.closest('[data-entity-panel="overview"]'))return;
+  homes.set(section,{parent:section.parentNode,next:section.nextSibling});
+ }
+ const home=homes.get(section);
+ if(!home.parent)return;
+ if(!panel||panel.dataset.entityPanel==='overview'||panel.contains(home.parent)){
+  if(section.parentNode!==home.parent)home.parent.insertBefore(section,home.next&&home.next.parentNode===home.parent?home.next:null);
+  return;
+ }
+ if(section.parentNode!==panel||panel.lastElementChild!==section)panel.append(section);
+}
 const ICONS={comment:'<path d="M4 4h16v12H9l-5 4V4Z"/>',event:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',result:'<path d="m5 12 4 4L19 6"/>',photo:'<path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9"/>',decision:'<path d="m5 12 4 4L19 6"/>'};
 const activityIcon=type=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[type]||ICONS.event}</svg>`;
 export const activityCountLabel=n=>n?n+' '+(n%10===1&&n%100!==11?'запись':n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?'записи':'записей'):'';
 function renderEntry(row,people,{canPin=false,onOpenResult}={}){
- const type=row.type||'event',pin=type==='comment'&&canPin?`<button type="button" class="activity-pin btn ghost" data-pin="${esc(row.id)}" aria-pressed="${!!row.pinned_at}" aria-label="Действия с комментарием" title="${row.pinned_at?'Комментарий закреплён':'Действия с комментарием'}">⋯</button>`:'';
+ const type=row.type||'event',pin=type==='comment'&&canPin&&!row.origin?`<button type="button" class="activity-pin btn ghost" data-pin="${esc(row.id)}" aria-pressed="${!!row.pinned_at}" aria-label="Действия с комментарием" title="${row.pinned_at?'Комментарий закреплён':'Действия с комментарием'}">⋯</button>`:'';
  let body='';
  if(type==='comment')body=`<p class="activity-body">${esc(row.body).replaceAll('\n','<br>')}</p>${row.files?.length?`<ul class="activity-files">${row.files.map(f=>`<li><a href="#" data-attachment-path="${esc(f.path)}">${esc(f.name)}</a> <span class="hint">${esc(fileSize(Number(f.size)||0))}</span></li>`).join('')}</ul>`:''}`;
  else if(type==='result'){
@@ -59,17 +88,17 @@ function renderEntry(row,people,{canPin=false,onOpenResult}={}){
   if(type==='photo')body+=`<button class="btn ghost sm" type="button" data-photo="${esc(row.id)}">Открыть фото</button>`;
   if(row.snapshot&&type==='event'){const s=row.snapshot;body+=`<details><summary>Данные до изменения</summary><p>Период: ${esc(date(s.date_from))}${s.date_to?' — '+esc(date(s.date_to)):''}</p><p>Объектов: ${esc(s.job_ids?.length??0)} · точек маршрута: ${esc(s.route_stops?.length??0)}</p></details>`;}
  }
- const kind=type==='comment'?'':`<span class="hint activity-type">${labels[type]||'Событие'}</span>`;
+ const kind=type==='comment'?(row.origin?`<span class="hint activity-origin">${esc(row.origin.label)}</span>`:''):`<span class="hint activity-type">${labels[type]||'Событие'}</span>`;
  return `<article class="activity-entry activity-item is-${type}" data-activity-key="${esc(row.key)}"><span class="activity-icon">${activityIcon(type)}</span><div class="activity-entry-body"><div class="activity-meta"><strong class="activity-author">${esc(actor(row.actor_id,people))}</strong><time datetime="${esc(row.at)}">${esc(time(row.at))}</time>${kind}${pin}</div>${body}${type==='result'&&onOpenResult?'<button type="button" class="btn ghost sm" data-activity-open-result>Открыть результат →</button>':''}</div></article>`;
 }
 function renderTimeline(rows,people,options){return rows.map(row=>renderEntry(row,people,options)).join('');}
 export async function loadEntityActivity(db,entity,id,people=[]){const rows=await loadEntityActivityRows(db,entity,id);return rows.map(r=>renderEntry(r,people)).join('')||'<p class="activity-empty">Пока нет записей.</p>';}
-export function mountEntityActivity({root,db,entity,id,userId,people=()=>[],canPin=()=>false,onRecordResult,onOpenResult,onOpenPhoto,onError=()=>{}}){
+export function mountEntityActivity({root,db,entity,id,userId,people=()=>[],canPin=()=>false,onRecordResult,onOpenResult,onOpenPhoto,onError=()=>{},label='',related=null}){
  if(!root||!id)return;mounted.get(root)?.destroy();const loadedUser=userId(),key='activity-draft:'+loadedUser+':'+entity+':'+id;let alive=true,rows=[];root.dataset.entityId=id;root.dataset.entityKind=entity;
- root.innerHTML=`<div class="section-top activity-section-top"><h2>Комментарии и события</h2><span class="hint" data-activity-total></span></div><form class="entity-activity-form activity-composer comment-form"><div class="comment-input"><textarea name="body" maxlength="4000" rows="2" placeholder="Написать комментарий" aria-label="Написать комментарий"></textarea></div><div class="comment-actions activity-composer-actions">${FILE_KIND[entity]&&db.storage?'<span class="btn comment-attach" title="Прикрепить файлы"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9"/></svg><span class="sr-only">Прикрепить файлы</span><input type="file" multiple data-comment-files aria-label="Прикрепить файлы"></span>':''}<button class="btn" type="submit" disabled>Отправить</button></div><ul class="comment-file-names" data-comment-file-names></ul><p class="hint comment-status" role="status"></p></form><details class="activity-pins" hidden><summary></summary><div></div></details><div class="entity-activity-feed" aria-live="polite"><p class="hint">Загружаю ленту…</p></div><button type="button" class="btn ghost activity-more" data-activity-more hidden></button>`;
+ root.innerHTML=`<div class="section-top activity-section-top"><h2>Комментарии и события</h2><span class="hint" data-activity-total></span></div><div class="activity-filters" role="group" aria-label="Чьи записи показать" data-activity-filters hidden></div><form class="entity-activity-form activity-composer comment-form"><div class="comment-input"><textarea name="body" maxlength="4000" rows="2" placeholder="Написать комментарий" aria-label="Написать комментарий"></textarea></div><div class="comment-actions activity-composer-actions">${FILE_KIND[entity]&&db.storage?'<span class="btn comment-attach" title="Прикрепить файлы"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9"/></svg><span class="sr-only">Прикрепить файлы</span><input type="file" multiple data-comment-files aria-label="Прикрепить файлы"></span>':''}<button class="btn" type="submit" disabled>Отправить</button></div><ul class="comment-file-names" data-comment-file-names></ul><p class="hint comment-status" role="status"></p></form><details class="activity-pins" hidden><summary></summary><div></div></details><div class="entity-activity-feed" aria-live="polite"><p class="hint">Загружаю ленту…</p></div><button type="button" class="btn ghost activity-more" data-activity-more hidden></button>`;
  const form=root.querySelector('form'),input=form.elements.body,status=form.querySelector('[role=status]'),feed=root.querySelector('.entity-activity-feed'),pins=root.querySelector('.activity-pins');
  try{input.value=drafts.get(key)||window.sessionStorage.getItem(key)||'';}catch{input.value=drafts.get(key)||'';}
- const submit=form.querySelector('[type=submit]'),more=root.querySelector('[data-activity-more]'),total=root.querySelector('[data-activity-total]');let limit=5;const picker=form.querySelector('[data-comment-files]'),names=form.querySelector('[data-comment-file-names]');let files=fileDrafts.get(key)||[];
+ const submit=form.querySelector('[type=submit]'),more=root.querySelector('[data-activity-more]'),total=root.querySelector('[data-activity-total]'),filtersBox=root.querySelector('[data-activity-filters]');let limit=5,filter='all',relatedList=[];const picker=form.querySelector('[data-comment-files]'),names=form.querySelector('[data-comment-file-names]');let files=fileDrafts.get(key)||[];
  const syncSubmit=()=>{submit.disabled=!input.value.trim()&&!files.length;};
  const paintFiles=()=>{fileDrafts.set(key,files);names.innerHTML=files.map((f,i)=>`<li><span>${esc(f.name)}</span> <span class="hint">${esc(fileSize(f.size))}</span><button type="button" class="btn ghost sm" data-comment-file-remove="${i}" aria-label="Убрать файл ${esc(f.name)}">×</button></li>`).join('');syncSubmit();};
  if(picker)picker.onchange=()=>{const chosen=[...picker.files||[]],tooBig=chosen.filter(f=>f.size>FILE_LIMIT),validChosen=chosen.filter(f=>f.size<=FILE_LIMIT),overflow=(files.length+validChosen.length)>FILE_COUNT;files=[...files,...validChosen].slice(0,FILE_COUNT);picker.value='';status.textContent=tooBig.length?'Файл больше 20 МБ не прикреплён: '+tooBig.map(f=>f.name).join(', '):overflow?'К комментарию можно прикрепить до '+FILE_COUNT+' файлов.':'';paintFiles();};
@@ -78,11 +107,27 @@ export function mountEntityActivity({root,db,entity,id,userId,people=()=>[],canP
  const remember=()=>{drafts.set(key,input.value);try{if(input.value)window.sessionStorage.setItem(key,input.value);else window.sessionStorage.removeItem(key);}catch{/* memory draft still survives remount */}};input.addEventListener('input',()=>{remember();syncSubmit();});syncSubmit();input.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();form.requestSubmit?.();}});
  const paint=()=>{
   if(!alive)return;const pinned=rows.filter(r=>r.type==='comment'&&r.pinned_at);pins.hidden=!pinned.length;pins.querySelector('summary').textContent='Закреплено · '+pinned.length;pins.querySelector('div').innerHTML=pinned.map(r=>renderEntry(r,people(),{canPin:canPin()})).join('');
-  total.textContent=activityCountLabel(rows.length);
-  const visible=rows.filter(r=>!r.pinned_at||!pins.open);feed.innerHTML=renderTimeline(visible.slice(0,limit),people(),{canPin:canPin(),onOpenResult})||'<p class="activity-empty">Пока нет комментариев и событий.</p>';
+  const shown=filter==='all'?rows:filter==='self'?rows.filter(r=>!r.origin):rows.filter(r=>r.origin?.key===filter);
+  total.textContent=activityCountLabel(shown.length);
+  paintFilters();
+  const visible=shown.filter(r=>!r.pinned_at||!pins.open);feed.innerHTML=renderTimeline(visible.slice(0,limit),people(),{canPin:canPin(),onOpenResult})||'<p class="activity-empty">Пока нет комментариев и событий.</p>';
   more.hidden=visible.length<=limit;more.textContent='Показать ещё · '+Math.max(0,visible.length-limit);
  };
- const refresh=async()=>{try{const loaded=await loadEntityActivityRows(db,entity,id);if(alive){rows=loaded;paint();}}catch(e){if(alive){feed.innerHTML=`<p class="err">Лента недоступна: ${esc(e.message)}</p><button type="button" class="btn" data-activity-retry>Повторить</button>`;onError(e);}}};pins.addEventListener('toggle',paint);
+ function paintFilters(){
+  if(!relatedList.length){filtersBox.hidden=true;filtersBox.innerHTML='';return;}
+  const chip=(key,text)=>`<button type="button" class="chip" data-activity-filter="${esc(key)}" aria-pressed="${filter===key}">${esc(text)}</button>`;
+  const shownRelated=relatedList.slice(0,2),rest=relatedList.slice(2),restActive=rest.some(r=>r.entity+':'+r.id===filter);
+  filtersBox.hidden=false;
+  filtersBox.innerHTML=chip('all','Все связанные')+chip('self',label||'Эта запись')+shownRelated.map(r=>chip(r.entity+':'+r.id,r.label)).join('')+
+   (rest.length?`<select class="activity-filter-more" data-activity-filter-more aria-label="Другие связанные записи"><option value="">${restActive?'Ещё':'Ещё · '+rest.length}</option>${rest.map(r=>`<option value="${esc(r.entity+':'+r.id)}"${r.entity+':'+r.id===filter?' selected':''}>${esc(r.label)}</option>`).join('')}</select>`:'');
+  filtersBox.querySelectorAll('[data-activity-filter]').forEach(b=>{b.onclick=()=>{filter=b.dataset.activityFilter;limit=5;paint();};});
+  const select=filtersBox.querySelector('[data-activity-filter-more]');if(select)select.onchange=()=>{filter=select.value||'all';limit=5;paint();};
+ }
+ const refresh=async()=>{try{
+  if(typeof related==='function'){try{relatedList=(await related())||[];}catch{relatedList=[];}}else if(Array.isArray(related))relatedList=related;
+  const [own,others]=await Promise.all([loadEntityActivityRows(db,entity,id),relatedList.length?loadRelatedComments(db,relatedList):[]]);
+  const loaded=[...own,...others].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||String(b.key).localeCompare(String(a.key)));
+  if(alive){rows=loaded;paint();}}catch(e){if(alive){feed.innerHTML=`<p class="err">Лента недоступна: ${esc(e.message)}</p><button type="button" class="btn" data-activity-retry>Повторить</button>`;onError(e);}}};pins.addEventListener('toggle',paint);
  const onFileClick=async e=>{
   if(!alive)return;
   const fileLink=e.target.closest('[data-attachment-path]');

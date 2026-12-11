@@ -9,7 +9,7 @@ import { infoHint } from './info-hints.js';
 import {frameOrderWorkspace,setOverviewSecondary} from './workspace-ui.js';
 import {relatedTable,relatedTripRows,relatedWorkPreview,wireRelatedTable} from './workflow-related-table.js';
 // Service assignments are independent from requests and travel lifecycle.
-import { mountEntityActivity } from './entity-activity.js';
+import { mountEntityActivity, placeActivity } from './entity-activity.js';
 import { mountEntityResponsibility } from './entity-responsibility.js';
 import { createEntityTabs } from './entity-tabs.js';
 import { mountEntityActions, openEntityPanel } from './entity-actions.js';
@@ -219,7 +219,7 @@ export function createServiceOrders(ctx){
  const source=ctx.cardOrigin?.();
  if(source?.name!=='order')backCard=(source?.id&&['job','trip'].includes(source.name))||source?.name==='schedule'||(source?.name==='planner'&&source?.sub==='tracking')||source?.name==='gpsRecord'?source:null;
  try{const jr=await api().from('jobs').select('id,notes,at_depot,due_date,clients(name)').is('deleted_at',null).order('created_at',{ascending:false});if(jr.error)throw jr.error;allJobs=jr.data||[];try{await loadStock();}catch(e){stockError=e.message;}try{await loadWorkCatalog();}catch(e){ctx.notify('Справочник работ временно недоступен: '+e.message,'warn');}
- if(id){const {data,error}=await api().from('service_orders').select('*,jobs!service_orders_job_id_fkey(status,due_date,clients(name),equipment(model)),trip_service_orders(trip_id,trips(id,date_from,date_to,status,vehicle_label,engineer_ids,deleted_at))').eq('id',id).single();if(error)throw error;[current]=await attachSummaries([data]);}else current={id:null,status:'draft',title:'',job_id:scope||null,work_mode:allJobs.find(j=>j.id===scope)?.at_depot?'depot':'onsite',engineer_ids:[],trip_service_orders:[],fin_summary:null};
+ if(id){const {data,error}=await api().from('service_orders').select('*,jobs!service_orders_job_id_fkey(number,status,due_date,clients(name),equipment(model)),trip_service_orders(trip_id,trips(id,number,date_from,date_to,status,vehicle_label,engineer_ids,deleted_at))').eq('id',id).single();if(error)throw error;[current]=await attachSummaries([data]);}else current={id:null,status:'draft',title:'',job_id:scope||null,work_mode:allJobs.find(j=>j.id===scope)?.at_depot?'depot':'onsite',engineer_ids:[],trip_service_orders:[],fin_summary:null};
  loadedUser=ctx.userId();items=[];selectedJob=current.job_id||(!id?scope:null);dirty=false;render(requestedPane);ctx.showOrder();return true;
  }catch(e){fail(e);return false;}}
  function field(label,html){return `<label>${label}${html}</label>`;}
@@ -265,7 +265,7 @@ export function createServiceOrders(ctx){
    onOpenFact:()=>{entityTabs?.select('scope');taskEstimate?.setMode('actual');$('orderPane-scope')?.scrollIntoView?.({block:'start'});}});
   else host.innerHTML='<section class="fin-pf-card"><p class="fin-pf-empty">Деньги задания видит диспетчер. Свои часы отмечайте в «Приёмке факта» на вкладке «Работы».</p></section>';
  }
- tabEntity=identity;entityTabs=createEntityTabs(editor,{initial,scrollOnChange:false,onChange:value=>{tabValue=value;if(value==='plan-fact')void finance?.load();ctx.onOrderViewChange?.();}});tabValue=entityTabs.value;
+ tabEntity=identity;entityTabs=createEntityTabs(editor,{initial,scrollOnChange:false,onChange:value=>{tabValue=value;placeActivity($('orderHistory'),editor.querySelector('[data-entity-panel="'+value+'"]'));if(value==='plan-fact')void finance?.load();ctx.onOrderViewChange?.();}});tabValue=entityTabs.value;
  if(tabValue==='plan-fact')void finance?.load();
  if(!edit)$('orderOrganization').hidden=true;
  renderJobsAndItems(edit);$('orderBack').onclick=async()=>{if(!await leave())return;return backCard?ctx.returnToCard(backCard):ctx.showBoard();};if($('orderRequest'))$('orderRequest').onclick=async()=>{if(await leave())ctx.openJob(o.job_id);};
@@ -279,7 +279,7 @@ export function createServiceOrders(ctx){
  if(o.id)wireTravel($('orderTrips'),[o],{origin:scope||'',order:o});
  if($('orderTripExisting'))$('orderTripExisting').onclick=()=>chooseExistingTrip(o);
  if($('orderTripAdd'))$('orderTripAdd').onclick=()=>perform(async()=>{if(dirty)throw Error('Сначала сохрани задание');await ctx.openTrip(null,{plannedOrderIds:[o.id],seedOrder:o});});
- if(o.id){mountEntityActivity({root:$('orderActivity'),db:api(),entity:'order',id:o.id,userId:ctx.userId,people:ctx.profiles,canPin:()=>manager(o),onOpenResult:()=>{entityTabs?.select('scope');$('orderTaskEstimateHost')?.scrollIntoView?.({block:'start'});}});mountEntityResponsibility({root:$('orderResponsibility'),showHistory:false,db:api(),kind:'order',id:o.id,record:o,people:ctx.profiles,userId:ctx.userId,role:ctx.role,beforeAssign:()=>settleDraft('Перед передачей ответственности'),onChange:async data=>{if(ctx.canWrite()||[data.owner_id,data.curator_id].includes(ctx.userId())){if(!await open(o.id,scope)){ctx.notify('Ответственность передана. Откройте задание заново для загрузки актуальной версии.','warn');ctx.showBoard();}}else ctx.showBoard();},onError:e=>{if($('orderError'))$('orderError').textContent=e.message;fail(e);}});deadlineRequests(o.id);
+ if(o.id){mountEntityActivity({root:$('orderActivity'),db:api(),entity:'order',id:o.id,userId:ctx.userId,people:ctx.profiles,canPin:()=>manager(o),label:'Задание №'+o.number,related:[...(o.job_id?[{entity:'job',id:o.job_id,label:'Заявка №'+(o.jobs?.number??'')}]:[]),...(o.trip_service_orders||[]).map(x=>x.trips).filter(t=>t&&!t.deleted_at).map(t=>({entity:'trip',id:t.id,label:'Выезд №'+(t.number??'')}))],onOpenResult:()=>{entityTabs?.select('scope');$('orderTaskEstimateHost')?.scrollIntoView?.({block:'start'});}});mountEntityResponsibility({root:$('orderResponsibility'),showHistory:false,db:api(),kind:'order',id:o.id,record:o,people:ctx.profiles,userId:ctx.userId,role:ctx.role,beforeAssign:()=>settleDraft('Перед передачей ответственности'),onChange:async data=>{if(ctx.canWrite()||[data.owner_id,data.curator_id].includes(ctx.userId())){if(!await open(o.id,scope)){ctx.notify('Ответственность передана. Откройте задание заново для загрузки актуальной версии.','warn');ctx.showBoard();}}else ctx.showBoard();},onError:e=>{if($('orderError'))$('orderError').textContent=e.message;fail(e);}});deadlineRequests(o.id);
   if($('orderDeadlineSend'))$('orderDeadlineSend').onclick=()=>perform(async()=>{if(dirty)throw Error('Сначала сохрани изменения задания');const date=$('orderDeadlineDate').value,reason=$('orderDeadlineReason').value.trim();if(!date||reason.length<5)throw Error('Укажи новый срок и причину не короче пяти символов');await rpc('service_order_deadline_propose',{p_order:o.id,p_date_to:date,p_reason:reason});await deadlineRequests(o.id);$('orderDeadlineReason').value='';ctx.notify('Предложение отправлено куратору');});
   mountEntityActions({trigger:$('orderMore'),items:()=>[
    ...nextOrderStates(o.status,manager(o)).filter(s=>(s!==primary||o.status==='in_progress')&&!$('orderEditor').querySelector('[data-order-next="'+s+'"]:not([hidden])')).map(s=>({label:orderActionLabel(o.status,s),onSelect:()=>transition(o,s),disabled:dirty||!!orderTransitionBlocker(o,s),danger:s==='cancelled'})),
@@ -290,7 +290,7 @@ export function createServiceOrders(ctx){
    ...(manager(o)&&selectedJob?[{label:'Дополнительное задание',onSelect:()=>open(null,selectedJob),disabled:dirty}]:[]),
    ...(selectedJob?[{label:'Открыть заявку',onSelect:async()=>{if(await leave())ctx.openJob(selectedJob);}}]:[])
   ]});
- }updateSaveState();frameOrderWorkspace({record:o,editable:edit,people:ctx.profiles()});renderPlanning(o);void refreshSituation(o);
+ }updateSaveState();frameOrderWorkspace({record:o,editable:edit,people:ctx.profiles()});renderPlanning(o);void refreshSituation(o);if(o.id)placeActivity($('orderHistory'),editor.querySelector('[data-entity-panel="'+entityTabs.value+'"]'));
  if(o.id){
   const estimateHost=document.createElement('section');
   estimateHost.id='orderTaskEstimateHost';
@@ -336,6 +336,7 @@ export function createServiceOrders(ctx){
       circles:Array.isArray(view.circles)?view.circles:[],
       hideMoney:!!view.hide_money,
       currency:view.currency||'грн',
+      tripNumbers:new Map((current?.trip_service_orders||[]).map(x=>x.trips).filter(Boolean).map(t=>[String(t.id),t.number])),
       onOpenTrip:async tid=>{if(await leave())await ctx.openTrip(tid,{pane:'economy'});}
      });
     }
