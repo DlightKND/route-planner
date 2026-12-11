@@ -64,7 +64,7 @@ export function buildTripPlanFact(planView, factView) {
 
 export function mountTripPlanFact({ root, db, tripId, tripLabel = 'выезда', currency = 'грн', onOpenTask = null, onOpenGps = null } = {}) {
   let planView = null, factView = null, error = '', destroyed = false;
-  let attention = false, editing = false, busy = false, formError = '', draft = null;
+  let attention = false, editing = false, busy = false, formError = '', draft = null, loaded = false, loading = false;
 
   function situationHTML(model) {
     if (model.accepted) return '';
@@ -88,7 +88,11 @@ export function mountTripPlanFact({ root, db, tripId, tripLabel = 'выезда'
   function render() {
     if (!root || destroyed) return;
     if (error) { root.innerHTML = `<p class="fin-pf-error" role="alert">${esc(error)}</p>`; return; }
-    if (!planView && !factView) { root.innerHTML = '<div class="shim" role="status" aria-label="Загрузка план-факта"></div>'; return; }
+    if (!planView && !factView) {
+      root.innerHTML = loaded ? empty('План-факт выезда пока не рассчитан.')
+        : loading ? '<div class="shim" role="status" aria-label="Загрузка план-факта"></div>' : '';
+      return;
+    }
     const model = buildTripPlanFact(planView, factView);
     const mode = compareMode();
     const canEditIncome = model.accepted && !model.hideMoney && !model.incomeLocked;
@@ -159,6 +163,8 @@ export function mountTripPlanFact({ root, db, tripId, tripLabel = 'выезда'
   }
 
   async function load() {
+    loading = true;
+    if (!loaded) render();
     try {
       const [plan, fact] = await Promise.all([
         db.rpc('fin_trip_view', { p_trip_id: tripId }),
@@ -170,6 +176,7 @@ export function mountTripPlanFact({ root, db, tripId, tripLabel = 'выезда'
     } catch (e) {
       error = 'Не удалось загрузить план-факт выезда: ' + parseFinError(e).message;
     }
+    loaded = true; loading = false;
     render();
   }
 
