@@ -94,8 +94,14 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  // ---- Этап 7: факт задания → закрытие → итоги заявки ----
  await fact.locator('[data-fin-open-task]').first().click();
  await expect(page.locator('.view-order.active')).toBeVisible();
- await page.getByRole('tab',{name:'Работы',exact:true}).click();
- await page.locator('[data-fin-mode="actual"]').click();
+ // План/факт открытого задания: факт неполный, внизу — переход к приёмке факта.
+ await page.getByRole('tab',{name:'План/факт',exact:true}).click();
+ const openPf=page.locator('[data-fin-task-economics]');
+ await expect(openPf.locator('[data-fin-money="fact"]')).toContainText('Данные неполные');
+ await expect(openPf.locator('.fin-pf-labor tbody tr').first()).toContainText('Ожидает факта');
+ await openPf.locator('[data-fin-open-fact]').click();
+ await expect(page.getByRole('tab',{name:'Работы',exact:true})).toHaveAttribute('aria-selected','true');
+ await expect(page.locator('[data-fin-mode="actual"]')).toHaveAttribute('aria-pressed','true');
  const factHost=page.locator('[data-task-fact-host]');
  const pool=factHost.locator('.fin-fact-pool');
  await expect(pool).toContainText('осталось');
@@ -121,7 +127,18 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  expect(writes7.some(w=>w.name==='fin_task_close')).toBe(true);
  // План-факт задания и итоги заявки.
  await page.getByRole('tab',{name:'План/факт',exact:true}).click();
- await expect(page.locator('[data-fin-task-economics]')).toContainText('цифры зафиксированы');
+ const taskPf=page.locator('[data-fin-task-economics]');
+ await expect(taskPf).toContainText('цифры зафиксированы');
+ await expect(taskPf.getByRole('heading',{name:'Итоги задания'})).toBeVisible();
+ await expect(taskPf.getByRole('heading',{name:'Труд по работам'})).toBeVisible();
+ await expect(taskPf.locator('.fin-pf-labor tbody tr').first()).toContainText('Завершена');
+ await expect(taskPf.locator('[data-fin-open-catalog]')).toHaveAttribute('href','#/catalog/works');
+ await taskPf.locator('[data-fin-detail^="task-share-"] summary').first().click();
+ await expect(taskPf.locator('[data-fin-detail^="task-share-"]').first()).toContainText('Себестоимость по статьям');
+ await expect(taskPf.locator('[data-fin-open-fact]')).toHaveCount(0);
+ await auditApplicationDesign(page);
+ await taskPf.locator('.fin-pf-labor').scrollIntoViewIfNeeded();
+ await page.screenshot({path:info.outputPath('stage7-task-plan-fact.png')});
  await page.evaluate(id=>{location.hash='#/job/'+id+'/estimate';},fixtureIDs.job);
  const totals=page.locator('[data-fin-request-plan-fact]');
  await expect(totals.locator('[data-fin-money="plan"]')).toContainText('Приход');

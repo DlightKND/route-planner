@@ -2822,7 +2822,24 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
           st7.closures.delete(args.p_task_id);const o=task(args.p_task_id);if(o)o.status='review';
           return {data:{task_id:args.p_task_id,closed:false},error:null};
         }
-        if(name==='fin_task_economics_view'){const c=st7.closures.get(args.p_task_id);return {data:{task_id:args.p_task_id,closed:!!c,closed_at:c?.closed_at,reason:c?.reason,economics:c?.result||econ(args.p_task_id),live:!c},error:null};}
+        if(name==='fin_task_economics_view'){
+          const c=st7.closures.get(args.p_task_id),taskId=args.p_task_id;
+          const facts=[...st7.facts.entries()].filter(([k])=>k.startsWith(taskId+'|')).flatMap(([,v])=>v);
+          const works=worksOf(taskId).map(w=>{
+            const mine=facts.filter(f=>f.work_id===w.id),h=r3(mine.reduce((a,f)=>a+Object.values(f.hours).reduce((x,y)=>x+Number(y),0),0));
+            const ph=Number(w.norm_hours);
+            return {work_id:w.id,title:w.title,status:w.status,norm_hours:w.norm_hours,team:['Инженер'],fact_people:mine.length?['Инженер']:[],
+              plan:{man_hours:ph,labor_revenue:r3(ph*1050),labor_cost:r3(ph*700),materials_sale:0,materials_cost:0,income:r3(ph*1050),cost:r3(ph*700)},
+              fact:mine.length?{man_hours:h,labor_revenue:r3(h*1050),labor_cost:r3(h*700),materials_sale:0,materials_cost:0,income:r3(h*1050),cost:r3(h*700)}:null};
+          });
+          const trips=sources(taskId).map(s=>{const t=tables.trips.find(x=>x.id===s.trip_id);const parts=(a,b,c)=>({km:a,per_diem:b,lodging:c});
+            return {trip_id:s.trip_id,number:s.trip_number,status:t?.status,date_from:t?.date_from,date_to:t?.date_to,accepted:s.accepted,circle_km:128,
+              plan:{km:128,income:1500,cost:1046.25,income_parts:parts(1000,300,200),cost_parts:parts(700,200,146.25)},
+              fact:s.accepted?{km:87.4,income:1750,cost:1046.25,income_parts:parts(1250,300,200),cost_parts:parts(700,200,146.25)}:null};});
+          return {data:{task_id:taskId,number:task(taskId)?.number,status:task(taskId)?.status,closed:!!c,closed_at:c?.closed_at,reason:c?.reason,economics:c?.result||econ(taskId),live:!c,
+            plan_fact:{works,trips,plan_km:r3(trips.reduce((a,t)=>a+t.plan.km,0)),fact_km:trips.some(t=>t.fact)?r3(trips.reduce((a,t)=>a+(t.fact?.km||0),0)):null,
+              circle_km:r3(trips.reduce((a,t)=>a+t.circle_km,0)),unaccepted_trips:trips.filter(t=>!t.accepted).length,works_without_fact:works.filter(w=>!w.fact).length}},error:null};
+        }
         const requestPlanFact=ts=>{
           const keys=['labor_revenue','labor_cost','man_hours','materials_sale','materials_cost','transport_income','transport_cost','income','cost'];
           const plan=Object.fromEntries(keys.map(k=>[k,0])),fact=Object.fromEntries(keys.map(k=>[k,0]));
