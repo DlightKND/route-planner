@@ -1112,6 +1112,9 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
 }
 [data-fin-surface].fin-review { grid-template-columns: minmax(0, 1fr); }
 [data-fin-surface] .fin-muted { color: var(--ink-dim, #666); font-weight: 400; }
+[data-fin-surface] .fin-review-filters { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+[data-fin-surface] .fin-review-empty { margin: 0; }
+[data-fin-surface].fin-review-summary .fin-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 [data-fin-surface] .fin-review-section { display: grid; gap: 8px; min-width: 0; }
 [data-fin-surface] .fin-review-section > h4 { margin: 0; font-size: 14px; }
 [data-fin-surface] .fin-review-section > p { margin: 0; font-size: 12px; }
@@ -1244,6 +1247,10 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
   .fin-pf-stat-table .fin-pf-stat-delta { font-size: 11px; }
 }
 
+#plQueue .queue-toolbar { padding: 12px var(--sp-4, 16px) 0; }
+#plQueue .queue-title { margin: 0; font-size: var(--fs-5, 18px); }
+#queueHost { padding: 16px var(--sp-4, 16px); }
+.kcard h4 .fin-review-badge, .workspace-record-id .fin-review-badge { margin-left: 6px; vertical-align: middle; }
 /* Платёжные условия одной строкой (макет v17). */
 [data-fin-surface] .fin-terms-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; font-size: 14px; }
 [data-fin-surface] .fin-terms-line > * { overflow-wrap: anywhere; }

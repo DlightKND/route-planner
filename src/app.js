@@ -72,7 +72,7 @@ import { infoHint, installInfoHints } from './info-hints.js';
 import { dashboardMetrics,roadPersonHours,statisticsPlanBlocks,tripPlannedWorkHours } from './core/dashboard-metrics.js';
 import {wireKanbanDrag as wireKanban} from './kanban-drag.js';
 import { dashboardSummaryHTML } from './dashboard-summary.js';
-import { mountReviewQueue, refreshReviewIds, placeReviewBadge, reviewBadgeHTML } from './fin/review-queue.js';
+import { mountReviewQueue, refreshReviewIds, placeReviewBadge, reviewBadgeHTML, reviewSummaryHTML } from './fin/review-queue.js';
 import { createNotifications, loadNotificationDecisions } from './notifications.js';
 import { installEngineerPickers } from './engineer-picker.js';
 import { mountFinancePlaceholder } from './fin/placeholder.js';
@@ -912,7 +912,7 @@ installMoreNavigation();
 // соответствует ОДИН пункт data-sub="disp": navSub() и переводит состояние
 // страницы в ключ пункта меню. Без этого перехода на «Выездах» не
 // подсвечивалось бы ничего.
-function navSub(s){ return (s==='jobs'||s==='trips'||s==='orders'||s==='tracking')?'disp':s; }
+function navSub(s){ return (s==='jobs'||s==='trips'||s==='orders'||s==='tracking'||s==='queue')?'disp':s; }
 // URL живёт в hash, чтобы прямые ссылки работали и на GitHub Pages: серверу
 // не приходится знать маршруты SPA. Пароль/сессия в ссылку не попадают.
 let routeReady=false, routeApplying=false, lastRouteHash=null;
@@ -982,7 +982,7 @@ async function applyRoute(ev){
       else await openTrip(p[1],{pane:p[2]});
       lastRouteHash=location.hash; return;
     }
-    if(p[0]==='planner'&&['mine','jobs','trips','orders','tracking'].includes(p[1])){ await switchTab('planner',p[1]==='trips'&&p[2]==='tracking'?'tracking':p[1]); lastRouteHash=location.hash; return; }
+    if(p[0]==='planner'&&['mine','jobs','trips','orders','tracking','queue'].includes(p[1])){ await switchTab('planner',p[1]==='trips'&&p[2]==='tracking'?'tracking':p[1]); lastRouteHash=location.hash; return; }
     if(p[0]==='dash'&&role==='engineer'){await switchTab('planner','mine');lastRouteHash=location.hash;return;}
     if(p[0]==='catalog'){ if(await switchTab('catalog')){ if(p[1]&&CAT_SECTIONS[p[1]])catSub(p[1]); } lastRouteHash=location.hash; return; }
     if(p[0]==='settings'){ if(await switchTab('settings')){ if(p[1])settingsNav(p[1]); } lastRouteHash=location.hash; return; }
@@ -1108,12 +1108,12 @@ document.querySelectorAll('.view-catalog .subtab').forEach(t=>t.onclick=()=>catS
 let plannerCur='jobs';
 let dispCur='jobs';        // последний открытый подраздел «Диспетчера»
 function renderTripsView(){ renderTrips(); }
-async function plannerSub(name){ if(dispCur==='tracking'&&name!=='tracking'&&!await unassignedTracks.leave())return;const journal=name==='tracking';plannerCur=journal?'trips':name;
-  if(name==='jobs'||name==='trips'||name==='orders'||name==='tracking') dispCur=name;
+async function plannerSub(name){ if(name==='queue'&&role!=='admin')name='jobs';if(dispCur==='tracking'&&name!=='tracking'&&!await unassignedTracks.leave())return;document.querySelectorAll('.view-planner [data-disp-admin]').forEach(b=>b.hidden=role!=='admin');const journal=name==='tracking';plannerCur=journal?'trips':name;
+  if(name==='jobs'||name==='trips'||name==='orders'||name==='tracking'||name==='queue') dispCur=name;
   document.querySelectorAll('.nav-i[data-sub]').forEach(t=>
     t.classList.toggle('active', t.dataset.tab==='planner' && t.dataset.sub===navSub(name)));
   document.querySelectorAll('.view-planner .subtab').forEach(t=>{t.classList.toggle('active',t.dataset.sub===name);t.setAttribute('aria-pressed',String(t.dataset.sub===name));});
-  if($('plMine')) $('plMine').style.display=name==='mine'?'':'none'; $('plJobs').style.display=name==='jobs'?'':'none'; $('plTrips').style.display=plannerCur==='trips'?'':'none';$('tripBoard').style.display=journal?'none':'';$('tripBoardToolbar').style.display=journal?'none':''; $('plOrders').style.display=name==='orders'?'':'none'; $('plUnassigned').style.display=name==='tracking'?'':'none';
+  if($('plMine')) $('plMine').style.display=name==='mine'?'':'none'; $('plJobs').style.display=name==='jobs'?'':'none'; $('plTrips').style.display=plannerCur==='trips'?'':'none';$('tripBoard').style.display=journal?'none':'';$('tripBoardToolbar').style.display=journal?'none':''; $('plOrders').style.display=name==='orders'?'':'none'; $('plUnassigned').style.display=name==='tracking'?'':'none';if($('plQueue'))$('plQueue').style.display=name==='queue'?'':'none';
   presentDispatcherSection(journal);document.querySelectorAll('[data-trip-journal-only]').forEach(el=>el.style.display=journal?'':'none');if(journal)renderJournalPeriod();
   document.querySelectorAll('[data-trip-board-only]').forEach(el=>el.style.display=journal||(el.id==='tripAdd'&&!canWrite())?'none':'');
   document.querySelectorAll('[data-trip-section]').forEach(b=>{if(b.classList.contains('subtab'))return;if(b.dataset.tripSection==='tracking'){b.textContent=journal?'← Выезды':'Журнал GPS';b.setAttribute('aria-label',journal?'Вернуться к выездам':'Открыть журнал GPS');}const on=journal?b.dataset.tripSection==='tracking':b.dataset.tripSection==='board';b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
@@ -1121,7 +1121,7 @@ async function plannerSub(name){ if(dispCur==='tracking'&&name!=='tracking'&&!aw
   // На узком экране лента вкладок прокручивается вбок: выбранная («Журнал» — последняя) не должна торчать обрезанной.
   requestAnimationFrame(()=>document.querySelectorAll('.view-planner .workspace-page-tabs').forEach(strip=>{const on=strip.querySelector('.subtab.active');if(on&&strip.offsetParent&&strip.scrollWidth>strip.clientWidth)strip.scrollLeft=Math.max(0,Math.min(on.offsetLeft-strip.offsetLeft-16,strip.scrollWidth-strip.clientWidth));}));
   routeSet(journal?'journal':'planner/'+name);
-  if(name==='mine')renderMine();else if(name==='jobs')renderJobs();else if(name==='orders')serviceOrders.board();else if(journal)await unassignedTracks.open();else renderTripsView(); }
+  if(name==='mine')renderMine();else if(name==='queue')renderQueue();else if(name==='jobs')renderJobs();else if(name==='orders')serviceOrders.board();else if(journal)await unassignedTracks.open();else renderTripsView(); }
 document.querySelectorAll('[data-trip-section]').forEach(b=>b.onclick=()=>plannerSub(b.dataset.tripSection==='tracking'&&dispCur!=='tracking'?'tracking':'trips'));
 // Поворот телефона и открытие на планшете меняют раскладку списков —
 // перерисовываем, когда пересекли границу, а не на каждый пиксель.
@@ -1159,6 +1159,17 @@ document.addEventListener('click',event=>{
   panes.forEach(pane=>pane.addEventListener('scroll',()=>sync(pane),{passive:true}));
 })();
 document.querySelectorAll('.view-planner .subtab').forEach(t=>t.onclick=()=>plannerSub(t.dataset.sub));
+document.querySelectorAll('.view-planner [data-disp-catalog]').forEach(t=>t.onclick=async()=>{if(await switchTab('catalog'))catSub('works');});
+// Очередь перепроверки — отдельная страница Диспетчера с фильтром по разделу.
+function renderQueue(){
+  if(role!=='admin'||!$('queueHost'))return;
+  let filter='all';try{filter=localStorage.getItem('dlight.fin.queueFilter')||'all';}catch{filter='all';}
+  reviewQueue?.destroy();
+  reviewQueue=mountReviewQueue({root:$('queueHost'),db:sb,currency:appSettings.currency||'грн',filter,
+    onFilter:value=>{try{localStorage.setItem('dlight.fin.queueFilter',value);}catch{/* без памяти фильтра */}},
+    onAcceptTrip:id=>acceptTripFin(id),onOpenTask:id=>serviceOrders.openFact(id),onChanged:()=>refreshReviewIds(sb)});
+  void reviewQueue.load();
+}
 
 // ---------- connection ----------
 function cfgOverride(){ try{ return {url:localStorage.getItem(LS_URL),key:localStorage.getItem(LS_KEY)}; }catch(e){ return {}; } }
@@ -1287,7 +1298,7 @@ async function loadAll(){ $('dataStatus').textContent='Загрузка…';
     $('dataStatus').innerHTML='<span class="err">'+esc(cRes.error.message)+'</span>'; return; }
   clients=cRes.data||[]; eqByClient={}; (eRes.data||[]).forEach(e=>{ (eqByClient[e.client_id]=eqByClient[e.client_id]||[]).push(e); });
   snapSet('refs',{clients,eqByClient});
-  if(role==='admin') void refreshReviewIds(sb);
+  if(role==='admin') void refreshReviewIds(sb).then(()=>{if(!document.querySelector('.view-planner.active'))return;if(plannerCur==='jobs')renderJobs();else if(plannerCur==='orders')serviceOrders.board();else if(plannerCur==='trips'&&dispCur!=='tracking')renderTripsView();});
   $('dataStatus').innerHTML='<span class="ok">На карте: '+clients.length+'</span>';
   await loadReadings(); await loadClientStats();
   refDir.loadCustomers().then(()=>{ if(jobEditId&&document.querySelector('.view-job.active')) jobHead(); else paintJobCustomer(); customerPage.refresh(); }).catch(()=>{});
@@ -2179,7 +2190,7 @@ function renderJobChips(){ const box=$('jobStatusChips'); if(!box) return; box.i
   box.querySelectorAll('[data-js]').forEach(c=>c.onclick=()=>{ jobVisible[c.dataset.js]=!jobVisible[c.dataset.js]; renderJobChips(); renderJobs(); }); }
 function jobCard(j){ const mayManage=canWriteJob(j); const w=j.job_works||[]; const hours=w.reduce((a,x)=>a+(+x.hours||0),0);
   const warr=w.some(x=>!x.billable), paid=w.some(x=>x.billable); const engs=engineerNames(jobEngineerIds(j));
-  const head='<h4><button class="crumb" data-jedit="'+j.id+'">'+esc(j.clients?j.clients.name:'—')+'</button></h4>'+(j.equipment?'<div class="meta">'+esc(j.equipment.model||'')+'</div>':'');
+  const head='<h4><button class="crumb" data-jedit="'+j.id+'">'+esc(j.clients?j.clients.name:'—')+'</button>'+(role==='admin'?reviewBadgeHTML('job',j.id):'')+'</h4>'+(j.equipment?'<div class="meta">'+esc(j.equipment.model||'')+'</div>':'');
   const subject=[...new Set(w.map(x=>x.title||x.name).filter(Boolean))].join(' · ');
   const tags=(warr?'<span class="pill warn">гар.</span>':'')+(paid?'<span class="pill good">платно</span>':'');
   // Срок пишем так, как его читают: «до 11 сентября · 14 дн», а не
@@ -3821,7 +3832,7 @@ async function renderDashboard(){ const version=++dashboardRenderVersion,box=$('
       +dashboardSummaryHTML(metrics,dashboardLoad(trips,tasks,tracks,taskLinks),{currency:appSettings.currency||'грн',mode:summaryMode,finReview:role==='admin'})
       +(trackUnavailable?'<p class="summary-note" role="status">Не удалось загрузить GPS-участки; средняя скорость недоступна.</p>':'');
     const paintSummaryMode=()=>{box.querySelectorAll('[data-summary-mode]').forEach(p=>p.hidden=p.dataset.summaryMode!==summaryMode);box.querySelectorAll('[data-summary-view]').forEach(b=>{b.classList.toggle('on',b.dataset.summaryView===summaryMode);b.setAttribute('aria-pressed',String(b.dataset.summaryView===summaryMode));});};
-    if(role==='admin'&&$('finReviewHost')){reviewQueue?.destroy();reviewQueue=mountReviewQueue({root:$('finReviewHost'),db:sb,currency:appSettings.currency||'грн',onAcceptTrip:id=>acceptTripFin(id),onOpenTask:id=>serviceOrders.openFact(id),onChanged:()=>refreshReviewIds(sb)});void reviewQueue.load();}
+    if(role==='admin'&&$('finReviewHost')){const host=$('finReviewHost');sb.rpc('fin_review_queue').then(({data,error})=>{if(error||!host.isConnected)return;host.innerHTML=reviewSummaryHTML(data);host.querySelector('[data-review-open-queue]')?.addEventListener('click',()=>switchTab('planner','queue'));}).catch(()=>{});}
     paintSummaryMode();box.querySelectorAll('[data-summary-view]').forEach(b=>b.onclick=()=>{summaryMode=b.dataset.summaryView;localStorage.setItem('dlight-summary-mode',summaryMode);paintSummaryMode();});
     paintFirstMotion(box);
     wireRangeBar(box);box.querySelectorAll('[data-review-trips]').forEach(b=>b.onclick=()=>{for(const status of TRIP_STATUS_ORDER)tripVisible[status]=status!=='cancelled';$('tripSearch').value='';$('tripEngFilter').value='';switchTab('planner','trips');});
@@ -5351,7 +5362,7 @@ function tripCard(t){ const mayManage=canWriteTrip(t); const rp=t.route_plan||{}
   const uniq=[...new Set(pts)]; const dates=tripPeriod(t.date_from,t.date_to);
   const title=uniq.length?(uniq.slice(0,2).join(', ')+(uniq.length>2?(' +'+(uniq.length-2)):'')):dates;
   const mb=[]; if(uniq.length) mb.push(dates); if(t.vehicle_label) mb.push(t.vehicle_label);
-  const head='<h4>'+esc(title)+'</h4>'+(mb.length?'<div class="meta">'+esc(mb.join(' · '))+'</div>':'');
+  const head='<h4>'+esc(title)+(role==='admin'?reviewBadgeHTML('trip',t.id):'')+'</h4>'+(mb.length?'<div class="meta">'+esc(mb.join(' · '))+'</div>':'');
   const km=rp.km!=null?(+rp.km).toFixed(0)+' км':'';
   const h=rp.drive_h!=null?(+rp.drive_h).toFixed(1)+' ч':'';
   const meta='<div class="meta">'+((t.trip_jobs||[]).length)+' заявок'+(km?' · '+km:'')+(h?' · '+h:'')+(engs.length?' · '+esc(engs.join(', ')):'')+'</div>';

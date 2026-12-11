@@ -137,8 +137,28 @@ function itemHTML(item, currency) {
   </li>`;
 }
 
-export function reviewQueueHTML(view, { currency = 'грн', error = '' } = {}) {
-  const items = view?.items || [];
+export const REVIEW_FILTERS = [['all', 'Все'], ['job', 'Заявки'], ['task', 'Задания'], ['trip', 'Выезды']];
+
+function filtersHTML(items, filter) {
+  return `<div class="fin-review-filters" role="group" aria-label="Раздел очереди">${REVIEW_FILTERS.map(([key, title]) => {
+    const count = key === 'all' ? items.length : items.filter(i => i.kind === key).length;
+    return `<button type="button" class="chip" data-review-filter="${key}" aria-pressed="${key === filter}">${finEsc(title)} <span class="fin-muted">${count}</span></button>`;
+  }).join('')}</div>`;
+}
+
+// Короткая сводка для статистики: сколько осталось и ссылка на страницу очереди.
+export function reviewSummaryHTML(view) {
+  const open = Number(view?.open ?? (view?.items || []).length);
+  const total = Number(view?.total ?? open);
+  return `<div class="fin-card fin-review fin-review-summary" data-fin-surface data-fin-review-summary>
+    <div class="fin-card-head"><div><h3 class="fin-card-title">Перепроверка</h3>
+      <p class="fin-card-sub">${open ? `На перепроверке ${open} из ${total}.` : 'Всё, что было закрыто по старым правилам, перепроверено.'}</p></div>
+      ${open ? '<button type="button" class="fin-btn fin-btn-secondary fin-btn-sm" data-review-open-queue>Открыть очередь</button>' : ''}</div></div>`;
+}
+
+export function reviewQueueHTML(view, { currency = 'грн', error = '', filter = null } = {}) {
+  const all = view?.items || [];
+  const items = filter && filter !== 'all' ? all.filter(i => i.kind === filter) : all;
   const open = Number(view?.open ?? items.length);
   const total = Number(view?.total ?? items.length);
   const head = `<div class="fin-card-head"><div>
@@ -146,7 +166,11 @@ export function reviewQueueHTML(view, { currency = 'грн', error = '' } = {}) 
       <p class="fin-card-sub">${open ? `Осталось ${open} из ${total}. Порядок: выезд → его задания → заявка.` : 'Всё, что было закрыто по старым правилам, перепроверено.'}</p>
     </div></div>`;
   const err = error ? `<p class="fin-field-error" role="alert">${finEsc(error)}</p>` : '';
-  if (!items.length) return `<div class="fin-card fin-review" data-fin-surface data-fin-review>${head}${err}</div>`;
+  const chips = filter && all.length ? filtersHTML(all, filter) : '';
+  if (!items.length) {
+    const empty = all.length ? '<p class="fin-muted fin-review-empty">В этом разделе нет записей на перепроверке.</p>' : '';
+    return `<div class="fin-card fin-review" data-fin-surface data-fin-review>${head}${chips}${err}${empty}</div>`;
+  }
   const sections = SECTIONS.map(([kind, title, hint]) => {
     const list = items.filter(i => i.kind === kind);
     if (!list.length) return '';
@@ -156,10 +180,11 @@ export function reviewQueueHTML(view, { currency = 'грн', error = '' } = {}) 
       <ul class="fin-review-list">${list.map(i => itemHTML(i, currency)).join('')}</ul>
     </section>`;
   }).join('');
-  return `<div class="fin-card fin-review" data-fin-surface data-fin-review>${head}${err}${sections}</div>`;
+  return `<div class="fin-card fin-review" data-fin-surface data-fin-review>${head}${chips}${err}${sections}</div>`;
 }
 
-export function mountReviewQueue({ root, db, currency = 'грн', onAcceptTrip = null, onOpenTask = null, onChanged = null } = {}) {
+export function mountReviewQueue({ root, db, currency = 'грн', onAcceptTrip = null, onOpenTask = null, onChanged = null, filter: initialFilter = null, onFilter = null } = {}) {
+  let filter = initialFilter;
   let view = null;
   let error = '';
   let busy = false;
@@ -167,7 +192,8 @@ export function mountReviewQueue({ root, db, currency = 'грн', onAcceptTrip =
 
   function render() {
     if (destroyed || !root) return;
-    root.innerHTML = view ? reviewQueueHTML(view, { currency, error }) : '<div class="shim" role="status" aria-label="Загрузка очереди перепроверки"></div>';
+    root.innerHTML = view ? reviewQueueHTML(view, { currency, error, filter }) : '<div class="shim" role="status" aria-label="Загрузка очереди перепроверки"></div>';
+    root.querySelectorAll('[data-review-filter]').forEach(b => { b.onclick = () => { filter = b.dataset.reviewFilter; onFilter?.(filter); render(); }; });
     root.querySelectorAll('[data-review-accept]').forEach(b => { b.onclick = () => run(async () => { await onAcceptTrip?.(b.dataset.reviewAccept); }); });
     root.querySelectorAll('[data-review-task]').forEach(b => { b.onclick = () => onOpenTask?.(b.dataset.reviewTask); });
     root.querySelectorAll('[data-review-resolve]').forEach(b => { b.onclick = () => run(() => resolve(b.dataset.reviewResolve)); });
