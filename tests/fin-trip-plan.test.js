@@ -262,7 +262,7 @@ describe('trip-plan UI', () => {
 
       host.querySelector('[data-fin-action="toggle-circle"][data-fin-circle="circle-202"]').click();
       await vi.waitFor(() => expect(host.querySelector('[data-fin-circle-detail="circle-202"]')).toBeTruthy());
-      await vi.waitFor(() => expect(host.querySelector('[data-fin-circle-terms="circle-202"]').textContent).toContain('Условия оплаты'));
+      await vi.waitFor(() => expect(host.querySelector('[data-fin-circle-terms="circle-202"]').textContent).toContain('Платёжные условия'));
       expect(host.querySelector('.fin-layout-list').textContent).toContain('Дорога к объекту');
 
       host.querySelector('[data-fin-action="circle-route-ors"]').click();

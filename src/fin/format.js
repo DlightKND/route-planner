@@ -87,3 +87,13 @@ export function finDate(value) {
     year: 'numeric'
   });
 }
+
+// Окно круга: «05.10 07:00 → 13:05» (дата во второй части — только если другой день).
+export function finWindow(from, to) {
+  const parse = v => String(v || '').match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  const a = parse(from), b = parse(to);
+  if (!a && !b) return '—';
+  const left = a ? `${a[3]}.${a[2]} ${a[4]}:${a[5]}` : '—';
+  const right = b ? (a && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] ? `${b[4]}:${b[5]}` : `${b[3]}.${b[2]} ${b[4]}:${b[5]}`) : '—';
+  return `${left} → ${right}`;
+}

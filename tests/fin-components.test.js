@@ -140,7 +140,9 @@ describe('src/fin/payment-terms & src/fin/cost-rates-admin', () => {
 
       expect(host.querySelector('[data-fin-surface]')).toBeTruthy();
       expect(host.textContent).toContain('Из заявки №101');
-      expect(host.textContent).toContain('1\u00a0050,00\u00a0грн/ч');
+      expect(host.textContent).toContain('1\u00a0050,00\u00a0грн/чел·ч');
+      expect(host.querySelector('[data-fin-field="warranty"]')).toBeNull();
+      host.querySelector('[data-fin-action="terms-edit"]').click();
 
       host.querySelector('[data-fin-field="warranty"]').value = 'true';
       host.querySelector('[data-fin-action="terms-save"]').click();

@@ -47,7 +47,7 @@ test('Trip #58 golden circles lifecycle: draft KPIs, confirm vehicle, launch, ad
   const detail202 = host.locator('[data-fin-circle-detail="circle-58-202"]');
   await expect(detail202).toBeVisible();
   await expect(detail202).toContainText('Гарантийный отдел');
-  await expect(detail202.locator('[data-fin-circle-terms="circle-58-202"]')).toContainText('Условия оплаты');
+  await expect(detail202.locator('[data-fin-circle-terms="circle-58-202"]')).toContainText('Платёжные условия');
 
   // Confirm vehicle and launch trip
   await expect(host.locator('[data-fin-action="launch-trip"]')).toBeDisabled();
@@ -66,7 +66,7 @@ test('Trip #58 golden circles lifecycle: draft KPIs, confirm vehicle, launch, ad
   await addPanel.locator('[name="reason"]').fill('Попутная заявка на обратном пути');
   await addPanel.locator('[data-fin-action="submit-add-running"]').click();
 
-  const addedRow = host.locator('tr', { hasText: 'Задание #207' });
+  const addedRow = host.locator('tr', { hasText: 'Задание №207' });
   await expect(addedRow).toBeVisible();
   await expect(host).toContainText('Добавление задания на ходу');
 
@@ -96,7 +96,7 @@ test('Trip #58 golden circles lifecycle: draft KPIs, confirm vehicle, launch, ad
   await page.locator('#orderTab-travel').click();
   const taskCircles = page.locator('#orderTaskCirclesHost[data-fin-surface]');
   await expect(taskCircles).toBeVisible();
-  await expect(taskCircles).toContainText('Выезд #30000000-0000-4000-8000-000000000058');
+  await expect(taskCircles).toContainText('Выезд №58');
   await expect(taskCircles).toContainText(/7[\s\u00a0]200/);
   await expect(taskCircles).toContainText(/77[.,]17/);
 

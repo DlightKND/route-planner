@@ -1,3 +1,4 @@
+import {placeActivity} from '../src/entity-activity.js';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {Window} from 'happy-dom';
@@ -11,7 +12,7 @@ const windows=[];
 afterEach(async()=>{await Promise.all(windows.splice(0).map(win=>win.happyDOM.close()));});
 function setup({writable=true}={}){
   const win=new Window();windows.push(win);win.document.body.innerHTML=html;
-  const context=vm.createContext({document:win.document,window:win,createEntityTabs,setOverviewState,requestAnimationFrame:()=>{},
+  const context=vm.createContext({document:win.document,window:win,createEntityTabs,setOverviewState,placeActivity,requestAnimationFrame:()=>{},
     $:id=>win.document.getElementById(id),canWriteJob:()=>writable,jobFinance:null,tripFinance:null,
     mountEntityActions:vi.fn(),openEntityPanel:vi.fn(),confirmDialog:vi.fn(async()=>true)});
   const prepareStart=app.indexOf('function prepareEntityPages()'),prepareEnd=app.indexOf('async function openActivityPhoto(',prepareStart);

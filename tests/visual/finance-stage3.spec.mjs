@@ -94,6 +94,9 @@ test('settings tariffs mounts cost rates and profiles under data-fin-surface, va
 test('request payment terms inherit into linked task with override and reset', async ({ page }, info) => {
   const errors = await boot(page, info, 'job/' + fixtureIDs.job);
   const jobTerms = page.locator('#jobPaymentTermsHost [data-fin-surface]');
+  await expect(jobTerms.locator('[data-fin-terms-line]')).toContainText('грн/чел·ч');
+  await expect(jobTerms.locator('[data-fin-terms-line]')).toContainText('Наследуются заданиями');
+  await jobTerms.locator('[data-fin-action="terms-edit"]').click();
   await expect(jobTerms.locator('[data-fin-field="warranty"]')).toBeVisible();
   await expect(jobTerms).toContainText('Платные работы');
   await expect(jobTerms).toContainText('Клиент');
@@ -112,13 +115,14 @@ test('request payment terms inherit into linked task with override and reset', a
   }, fixtureIDs.order);
 
   const taskTerms = page.locator('#orderPaymentTermsHost[data-fin-surface]');
-  await expect(taskTerms.locator('[data-fin-field="warranty"]')).toBeVisible();
+  await expect(taskTerms.locator('[data-fin-terms-line]')).toBeVisible();
   await expect(taskTerms).toContainText('Гарантийные работы');
   await expect(taskTerms).toContainText('Гарантийный отдел');
   await expect(taskTerms).toContainText('Из заявки №101');
   await expect(taskTerms.locator('[data-fin-action="terms-reset"]')).toHaveCount(0);
   await expect(page.locator('#orderSaveState')).toHaveText('Сохранено');
 
+  await taskTerms.locator('[data-fin-action="terms-edit"]').click();
   await taskTerms.locator('[data-fin-field="warranty"]').selectOption('false');
   await expect(page.locator('#orderSaveState')).toHaveText('Сохранено');
   await taskTerms.locator('[data-fin-action="terms-save"]').click();
