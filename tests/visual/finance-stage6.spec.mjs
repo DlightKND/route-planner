@@ -69,22 +69,30 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
 
  // План-факт выезда на вкладке «Экономика» карточки выезда.
  await page.evaluate(id=>{location.hash='#/trip/'+id+'/economy';},fixtureIDs.trip);
- const fact=page.locator('[data-fin-trip-fact]');
- await expect(fact.getByRole('heading',{name:'Факт выезда'})).toBeVisible();
- await expect(fact.locator('[aria-label="Деление выезда по заданиям"] > li')).toHaveCount(2);
- await fact.locator('[data-fact-edit]').click();
- const form=fact.locator('[data-fact-income-form]');
+ // План/факт выезда по макету v17: сводка, транспорт, распределение по заданиям.
+ const fact=page.locator('[data-fin-trip-plan-fact]');
+ await expect(fact.locator('[data-fin-money="plan"]')).toContainText('Приход');
+ await expect(fact.locator('[data-fin-money="fact"]')).not.toContainText('Данные неполные');
+ await expect(fact.getByRole('heading',{name:'Транспорт и командировки'})).toBeVisible();
+ await expect(fact.getByRole('heading',{name:'Распределение по заданиям'})).toBeVisible();
+ await expect(fact.locator('.fin-pf-compact tbody tr')).toHaveCount(2);
+ await fact.locator('[data-fin-compare="tables"]').click();
+ await expect(fact.locator('.fin-pf-stat-table').first()).toContainText('Пробег');
+ await fact.locator('.fin-pf-detail > summary').click();
+ await expect(fact.locator('.fin-pf-detail .fin-pf-stat-table')).toContainText('Командировочные');
+ await fact.locator('[data-fin-income-edit]').click();
+ const form=fact.locator('[data-fin-income-form]');
  await form.locator('input[name=km]').fill('2000');
  await form.getByRole('button',{name:'Сохранить приход'}).click();
- await expect(form.locator('[data-fact-error]')).toHaveText('Укажите причину правки прихода.');
+ await expect(form.locator('.fin-pf-form-error')).toHaveText('Укажите причину правки прихода.');
  await form.locator('input[name=reason]').fill('Клиент оплатил дополнительный пробег');
  await form.getByRole('button',{name:'Сохранить приход'}).click();
- await expect(fact).toContainText('Правка прихода: Клиент оплатил дополнительный пробег');
+ await expect(fact).toContainText('Приход изменён вручную: Клиент оплатил дополнительный пробег');
  await auditApplicationDesign(page);
  await fact.screenshot({path:info.outputPath('stage6-trip-fact.png')});
 
  // ---- Этап 7: факт задания → закрытие → итоги заявки ----
- await fact.locator('[data-fact-open-task]').first().click();
+ await fact.locator('[data-fin-open-task]').first().click();
  await expect(page.locator('.view-order.active')).toBeVisible();
  await page.getByRole('tab',{name:'Работы',exact:true}).click();
  await page.locator('[data-fin-mode="actual"]').click();
