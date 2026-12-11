@@ -30,7 +30,9 @@
 .entity-activity .activity-meta { display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 14px;margin:0 0 4px;font-size:12px;line-height:18px;color:var(--ink-dim); }
 .entity-activity .activity-meta strong { font-size:13px;font-weight:500;color:var(--ink); }
 .entity-activity .activity-meta .activity-type { margin:0;font-size:12px; }
-.entity-activity .activity-pin { margin:-12px -8px -12px auto;width:44px;height:44px;min-width:44px;padding:0;align-self:flex-start; }
+/* «⋯» всегда в правом верхнем углу записи, даже когда автор и время переносятся на узком экране. */
+.entity-activity .activity-pin { position:absolute;top:2px;right:-8px;margin:0;width:44px;height:44px;min-width:44px;padding:0; }
+.entity-activity .activity-meta:has(.activity-pin) { padding-right:40px; }
 .entity-activity .activity-body { margin:0;font:400 14px/22px var(--sans);color:var(--ink);overflow-wrap:anywhere; }
 .entity-activity .is-event .activity-body,.entity-activity .is-photo .activity-body,.entity-activity .is-decision .activity-body { font-size:13px;color:var(--ink-dim); }
 .entity-activity .activity-result-subject { font-weight:500; }
