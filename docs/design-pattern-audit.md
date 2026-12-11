@@ -119,7 +119,7 @@
 
 ### Явные ARIA-роли
 
-- `alert` → `feedback` (22 файла)
+- `alert` → `feedback` (23 файла)
 - `button` → `action-button` (2 файла)
 - `combobox` → `search-result-picker` (1 файл)
 - `dialog` → `modal-editor`, `context-panel`, `multi-select-popover` (6 файлов)
@@ -132,11 +132,11 @@
 - `radiogroup` → `view-segment`, `color-picker` (1 файл)
 - `region` → `map-explorer`, `record-card` (8 файлов)
 - `slider` → `range-slider` (3 файла)
-- `status` → `feedback` (31 файл)
+- `status` → `feedback` (32 файла)
 - `tab` → `entity-tabs` (4 файла)
 - `tablist` → `entity-tabs` (6 файлов)
 - `tabpanel` → `entity-tabs` (4 файла)
 
 Связь type/role с ID классифицирует сигнал, а не автоматически распознаёт смысл каждого его вхождения.
 
-Хеш проверенных production-исходников: `de457bb8f0e037fdffc9216d3ef0095de17a7495883401218f4c51d915b9bc51`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.
+Хеш проверенных production-исходников: `dbd5ec3abbc5fe5549f707500cfffa2170bd148a337630b5af9d729905f753fd`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.
