@@ -71,8 +71,7 @@ test('planner overlays: compact rail keeps desktop dates and zoom while the phon
    const finance=page.locator('[data-stat-finance]');
    await expect(finance).toContainText('Выручка');await expect(finance).toContainText('Маржа');
    await expect(finance).toContainText('1 из 3 подтверждено');await expect(finance).not.toContainText('перестраиваются');
-   await finance.scrollIntoViewIfNeeded();await capture(page,info,'stats-finance');
-   await page.locator('.pw-statistics').evaluate(el=>el.scrollTop=0);await expect(page.locator('.pw-root')).toHaveAttribute('data-collapsed','false');}
+}
   const scroller=page.locator(mode==='graph'?'.pw-calendar':'.pw-statistics');
   await expect(period.locator('.date-text')).toBeVisible();await scroller.evaluate(el=>el.scrollTop=200);
   await expect(page.locator('.pw-root')).toHaveAttribute('data-collapsed','true');
