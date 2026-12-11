@@ -102,8 +102,10 @@ test('the request shows the customer of its point, and the point list names it',
   const errors=await open(page,info);
   await page.goto('/#/job/'+fixtureIDs.job);
   const facts=page.locator('#requestContext .request-context-data');
-  await expect(facts).toContainText('Клиент');await expect(facts.locator('div').first()).toHaveText(/Клиент\s*Коммунальное предприятие$/);
-  await expect(facts.locator('div').nth(1)).toContainText('Точка');
+  // Макет v17: клиент первым полем, точка обслуживания — второй строкой под ним.
+  await expect(facts).toContainText('Клиент');await expect(facts.locator('div').first().locator('dd')).toHaveText(/^Коммунальное предприятие/);
+  await expect(facts.locator('div').first().locator('.request-context-note')).toBeVisible();
+  await expect(facts.locator('dt')).toHaveText(['Клиент','Техника','Контакт','Телефон']);
   await page.locator('#requestEditContext').click();
   await expect(page.locator('#jbCustomer')).toHaveText('Клиент: Коммунальное предприятие');
   // Same name as the point — the option does not repeat it.

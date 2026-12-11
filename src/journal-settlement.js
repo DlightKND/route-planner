@@ -531,7 +531,7 @@ export function mountJournalSettlement(root,ctx){
   const unmeasured=unmeasuredRoads(feed);
   banner.classList.remove('is-warning','is-neutral');
   if(review.settled){banner.innerHTML=`<span>Выезд принят</span><span class="settlement-decision-scope">Разобрано ${counts.decided} из ${counts.total}</span>`;}
-  else if(counts.open>0){banner.classList.add('is-warning');banner.innerHTML=`<span>Сверьте стоянки выезда · Разобрано ${counts.decided} из ${counts.total}</span>`;}
+  else if(counts.open>0){/* Макет v17: строка ситуации нейтральная, без жёлтой заливки. */banner.classList.add('is-neutral');banner.innerHTML=`<span>Сверьте стоянки выезда · Разобрано ${counts.decided} из ${counts.total}</span>`;}
   else if(review.can_accept){banner.innerHTML=`<span>Все стоянки разобраны · можно принять выезд</span>`;}
   else{banner.classList.add('is-neutral');banner.innerHTML=`<span>Выезд ещё не завершён · Разобрано ${counts.decided} из ${counts.total}</span>`;}
   metricsEl.dataset.metricCount='4';

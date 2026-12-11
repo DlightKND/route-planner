@@ -555,7 +555,7 @@ export function mountTaskEstimate({
             <th>Трудозатраты</th>
             ${hideMoney ? '' : '<th>Плановый приход</th>'}
             <th>Состояние</th>
-            <th>Действия</th>
+            <th><span class="sr-only">Действия</span></th>
           </tr></thead>
           <tbody>
             ${visibleWorks.map(w => {
@@ -581,6 +581,7 @@ export function mountTaskEstimate({
                 <td data-label="Состояние">${workStatusBadge(w)}</td>
                 <td class="fin-row-actions">
                   <button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-work-toggle="${finEsc(w.id)}" aria-expanded="${isOpen}">${d.editable ? 'Команда и условия' : (isOpen ? 'Свернуть' : 'Подробнее')}</button>
+                  <button type="button" class="fin-btn fin-btn-secondary fin-btn-xs fin-work-disclose" data-fin-work-disclose="${finEsc(w.id)}" aria-expanded="${isOpen}" aria-label="${isOpen ? 'Свернуть' : 'Раскрыть'} работу ${finEsc(w.title)}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
                 </td>
               </tr>` + (isOpen ? `<tr class="fin-detail-row"><td colspan="${colSpan}">${renderWorkDetails(w, termProfiles)}</td></tr>` : '');
             }).join('')}
@@ -699,9 +700,10 @@ export function mountTaskEstimate({
       });
     });
 
-    root.querySelectorAll('[data-fin-work-toggle]').forEach(btn => {
+    // «Команда и условия» и стрелка у строки (макет v17) раскрывают одну и ту же панель работы.
+    root.querySelectorAll('[data-fin-work-toggle],[data-fin-work-disclose]').forEach(btn => {
       btn.addEventListener('click', async () => {
-        const wId = btn.dataset.finWorkToggle;
+        const wId = btn.dataset.finWorkToggle || btn.dataset.finWorkDisclose;
         if (expandedWorks.has(wId)) expandedWorks.delete(wId);
         else {
           expandedWorks.add(wId);
