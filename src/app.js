@@ -4276,10 +4276,13 @@ async function jobRelatedRecords(id){
   }
   return list;
 }
-function tripRelatedRecords(){
+async function tripRelatedRecords(){
   const tasks=tripOrdersAll.filter(o=>curTripOrders.has(o.id));
-  const jobIds=[...new Set(tasks.map(o=>o.job_id).filter(Boolean))];
-  return [...jobIds.map(jid=>({entity:'job',id:jid,label:'Заявка №'+(jobs.find(x=>x.id===jid)?.number??'')})),...tasks.map(o=>({entity:'order',id:o.id,label:'Задание №'+o.number}))];
+  const jobIds=[...new Set(tasks.map(o=>o.job_id).filter(Boolean))],numbers=new Map(jobs.filter(j=>jobIds.includes(j.id)).map(j=>[j.id,j.number]));
+  // Заявка может быть не загружена в список: номер берём из базы, а не оставляем пустым «Заявка №».
+  const missing=jobIds.filter(jid=>numbers.get(jid)==null);
+  if(missing.length){try{const {data}=await sb.from('jobs').select('id,number').in('id',missing);for(const j of data||[])numbers.set(j.id,j.number);}catch{}}
+  return [...jobIds.map(jid=>({entity:'job',id:jid,label:numbers.get(jid)!=null?'Заявка №'+numbers.get(jid):'Заявка'})),...tasks.map(o=>({entity:'order',id:o.id,label:'Задание №'+o.number}))];
 }
 let jobBack={name:'planner',sub:'jobs'};
 
@@ -5133,7 +5136,8 @@ async function paintTripPlanSummary(id,t,planner){
   const host=document.createElement('div');host.id='tripPlanSummary';host.className='fin-pf';host.setAttribute('data-fin-surface','');
   const canReplan=!!data?.can_replan;
   host.innerHTML=tripPlanSummaryHTML(data,{canReplan,currency:appSettings.currency||'грн'});
-  $('tripOverviewState')?.after(host);
+  // Ситуация стоит над колонками, «План выезда» — первым в правой колонке.
+  const side=document.querySelector('.view-trip .workflow-overview-side');if(side)side.prepend(host);else $('tripOverviewState')?.after(host);
   host.querySelector('[data-fin-trip-replan]')?.addEventListener('click',()=>{setTripPane('economy');if(planner){planner.open=true;planner.scrollIntoView?.({block:'start'});}});
 }
 async function openPresenceLocation(stayId){if(tripWorkbench?.trip?.id)return openJournalTrip(tripWorkbench.trip.id,{stopId:stayId,pane:'route'});}
@@ -5502,7 +5506,8 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
     const tpPlanner=document.createElement('details');
     tpPlanner.className='fin-pf-planner';
     tpPlanner.setAttribute('data-fin-trip-planner','');
-    tpPlanner.open=!t||t.status==='planned';
+    // Макет v17: старый планировщик кругов не раскрыт в основном виде — план и «Перепланировать» есть в «Обзоре».
+    tpPlanner.open=false;
     tpPlanner.innerHTML='<summary>План кругов и маршрут</summary>';
     const tpFinHost=document.createElement('div');
     tpFinHost.setAttribute('data-fin-trip-plan','');

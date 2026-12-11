@@ -1259,12 +1259,13 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
 [data-fin-surface] .fin-terms .fin-card-badges { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 
 /* Переключатель «Смета / Приёмка факта»: рамка только у выбранного пункта (макет v17). */
-html#dlight-ui[data-ui-system] [data-fin-surface] .fin-segmented > button { border-color: transparent !important; box-shadow: none; background: transparent; }
-html#dlight-ui[data-ui-system] [data-fin-surface] .fin-segmented > button[aria-pressed="true"] {
+html#dlight-ui[data-ui-system] [data-fin-surface] :is(.fin-segmented, .fin-pf-switch) > button { flex: 0 0 auto; border-color: transparent !important; box-shadow: none; background: transparent !important; }
+@media (max-width: 760px) { html#dlight-ui[data-ui-system] [data-fin-surface] :is(.fin-segmented, .fin-pf-switch) { display: flex !important; width: 100%; } html#dlight-ui[data-ui-system] [data-fin-surface] :is(.fin-segmented, .fin-pf-switch) > button { flex: 1 1 0; } }
+html#dlight-ui[data-ui-system] [data-fin-surface] :is(.fin-segmented, .fin-pf-switch) > button[aria-pressed="true"] {
   border-color: var(--ink-dim) !important;
   background: var(--raised, var(--panel)) !important;
-  color: var(--ink);
-  font-weight: 600;
+  color: var(--ink) !important;
+  font-weight: 600 !important;
 }
 
 /* «Итоги по заданиям» в обзоре заявки. */

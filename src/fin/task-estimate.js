@@ -494,7 +494,7 @@ export function mountTaskEstimate({
       </div>
       ${d.editable && mode === 'estimate' ? `<div class="fin-btn-row">
         <button type="button" class="fin-btn fin-btn-secondary fin-btn-sm" data-fin-action="open-add-catalog">Добавить из каталога</button>
-        <button type="button" class="fin-btn fin-btn-ghost fin-btn-sm" data-fin-action="open-add-manual">Добавить вручную</button>
+        <button type="button" class="fin-btn fin-btn-secondary fin-btn-sm" data-fin-action="open-add-manual">Добавить вручную</button>
       </div>` : ''}
       ${d.hide_money ? '' : '<a class="fin-link-btn fin-catalog-link" href="#/catalog/works" data-fin-open-catalog>Каталог работ</a>'}
     </div>`;

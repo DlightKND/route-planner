@@ -1,7 +1,8 @@
 /* Approved workflow mockup v65: page-level corrections applied after every legacy stylesheet.
    The design system marks card padding !important, so flattened sections repeat the priority. */
+/* Макет v17: комментарии — отдельная карточка, как «Платёжные условия» и итоги. */
 html#dlight-ui[data-ui-system] .view.workflow-card :is(#jobActivitySection,#tripActivitySection,#orderHistory) {
- margin:28px 0 0!important;padding:22px 0 0!important;border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;
+ margin:16px 0 0!important;padding:16px 20px!important;border:1px solid var(--line)!important;border-radius:var(--r-md,12px)!important;background:var(--panel)!important;box-shadow:none!important;
 }
 html#dlight-ui[data-ui-system] .view.workflow-card .workflow-trip-details>#tripActivitySection { margin-top:24px!important; }
 html#dlight-ui[data-ui-system] .view.workflow-card :is(#requestContext,#orderBrief) {
@@ -127,6 +128,7 @@ html#dlight-ui[data-ui-system] .view.workflow-card .workflow-related-table td .b
  html#dlight-ui[data-ui-system] .view.workflow-card .workflow-trip-overview>.workflow-overview-side { padding-right:4px; }
 }
 @media(max-width:760px){ html#dlight-ui[data-ui-system] .view.workflow-card .workflow-overview-side { display:contents; } }
+html#dlight-ui[data-ui-system] .view.workflow-card .workflow-overview-state.workflow-trip-state { margin:0 0 16px!important; }
 html#dlight-ui[data-ui-system] .view :is(a.workflow-request-link,a.workflow-crumb-link) { color:var(--ink)!important;text-decoration:underline;text-underline-offset:3px;font-weight:500; }
 html#dlight-ui[data-ui-system] .view a.workflow-crumb-link { font-size:12px;margin-left:12px; }
 /* The stop column grows with its content; the record page scrolls instead of clipping the list. */
