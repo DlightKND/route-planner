@@ -16,11 +16,13 @@ export async function openOrphanDissection(page){
  await page.locator('.journal-orphan-overview').waitFor();
 }
 
-// The GPS record is one review page; track dissection lives in the record menu.
+// The GPS record is one review page; track tools live under the timeline («Действия с треком»)
+// and in each stay («Действия со стоянкой»), as in mockup v17.
 export async function openJournalDissection(page){
  if(await page.locator('.journal-trip-settlement').isVisible()){
-  await page.locator('.workflow-gps-menu > summary').click();
-  await page.locator('[data-journal-dissect]').click();
+  const tools=page.locator('[data-settlement-track-tools]:visible').first();
+  if(!await tools.evaluate(e=>e.open))await tools.locator(':scope>summary').click();
+  await tools.locator('[data-settlement-dissect="stops"]').click();
   await page.locator('.journal-trip-settlement').waitFor({state:'hidden'});
   return;
  }

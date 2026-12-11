@@ -178,6 +178,10 @@ export function mountJournalSettlement(root,ctx){
     </header>
     <div class="settlement-timeline-scroll" data-settlement-scroll>
      <ol class="settlement-timeline" data-settlement-timeline></ol>
+     <details class="fin-stop-tools settlement-track-tools" data-settlement-track-tools><summary>Действия с треком</summary><div class="settlement-issue-actions">
+      <button type="button" class="btn ghost" data-settlement-dissect="stops">Стоянки и ручные посещения</button>
+      <button type="button" class="btn ghost" data-settlement-dissect="route">Участки дороги на маршруте</button>
+     </div></details>
     </div>
    </section>
    <section class="settlement-panel settlement-map-wrap" aria-label="Карта записи">
@@ -380,14 +384,14 @@ export function mountJournalSettlement(root,ctx){
        <button type="button" class="btn ghost" data-settlement-reject="${esc(stay.id)}">Не учитывать</button>
       </div>
       <div class="settlement-issue-actions">
-       <button type="button" class="btn ghost" data-settlement-dissect-stop="${esc(stay.id)}">Настроить в разборе трека →</button>
+       ${stayTools(stay.id)}
        ${!isIssue?`<button type="button" class="btn ghost" data-settlement-close-edit="${esc(stay.id)}">Свернуть</button>`:''}
       </div>
      </div>`:selected?`<div class="settlement-issue-body">
       ${conflictNote}
       <div class="settlement-issue-actions">
        ${ctx.editable?`<button type="button" class="btn ghost" data-settlement-edit-stop="${esc(stay.id)}">Изменить решение</button>`:''}
-       <button type="button" class="btn ghost" data-settlement-dissect-stop="${esc(stay.id)}">Открыть в разборе трека →</button>
+       ${stayTools(stay.id)}
       </div>
      </div>`:''}
     </li>`;
@@ -559,7 +563,7 @@ export function mountJournalSettlement(root,ctx){
    const minutes=row?(row.status==='approved'||row.status==='rejected'?Number(row.minutes)||0:parts.gps+parts.recovery):0;
    const sub=[decisionLabel(row),intervalText(stay.stay_from,stay.stay_to)].filter(Boolean).join(' · ');
    const body=selected&&row?(editable&&!review.settled?`<div class="settlement-issue-body fin-stay-decide" data-fin-stay="${esc(stay.id)}">${decisionHTML(row,choiceFor(row),{tasks:review.tasks||[],error:finErrors.get(stay.id)||'',saving:finSaving===stay.id})}
-     ${engineerPicker(stay)}</div>`:`<div class="settlement-issue-body"><div class="settlement-issue-actions"><button type="button" class="btn ghost" data-settlement-dissect-stop="${esc(stay.id)}">Открыть в разборе трека →</button></div></div>`):'';
+     ${engineerPicker(stay)}</div>`:`<div class="settlement-issue-body"><div class="settlement-issue-actions">${stayTools(stay.id)}</div></div>`):'';
    return `<li class="settlement-event${open&&selected?' has-issue':''}${selected?' is-current':''}" data-settlement-event="${esc(stay.id)}" data-stop-status="${esc(row?.status||'detected')}">
      <button type="button" class="settlement-event-row" data-settlement-pick-stop="${esc(stay.id)}" aria-pressed="${selected}" aria-expanded="${selected}">
       <span class="settlement-time">${esc(clock(stay.stay_from))}</span>
@@ -581,6 +585,16 @@ export function mountJournalSettlement(root,ctx){
   timelineView?.syncSelected?.();
  }
 
+ // Макет v17: инструменты разбора — в меню стоянки, а не отдельным разделом записи.
+ function stayTools(stayId){
+  return `<details class="fin-stop-tools" data-settlement-stay-tools="${esc(stayId)}"><summary>Действия со стоянкой</summary><div class="settlement-issue-actions">
+   <button type="button" class="btn ghost" data-settlement-dissect-stop="${esc(stayId)}">Изменить границы и время</button>
+   <button type="button" class="btn ghost" data-settlement-route-stop="${esc(stayId)}">Показать на маршруте</button></div></details>`;
+ }
+ function bindTools(){
+  root.querySelectorAll('[data-settlement-route-stop]').forEach(btn=>{btn.onclick=()=>ctx.onOpenDissection?.({pane:'route',stopId:btn.dataset.settlementRouteStop,reason:'Стоянка на маршруте'});});
+  root.querySelectorAll('[data-settlement-dissect]').forEach(btn=>{btn.onclick=()=>{btn.closest('details').open=false;ctx.onOpenDissection?.({pane:btn.dataset.settlementDissect,reason:btn.dataset.settlementDissect==='route'?'Участки дороги':'Стоянки и ручные посещения'});};});
+ }
  function engineerPicker(stay){
   const engineers=peopleList();
   if(!engineers.length)return '';
@@ -608,6 +622,7 @@ export function mountJournalSettlement(root,ctx){
   root.querySelectorAll('[data-settlement-dissect-stop]').forEach(btn=>{
    btn.onclick=()=>ctx.onOpenDissection?.({pane:'stops',stopId:btn.dataset.settlementDissectStop,reason:'Точная настройка стоянки'});
   });
+  bindTools();
   root.querySelectorAll('[data-settlement-primary]').forEach(btn=>{
    btn.onclick=async()=>{
     const action=btn.dataset.settlementPrimary;
@@ -723,6 +738,7 @@ export function mountJournalSettlement(root,ctx){
   root.querySelectorAll('[data-settlement-dissect-stop]').forEach(btn=>{
    btn.onclick=()=>ctx.onOpenDissection?.({pane:'stops',stopId:btn.dataset.settlementDissectStop,reason:'Точная настройка стоянки и состава экипажа'});
   });
+  bindTools();
   root.querySelectorAll('[data-settlement-open-order]').forEach(btn=>{
    btn.onclick=()=>ctx.onOpenOrder?.(btn.dataset.settlementOpenOrder);
   });

@@ -881,3 +881,8 @@ html#dlight-ui[data-ui-system] .ut-peek-open:not(#_){box-shadow:0 2px 8px rgb(0 
  .journal-register .ut-peek-row>td{padding:0}
  .ut-peek-map{height:200px}
 }
+
+/* Пустой список журнала — карточка внутри таблицы (макет v17). */
+.journal-register-empty > td { padding: 16px !important; border: 0 !important; }
+.journal-empty-card { display: grid; justify-items: start; gap: 6px; padding: 20px; border: 1px dashed var(--line); border-radius: var(--r-md, 10px); background: var(--panel); }
+.journal-empty-card p { margin: 0; color: var(--ink-dim); }
