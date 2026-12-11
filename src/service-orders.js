@@ -1,4 +1,4 @@
-import {mountTaskEconomics} from './fin/task-fact.js';
+import {mountTaskPlanFact} from './fin/task-plan-fact.js';
 import {mountPaymentTerms} from './fin/payment-terms.js';
 import {fetchTaskSummaries,mountTaskEstimate} from './fin/task-estimate.js';
 import {renderTaskCirclesReadOnly} from './fin/trip-plan.js';
@@ -257,8 +257,12 @@ export function createServiceOrders(ctx){
  let finance=null;
  if(o.id){
   const host=document.createElement('section'),pane=$('orderPane-plan-fact');
+  host.className='fin-pf';host.setAttribute('data-fin-task-economics','');host.setAttribute('data-fin-surface','');
   pane.prepend(host);
-  if(ctx.role?.()!=='engineer')finance=mountTaskEconomics({root:host,db:api(),taskId:o.id,currency:'грн'});
+  if(ctx.role?.()!=='engineer')finance=mountTaskPlanFact({root:host,db:api(),taskId:o.id,currency:'грн',
+   onOpenTrip:async trip=>{if(await leave())ctx.openTrip(trip,{pane:'economy'});},
+   onOpenFact:()=>{entityTabs?.select('scope');taskEstimate?.setMode('actual');$('orderPane-scope')?.scrollIntoView?.({block:'start'});}});
+  else host.innerHTML='<section class="fin-pf-card"><p class="fin-pf-empty">Деньги задания видит диспетчер. Свои часы отмечайте в «Приёмке факта» на вкладке «Работы».</p></section>';
  }
  tabEntity=identity;entityTabs=createEntityTabs(editor,{initial,scrollOnChange:false,onChange:value=>{tabValue=value;if(value==='plan-fact')void finance?.load();ctx.onOrderViewChange?.();}});tabValue=entityTabs.value;
  if(tabValue==='plan-fact')void finance?.load();
