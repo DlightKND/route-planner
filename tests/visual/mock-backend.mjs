@@ -3270,6 +3270,12 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
         audit.workPartWrites.push(structuredClone(args));
         return {data:task.revision,error:null};
       }
+      if(name==='fin_period_finance'){
+        if(role!=='admin')return {data:null,error:{message:'Недостаточно прав для этого действия.',code:'P0001'}};
+        const side=(work,road,parts,labor,travel,partsCost)=>({work,road,parts,labor,travel_cost:travel,parts_cost:partsCost,revenue:work+road+parts,cost:labor+travel+partsCost,profit:work+road+parts-labor-travel-partsCost,margin:Math.round((work+road+parts-labor-travel-partsCost)/(work+road+parts)*1000)/10});
+        return {data:{from:args.p_from,to:args.p_to,trips_total:3,trips_accepted:1,tasks_total:4,tasks_closed:1,complete:false,
+          plan:side(18000,9500,2400,12000,6100,1500),fact:side(6000,3200,800,4100,2300,500)},error:null};
+      }
       if(name==='planner_snapshot')return {data:{overdue:canonicalPlanner==='progress'?[{kind:'order',id:order,type:'overdue',date:'2026-10-02'},{kind:'trip',id:trip,type:'late',date:'2026-10-02'}]:[],groups:structuredClone(plannerGroups.filter(g=>g.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to)||g.trip_id&&plannerGroups.some(h=>h.trip_id===g.trip_id&&h.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to))))},error:null};
       if(name==='planner_apply'&&canonicalPlanner){
         if(plannerReceipts.has(args.p_operation))return {data:structuredClone(plannerReceipts.get(args.p_operation)),error:null};

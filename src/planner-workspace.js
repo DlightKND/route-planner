@@ -3,7 +3,7 @@ import {plannerAssignments,plannerFilter,plannerFacts,plannerClock,plannerDate,p
 import {plannerShellHTML,plannerPeople,plannerPersonName,plannerEscape as esc,plannerShort as short,plannerNumber as num,plannerTripTitle,plannerHitClusters,plannerScaleLabel,plannerIcon,plannerPending,plannerTimelineHTML,plannerDayZonesHTML,plannerFactAppearance,plannerDurationMinutes} from './planner-view.js';
 import {ORDER_STATUS,nextOrderStates,orderTransitionBlocker} from './service-orders.js';
 import {plannerStatistics} from './core/planner-statistics.js';
-import {plannerStatisticsHTML} from './planner-statistics-view.js';
+import {plannerStatisticsHTML,plannerFinanceHTML} from './planner-statistics-view.js';
 import {dayWindow} from './core/schedule.js';
 import {plannerGroupConflicts,plannerOvertimeChanges,plannerHoursLabel} from './core/planner-conflicts.js';
 import {protectNativeForm} from './modal-shell.js';
@@ -238,7 +238,24 @@ export function createPlannerWorkspace(ctx){
   const field=q('[aria-invalid=true]',node);if(field){for(let parent=field.parentElement;parent&&parent!==node;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;field.focus();}else message.scrollIntoView?.({block:'nearest'});positionWorkDayDialog();
  }
 
- function paintStats(){const node=q('.pw-statistics');if(!node||!data())return;const people=actor().role==='engineer'?[actor().id]:plannerPeople(data(),state,actor()).map(p=>p.id),workRows=rows(),summary=plannerStatistics(data(),state,people,workRows);node.innerHTML=plannerStatisticsHTML(data(),state,actor(),summary,people,workRows,ctx.settings?.().currency||'грн');}
+ // Финансы периода считает сервер (fin_period_finance, только админ); ответ кэшируется по периоду и команде.
+ function loadFinance(people){
+  if(actor().role!=='admin'||typeof ctx.db!=='function')return;
+  const key=[state.from,state.to,[...people].sort().join(',')].join('|');
+  if(state.financeKey===key)return;
+  state.financeKey=key;state.finance={loading:true};
+  Promise.resolve(ctx.db()?.rpc('fin_period_finance',{p_from:state.from,p_to:state.to,p_engineer_ids:people.length?people:null}))
+   .then(res=>{if(state.financeKey!==key)return;state.finance=res?.error?{error:res.error.message||'ошибка сервера'}:(res?.data||{error:'нет данных'});paintFinance();})
+   .catch(e=>{if(state.financeKey!==key)return;state.finance={error:e?.message||'ошибка сети'};paintFinance();});
+ }
+ // Ответ сервера меняет только блок финансов: остальная статистика и фокус не перерисовываются.
+ function paintFinance(){
+  const node=q('.pw-statistics [data-stat-finance]');if(!node)return;
+  const open=node.querySelector('[data-pw-stat-detail]')?.open;
+  node.outerHTML=plannerFinanceHTML(state.finance,state);
+  const fresh=q('.pw-statistics [data-stat-finance] [data-pw-stat-detail]');if(fresh&&open)fresh.open=true;
+ }
+ function paintStats(){const node=q('.pw-statistics');if(!node||!data())return;const people=actor().role==='engineer'?[actor().id]:plannerPeople(data(),state,actor()).map(p=>p.id),workRows=rows(),summary=plannerStatistics(data(),state,people,workRows);loadFinance(people);node.innerHTML=plannerStatisticsHTML(data(),state,actor(),summary,people,workRows,ctx.settings?.().currency||'грн');}
  function createDialog(title,body,onSubmit,submitLabel='Применить',options={}){
   if(dialog){dialog.close();dialog.remove();}const current=document.createElement('dialog');dialog=current;current.className='pw-dialog'+(options.workday?' pw-workday-dialog':'');current.id='pw-dialog';current.setAttribute('aria-labelledby','pw-dialog-title');current.innerHTML=`<form id="pw-dialog-form"><button type="button" class="sheet-handle" data-pw="dialog-expand" aria-label="Развернуть панель"></button><header class="dialog-head"><h2 id="pw-dialog-title">${esc(title)}</h2><button type="button" class="btn icon ghost" data-pw-dialog-close aria-label="Закрыть">${plannerIcon('close')}</button></header><div class="pw-dialog-body dialog-scroll">${body}<p class="pw-form-status" role="status" hidden></p><p id="pw-dialog-error" class="pw-form-error" role="alert"></p></div><footer class="dialog-foot"><button type="button" class="btn ghost" data-pw-dialog-close>Отмена</button>${onSubmit?`<button type="submit" class="btn primary amber">${submitLabel}</button>`:''}</footer></form>`;q('.app').append(current);
   const guard=protectNativeForm(current,{trigger:document.activeElement,isBusy:()=>current.dataset.busy==='true'||!!options.workday&&workWindowSaving,confirmDiscard:()=>!onSubmit||ctx.confirm('Сбросить несохранённые изменения?',{title:'Изменения не применены',okText:'Сбросить',cancelText:'Продолжить редактирование'})});current.requestDiscard=guard.requestClose;qa('[data-pw-dialog-close]',current).forEach(b=>b.onclick=()=>guard.requestClose());

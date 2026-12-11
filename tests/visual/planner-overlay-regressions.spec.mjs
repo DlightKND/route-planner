@@ -66,7 +66,12 @@ test('planner overlays: compact rail keeps desktop dates and zoom while the phon
  const errors=await boot(page,info),isMobile=await mobile(page),period=page.locator('[data-pw=period]');
  const title=await period.getAttribute('title');expect(title).toContain('05.10 — 06.10.2026');
  for(const mode of ['graph','stats']){
-  if(mode==='stats'){const v=page.viewportSize();await page.mouse.move(v.width-4,v.height/2);await page.locator('#pw-tab-stats').click();}
+  if(mode==='stats'){const v=page.viewportSize();await page.mouse.move(v.width-4,v.height/2);await page.locator('#pw-tab-stats').click();
+   // «02 Финансы» — серверные итоги периода (fin_period_finance), без заглушки.
+   const finance=page.locator('[data-stat-finance]');
+   await expect(finance).toContainText('Выручка');await expect(finance).toContainText('Маржа');
+   await expect(finance).toContainText('1 из 3 подтверждено');await expect(finance).not.toContainText('перестраиваются');
+}
   const scroller=page.locator(mode==='graph'?'.pw-calendar':'.pw-statistics');
   await expect(period.locator('.date-text')).toBeVisible();await scroller.evaluate(el=>el.scrollTop=200);
   await expect(page.locator('.pw-root')).toHaveAttribute('data-collapsed','true');
