@@ -3,7 +3,7 @@ import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
 import {auditApplicationDesign} from './application-design-audit.mjs';
 
 // Этап 6 (доведение): GPS-запись — одна страница сверки по макету v17.
-// Нет вкладок «Сверка / Разбор трека / Данные»; разбор трека — из меню ⋯,
+// Нет вкладок «Сверка / Разбор трека / Данные»; разбор трека — из «Действий с треком» и меню стоянки,
 // данные — сворачиваемый блок; решение по стоянке сохраняется сразу.
 test('stage 6b: GPS record is one review page with per-stay decisions',async({page},info)=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -52,8 +52,8 @@ test('stage 6b: GPS record is one review page with per-stay decisions',async({pa
  await page.locator('.journal-gps-data > summary').click();
  await expect(page.locator('.journal-gps-data .journal-data-card').first()).toBeVisible();
 
- await page.locator('.workflow-gps-menu > summary').click();
- await page.locator('[data-journal-dissect]').click();
+ await page.locator('[data-settlement-track-tools] > summary').click();
+ await page.locator('[data-settlement-dissect="stops"]').click();
  await expect(page.locator('.journal-trip-stops')).toBeVisible();
  await expect(page.locator('.journal-trip-settlement')).toBeHidden();
  await page.locator('[data-ut-back]').click();

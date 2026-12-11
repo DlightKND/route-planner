@@ -95,7 +95,9 @@ describe('journal-settlement',()=>{
 
     await controller.mount(root,{id:'trip-1'},{});
     expect(root.querySelectorAll('[data-journal-pane]').length).toBe(0);
-    expect(root.querySelector('[data-journal-dissect]').textContent).toBe('Разбор трека');
+    // Макет v17: разбор трека — в «Действиях с треком» под лентой и в меню стоянки, не в меню записи.
+    expect(root.querySelector('[data-journal-dissect]')).toBeNull();
+    expect(root.querySelector('[data-settlement-track-tools] [data-settlement-dissect="stops"]').textContent).toContain('Стоянки и ручные посещения');
     expect(root.querySelector('.journal-gps-data summary').textContent).toContain('Данные GPS');
     expect(root.dataset.journalSection).toBe('settlement');
     expect(root.querySelector('.journal-trip-settlement').hidden).toBe(false);

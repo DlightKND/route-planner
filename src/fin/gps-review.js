@@ -180,7 +180,8 @@ export function decisionHTML(row, choice, { tasks = [], error = '', saving = fal
       <button type="button" class="btn" data-fin-save ${saving ? 'disabled' : ''}>${saving ? 'Сохраняем…' : 'Сохранить решение'}</button>
       <button type="button" class="btn ghost" data-fin-ignore ${saving ? 'disabled' : ''}>Не учитывать</button>
       <details class="journal-actions fin-stay-menu"><summary>Действия со стоянкой</summary><div class="fin-stay-menu-list">
-        <button type="button" class="btn ghost sm" data-settlement-dissect-stop="${esc(row.id)}">Открыть в разборе трека</button>
+        <button type="button" class="btn ghost sm" data-settlement-dissect-stop="${esc(row.id)}">Изменить границы и время</button>
+        <button type="button" class="btn ghost sm" data-settlement-route-stop="${esc(row.id)}">Показать на маршруте</button>
       </div></details>
     </div>`;
 }
