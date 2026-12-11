@@ -20,9 +20,20 @@ test('stage 8: review queue lists legacy items in order and resolves data checks
  const stats=page.locator('#dashSeg [data-dv="cards"]');
  if(await stats.isVisible()&&await stats.getAttribute('aria-pressed')!=='true')await stats.click();
 
- const queue=page.locator('[data-fin-review]');
+ // В статистике — только сводка; сама очередь — отдельная страница Диспетчера.
+ const summary=page.locator('[data-fin-review-summary]');
+ await expect(summary).toContainText('На перепроверке 3 из 3');
+ await summary.locator('[data-review-open-queue]').click();
+ await expect(page).toHaveURL(/#\/planner\/queue$/);
+ await expect(page.locator('#plQueue .subtab[data-sub="queue"]')).toHaveAttribute('aria-pressed','true');
+ await expect(page.locator('#plQueue [data-disp-catalog]')).toBeVisible();
+ const queue=page.locator('#queueHost [data-fin-review]');
  await expect(queue).toBeVisible();
  await expect(queue).toContainText('Осталось 3 из 3');
+ await queue.locator('[data-review-filter="trip"]').click();
+ await expect(queue.locator('[data-review-section]')).toHaveCount(1);
+ await expect(queue.locator('[data-review-filter="trip"]')).toHaveAttribute('aria-pressed','true');
+ await queue.locator('[data-review-filter="all"]').click();
  const sections=queue.locator('[data-review-section]');
  await expect(sections).toHaveCount(3);
  expect(await sections.evaluateAll(list=>list.map(s=>s.dataset.reviewSection))).toEqual(['trip','task','job']);
@@ -40,6 +51,10 @@ test('stage 8: review queue lists legacy items in order and resolves data checks
  await expect(queue.locator('[data-review-kind="task"]')).toHaveCount(0);
  await expect(queue).toContainText('Осталось 2 из 3');
 
+ // Бейдж «На перепроверке» в списке выездов Диспетчера.
+ await page.locator('#plQueue .subtab[data-sub="trips"]').click();
+ await expect(page.locator('#plTrips .fin-review-badge').first()).toBeVisible();
+ await page.locator('#plTrips .subtab[data-sub="queue"]').click();
  await trip.getByRole('link',{name:'Открыть'}).click();
  await expect(page.locator('#tripTitle')).toBeVisible();
  await expect(page.locator('#finReviewBadge-trip')).toHaveText('На перепроверке');
