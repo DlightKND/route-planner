@@ -80,7 +80,7 @@ import { createCircleRouter, parseCircleOrsGeojson } from './fin/circle-router.j
 import { mountTripPlan } from './fin/trip-plan.js';
 import { openTripAcceptance } from './fin/trip-accept.js';
 import { mountTripPlanFact } from './fin/trip-plan-fact.js';
-import { mountRequestTotals } from './fin/task-fact.js';
+import { mountRequestPlanFact } from './fin/request-plan-fact.js';
 import { mountPaymentTerms } from './fin/payment-terms.js';
 import { fetchTaskSummaries } from './fin/task-estimate.js';
 import { createCostRatesAdmin } from './fin/cost-rates-admin.js';
@@ -4180,8 +4180,8 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   $('jobScopedFinance')?.remove();
   jobFinance=null;
   if(id&&role!=='engineer'&&$('jobEstimatePane')){
-    const host=document.createElement('section');host.id='jobScopedFinance';$('jobEstimatePane').prepend(host);
-    const totals=mountRequestTotals({root:host,db:sb,jobId:id,currency:appSettings.currency||'грн',onOpenTask:taskId=>serviceOrders.open(taskId,null)});
+    const host=document.createElement('section');host.id='jobScopedFinance';host.className='fin-pf';host.setAttribute('data-fin-request-plan-fact','');host.setAttribute('data-fin-surface','');$('jobEstimatePane').prepend(host);
+    const totals=mountRequestPlanFact({root:host,db:sb,jobId:id,currency:appSettings.currency||'грн',onOpenTask:taskId=>serviceOrders.open(taskId,null),onOpenTrip:tripId=>openTrip(tripId)});
     jobFinance={load:()=>totals.load(),destroy:()=>{totals.destroy();host.remove();}};
     void jobFinance.load();
   }

@@ -105,11 +105,10 @@ export function installWorkspaceStructure(root=document){
  frameMapWorkspace(root);
  const job=root.querySelector('.view-job'),trip=root.querySelector('.view-trip');
  if(job){
-  const estimate=root.getElementById('jobEstimatePane'),heading=element(root,'header','workspace-section-head');
-  heading.innerHTML='<h2>План/факт заявки</h2>';
+  const estimate=root.getElementById('jobEstimatePane');
   // The request has no estimate of its own (mockup v65): works live in tasks, prices in tariffs.
   const cost=element(root,'section','workflow-request-cost');cost.id='jobTaskCosts';
-  estimate.append(heading,cost);
+  estimate.append(cost);
   const context=element(root,'section','card request-context');context.id='requestContext';context.hidden=true;
   const overview=root.getElementById('jobOverviewPane');
   overview.append(context);

@@ -359,38 +359,3 @@ export function mountTaskEconomics({ root, db, taskId, currency = 'грн' } = {
   }
   return { load, destroy() { destroyed = true; if (root) root.innerHTML = ''; } };
 }
-
-// Итоги заявки: только закрытые задания.
-export function mountRequestTotals({ root, db, jobId, currency = 'грн', onOpenTask = null } = {}) {
-  let destroyed = false;
-  async function load() {
-    if (!root || destroyed) return;
-    root.setAttribute('data-fin-surface', '');
-    try {
-      const { data, error } = await db.rpc('fin_request_view', { p_job_id: jobId });
-      if (error) throw error;
-      if (destroyed) return;
-      const m = v => finEsc(finMoneyTable(v, ''));
-      root.innerHTML = `<section class="fin-card" aria-label="Итоги заявки" data-fin-request-totals>
-        <div class="fin-card-head"><div><h3 class="fin-card-title">Итоги заявки</h3>
-          <p class="fin-card-sub">Закрыто заданий: ${finEsc(data.tasks_closed)} из ${finEsc(data.tasks_total)}. В итоги входят только закрытые.</p></div></div>
-        <div class="fin-table-wrap"><table class="fin-table" aria-label="Итоги по закрытым заданиям">
-          <thead><tr><th scope="col"></th><th scope="col">План, ${finEsc(currency)}</th><th scope="col">Факт, ${finEsc(currency)}</th></tr></thead>
-          <tbody><tr><th scope="row">Приход</th><td>${m(data.plan?.income)}</td><td><b>${m(data.fact?.income)}</b></td></tr>
-          <tr><th scope="row">Расход</th><td>${m(data.plan?.cost)}</td><td><b>${m(data.fact?.cost)}</b></td></tr>
-          <tr><th scope="row">Результат</th><td>${m(Number(data.plan?.income || 0) - Number(data.plan?.cost || 0))}</td><td><b>${m(Number(data.fact?.income || 0) - Number(data.fact?.cost || 0))}</b></td></tr></tbody>
-        </table></div>
-        <ul class="fin-fact-split" aria-label="Задания заявки">${(data.tasks || []).map(t => `<li>
-          <a class="fin-fact-task-link" href="#/order/${encodeURIComponent(t.task_id)}" data-request-open-task="${finEsc(t.task_id)}">№${finEsc(t.number)}${t.title ? ` · ${finEsc(t.title)}` : ''}</a>
-          <span class="fin-cell-sub">${t.closed ? `закрыто · приход ${m(t.fact_income)} · расход ${m(t.fact_cost)}${t.reason ? ` · ${finEsc(t.reason)}` : ''}` : 'не закрыто — в итоги не входит'}</span>
-        </li>`).join('')}</ul>
-      </section>`;
-      root.querySelectorAll('[data-request-open-task]').forEach(link => {
-        link.onclick = event => { if (!onOpenTask) return; event.preventDefault(); onOpenTask(link.dataset.requestOpenTask); };
-      });
-    } catch (error) {
-      if (!destroyed) root.innerHTML = `<p class="fin-alert fin-alert-error" role="alert">Не удалось загрузить итоги заявки: ${finEsc(parseFinError(error).message)}</p>`;
-    }
-  }
-  return { load, destroy() { destroyed = true; if (root) root.innerHTML = ''; } };
-}
