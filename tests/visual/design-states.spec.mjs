@@ -20,7 +20,7 @@ async function capture(page,info,name,errors){
 }
 test('design state: assignment timeline and explicit independent composer',async({page},info)=>{
  const errors=await start(page,info,'order/'+fixtureIDs.activeOrder);await page.locator('#orderTab-overview').click();
- const activity=page.locator('#orderActivity');await expect(activity.locator('.activity-entry')).toHaveCount(5);await expect(activity.locator('[data-activity-more]')).toHaveText('Показать ещё · 1');
+ const activity=page.locator('#orderActivity');await expect(activity.locator('[data-activity-filter="all"]')).toHaveAttribute('aria-pressed','true');await activity.locator('[data-activity-filter="self"]').click();await expect(activity.locator('.activity-entry')).toHaveCount(5);await expect(activity.locator('[data-activity-more]')).toHaveText('Показать ещё · 1');
  await expect(activity.getByRole('heading',{name:'Комментарии и события'})).toBeVisible();await expect(activity.locator('textarea')).toBeVisible();
  await capture(page,info,'assignment-timeline',errors);
  await activity.locator('[data-activity-more]').click();await expect(activity.locator('.activity-entry')).toHaveCount(6);await expect(activity.locator('.is-result')).toHaveCount(0);
