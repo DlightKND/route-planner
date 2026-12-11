@@ -386,13 +386,14 @@ export function createServiceOrders(ctx){
  }
  // «Текущая ситуация» диспетчера — по финансовой стадии (сверка → приёмка → закрытие).
  async function refreshSituation(o){
-  if(ctx.role?.()!=='admin'||!o?.id)return;
+  const role=ctx.role?.();
+  if(!['admin','engineer'].includes(role)||!o?.id)return;
   let economics=null;
-  try{const {data,error}=await api().rpc('fin_task_economics_view',{p_task_id:o.id});if(!error)economics=data;}catch{economics=null;}
+  if(role==='admin'){try{const {data,error}=await api().rpc('fin_task_economics_view',{p_task_id:o.id});if(!error)economics=data;}catch{economics=null;}}
   if(current?.id!==o.id)return;
   const trips=(o.trip_service_orders||[]).map(x=>x.trips).filter(t=>t&&!t.deleted_at);
   const state=$('orderOverviewState');
-  applySituation({state,panes:$('orderEditor'),situation:taskSituation({status:o.status,trips,economics}),
+  applySituation({state,panes:$('orderEditor'),situation:taskSituation({status:o.status,trips,economics,role}),
    native:[...(state?.querySelectorAll('.workflow-overview-actions > .workflow-overview-action, .workflow-overview-actions > [data-order-next]')||[])],
    onAction:async({key,value,tab})=>{
     if(key==='gps'){if(value&&await leave())ctx.openJournalTrip(value);return;}

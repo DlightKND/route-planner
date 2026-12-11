@@ -5113,9 +5113,9 @@ document.querySelector('#tpPresence')?.addEventListener('click',e=>{
 // приёмка факта в заданиях → итог. До возвращения действие остаётся за кнопкой выезда.
 function applyTripSituation(t){
  const view=document.querySelector('.view-trip')||$('tripOverviewState')?.closest('.view');
- if(!t?.id||role!=='admin'||t.id!==tripEditId){clearSituation(view);return;}
+ if(!t?.id||!['admin','engineer'].includes(role)||t.id!==tripEditId){clearSituation(view);return;}
  const openTasks=tripOrdersAll.filter(o=>curTripOrders.has(o.id)&&!['completed','cancelled'].includes(o.status)).map(o=>({id:o.id,number:o.number}));
- applySituation({state:$('tripOverviewState'),panes:view,situation:tripSituation({status:t.status,number:t.number,openTasks}),native:[$('tripRecordResult')],
+ applySituation({state:$('tripOverviewState'),panes:view,situation:tripSituation({status:t.status,number:t.number,openTasks,role}),native:[$('tripRecordResult')],
   onAction:async({key,value,tab})=>{
    if(key==='gps')return openJournalTrip(t.id);
    if(key==='fact'&&value){if(await leaveTripEditor())await serviceOrders.openFact(value);return;}
