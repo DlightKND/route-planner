@@ -81,6 +81,7 @@ import { mountTripPlan } from './fin/trip-plan.js';
 import { openTripAcceptance } from './fin/trip-accept.js';
 import { mountTripPlanFact } from './fin/trip-plan-fact.js';
 import { mountRequestPlanFact } from './fin/request-plan-fact.js';
+import { applySituation, clearSituation, requestSituation, tripSituation } from './fin/situation.js';
 import { mountPaymentTerms } from './fin/payment-terms.js';
 import { fetchTaskSummaries } from './fin/task-estimate.js';
 import { createCostRatesAdmin } from './fin/cost-rates-admin.js';
@@ -4058,6 +4059,7 @@ function configureEntityActions(kind,record){
    report.hidden=!id||record?.status==='cancelled';
    report.onclick=()=>setTripPane(record?.status==='done'?'economy':'plan');
   }
+  applyTripSituation(record);
  }
 }
 let currentJobAuthority=false,jobDelegatedOwner=false,jobSavedStatus=null,jobInterventionReason='',jobReasonTarget=null,jobFinance=null,jobPaymentTerms=null;
@@ -4179,9 +4181,10 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   }
   $('jobScopedFinance')?.remove();
   jobFinance=null;
+  clearSituation(document.querySelector('.view-job'));jobSituationView=null;jobPanelReady=null;
   if(id&&role!=='engineer'&&$('jobEstimatePane')){
     const host=document.createElement('section');host.id='jobScopedFinance';host.className='fin-pf';host.setAttribute('data-fin-request-plan-fact','');host.setAttribute('data-fin-surface','');$('jobEstimatePane').prepend(host);
-    const totals=mountRequestPlanFact({root:host,db:sb,jobId:id,currency:appSettings.currency||'грн',onOpenTask:taskId=>serviceOrders.open(taskId,null),onOpenTrip:tripId=>openTrip(tripId)});
+    const totals=mountRequestPlanFact({root:host,db:sb,jobId:id,currency:appSettings.currency||'грн',onOpenTask:taskId=>serviceOrders.open(taskId,null),onOpenTrip:tripId=>openTrip(tripId),onLoaded:view=>{jobSituationView={id,view};applyJobSituation(id);}});
     jobFinance={load:()=>totals.load(),destroy:()=>{totals.destroy();host.remove();}};
     void jobFinance.load();
   }else if(id&&$('jobEstimatePane')){
@@ -4227,9 +4230,21 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
        button.textContent='Сверить данные GPS';
        button.onclick=()=>{requestTabs.select('trips');if(review.getAttribute('aria-pressed')!=='true')review.click();};
       }
-    });
+    }).then(()=>{jobPanelReady=id;applyJobSituation(id);});
   }else serviceOrders.requestPanel(null);
   const pane=document.querySelector('.view-job .pane'); if(pane) pane.scrollTop=0; }
+// «Текущая ситуация» заявки у диспетчера — по финансовой стадии. Применяется,
+// когда готовы и старая панель заявки, и план/факт (что бы ни пришло последним).
+let jobSituationView=null,jobPanelReady=null;
+function applyJobSituation(id){
+  if(role!=='admin'||jobEditId!==id||jobPanelReady!==id||jobSituationView?.id!==id)return;
+  const situation=requestSituation({status:$('jbStatus')?.value,planFact:jobSituationView.view?.plan_fact});
+  applySituation({state:$('jobOverviewState'),panes:document.querySelector('.view-job'),situation,native:[$('jobRecordResult')],
+    onAction:({key,tab})=>{
+      requestTabs.select(tab||'tasks');
+      if(key==='gps'){const review=$('jobLinkedTrips')?.querySelector('[data-related-review]');if(review&&review.getAttribute('aria-pressed')!=='true')review.click();}
+    }});
+}
 let jobBack={name:'planner',sub:'jobs'};
 
 // ---------- заявка: два режима одной страницы ----------
@@ -5057,6 +5072,19 @@ document.querySelector('#tpPresence')?.addEventListener('click',e=>{
   const button=e.target.closest('[data-presence-edit]');
   if(button)openPresenceEditor(tripEditId,button.closest('[data-presence-id]').dataset.presenceId);
 });
+// «Текущая ситуация» выезда у диспетчера — по финансовой стадии: сверка стоянок →
+// приёмка факта в заданиях → итог. До возвращения действие остаётся за кнопкой выезда.
+function applyTripSituation(t){
+ const view=document.querySelector('.view-trip')||$('tripOverviewState')?.closest('.view');
+ if(!t?.id||role!=='admin'||t.id!==tripEditId){clearSituation(view);return;}
+ const openTasks=tripOrdersAll.filter(o=>curTripOrders.has(o.id)&&!['completed','cancelled'].includes(o.status)).map(o=>({id:o.id,number:o.number}));
+ applySituation({state:$('tripOverviewState'),panes:view,situation:tripSituation({status:t.status,number:t.number,openTasks}),native:[$('tripRecordResult')],
+  onAction:async({key,value,tab})=>{
+   if(key==='gps')return openJournalTrip(t.id);
+   if(key==='fact'&&value){if(await leaveTripEditor())await serviceOrders.openFact(value);return;}
+   setTripPane(tab||'economy');
+  }});
+}
 async function openPresenceLocation(stayId){if(tripWorkbench?.trip?.id)return openJournalTrip(tripWorkbench.trip.id,{stopId:stayId,pane:'route'});}
 async function openJournalTrip(tid,options={}){
  if(!await leaveTripEditor()||!await leaveJobEditor())return;
@@ -5101,6 +5129,7 @@ function renderTripReviewSummary(){
  const states=[['Выезд',ST_TRIP[t.status]||t.status,t.status==='done'?'confirmed':'neutral','plan','tpReviewPlan','Открыть план'],['Присутствие',presence,pending?'pending':approved?'confirmed':'neutral','presence','tpReviewPresence','Открыть присутствие'],['Выполнение заданий',tasks.length?'Принято '+accepted+' из '+tasks.length+' заданий':'Задания не добавлены',tasks.length&&accepted===tasks.length?'confirmed':'neutral','plan','tpReviewTasks','Открыть задания']];
  box.innerHTML='<h3 class="trip-review-heading">Проверка выезда</h3><div class="trip-review-grid">'+states.map(([label,value,state,pane,id,action])=>'<button type="button" class="trip-review-item" id="'+id+'" data-review-state="'+state+'" data-review-pane="'+pane+'"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong><small>'+esc(action)+' →</small></button>').join('')+'</div>';
  box.querySelectorAll('[data-review-pane]').forEach(button=>button.onclick=()=>{button.closest('dialog[open]')?.close();if(button.id==='tpReviewPresence'){openJournalTrip(t.id);return;}setTripPane(button.dataset.reviewPane);if(button.id==='tpReviewTasks')$('tpLinkedOrders')?.scrollIntoView({block:'start'});});
+ applyTripSituation(t);
 }
 function listLoadError(box,error,retry){box.className='';box.innerHTML='<p class="err" role="alert">Не удалось загрузить данные: '+esc(error.message)+'</p><button type="button" class="btn sm" data-list-retry>Повторить загрузку</button>';box.querySelector('[data-list-retry]').onclick=retry;}
 async function loadWorkbench(id){

@@ -109,7 +109,7 @@ export function renderRequestPlanFact(model, { currency = 'грн', mode = compa
     `<div class="fin-pf-lists">${taskList}${tripList}</div>`;
 }
 
-export function mountRequestPlanFact({ root, db, jobId, currency = 'грн', onOpenTask = null, onOpenTrip = null } = {}) {
+export function mountRequestPlanFact({ root, db, jobId, currency = 'грн', onOpenTask = null, onOpenTrip = null, onLoaded = null } = {}) {
   let view = null, error = '', destroyed = false, loaded = false, loading = false;
 
   function render() {
@@ -134,6 +134,7 @@ export function mountRequestPlanFact({ root, db, jobId, currency = 'грн', onO
       const { data, error: rpcError } = await db.rpc('fin_request_view', { p_job_id: jobId });
       if (rpcError) throw rpcError;
       view = data; error = '';
+      onLoaded?.(data);
     } catch (e) {
       error = 'Не удалось загрузить план-факт заявки: ' + parseFinError(e).message;
     }

@@ -73,6 +73,10 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  const fact=page.locator('[data-fin-trip-plan-fact]');
  await expect(fact.locator('[data-fin-money="plan"]')).toContainText('Приход');
  await expect(fact.locator('[data-fin-money="fact"]')).not.toContainText('Данные неполные');
+ // Ситуация по финансовой стадии: выезд принят — дальше приёмка факта в заданиях.
+ const tripStrip=page.locator('#tpEconomyPane [data-fin-situation-strip]');
+ await expect(tripStrip).toContainText('Распределите часы в заданиях выезда');
+ await expect(tripStrip.locator('[data-fin-situation-action="fact"]')).toHaveText('К приёмке факта');
  await expect(fact.getByRole('heading',{name:'Транспорт и командировки'})).toBeVisible();
  await expect(fact.getByRole('heading',{name:'Распределение по заданиям'})).toBeVisible();
  await expect(fact.locator('.fin-pf-compact tbody tr')).toHaveCount(2);
@@ -97,6 +101,9 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  // План/факт открытого задания: факт неполный, внизу — переход к приёмке факта.
  await page.getByRole('tab',{name:'План/факт',exact:true}).click();
  const openPf=page.locator('[data-fin-task-economics]');
+ const taskStrip=page.locator('[data-fin-situation-strip="plan-fact"]');
+ await expect(taskStrip).toContainText(/Распределите .* присутствия по работам|Заполните факт работ/);
+ await expect(page.locator('#orderOverviewState')).toHaveAttribute('data-fin-situation','fact');
  await expect(openPf.locator('[data-fin-money="fact"]')).toContainText('Данные неполные');
  await expect(openPf.locator('.fin-pf-labor tbody tr').first()).toContainText('Ожидает факта');
  await openPf.locator('[data-fin-open-fact]').click();

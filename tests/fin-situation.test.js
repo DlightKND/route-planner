@@ -1,0 +1,51 @@
+import {describe,it,expect} from 'vitest';
+import {Window} from 'happy-dom';
+import {requestSituation,taskSituation,tripSituation,applySituation,clearSituation} from '../src/fin/situation.js';
+
+describe('finance situation',()=>{
+  it('request goes gps → fact → close',()=>{
+    const task=(o={})=>({closed:false,trip_fact:false,work_fact:false,...o});
+    expect(requestSituation({status:'in_progress',planFact:{tasks:[],trips:[]}})).toMatchObject({title:'Подготовьте первое задание',native:true});
+    const gps=requestSituation({status:'in_progress',planFact:{tasks:[task({trip_fact:true})],trips:[{status:'finished',accepted:false}]}});
+    expect(gps).toMatchObject({stage:'gps',title:'Сверьте GPS по выездам заявки',action:{label:'Сверить данные GPS',tab:'trips'},secondary:{label:'К приёмке работ'}});
+    expect(requestSituation({status:'in_progress',planFact:{tasks:[task({trip_fact:true})],trips:[{status:'done',accepted:true}]}}).title).toBe('Проверьте результаты заданий');
+    expect(requestSituation({status:'in_progress',planFact:{tasks:[task({closed:true})],trips:[]}})).toMatchObject({title:'Закройте заявку',native:true});
+    expect(requestSituation({status:'in_progress',planFact:{tasks:[task()],trips:[{status:'planned'}]}}).action.label).toBe('Открыть задания');
+    expect(requestSituation({status:'done'}).title).toBe('Работы по заявке приняты');
+  });
+  it('task follows trips and the hours pool',()=>{
+    const econ=(remainder,noFact,works=2)=>({economics:{hours:{remainder}},plan_fact:{works:Array(works).fill({}),works_without_fact:noFact}});
+    expect(taskSituation({status:'in_progress',trips:[{id:'r1',status:'finished'}]})).toMatchObject({stage:'gps',action:{key:'gps',value:'r1'}});
+    expect(taskSituation({status:'in_progress',trips:[{id:'r1',status:'done'}],economics:econ(3.5,1)}).title).toBe('Распределите 3,5 ч присутствия по работам');
+    expect(taskSituation({status:'in_progress',trips:[{id:'r1',status:'done'}],economics:econ(0,1)}).title).toBe('Заполните факт работ');
+    expect(taskSituation({status:'review',trips:[{id:'r1',status:'done'}],economics:econ(0,0)})).toMatchObject({stage:'close',title:'Закройте задание'});
+    expect(taskSituation({status:'assigned',trips:[{id:'r1',status:'planned'}],economics:econ(0,2)}).title).toBe('Дождитесь сверки выезда');
+    expect(taskSituation({status:'draft',trips:[],economics:econ(0,2)}).title).toBe('Проверьте смету задания');
+    expect(taskSituation({status:'completed'}).action.tab).toBe('plan-fact');
+  });
+  it('trip keeps native start/finish and leads to the fact',()=>{
+    expect(tripSituation({status:'planned'}).native).toBe(true);
+    expect(tripSituation({status:'finished',number:58}).title).toBe('Сверьте стоянки выезда №58');
+    expect(tripSituation({status:'done',openTasks:[{id:'t1'}]})).toMatchObject({action:{key:'fact',value:'t1'}});
+    expect(tripSituation({status:'done',openTasks:[]}).title).toBe('Задания выезда закрыты');
+  });
+  it('renders overview and strips, hides native buttons, and clears',()=>{
+    const document=new Window().document;
+    document.body.innerHTML=`<div id="v"><section class="workflow-overview-state" id="st"><div><span>Текущая ситуация</span><h2>old</h2><p>old</p></div><div class="workflow-overview-actions"><button id="nat" class="workflow-overview-action">Старое</button><button data-overview-secondary>Второе</button></div></section>
+      <div data-entity-panel="overview"></div><div data-entity-panel="tasks"></div><div data-entity-panel="trips"></div></div>`;
+    const calls=[];
+    applySituation({state:document.getElementById('st'),panes:document.getElementById('v'),native:[document.getElementById('nat')],
+      situation:requestSituation({status:'in_progress',planFact:{tasks:[{trip_fact:true}],trips:[{status:'finished',accepted:false}]}}),onAction:a=>calls.push(a)});
+    expect(document.querySelector('#st h2').textContent).toBe('Сверьте GPS по выездам заявки');
+    expect(document.getElementById('nat').hidden).toBe(true);
+    expect(document.querySelector('[data-overview-secondary]')).toBeNull();
+    expect(document.querySelectorAll('[data-fin-situation-strip]').length).toBe(2);
+    const tripsStrip=document.querySelector('[data-fin-situation-strip="trips"]');
+    expect(tripsStrip.textContent).toContain('К приёмке работ');
+    document.querySelector('[data-fin-situation-strip="tasks"] button').click();
+    expect(calls[0]).toMatchObject({key:'gps',tab:'trips'});
+    clearSituation(document.getElementById('v'));
+    expect(document.querySelectorAll('[data-fin-situation-strip]').length).toBe(0);
+    expect(document.getElementById('st').dataset.finSituation).toBeUndefined();
+  });
+});

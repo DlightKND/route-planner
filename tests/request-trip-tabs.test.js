@@ -76,7 +76,7 @@ it('opens the canonical journal from the trip review CTA without changing trip f
   const renderer=app.slice(app.indexOf('function renderTripReviewSummary()'),app.indexOf('function listLoadError(',app.indexOf('function renderTripReviewSummary()')));
   Object.assign(context,{tripWorkbench:{trip:{id:'t1',status:'assigned'},stays:[]},tripEditId:'t1',getTrip:()=>null,
     tripOrdersAll:[],curTripOrders:new Set(),ST_TRIP:{assigned:'назначен'},tripCostReviewState:'не проверены',
-    plural:()=>'',esc:String,canWriteTrip:()=>false,tripPlanDirty:true,tripPresenceDirty:true});
+    plural:()=>'',esc:String,canWriteTrip:()=>false,tripPlanDirty:true,tripPresenceDirty:true,applyTripSituation:()=>{}});
   vm.runInContext(renderer,context);vm.runInContext('renderTripReviewSummary()',context);
   const notes=get('tpNotes');notes.value='Изменённый план';get('tpFrom').value='2026-10-01';get('tpFrom').disabled=true;
   const changes=vi.fn();get('tpPresence').closest('.view-trip').addEventListener('change',changes);context.openJournalTrip=vi.fn();
