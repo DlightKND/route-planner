@@ -776,7 +776,7 @@
  grid-area:1 / 1 / -1;
  display:grid;
  grid-template: auto minmax(0,1fr) / minmax(0,1fr);
- gap:0;
+ gap:12px;
  min-height:0;
  min-width:0;
  overflow:hidden;
@@ -791,6 +791,7 @@
 .view #unassignedHost.unified-gps-journal:not(.gps-show-detail) > .gps-journal-detail,
 .view #unassignedHost.unified-gps-journal.gps-show-detail > .journal-register-surface {
  display:none;
+ visibility:hidden;
 }
 .view #unassignedHost.unified-gps-journal.gps-show-detail > .gps-journal-detail {
  grid-area:1 / 1 / -1;

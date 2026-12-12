@@ -6151,7 +6151,8 @@ async function acceptTripFin(id){
   if(!await settleFactKm(id)) return {ok:false,cancelled:true};
   const outcome=await openTripAcceptance({
     db:sb,tripId:id,tripNumber:row?.number,currency:appSettings.currency||'грн',
-    onOpenTask:taskId=>serviceOrders.open(taskId,null),
+    onOpenTask:taskId=>serviceOrders.openFact(taskId),
+    onReviewStays:()=>openJournalTrip(id,{pane:'settlement'}),
     onAccepted:async()=>{
       showToast('Выезд принят');
       if(role==='admin') await refreshReviewIds(sb);

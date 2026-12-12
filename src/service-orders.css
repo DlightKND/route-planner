@@ -349,9 +349,24 @@ html#dlight-ui[data-ui-system] .order-extra-part-dialog .entity-dialog-foot { pa
   box-shadow: none;
 }
 #orderEditor > .entity-inline-editor .entity-dialog-body { overflow: visible; flex: 1 0 auto; }
-#orderEditor > .entity-inline-editor .entity-dialog-foot { position: sticky; bottom: 0; border-radius: 0 0 var(--r-lg) var(--r-lg); }
+#orderEditor > .entity-inline-editor .entity-dialog-foot { position: sticky; bottom: 0; z-index: 3; border-radius: 0 0 var(--r-lg) var(--r-lg); background: var(--panel); }
 #orderEditor .order-organization-editor textarea { scroll-margin-bottom: 144px; }
 @media (max-width: 760px) {
+  #orderEditor > dialog.entity-inline-editor[open] {
+    width: 100%;
+    margin: 0 0 calc(136px + var(--rail-h, 0px));
+  }
+  #orderEditor > .entity-inline-editor .entity-dialog-foot {
+    position: fixed;
+    z-index: 14;
+    inset-inline: 0;
+    bottom: var(--rail-h, 0px);
+    border-radius: 0;
+    border-top: 1px solid var(--line);
+    padding: 10px 12px;
+    box-sizing: border-box;
+    align-items: stretch;
+  }
   #orderEditor > .entity-inline-editor .entity-dialog-foot .row { display: flex; flex-wrap: nowrap; gap: 8px; }
   #orderEditor > .entity-inline-editor .entity-dialog-foot .row > button { flex: 1 1 auto; min-width: 0; width: auto; white-space: normal; }
   #orderEditor > .entity-inline-editor .entity-dialog-foot .entity-editor-state { font-size: 12px; }

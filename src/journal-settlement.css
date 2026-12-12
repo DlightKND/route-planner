@@ -31,8 +31,8 @@
 .journal-return-bar > button { flex: none; }
 
 /* Desktop Сверка must scroll vertically inside the fixed-height GPS journal detail pane */
-.unified-gps-journal .gps-journal-detail.journal-trip-detail[data-journal-section=settlement],
-.unified-gps-journal .gps-journal-detail[data-orphan-section=settlement] {
+.unified-gps-journal.gps-show-detail .gps-journal-detail.journal-trip-detail[data-journal-section=settlement],
+.unified-gps-journal.gps-show-detail .gps-journal-detail[data-orphan-section=settlement] {
   display: block !important;
   height: 100%;
   overflow-y: auto !important;

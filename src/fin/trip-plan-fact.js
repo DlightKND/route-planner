@@ -62,6 +62,38 @@ export function buildTripPlanFact(planView, factView) {
   };
 }
 
+export function tripIncomeForm(model, { draft, formError, busy } = {}) {
+  return `<form class="fin-pf-income-form" aria-label="Изменить приход выезда" data-fin-income-form>
+    ${ARTICLES.map(([key, label]) => `<label><span>${label}, факт</span><input type="number" required min="0" step="0.01" inputmode="decimal" name="${key}" value="${esc(draft?.[key] ?? Number(model.factIncome[key] || 0).toFixed(2))}"></label>`).join('')}
+    <label class="fin-pf-income-reason"><span>Причина</span><input type="text" name="reason" maxlength="500" value="${esc(draft?.reason ?? '')}"></label>
+    ${formError ? `<p class="fin-pf-form-error" role="alert">${esc(formError)}</p>` : ''}
+    <div class="fin-pf-actions"><button type="button" class="btn ghost" data-fin-income-cancel ${busy ? 'disabled' : ''}>Отмена</button>
+    <button type="submit" class="btn" ${busy ? 'disabled' : ''}>${busy ? 'Сохраняем…' : 'Сохранить приход'}</button></div>
+  </form>`;
+}
+
+export function tripIncomeDraft(form) {
+  const data = new (form.ownerDocument.defaultView.FormData)(form);
+  return Object.fromEntries([...ARTICLES.map(([key]) => [key, String(data.get(key) ?? '')]), ['reason', String(data.get('reason') ?? '')]]);
+}
+
+export async function saveTripIncome(db, tripId, model, draft) {
+  const reason = draft.reason.trim();
+  if (!reason) throw new Error('Укажите причину правки прихода.');
+  const amounts = {};
+  for (const [key] of ARTICLES) {
+    const value = String(draft[key] ?? '').trim().replace(',', '.');
+    if (!/^\d+(?:\.\d{1,2})?$/.test(value) || !Number.isFinite(Number(value))) throw new Error('Укажите все суммы с точностью до копеек.');
+    amounts[key] = Number(value);
+  }
+  const { data, error } = await db.rpc('fin_trip_income_correct', {
+    p_operation_id: finOperationId('trip-income'), p_trip_id: tripId, p_revision: model.revision,
+    p_fact_income: amounts, p_reason: reason
+  });
+  if (error) throw error;
+  return data;
+}
+
 export function mountTripPlanFact({ root, db, tripId, tripLabel = 'выезда', currency = 'грн', onOpenTask = null, onOpenGps = null } = {}) {
   let planView = null, factView = null, error = '', destroyed = false;
   let attention = false, editing = false, busy = false, formError = '', draft = null, loaded = false, loading = false;
@@ -73,16 +105,6 @@ export function mountTripPlanFact({ root, db, tripId, tripLabel = 'выезда'
     }
     if (model.status === 'in_progress') return situation('Выезд в пути — факт появится после сверки GPS');
     return '';
-  }
-
-  function incomeForm(model) {
-    return `<form class="fin-pf-income-form" data-fin-income-form>
-      ${ARTICLES.map(([key, label]) => `<label><span>${label}, факт</span><input type="number" min="0" step="0.01" inputmode="decimal" name="${key}" value="${esc(draft?.[key] ?? Number(model.factIncome[key] || 0).toFixed(2))}"></label>`).join('')}
-      <label class="fin-pf-income-reason"><span>Причина</span><input type="text" name="reason" maxlength="500" value="${esc(draft?.reason ?? '')}"></label>
-      ${formError ? `<p class="fin-pf-form-error" role="alert">${esc(formError)}</p>` : ''}
-      <div class="fin-pf-actions"><button type="button" class="btn ghost" data-fin-income-cancel>Отмена</button>
-      <button type="submit" class="btn" ${busy ? 'disabled' : ''}>${busy ? 'Сохраняем…' : 'Сохранить приход'}</button></div>
-    </form>`;
   }
 
   function render() {
@@ -101,7 +123,7 @@ export function mountTripPlanFact({ root, db, tripId, tripLabel = 'выезда'
     const manual = Object.values(model.incomeDelta).some(v => Number(v || 0))
       ? `<p class="fin-pf-note">Приход изменён вручную${model.incomeDeltaReason ? ': ' + esc(model.incomeDeltaReason) : ''}</p>` : '';
     const transport = card('Транспорт и командировки',
-      warning + (editing ? incomeForm(model) : '') + statSummary('План и факт выезда', model.rows, mode) +
+      warning + (editing && canEditIncome ? tripIncomeForm(model, { draft, formError, busy }) : '') + statSummary('План и факт выезда', model.rows, mode) +
       detail('Из чего сложились суммы', statTable('Статьи выезда', model.breakdown), { key: 'trip-breakdown' }) + manual,
       { actions: model.costExceeds ? '' : incomeButton, cls: 'fin-pf-trip-result' });
     let allocation = '';
@@ -140,21 +162,16 @@ export function mountTripPlanFact({ root, db, tripId, tripLabel = 'выезда'
     root.querySelector('[data-fin-income-edit]')?.addEventListener('click', () => { editing = true; formError = ''; draft = null; render(); root.querySelector('[data-fin-income-form] input')?.focus(); });
     root.querySelector('[data-fin-income-cancel]')?.addEventListener('click', () => { editing = false; formError = ''; draft = null; render(); });
     const form = root.querySelector('[data-fin-income-form]');
+    if (form) form.oninput = () => { draft = tripIncomeDraft(form); };
     if (form) form.onsubmit = async event => {
       event.preventDefault();
       if (busy) return;
-      const data = new (root.ownerDocument.defaultView.FormData)(form);
-      draft = Object.fromEntries([...ARTICLES.map(([key]) => [key, String(data.get(key) ?? '')]), ['reason', String(data.get('reason') ?? '')]]);
-      const reason = String(data.get('reason') || '').trim();
+      draft = tripIncomeDraft(form);
+      const reason = draft.reason.trim();
       if (!reason) { formError = 'Укажите причину правки прихода.'; render(); root.querySelector('[data-fin-income-form] input[name=reason]')?.focus(); return; }
       busy = true; formError = ''; render();
       try {
-        const { error: rpcError } = await db.rpc('fin_trip_income_correct', {
-          p_operation_id: finOperationId('trip-income'), p_trip_id: tripId, p_revision: model.revision,
-          p_fact_income: Object.fromEntries(ARTICLES.map(([key]) => [key, Number(String(data.get(key)).replace(',', '.'))])),
-          p_reason: reason
-        });
-        if (rpcError) throw rpcError;
+        await saveTripIncome(db, tripId, model, draft);
         editing = false; draft = null;
         await load();
       } catch (e) { formError = parseFinError(e).message; }

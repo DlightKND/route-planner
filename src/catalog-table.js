@@ -50,14 +50,16 @@ class CatalogTable{
    const r=trigger.getBoundingClientRect(),width=Math.min(336,viewWidth-24),height=Math.max(0,viewHeight-24);
    popup.style.setProperty('--catalog-popup-max-height',height+'px');popup.style.width=width+'px';
    popup.style.left=Math.max(left+12,Math.min(r.left,left+viewWidth-width-12))+'px';
-   const h=popup.getBoundingClientRect().height;
-   popup.style.top=Math.max(top+12,Math.min(r.bottom+h+8>top+viewHeight?r.top-h-8:r.bottom+8,top+viewHeight-h-12))+'px';
+   const h=Math.ceil(popup.getBoundingClientRect().height);
+   const y=Math.max(top+12,Math.min(r.bottom+h+8>top+viewHeight?r.top-h-8:r.bottom+8,top+viewHeight-h-12));
+   // The keyboard can resize the viewport before the next animation frame.
+   popup.style.top='clamp('+Math.ceil(top+12)+'px, '+Math.floor(y)+'px, 100dvh - '+(h+12)+'px)';
   };
   let frame;const schedulePosition=()=>{window.cancelAnimationFrame(frame);frame=requestAnimationFrame(position);};
   abort.signal.addEventListener('abort',()=>window.cancelAnimationFrame(frame),{once:true});
   popup.addEventListener('toggle',event=>{if(event.newState==='closed'){abort.abort();popup.remove();if(this.popup===popup){trigger.setAttribute('aria-expanded','false');this.popup=null;this.trigger=null;}}});
-  window.addEventListener('resize',schedulePosition,{signal:abort.signal});
-  window.visualViewport?.addEventListener('resize',schedulePosition,{signal:abort.signal});
+  window.addEventListener('resize',position,{signal:abort.signal});
+  window.visualViewport?.addEventListener('resize',position,{signal:abort.signal});
   window.visualViewport?.addEventListener('scroll',schedulePosition,{signal:abort.signal});
   document.addEventListener('scroll',event=>{if(!popup.contains(event.target))schedulePosition();},{capture:true,signal:abort.signal});
   popup.showPopover();position();

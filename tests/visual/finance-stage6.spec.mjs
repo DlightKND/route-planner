@@ -48,15 +48,30 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  await expect(dialog.locator('[data-accept-issue]')).toHaveCount(0);
 
  // Второе задание осталось без часов — нужно подтверждение «Работ не было».
+ const nights=dialog.locator('[data-accept-nights]');
+ await nights.fill('1');
+ await nights.blur();
+ await expect(dialog.locator('[data-accept-cost-warning]')).toBeVisible();
  const zero=dialog.locator('[data-accept-zero]');
  await expect(zero).toHaveCount(1);
+ await expect(dialog.locator('[data-accept-stays]')).toBeVisible();
  await expect(dialog.locator('[data-accept-confirm]')).toBeDisabled();
  await zero.check();
  await expect(dialog.locator('[data-accept-confirm]')).toBeEnabled();
+ await dialog.locator('[data-accept-review-income]').check();
  await auditApplicationDesign(page);
  await page.screenshot({path:info.outputPath('stage6-accept-dialog.png'),fullPage:false});
 
  await dialog.locator('[data-accept-confirm]').click();
+ const correction=dialog.locator('[data-fin-income-form]');
+ await expect(correction).toBeVisible();
+ await page.screenshot({path:info.outputPath('stage6-income-review.png')});
+ await correction.locator('[name="km"]').fill('1900.25');
+ await correction.getByRole('button',{name:'Сохранить приход'}).click();
+ await expect(correction.locator('[role=alert]')).toHaveText('Укажите причину правки прихода.');
+ await correction.locator('[name=reason]').fill('Согласована стоимость дороги');
+ await correction.getByRole('button',{name:'Сохранить приход'}).click();
+ await expect(dialog.getByRole('status')).toHaveText('Приход изменён.');
  await expect(dialog.getByRole('heading',{name:'Выезд принят'})).toBeVisible();
  await expect(dialog).toContainText('Распределите часы в заданиях выезда.');
  await expect(dialog.locator('[data-accept-open-task]')).toHaveCount(2);
@@ -64,6 +79,9 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  const accept=writes.find(w=>w.name==='fin_trip_accept');
  expect(accept?.args?.p_zero_tasks_confirmed?.length).toBe(1);
  expect(writes.filter(w=>w.name==='fin_stay_decide').length).toBeGreaterThan(0);
+ const operations=await page.evaluate(()=>window.__visualQA.stage6);
+ expect(operations.filter(w=>w.name==='fin_trip_accept')).toHaveLength(1);
+ expect(operations.filter(w=>w.name==='fin_trip_income_correct').map(w=>w.args)).toMatchObject([{p_revision:1,p_fact_income:{km:1900.25}}]);
  await dialog.locator('[data-accept-done]').click();
  await expect(dialog).toHaveCount(0);
 

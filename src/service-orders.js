@@ -412,8 +412,13 @@ export function createServiceOrders(ctx){
   if(table&&trips.length&&economics){
    const visits=new Map((economics.plan_fact?.trips||[]).map(t=>[t.trip_id,t]));
    const tasks=[{...o,financial:{closed:economics.closed}}];
+   // frameOrderWorkspace mounts the live trip buttons in the table header.
+   const actions=table.querySelector('.order-line-adds');
+   const searching=table.ownerDocument.activeElement===table.querySelector('[data-related-search]');
    table.innerHTML=travelTable(trips,tasks,{origin:scope||'',order:o,visits});
+   if(actions)table.querySelector('.related-header-actions')?.append(actions);
    wireTravel(table,tasks,{origin:scope||'',order:o});
+   if(searching)table.querySelector('[data-related-search]')?.focus({preventScroll:true});
    const view=taskEstimate?.getView();
    if(view)fillTripCircles(table,view.circles||[],{hideMoney:!!view.hide_money,currency:view.currency||'грн'});
   }
