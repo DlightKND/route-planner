@@ -113,6 +113,12 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  const pool=factHost.locator('.fin-fact-pool');
  await expect(pool).toContainText('осталось');
  // Больше присутствия — сервер отклоняет.
+ const entry=factHost.locator('.fin-fact-entry').first();
+ await expect(entry.locator('[data-fact-hours]').first()).toBeHidden();
+ await entry.locator('summary').click();
+ await expect(entry.locator('[data-fact-revenue]')).toBeVisible();
+ await entry.locator('[data-fact-revenue]').fill('0');
+ await entry.locator('[data-fact-revenue]').clear();
  const firstHours=factHost.locator('[data-fact-hours]').first();
  await firstHours.fill('999');
  await expect(pool.locator('li').first()).toHaveClass(/is-over/);
@@ -121,7 +127,10 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  // Разложить по нормам, отметить работы завершёнными, сохранить.
  await factHost.locator('[data-fact-norms]').click();
  await expect(pool).toContainText('всё распределено');
- for(const box of await factHost.locator('[data-fact-done]').all())await box.check();
+ for(const item of await factHost.locator('.fin-fact-entry').all()){
+  if(!await item.evaluate(el=>el.open))await item.locator('summary').click();
+  await item.locator('[data-fact-done]').check();
+ }
  await factHost.locator('[data-fact-save]').click();
  await expect(factHost).toContainText('Факт сохранён');
  await auditApplicationDesign(page);
@@ -139,6 +148,11 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  await expect(taskPf.getByRole('heading',{name:'Итоги задания'})).toBeVisible();
  await expect(taskPf.getByRole('heading',{name:'Труд по работам'})).toBeVisible();
  await expect(taskPf.locator('.fin-pf-labor tbody tr').first()).toContainText('Завершена');
+ const details=taskPf.locator('[data-fin-work-details]').first();
+ await details.click();
+ await expect(taskPf.locator('.fin-pf-work-details').first()).toContainText('Команда');
+ await expect(details).toHaveAttribute('aria-expanded','true');
+ await details.click();
  await expect(taskPf.locator('[data-fin-open-catalog]')).toHaveAttribute('href','#/catalog/works');
  await taskPf.locator('[data-fin-detail^="task-share-"] summary').first().click();
  await expect(taskPf.locator('[data-fin-detail^="task-share-"]').first()).toContainText('Себестоимость по статьям');
@@ -162,6 +176,9 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  await auditApplicationDesign(page);
  await totals.screenshot({path:info.outputPath('stage7-request-totals.png')});
  await totals.locator('.fin-pf-lists').scrollIntoViewIfNeeded();
+ for(const list of await totals.locator('.fin-pf-lists .fin-pf-compact-scroll').all()){
+  expect(await list.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+ }
  await page.screenshot({path:info.outputPath('stage7-request-lists.png')});
  await totals.locator('[data-fin-open-task]').first().click();
  await expect(page.locator('.view-order.active, .view.active [data-fin-task-economics], .view.active').first()).toBeVisible();

@@ -681,7 +681,7 @@
   align-items: center;
 }
 td.fin-row-actions:has(.fin-work-disclose) { flex-wrap: nowrap; justify-content: flex-end; }
-html#dlight-ui[data-ui-system] [data-fin-surface] .fin-work-disclose { flex: none; width: 44px !important; min-width: 44px; padding: 8px !important; }
+[data-fin-surface] .fin-work-disclose { flex: none; width: 44px; min-width: 44px; padding: 8px; }
 [data-fin-surface] .fin-work-disclose svg { display: block; transition: transform .15s; }
 [data-fin-surface] .fin-work-disclose[aria-expanded="true"] svg { transform: rotate(180deg); }
 
@@ -1226,7 +1226,7 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
 .fin-pf-record-sub { display: block; margin-top: 2px; color: var(--ink-dim); font-size: 12px; font-weight: 400; overflow-wrap: anywhere; }
 .fin-pf-lists { display: grid; gap: 16px; min-width: 0; }
 .fin-pf-lists > .fin-pf-card { min-width: 0; }
-.fin-pf-request-tasks .fin-pf-compact, .fin-pf-request-trips .fin-pf-compact { min-width: 520px; }
+.fin-pf-request-tasks .fin-pf-compact, .fin-pf-request-trips .fin-pf-compact { min-width: 0; }
 .fin-pf-request-tasks .fin-pf-compact :is(th, td):first-child, .fin-pf-request-trips .fin-pf-compact :is(th, td):first-child { width: 34%; }
 @media (min-width: 1180px) { .fin-pf-lists { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .fin-pf-record-title { display: block; font-weight: 500; overflow-wrap: anywhere; }
@@ -1263,13 +1263,13 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
 [data-fin-surface] .fin-terms .fin-card-badges { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 
 /* Переключатель «Смета / Приёмка факта»: рамка только у выбранного пункта (макет v17). */
-html#dlight-ui[data-ui-system] [data-fin-surface] :is(.fin-segmented, .fin-pf-switch) > button { flex: 0 0 auto; border-color: transparent !important; box-shadow: none; background: transparent !important; }
-@media (max-width: 760px) { html#dlight-ui[data-ui-system] [data-fin-surface] :is(.fin-segmented, .fin-pf-switch) { display: flex !important; width: 100%; } html#dlight-ui[data-ui-system] [data-fin-surface] :is(.fin-segmented, .fin-pf-switch) > button { flex: 1 1 0; } }
-html#dlight-ui[data-ui-system] [data-fin-surface] :is(.fin-segmented, .fin-pf-switch) > button[aria-pressed="true"] {
-  border-color: var(--ink-dim) !important;
-  background: var(--raised, var(--panel)) !important;
-  color: var(--ink) !important;
-  font-weight: 600 !important;
+[data-fin-surface] :is(.fin-segmented, .fin-pf-switch) > button { flex: 0 0 auto; border-color: transparent; box-shadow: none; background: transparent; }
+@media (max-width: 760px) { [data-fin-surface] :is(.fin-segmented, .fin-pf-switch) { display: flex; width: 100%; } [data-fin-surface] :is(.fin-segmented, .fin-pf-switch) > button { flex: 1 1 0; } }
+[data-fin-surface] :is(.fin-segmented, .fin-pf-switch) > button[aria-pressed="true"] {
+  border-color: var(--ink-dim);
+  background: var(--raised, var(--panel));
+  color: var(--ink);
+  font-weight: 600;
 }
 
 /* «Итоги по заданиям» в обзоре заявки. */
@@ -1287,3 +1287,39 @@ html#dlight-ui[data-ui-system] [data-fin-surface] :is(.fin-segmented, .fin-pf-sw
 @media (max-width: 760px) { [data-fin-surface] .fin-works-footer .fin-btn { width: 100%; } }
 .fin-pf-positive { color: var(--green, var(--ink)); }
 #jobRequestTotals, #tripPlanSummary { margin-bottom: 16px; }
+
+/* v17. Keep the work name visible while comparing amounts across columns. */
+.fin-pf-labor > .fin-pf-compact-scroll > .fin-pf-compact > :is(thead,tbody) > tr > th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--panel);
+  box-shadow: 1px 0 var(--line);
+}
+.fin-pf-labor .fin-pf-expanded > td { padding: 0; text-align: start; }
+.fin-pf-work-details { padding: 12px; background: var(--panel-2, var(--panel)); }
+.fin-pf-work-details p { margin: 4px 0; }
+.fin-pf-work-details .fin-pf-compact-scroll { margin: 8px 0 0; }
+.fin-pf-work-details .fin-pf-compact { min-width: 0; }
+.fin-work-toolbar { margin: 0 0 12px; justify-content: space-between; }
+.fin-fact-entry { min-width: 0; }
+.fin-fact-entry > summary { min-height: 44px; align-items: center; cursor: pointer; list-style: none; }
+.fin-fact-entry > summary::-webkit-details-marker { display: none; }
+.fin-fact-entry > summary b { overflow-wrap: anywhere; }
+.fin-fact-prompt { margin-inline-start: auto; color: var(--ink); font-weight: 600; }
+.fin-fact-prompt::after { content: ' ⌄'; }
+.fin-fact-entry[open] .fin-fact-prompt::after { content: ' ⌃'; }
+.fin-fact-fields { display: grid; gap: 12px; margin-top: 8px; }
+.fin-fact-revenue small { color: var(--ink-dim); }
+.fin-fact-revenue input { max-width: 230px; }
+@media (max-width: 760px) {
+  .fin-pf-lists .fin-pf-compact-scroll { margin-inline: 6px; }
+  .fin-pf-lists .fin-pf-compact { width: 100%; min-width: 0; font-size: 12px; }
+  .fin-pf-lists .fin-pf-compact :is(th,td) { padding: 8px 4px; overflow-wrap: anywhere; white-space: normal; }
+  .fin-pf-lists .fin-pf-compact :is(.fin-pf-pair, .fin-pf-pair > *, .fin-pf-tag) {
+    min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+  }
+  .fin-pf-lists .fin-pf-compact th:nth-child(2) { hyphens: auto; }
+  .fin-pf-labor .fin-pf-compact > :is(thead,tbody) > tr > th:first-child { width: 23%; }
+  .fin-fact-hours input { width: 100%; max-width: none; }
+}

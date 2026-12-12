@@ -6149,7 +6149,7 @@ async function acceptTripFin(id){
   if(!canWriteTrip(row||null)){ notify('Принимает менеджер выезда.','err'); return {ok:false}; }
   if(!await settleFactKm(id)) return {ok:false,cancelled:true};
   const outcome=await openTripAcceptance({
-    db:sb,tripId:id,currency:appSettings.currency||'грн',
+    db:sb,tripId:id,tripNumber:row?.number,currency:appSettings.currency||'грн',
     onOpenTask:taskId=>serviceOrders.open(taskId,null),
     onAccepted:async()=>{
       showToast('Выезд принят');

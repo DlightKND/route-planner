@@ -66,7 +66,7 @@ function addOverviewState(panel, prefix, action){
  state.setAttribute('aria-label','Текущее состояние');
  state.innerHTML='<div><span>Текущая ситуация</span><h2></h2><p></p></div><div class="workflow-overview-actions"></div>';
  state.id=prefix+'OverviewState';
- if(action)state.lastElementChild.append(action);
+ if(action){action.classList.add('workflow-overview-action');state.lastElementChild.append(action);}
  panel.prepend(state);
  return state;
 }
@@ -328,7 +328,7 @@ export function frameOrderWorkspace({record,people},root=document){
    const link=(className,text)=>{const a=element(doc,'a',className);a.href=href;a.textContent=text;a.onclick=event=>{event.preventDefault();origin.click();};return a;};
    origin.hidden=true;
    breadcrumb.after(link('workflow-crumb-link',label));
-   const line=element(doc,'p','workflow-request-origin');line.append(link('workflow-request-link',label+(record.jobs?.clients?.name?' · '+record.jobs.clients.name:'')),origin);root.getElementById('orderBrief').append(line);
+   // The header link reuses the guarded action on the hidden original control.
   }
  }
  crumbs.append(controls);

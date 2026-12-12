@@ -55,6 +55,7 @@ export function buildTaskPlanFact(view) {
       hours: [num(w.plan?.man_hours), f ? num(f.man_hours) : null],
       income: [num(w.plan?.income), f ? num(f.income) : null],
       cost: [num(w.plan?.cost), f ? num(f.cost) : null],
+      team: w.team || [], materials: w.materials || [],
       people: f ? (w.fact_people || []) : (w.team || [])
     };
   });
@@ -74,6 +75,18 @@ export function buildTaskPlanFact(view) {
   };
 }
 
+function workDetails(work, currency) {
+  const team = work.team.length ? work.team.join(', ') : 'не назначена';
+  const parts = work.materials.map(m => ({
+    values: [esc(m.title), compactPair(m.plan?.qty, m.fact?.qty, m.unit),
+      compactPair(m.plan?.sale, m.fact?.sale, currency), compactPair(m.plan?.cost, m.fact?.cost, currency)]
+  }));
+  return `<div class="fin-pf-work-details"><b>Команда</b> · ${esc(team)}
+    ${work.people.length ? `<p>Исполнители · ${esc(work.people.join(', '))}</p>` : ''}
+    ${parts.length ? compactTable('Материалы работы', ['Материал', 'План / факт', 'Приход', 'Расход'], parts) : empty('Материалов нет.')}
+  </div>`;
+}
+
 export function renderTaskPlanFact(model, { currency = 'грн', mode = compareMode(), attention = false, catalogHref = '' } = {}) {
   const head = model.closed
     ? situation(`Задание закрыто ${dateText(model.closedAt)}${model.reason ? ' · ' + model.reason : ''} — цифры зафиксированы.`)
@@ -91,8 +104,10 @@ export function renderTaskPlanFact(model, { currency = 'грн', mode = compareM
     { cls: 'fin-pf-task-result' });
   const laborRows = model.labor.map(w => ({
     over: w.over,
+    details: workDetails(w, currency),
     values: [
-      `<span class="fin-pf-record-title">${esc(w.title)}</span><small class="fin-pf-record-sub">${esc(w.state)}${w.over ? ' · перерасход' : ''}${w.people.length ? ' · ' + esc(w.people.join(', ')) : ''}</small>`,
+      `<a class="fin-pf-record-title fin-pf-link" href="#work-${encodeURIComponent(w.id)}" data-fin-open-work="${esc(w.id)}">${esc(w.title)}</a><small class="fin-pf-record-sub">${esc(w.state)}${w.over ? ' · перерасход' : ''}</small>
+       <button type="button" class="fin-btn fin-btn-ghost fin-btn-xs" aria-expanded="false" data-fin-work-details>Детали</button>`,
       esc(tableValue(w.norm, 'н/ч')), compactPair(...w.hours, 'чел·ч'), compactPair(...w.income, currency), compactPair(...w.cost, currency), compactDelta(w.cost[0], w.cost[1], currency)
     ]
   }));
@@ -119,7 +134,7 @@ export function renderTaskPlanFact(model, { currency = 'грн', mode = compareM
     compareToolbar(mode) + summary + labor + shares + footer;
 }
 
-export function mountTaskPlanFact({ root, db, taskId, currency = 'грн', catalogHref = '#/catalog/works', onOpenTrip = null, onOpenFact = null } = {}) {
+export function mountTaskPlanFact({ root, db, taskId, currency = 'грн', catalogHref = '#/catalog/works', onOpenTrip = null, onOpenWork = null, onOpenFact = null } = {}) {
   let view = null, error = '', destroyed = false, loaded = false, loading = false, attention = false;
 
   function render() {
@@ -133,6 +148,17 @@ export function mountTaskPlanFact({ root, db, taskId, currency = 'грн', catal
     root.innerHTML = renderTaskPlanFact(buildTaskPlanFact(view), { currency, attention, catalogHref });
     root.querySelectorAll('[data-fin-compare]').forEach(b => { b.onclick = () => { setCompareMode(b.dataset.finCompare); render(); }; });
     root.querySelector('[data-fin-attention]')?.addEventListener('click', () => { attention = !attention; render(); });
+    root.querySelectorAll('[data-fin-open-work]').forEach(link => {
+      link.onclick = event => { event.preventDefault(); onOpenWork?.(link.dataset.finOpenWork); };
+    });
+    root.querySelectorAll('[data-fin-work-details]').forEach(btn => {
+      btn.onclick = () => {
+        const row = btn.closest('tr').nextElementSibling;
+        row.hidden = !row.hidden;
+        btn.setAttribute('aria-expanded', String(!row.hidden));
+        btn.textContent = row.hidden ? 'Детали' : 'Свернуть';
+      };
+    });
     root.querySelectorAll('[data-fin-open-trip]').forEach(a => { a.onclick = e => { if (!onOpenTrip) return; e.preventDefault(); onOpenTrip(a.dataset.finOpenTrip); }; });
     root.querySelector('[data-fin-open-fact]')?.addEventListener('click', () => onOpenFact?.());
   }

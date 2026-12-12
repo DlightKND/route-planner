@@ -111,7 +111,7 @@ export function compactDelta(planned, actual, unit = 'грн') {
 export function compactTable(title, labels, rows) {
   return `<div class="fin-pf-compact-scroll" tabindex="0" role="region" aria-label="${esc(title)}">
     <table class="fin-pf-compact"><thead><tr>${labels.map(label => `<th scope="col">${esc(label)}</th>`).join('')}</tr></thead>
-    <tbody>${rows.map(row => `<tr${row.over ? ' class="is-over"' : ''}>${row.values.map((value, i) => i ? `<td>${value}</td>` : `<th scope="row">${value}</th>`).join('')}</tr>`).join('')}</tbody>
+    <tbody>${rows.map((row) => `<tr${row.over ? ' class="is-over"' : ''}>${row.values.map((value, i) => i ? `<td>${value}</td>` : `<th scope="row">${value}</th>`).join('')}</tr>${row.details ? `<tr class="fin-pf-expanded" hidden><td colspan="${labels.length}">${row.details}</td></tr>` : ''}`).join('')}</tbody>
     </table></div>`;
 }
 

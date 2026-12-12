@@ -15,7 +15,7 @@ async function clean(page,errors){expect(errors).toEqual([]);expect(await page.e
 
 test('planner worktime: desktop keeps dates and interactive zoom on scroll; phone keeps the calendar button',async({page},info)=>{
  const errors=await boot(page,info),mobile=await page.locator('.pw-root').evaluate(el=>el.classList.contains('pw-mobile'));
- await expect(page.locator('.pf-controls,.calendar-window-legend')).toHaveCount(0);await page.locator('.pw-calendar').evaluate(el=>el.scrollTop=200);await expect(page.locator('.pw-root')).toHaveAttribute('data-collapsed','true');
+ await expect(page.locator('[data-pw-fact]')).toBeChecked();await expect(page.locator('.calendar-window-legend')).toHaveCount(0);await page.locator('.pw-calendar').evaluate(el=>el.scrollTop=200);await expect(page.locator('.pw-root')).toHaveAttribute('data-collapsed','true');
  const period=page.locator('[data-pw=period]');if(mobile){await expect(period.locator('.date-text')).toBeHidden();expect((await period.boundingBox()).width).toBe(44);}else{
   await expect(period.locator('.date-text')).toBeVisible();await expect(page.locator('.period-step').first()).toBeVisible();await expect(page.locator('.desktop-scale')).toBeVisible();const slider=page.locator('.desktop-scale [data-pw-scale]'),before=Number(await slider.inputValue()),scale=await page.locator('.pw-day').first().getAttribute('data-scale');await slider.focus();await slider.press('ArrowRight');await expect(slider).toHaveValue(String(before+1));expect(Number(await page.locator('.pw-day').first().getAttribute('data-scale'))).toBeGreaterThan(Number(scale));
  }
@@ -25,7 +25,9 @@ test('planner worktime: desktop keeps dates and interactive zoom on scroll; phon
 test('planner worktime: fact and legend are applied from filter drafts, cancelled and remembered',async({page},info)=>{
  const errors=await boot(page,info);await expect(page.locator('.pw-fact-mark')).toHaveCount(4);let panel=await filters(page);await panel.locator('[name=showFact]').uncheck();await panel.locator('[data-pw-dialog-close]').first().click();await expect(page.locator('#confirmYes')).toBeVisible();await page.locator('#confirmYes').click();await expect(page.locator('#pw-filter-panel')).toHaveCount(0);await expect(page.locator('.pw-fact-mark')).toHaveCount(4);
  panel=await filters(page);await expect(panel.locator('[name=showFact]')).toBeChecked();await panel.locator('[name=showFact]').uncheck();await panel.locator('[name=showLegend]').check();await apply(page);await expect(page.locator('.pw-fact-mark')).toHaveCount(0);await expect(page.locator('.pf-controls')).toBeVisible();await page.reload();await expect(page.locator('.pw-plan')).toHaveCount(6);if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.pw-fact-mark')).toHaveCount(0);await expect(page.locator('.pf-controls')).toBeVisible();
- panel=await filters(page);await panel.locator('[data-pw=draft-reset]').click();await apply(page);await expect(page.locator('.pw-fact-mark')).toHaveCount(4);await expect(page.locator('.pf-controls')).toHaveCount(0);expect(await page.evaluate(()=>window.__visualQA.plannerWrites)).toEqual([]);await clean(page,errors);
+ panel=await filters(page);await panel.locator('[data-pw=draft-reset]').click();await apply(page);await expect(page.locator('.pw-fact-mark')).toHaveCount(4);await expect(page.locator('[data-pw-fact]')).toBeChecked();await expect(page.locator('.calendar-window-legend')).toHaveCount(0);
+ await page.locator('[data-pw-fact]').uncheck();await expect(page.locator('.pw-fact-mark')).toHaveCount(0);
+ await page.locator('[data-pw-fact]').check();await expect(page.locator('.pw-fact-mark')).toHaveCount(4);expect(await page.evaluate(()=>window.__visualQA.plannerWrites)).toEqual([]);await clean(page,errors);
 });
 
 test('planner worktime: manager crops off-hours without losing data or changing working hours',async({page},info)=>{

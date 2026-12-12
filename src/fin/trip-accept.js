@@ -29,7 +29,7 @@ export function splitDraftError(draft) {
   return '';
 }
 
-export function openTripAcceptance({ db, tripId, currency = 'грн', onOpenTask = null, onAccepted = null, doc = document } = {}) {
+export function openTripAcceptance({ db, tripId, tripNumber = null, currency = 'грн', onOpenTask = null, onAccepted = null, doc = document } = {}) {
   return new Promise(resolve => {
     const dialog = doc.createElement('dialog');
     dialog.className = 'fin-accept-dialog';
@@ -106,7 +106,7 @@ export function openTripAcceptance({ db, tripId, currency = 'грн', onOpenTask
 
     function render() {
       if (!preview) {
-        dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приёмка выезда</h3></div><p role="status">Собираем факт выезда…</p>`;
+        dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приёмка выезда${tripNumber == null ? '' : ' №' + finEsc(tripNumber)}</h3></div><p role="status">Собираем факт выезда…</p>`;
         return;
       }
       if (accepted) {
@@ -135,7 +135,7 @@ export function openTripAcceptance({ db, tripId, currency = 'грн', onOpenTask
         issues ? `Стоянок без распределения по заданиям: ${issues}.` : '',
         zeroMissing ? `Подтвердите задания без часов: ${zeroMissing}.` : ''
       ].filter(Boolean);
-      dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приёмка выезда</h3>
+      dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приёмка выезда${tripNumber == null ? '' : ' №' + finEsc(tripNumber)}</h3>
           <button type="button" class="fin-btn fin-btn-ghost fin-btn-sm modal-close" data-accept-cancel aria-label="Закрыть окно">✕</button></div>
         <section class="fin-card" aria-label="Факт выезда">
           <dl class="fin-trip-kpi-grid">

@@ -507,18 +507,19 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-context>.sh
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile dialog[data-mobile=true] .sheet-handle{position:absolute!important;top:0!important;left:calc(50% - 60px)!important;right:auto!important;transform:none!important;width:120px!important;height:24px!important;min-height:24px!important;margin:0!important;padding:0!important;z-index:3}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile dialog[data-mobile=true]>form{position:relative}
 
-/* Phone header: «График | Статистика» is one segmented switch on both screens; period arrows 48 px. */
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .top .pw-title-row.title-row>h1{display:none!important}
-/* Collapsed phone header: the segmented tabs take the title's place in the single row. */
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile.collapsed .top .pw-title-row>.pw-tabs{grid-column:1;grid-row:1;align-self:center;justify-self:start;min-width:0}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile.collapsed .top .pw-tabs{padding:2px!important;gap:0!important}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile.collapsed .top .pw-tabs>button{padding-inline:7px!important;font-size:13px!important;min-width:0!important}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile:not(.collapsed) .top .mobile-top-actions{margin-left:auto}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-title-row .pw-tabs{display:flex!important;flex:none;gap:0!important;padding:3px!important;margin:0!important;border:0!important;border-radius:10px!important;background:var(--panel-2)!important;box-shadow:none!important;height:auto!important}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-title-row .pw-tabs>button{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;height:40px;padding:0 12px;border-radius:8px;font:600 14px/20px var(--sans);color:var(--ink-dim);cursor:pointer}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-title-row .pw-tabs>button[aria-selected=true]{background:var(--ink)!important;color:var(--panel)!important;box-shadow:none!important}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-title-row .pw-tabs>button:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile[data-narrow=true] .pw-title-row .pw-tabs>button{padding:0 8px;font-size:13px}
+/* v13 uses one destination button on the phone, including the collapsed toolbar. */
+#canonicalPlannerHost .app.mobile .top .pw-title-row.title-row > h1 {
+  display: flex;
+  align-self: center;
+  justify-self: start;
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+  margin: 0;
+}
+#canonicalPlannerHost .app.mobile .top .pw-title-row .mobile-title-mode { align-items: center; gap: 6px; white-space: nowrap; }
+#canonicalPlannerHost .app.mobile:not(.collapsed) .top .mobile-top-actions { margin-left: auto; }
+#canonicalPlannerHost .app.mobile .top .pw-title-row .pw-tabs { display: none; }
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-period .period-step{flex:0 0 48px!important;width:48px!important;min-width:48px!important;padding:0!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-period .period-selector{flex:1 1 auto!important;min-width:0!important}
 

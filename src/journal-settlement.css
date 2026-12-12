@@ -807,3 +807,7 @@ html#dlight-ui[data-ui-system] .settlement-track-tools > summary {
 .settlement-track-tools > summary::after { content: ""; width: 7px; height: 7px; border-right: 1.6px solid currentColor; border-bottom: 1.6px solid currentColor; transform: rotate(45deg) translateY(-2px); }
 .settlement-track-tools[open] > summary::after { transform: rotate(-135deg) translateY(-1px); }
 .settlement-track-tools > .settlement-issue-actions { margin-top: 8px; }
+
+/* Stop the timeline at an expanded decision, before the input fields. */
+.settlement-event:has(.fin-stay-decide)::before { bottom: auto; height: 20px; }
+.fin-stay-decide .fin-stay-split input { width: 100%; min-width: 0; }

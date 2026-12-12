@@ -9,7 +9,7 @@ async function boot(page,info,role='admin'){
 const properties=['backgroundColor','color','paddingTop','paddingRight','paddingBottom','paddingLeft','borderTopWidth','borderTopStyle','borderTopColor','borderTopLeftRadius','fontFamily','fontSize','fontWeight','lineHeight','gap'];
 async function appearance(page,selector,props=properties){return page.locator(selector).first().evaluate((e,props)=>{const c=getComputedStyle(e);return Object.fromEntries(props.map(p=>[p,c[p]]));},props);}
 async function capture(page,info,name){const folder='test-results/planner-approved/'+info.project.name;mkdirSync(folder,{recursive:true});await page.screenshot({path:folder+'/'+name+'.png',animations:'disabled'});expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);}
-async function stats(page){await page.locator('#pw-tab-stats').click();}
+async function stats(page){await page.locator('[data-pw=mode][data-mode=stats]:visible').click();}
 
 test('approved planner: actual reference CSS in graph, statistics and filters',async({page,context},info)=>{
  const errors=await boot(page,info),mobile=await page.locator('.pw-root').evaluate(e=>e.classList.contains('pw-mobile')),reference=await context.newPage();
@@ -30,7 +30,7 @@ test('approved planner: actual reference CSS in graph, statistics and filters',a
  // Crew hours use the audited 64px header with legible help text.
  await expect(page.locator('.pw-crew-head')).toHaveCSS('height','64px');await expect(page.locator('.calendar-person-window').first()).toHaveCSS('font-size',mobile?'13px':'12px');
  const widths=await page.locator('.pw-calendar').evaluate(e=>({available:e.clientWidth,columns:[...e.querySelectorAll('.pw-crew')].reduce((n,p)=>n+p.getBoundingClientRect().width,0)+Number.parseFloat(getComputedStyle(e).getPropertyValue('--gutter'))}));if(!mobile)expect(widths.columns).toBeCloseTo(widths.available,0);
- await expect(page.locator('.pf-controls')).toHaveCount(0);await capture(page,info,'manager-graph');await stats(page);if(await reference.locator('.mobile-title-mode').isVisible())await reference.locator('.mobile-title-mode').click();else await reference.locator('.mode-switch [data-action=stats]').click();
+ await expect(page.locator('.pf-controls [data-pw-fact]')).toBeChecked();if(mobile){await expect(page.locator('.pw-tabs')).toBeHidden();await expect(page.locator('.pw-mobile-mode')).toContainText('Статистика');}await capture(page,info,'manager-graph');await stats(page);if(await reference.locator('.mobile-title-mode').isVisible())await reference.locator('.mobile-title-mode').click();else await reference.locator('.mode-switch [data-action=stats]').click();
  for(const selector of ['.stat-card','.stat-topline h2','.stat-mode button','.stat-kpis>div','.stat-card-head h3'])expect(await appearance(page,'#canonicalPlannerHost '+selector),selector).toEqual(await appearance(reference,'#dlight-prototype '+selector));
  await capture(page,info,'manager-statistics');await page.getByRole('button',{name:'Открыть мультифильтр',exact:true}).filter({visible:true}).first().click();const panel=page.locator('#pw-filter-panel');await expect(panel).toBeVisible();expect(await panel.evaluate(e=>e.matches(':modal'))).toBe(mobile);await expect(panel.locator('.filter-group')).toHaveCount(5);const rect=await panel.boundingBox();expect(rect.x).toBeGreaterThanOrEqual(0);expect(rect.x+rect.width).toBeLessThanOrEqual(page.viewportSize().width+1);await capture(page,info,'manager-filters');expect(errors).toEqual([]);await reference.close();
 });

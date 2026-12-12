@@ -79,6 +79,7 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
   let sourceId = null;
   let draft = null;
   let dirty = false;
+  const expanded = new Set();
   let errorText = '';
   let notice = '';
   let closeOpen = false;
@@ -123,10 +124,15 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
       const row = draft.works[index];
       const sum = r3(Object.values(row.hours).reduce((a, h) => a + (Number(h) || 0), 0));
       return `<li data-fact-work="${finEsc(work.id)}">
-        <div class="fin-fact-work-head">
+        <details class="fin-fact-entry" ${expanded.has(work.id) ? 'open' : ''}>
+        <summary class="fin-fact-work-head">
           <b>${finEsc(work.title)}</b>
-          <span class="fin-cell-sub">норма ${finEsc(finHours(work.norm_hours))}${work.warranty ? ' · гарантия' : ''} · факт ${finEsc(finHours(sum))} чел·ч</span>
-        </div>
+          <span class="fin-cell-sub">норма ${finEsc(finHours(work.norm_hours))}${work.warranty ? ' · гарантия' : ''} · факт ${finEsc(finHours(sum))}</span>
+          <span class="fin-cell-sub">${finEsc(people.filter(p => !work.crew?.length || work.crew.includes(p.profile_id)).map(p => p.full_name).join(', '))}</span>
+          <span class="fin-tag" data-fact-state>${row.done ? 'Завершена' : 'В работе'}</span>
+          <span class="fin-fact-prompt">${editable ? 'Внести факт' : 'Детали'}</span>
+        </summary>
+        <div class="fin-fact-fields">
         <div class="fin-fact-hours">${people.map(p => `<label class="fin-field">
             <span>${finEsc(p.full_name)}</span>
             <input type="number" min="0" step="0.001" inputmode="decimal" ${editable ? '' : 'disabled'}
@@ -146,8 +152,14 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
           <small>Очистите поле, чтобы вернуть расчёт по ставке.</small>
         </label>`}
         <label class="fin-fact-done"><input type="checkbox" data-fact-done="${finEsc(work.id)}" ${row.done ? 'checked' : ''} ${editable ? '' : 'disabled'}> Завершена</label>
+        </div></details>
       </li>`;
     }).join('')}</ol>`;
+  }
+
+  function progressText() {
+    const rows = draft?.works || [];
+    return `Завершено работ · ${rows.filter(w => w.done).length} из ${rows.length}`;
   }
 
   function renderClosePanel() {
@@ -198,7 +210,9 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
           ${editable && source.kind === 'trip' && (source.suggestion || []).length ? '<button type="button" class="fin-btn fin-btn-secondary fin-btn-sm" data-fact-norms>Разложить по нормам</button>' : ''}</div>
           ${renderPool(source)}
         </section>
-        <section class="fin-card" aria-label="Факт по работам">${renderWorks(source, editable)}
+        <section class="fin-card" aria-label="Факт по работам">
+          <h4 class="fin-card-title" data-fact-progress>${progressText()}</h4>
+          ${draft.works.length ? renderWorks(source, editable) : '<p class="fin-card-sub">Для этого источника работы не выбраны.</p>'}
           ${source.kind === 'depot' && !view.hide_money ? `<label class="fin-field"><span>Причина нулевого факта в депо</span>
             <input type="text" maxlength="500" data-fact-zero-reason value="${finEsc(draft.zeroReason)}"
               placeholder="Обязательно, если часов нет" ${editable ? '' : 'disabled'}></label>` : ''}
@@ -224,6 +238,12 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
   }
 
   function bind() {
+    root.querySelectorAll('.fin-fact-entry').forEach(entry => {
+      entry.ontoggle = () => {
+        const id = entry.closest('[data-fact-work]').dataset.factWork;
+        if (entry.open) expanded.add(id); else expanded.delete(id);
+      };
+    });
     root.querySelectorAll('[data-fact-source]').forEach(btn => {
       btn.onclick = () => {
         if (busy) return;
@@ -262,7 +282,11 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
     root.querySelectorAll('[data-fact-done]').forEach(box => {
       box.onchange = () => {
         const work = draft.works.find(w => String(w.work_id) === box.dataset.factDone);
-        if (work) work.done = box.checked;
+        if (work) {
+          work.done = box.checked;
+          box.closest('[data-fact-work]').querySelector('[data-fact-state]').textContent = work.done ? 'Завершена' : 'В работе';
+          root.querySelector('[data-fact-progress]').textContent = progressText();
+        }
         dirty = true; notice = ''; refreshPool();
       };
     });
@@ -273,7 +297,12 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
       const source = currentSource();
       if (busy || !source || !dirty) return;
       const invalid = root.querySelector('input:invalid');
-      if (invalid) { invalid.reportValidity(); return; }
+      if (invalid) {
+        const entry = invalid.closest('details');
+        if (entry) entry.open = true;
+        invalid.reportValidity();
+        return;
+      }
       if (source.kind === 'depot' && !draft.works.some(w => Object.values(w.hours).some(h => Number(h) > 0)) && !draft.zeroReason.trim()) {
         errorText = 'Укажите часы в депо или причину нулевого факта.';
         render(); root.querySelector('[data-fact-zero-reason]')?.focus(); return;
@@ -291,6 +320,7 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
         });
         if (error) throw error;
         notice = 'Факт сохранён';
+        expanded.clear();
         await load();
         onChanged?.();
       } catch (error) {

@@ -611,10 +611,18 @@ export function mountJournalSettlement(root,ctx){
   const box=root.querySelector('[data-fin-stay]');
   if(box){
    const row=reviewRow(box.dataset.finStay),choice=row&&choiceFor(row);
-   box.querySelectorAll('[data-fin-recovery]').forEach(b=>b.onclick=()=>{choice.recovery=b.dataset.finRecovery;if(choice.recovery==='partial'&&choice.partial==null)choice.partial=Math.round(stayParts(row).recovery);finErrors.delete(row.id);render();});
-   const partial=box.querySelector('[data-fin-partial]');if(partial)partial.onchange=()=>{choice.partial=Number(partial.value);finErrors.delete(row.id);render();};
+   box.querySelectorAll('[data-fin-interval]').forEach(group=>{
+    const index=Number(group.dataset.finInterval),selected=choice.intervals?.[index]||choice;
+    group.querySelectorAll('[data-fin-recovery]').forEach(b=>b.onclick=()=>{
+     selected.recovery=b.dataset.finRecovery;
+     if(selected.recovery==='partial'&&selected.partial==null)selected.partial=stayParts(row).parts[index].minutes;
+     finErrors.delete(row.id);render();
+    });
+    const partial=group.querySelector('[data-fin-partial]');
+    if(partial)partial.onchange=()=>{selected.partial=partial.value===''?null:Number(partial.value);finErrors.delete(row.id);render();};
+   });
    const task=box.querySelector('[data-fin-task]');if(task)task.onchange=()=>{if(task.value==='__split'){choice.decision='split';}else{choice.decision=null;choice.task=task.value;}finErrors.delete(row.id);render();};
-   box.querySelectorAll('[data-fin-split]').forEach(input=>input.onchange=()=>{choice.split={...choice.split,[input.dataset.finSplit]:Number(input.value)||0};finErrors.delete(row.id);render();});
+   box.querySelectorAll('[data-fin-split]').forEach(input=>input.onchange=()=>{choice.split={...choice.split,[input.dataset.finSplit]:Number(input.value)/60};finErrors.delete(row.id);render();});
    box.querySelector('[data-fin-save]')?.addEventListener('click',()=>finDecide(row));
    box.querySelector('[data-fin-ignore]')?.addEventListener('click',()=>finDecide(row,{decision:'ignore'}));
    box.querySelectorAll('[data-settlement-crew]').forEach(input=>input.onchange=()=>{const boxes=[...box.querySelectorAll('[data-settlement-crew]')];pendingCrewChoice.set(row.id,boxes.filter(b=>b.checked).map(b=>b.value));render();});

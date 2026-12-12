@@ -437,3 +437,25 @@ html#dlight-ui[data-ui-system] .view .journal-map-controls>button,
 /* Макет v17: комментарии GPS-записи — карточка, как на заявке, задании и выезде. */
 html#dlight-ui[data-ui-system] .view .journal-trip-detail>.journal-gps-activity { padding:16px 20px!important;border:1px solid var(--line);border-radius:var(--r-md,12px);background:var(--panel);margin-inline:var(--journal-gutter,24px); }
 @media(max-width:760px){ html#dlight-ui[data-ui-system] .view .journal-trip-detail>.journal-gps-activity { padding:12px 14px!important;margin-inline:12px; } }
+
+/* v17. One primary command above the measured bottom rail, secondary actions stay inline. */
+.workflow-overview-state[data-fin-situation] { border-inline-start: 3px solid var(--accent-line, var(--accent)); }
+#orderEditor .crumbs:has(#orderRequest) { flex-wrap: wrap; row-gap: 4px; }
+#orderEditor .crumbs #orderRequest { flex: none; white-space: nowrap; width: auto; word-break: normal; }
+#orderEditor .order-toolbar .entity-tabs[hidden] { display: none; }
+@media (max-width: 760px) {
+  .view.active.workflow-card [data-entity-panel="overview"]:has([data-fin-situation] .workflow-overview-action:not([hidden])) {
+    padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+  }
+  .view.active.workflow-card [data-entity-panel="overview"]:not([hidden]) [data-fin-situation] .workflow-overview-actions .workflow-overview-action:not([hidden]) {
+    position: fixed;
+    z-index: 14;
+    inset-inline: 12px;
+    bottom: calc(var(--rail-h, 0px) + 10px);
+    width: calc(100% - 24px);
+    max-width: none;
+    min-height: 48px;
+    margin: 0;
+    box-shadow: 0 0 0 10px var(--panel);
+  }
+}

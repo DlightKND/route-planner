@@ -492,17 +492,16 @@ export function mountTaskEstimate({
         <button type="button" data-fin-mode="estimate" aria-pressed="${mode === 'estimate'}">Смета</button>
         <button type="button" data-fin-mode="actual" aria-pressed="${mode === 'actual'}">Приёмка факта</button>
       </div>
-      ${d.editable && mode === 'estimate' ? `<div class="fin-btn-row">
-        <button type="button" class="fin-btn fin-btn-secondary fin-btn-sm" data-fin-action="open-add-catalog">Добавить из каталога</button>
-        <button type="button" class="fin-btn fin-btn-secondary fin-btn-sm" data-fin-action="open-add-manual">Добавить вручную</button>
-      </div>` : ''}
       ${d.hide_money ? '' : '<a class="fin-link-btn fin-catalog-link" href="#/catalog/works" data-fin-open-catalog>Каталог работ</a>'}
     </div>`;
+    const addActions = d.editable && mode === 'estimate' ? `<div class="fin-btn-row">
+        <button type="button" class="fin-btn fin-btn-secondary fin-btn-sm" data-fin-action="open-add-catalog">Добавить из каталога</button>
+        <button type="button" class="fin-btn fin-btn-secondary fin-btn-sm" data-fin-action="open-add-manual">Добавить вручную</button>
+      </div>` : '';
 
     if (mode === 'actual') {
       factModule?.destroy();
-      root.innerHTML = `<section class="fin-card fin-estimate-shell" aria-label="Приёмка факта">
-        ${toolbar}
+      root.innerHTML = `${toolbar}<section class="fin-estimate-shell" aria-label="Приёмка факта">
         <div data-task-fact-host></div>
       </section>`;
       factModule = mountTaskFact({
@@ -589,15 +588,15 @@ export function mountTaskEstimate({
         </table></div>`
       : `<p class="fin-card-sub fin-empty">${works.length ? 'По вашему запросу работы не найдены.' : 'В смете задания пока нет работ. Добавьте работу из каталога или вручную.'}</p>`;
 
-    root.innerHTML = `<section class="fin-card fin-estimate-shell" aria-label="Смета работ">
+    root.innerHTML = `${toolbar}<section class="fin-card fin-estimate-shell" aria-label="Смета работ">
       <div class="fin-card-head">
         <div>
           <h3 class="fin-card-title">Смета работ</h3>
-          <p class="fin-card-sub">Расчёт длительности, человеко-часов, условий оплаты и материалов на сервере.</p>
+
         </div>
         ${statusNotice ? `<span class="fin-status-msg" role="status">${finEsc(statusNotice)}</span>` : ''}
+        ${addActions}
       </div>
-      ${toolbar}
       ${flagsHtml}
       ${summaryStrip}
       ${renderAddPanel()}
@@ -1021,6 +1020,15 @@ export function mountTaskEstimate({
     load,
     reload: load,
     getView: () => view,
+    focusWork(id) {
+      if (mode === 'actual' && factModule?.isDirty() && !root.ownerDocument.defaultView.confirm('Несохранённый факт будет потерян. Открыть смету?')) return;
+      factModule?.destroy(); factModule = null;
+      mode = 'estimate'; search = ''; expandedWorks.add(id);
+      if (view) render();
+      const row = Array.from(root.querySelectorAll('[data-fin-work-row]')).find(r => r.dataset.finWorkRow === id);
+      row?.scrollIntoView?.({ block: 'center' });
+      row?.querySelector('[data-fin-work-toggle]')?.focus({ preventScroll: true });
+    },
     setMode(next) { if (next === mode) return; mode = next === 'actual' ? 'actual' : 'estimate'; if (view) render(); },
     isFactDirty: () => !!factModule?.isDirty(),
     destroy() {
