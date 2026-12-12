@@ -156,9 +156,12 @@ export function requestTotalsHTML(view) {
   const known = closed.filter(t => t.fact);
   const sum = key => known.reduce((acc, t) => acc + (Number(t.fact?.[key]) || 0), 0);
   const withHours = known.filter(t => t.fact?.man_hours != null);
-  const revenue = known.length ? sum('income') : null, cost = known.length ? sum('cost') : null;
+  const revenue = view?.fact?.income ?? (known.length ? sum('income') : null);
+  const cost = view?.fact?.cost ?? (known.length ? sum('cost') : null);
+  const result = view?.fact?.result ?? (revenue == null ? null : revenue - cost);
+  const hours = view?.fact?.man_hours ?? (withHours.length ? withHours.reduce((a, t) => a + Number(t.fact.man_hours), 0) : null);
   const metric = (label, value) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
-  const body = `<dl class="fin-pf-metrics">${metric('Приход', wholeValue(revenue, 'грн'))}${metric('Расход', wholeValue(cost, 'грн'))}${metric('Результат', wholeValue(revenue == null ? null : revenue - cost, 'грн'))}${metric('Фактические трудозатраты', tableValue(withHours.length ? withHours.reduce((a, t) => a + Number(t.fact.man_hours), 0) : null, 'чел·ч'))}</dl>`;
+  const body = `<dl class="fin-pf-metrics">${metric('Приход', wholeValue(revenue, 'грн'))}${metric('Расход', wholeValue(cost, 'грн'))}${metric('Результат', wholeValue(result, 'грн'))}${metric('Фактические трудозатраты', tableValue(hours, 'чел·ч'))}</dl>`;
   const missing = closed.length - known.length;
   return card('Итоги по заданиям', body + (missing ? empty(`Нет факта по ${missing} из закрытых заданий.`) : ''), { actions: tally, cls: 'fin-pf-request-totals' });
 }

@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {applySuggestion,buildFactDraft,draftPeopleTotals,sourceKey} from '../src/fin/task-fact.js';
+import {applySuggestion,buildFactDraft,canCloseFact,draftPeopleTotals,sourceKey} from '../src/fin/task-fact.js';
 
 const view={works:[
  {id:'w1',status:'planned',norm_hours:6,materials:[{id:'m1',qty_plan:2,unit:'шт'}]},
@@ -27,4 +27,19 @@ describe('task fact draft',()=>{
   expect(draftPeopleTotals(depot,d)[0].remainder).toBeNull();
   expect(sourceKey(depot)).toBe('depot');
  });
+});
+
+it('only sends selected works, even when the selected list is empty',()=>{
+ const draft=buildFactDraft(view,{...source,work_ids:['w2']});
+ expect(draft.works.map(w=>w.work_id)).toEqual(['w2']);
+ expect(draft.materials).toEqual([]);
+ expect(buildFactDraft(view,{...source,work_ids:[]}).works).toEqual([]);
+});
+it('preserves an explicit zero and requires a saved depot decision',()=>{
+ const draft=buildFactDraft(view,{...source,facts:[{work_id:'w2',revenue_override:0}]});
+ expect(draft.works[1].revenue_override).toBe(0);
+ const depot={editable:true,is_depot:true};
+ expect(canCloseFact(depot,false)).toBe(false);
+ expect(canCloseFact({...depot,depot_accepted:true},true)).toBe(false);
+ expect(canCloseFact({...depot,depot_accepted:true},false)).toBe(true);
 });

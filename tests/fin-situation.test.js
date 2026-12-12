@@ -59,3 +59,13 @@ describe('finance situation',()=>{
     expect(document.getElementById('st').dataset.finSituation).toBeUndefined();
   });
 });
+
+it('prioritizes settlement and closure records over imported statuses',()=>{
+  const trips=[{trip_id:'t',status:'done',accepted:false}];
+  const economics={closed:false,plan_fact:{trips}};
+  expect(requestSituation({status:'done',planFact:{tasks:[{closed:false}],trips}}).stage).toBe('gps');
+  expect(tripSituation({status:'done',accepted:false,openTasks:[{id:'a'}]}).stage).toBe('gps');
+  expect(taskSituation({status:'completed',economics,trips:[{id:'t',status:'done'}]}).stage).toBe('gps');
+  expect(taskSituation({status:'completed',economics:{closed:false,is_depot:true,depot_accepted:false}}).stage).toBe('fact');
+  expect(tripSituation({status:'done',accepted:true,role:'engineer',openTasks:[{id:'a'}]}).action.label).toBe('Посмотреть факт');
+});

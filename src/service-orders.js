@@ -390,6 +390,12 @@ export function createServiceOrders(ctx){
   if(!['admin','engineer'].includes(role)||!o?.id)return;
   let economics=null;
   if(role==='admin'){try{const {data,error}=await api().rpc('fin_task_economics_view',{p_task_id:o.id});if(!error)economics=data;}catch{economics=null;}}
+  if(role==='engineer'){
+   try{
+    const {data,error}=await api().rpc('fin_task_fact_view',{p_task_id:o.id});
+    if(!error&&data)economics={closed:data.closed,plan_fact:{trips:data.sources?.filter(s=>s.trip_id)||[]}};
+   }catch{economics=null;}
+  }
   if(current?.id!==o.id)return;
   const trips=(o.trip_service_orders||[]).map(x=>x.trips).filter(t=>t&&!t.deleted_at);
   const state=$('orderOverviewState');
@@ -455,7 +461,7 @@ export function createServiceOrders(ctx){
  }
  async function deadlineRequests(id){const box=$('orderDeadlineRequests');if(!box)return;try{const {data,error}=await api().from('service_order_deadline_requests').select('id,proposed_date_to,reason,status,created_by,created_at,decided_by,decision_note').eq('order_id',id).order('created_at',{ascending:false});if(error)throw error;if(current?.id!==id)return;const canDecide=ctx.role()==='admin'||current.curator_id===ctx.userId();const pending=(data||[]).filter(r=>r.status==='open');const banner=$('orderApprovalBanner');if(banner){banner.hidden=!pending.length;banner.innerHTML=`<span>Изменение срока · ожидает решения: ${pending.length}</span><button class="btn sm" type="button" data-open-deadline>Открыть</button>`;banner.querySelector('button').onclick=()=>openEntityPanel({title:'Предложения по сроку',panel:$('orderDeadlinePanel'),trigger:banner.querySelector('button'),confirmDiscard:()=>ctx.confirmLeave()});}box.innerHTML=(data||[]).map(r=>`<div class="order-child"><b>${esc(humanDate(r.proposed_date_to))}</b> · ${esc(r.status==='open'?'Ожидает решения':r.status==='accepted'?'Принято':'Отклонено')}<div class="hint">${esc(name(r.created_by))} · ${esc(r.reason)}</div>${r.decision_note?`<div class="hint">Решение: ${esc(r.decision_note)}</div>`:''}${r.status==='open'&&canDecide?`<div class="row"><button class="btn sm" data-deadline-accept="${r.id}">Принять и изменить срок</button><button class="btn sm ghost" data-deadline-decline="${r.id}">Отклонить</button></div>`:''}</div>`).join('')||'<p class="hint">Предложений по сроку нет.</p>';box.querySelectorAll('[data-deadline-accept],[data-deadline-decline]').forEach(b=>b.onclick=()=>perform(async()=>{if(dirty)throw Error('Сначала сохрани изменения задания');const accept=!!b.dataset.deadlineAccept,request=b.dataset.deadlineAccept||b.dataset.deadlineDecline;const note=await ctx.reason(accept?'Комментарий к согласованию (можно оставить пустым)':'Причина отказа');if(note===null)return;if(!accept&&note.trim().length<5)throw Error('Укажи причину отказа не короче пяти символов');await rpc('service_order_deadline_decide',{p_request:request,p_accept:accept,p_note:note});await open(id,scope);ctx.notify(accept?'Новый срок согласован':'Предложение отклонено');}));}catch(e){if(current?.id===id)box.innerHTML=`<p class="err">Не удалось загрузить предложения: ${esc(e.message)}</p>`;}}
  function mark(){dirty=true;updateSaveState();}
- async function openResult(id,origin=null){const source=ctx.cardOrigin?.();if(current?.id!==id||loadedUser!==ctx.userId()||source&&source.name!=='order'){if(!await open(id,origin,{pane:'scope'}))return;}else entityTabs?.select('scope');ctx.notify('Учёт выполнения и приёмка результатов перестраиваются (этапы 4–7).','warn');}
+ async function openResult(id,origin=null,trip=null){const source=ctx.cardOrigin?.();if(current?.id!==id||loadedUser!==ctx.userId()||source&&source.name!=='order'){if(await open(id,origin,{pane:'scope',trip})===false)return false;}else entityTabs?.select('scope');taskEstimate?.setMode('actual');return true;}
  async function eligibleOrdersForRequest(id){await load();return orders.filter(o=>(id==null||o.job_id===id)&&reportAllowed(o));}
  async function chooseExistingTrip(o,trigger=$('orderMore')){
  const box=$('orderTripPicker');if(dirty){ctx.notify('Сначала сохрани задание.','warn');return;}

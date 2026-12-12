@@ -133,6 +133,7 @@ export function renderTaskCirclesReadOnly({
       </td>
       <td>
         <div>${finEsc(finKm(c.route_km))} · ${finEsc(routeSourceLabel(c.route_source))}</div>
+        ${c.route_needs_review ? '<span class="fin-tag is-attention">Проверить маршрут</span>' : ''}
         <div class="fin-cell-sub">${finEsc(finHours(c.drive_hours, 'ч'))} в пути · ${finEsc(finHours(c.work_hours, 'ч'))} работа</div>
       </td>
       <td>
@@ -483,7 +484,9 @@ export function mountTripPlan({
             <p class="fin-field-error" data-fin-error="work_date" hidden></p>
           </div>
           <div class="fin-field">
-            <label>Км круга (туда-обратно)</label>
+            <label>К выставлению, км (туда и обратно)</label>
+            <span class="fin-cell-sub">По маршруту · ${circle.router_km == null ? 'нет расчёта' : finEsc(finKm(circle.router_km))}</span>
+            ${circle.route_needs_review ? '<span class="fin-tag is-attention">Проверить маршрут</span>' : ''}
             <input type="number" step="0.01" min="0" name="route_km" data-fin-field="route_km" value="${finEsc(circle.route_km ?? 0)}"${canEditCircle && !busy ? '' : ' disabled'}>
             <p class="fin-field-error" data-fin-error="route_km" hidden></p>
           </div>

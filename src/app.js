@@ -4259,7 +4259,8 @@ function applyJobSituation(id){
   if(role!=='admin'||jobEditId!==id||jobPanelReady!==id||jobSituationView?.id!==id)return;
   const situation=requestSituation({status:$('jbStatus')?.value,planFact:jobSituationView.view?.plan_fact});
   applySituation({state:$('jobOverviewState'),panes:document.querySelector('.view-job'),situation,native:[$('jobRecordResult')],
-    onAction:({key,tab})=>{
+    onAction:({key,tab,value})=>{
+      if(key==='gps'&&value)return openJournalTrip(value);
       requestTabs.select(tab||'tasks');
       if(key==='gps'){const review=$('jobLinkedTrips')?.querySelector('[data-related-review]');if(review&&review.getAttribute('aria-pressed')!=='true')review.click();}
     }});
@@ -5114,11 +5115,18 @@ document.querySelector('#tpPresence')?.addEventListener('click',e=>{
 });
 // «Текущая ситуация» выезда у диспетчера — по финансовой стадии: сверка стоянок →
 // приёмка факта в заданиях → итог. До возвращения действие остаётся за кнопкой выезда.
-function applyTripSituation(t){
+let tripSituationRequest=0;
+async function applyTripSituation(t){
+ const request=++tripSituationRequest;
  const view=document.querySelector('.view-trip')||$('tripOverviewState')?.closest('.view');
  if(!t?.id||!['admin','engineer'].includes(role)||t.id!==tripEditId){clearSituation(view);return;}
- const openTasks=tripOrdersAll.filter(o=>curTripOrders.has(o.id)&&!['completed','cancelled'].includes(o.status)).map(o=>({id:o.id,number:o.number}));
- applySituation({state:$('tripOverviewState'),panes:view,situation:tripSituation({status:t.status,number:t.number,openTasks,role}),native:[$('tripRecordResult')],
+ let fact=null;
+ if(t.status==='done'){
+  try{const {data,error}=await sb.rpc('fin_trip_fact_view',{p_trip_id:t.id});if(!error)fact=data;}catch{fact=null;}
+  if(request!==tripSituationRequest||tripEditId!==t.id)return;
+ }
+ const openTasks=(fact?.tasks||[]).filter(task=>!task.closed).map(task=>({id:task.task_id,number:task.number}));
+ applySituation({state:$('tripOverviewState'),panes:view,situation:tripSituation({status:t.status,number:t.number,openTasks,role,accepted:fact?.accepted===true}),native:[$('tripRecordResult')],
   onAction:async({key,value,tab})=>{
    if(key==='gps')return openJournalTrip(t.id);
    if(key==='fact'&&value){if(await leaveTripEditor())await serviceOrders.openFact(value);return;}

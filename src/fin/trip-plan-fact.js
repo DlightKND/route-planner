@@ -190,12 +190,17 @@ export function tripPlanSummaryHTML(planView, { canReplan = false, currency = '�
   const num = v => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
   const circles = Array.isArray(planView?.circles) ? planView.circles.filter(c => c.state !== 'cancelled') : [];
   const revenue = num(planView?.plan_income?.total), cost = num(planView?.plan_cost?.total);
-  const circleKm = circles.reduce((a, c) => a + (Number(c.route_km) || 0), 0), routeKm = num(planView?.route_km);
+  const routeKm = num(planView?.route_km);
+  const circleKm = planView?.router_km_sum === undefined
+    ? circles.reduce((a, c) => a + (Number(c.route_km) || 0), 0) : num(planView.router_km_sum);
+  const savings = planView?.km_savings === undefined ? circleKm - routeKm : num(planView.km_savings);
+  const margin = num(planView?.plan_margin) ?? (revenue == null || cost == null ? null : revenue - cost);
+  const pending = circles.filter(c => c.route_needs_review).length;
   const whole = (v, unit) => (v == null ? '—' : Math.round(v).toLocaleString('ru-RU') + ' ' + unit);
   const metric = (label, value) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
   const body = circles.length
-    ? `<dl class="fin-pf-metrics">${metric('Плановый приход', whole(revenue, currency))}${metric('Плановый расход', whole(cost, currency))}${metric('Разница', whole(revenue == null || cost == null ? null : revenue - cost, currency))}${metric('Круги / маршрут', whole(circleKm, 'км') + ' / ' + whole(routeKm, 'км'))}</dl>` +
-      (routeKm && circleKm > routeKm ? `<p class="fin-pf-note fin-pf-positive">Экономия пробега при объединении: ${esc(whole(circleKm - routeKm, 'км'))}.</p>` : '')
+    ? `<dl class="fin-pf-metrics">${metric('Плановый приход', whole(revenue, currency))}${metric('Плановый расход', whole(cost, currency))}${metric('Разница', whole(margin, currency))}${metric('Круги / маршрут', whole(circleKm, 'км') + ' / ' + whole(routeKm, 'км'))}</dl>` +
+      (pending ? `<p class="fin-pf-note">Проверьте маршруты кругов (${pending}). Экономия пока не подтверждена.</p>` : routeKm && savings > 0 ? `<p class="fin-pf-note fin-pf-positive">Экономия пробега при объединении: ${esc(whole(savings, 'км'))}.</p>` : '')
     : empty('Круги выезда ещё не спланированы.');
   return card('План выезда', body, { actions: canReplan ? '<button type="button" class="fin-btn fin-btn-secondary fin-btn-sm" data-fin-trip-replan>Перепланировать</button>' : '', cls: 'fin-pf-trip-plan' });
 }
