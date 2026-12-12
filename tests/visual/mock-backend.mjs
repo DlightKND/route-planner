@@ -3050,7 +3050,8 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
         if(!tripRow)return finError('not_found','Выезд не найден.','trip_id','P0002');
         const plan=ensureMockTripPlan(tripRow.id);
         if(plan.state!=='draft')return finError('trip_already_launched','Круги зафиксированы в версии плана.','state');
-        if(plan.revision!==Number(args.p_revision??0))return finError('revision_conflict','План выезда изменился, обновите карточку.','revision','40001');
+        const existing=finTripCircles.find(c=>c.trip_id===tripRow.id&&c.task_id===args.p_task_id&&c.state==='draft');
+        if((existing?.revision??0)!==args.p_revision)return finError('revision_conflict','Круг изменился, обновите карточку.','revision','40001');
         const ord=tables.service_orders.find(o=>o.id===args.p_task_id);
         if(!ord)return finError('not_found','Задание не найдено.','task_id','P0002');
         const d=args.p_data||{};
@@ -3101,7 +3102,6 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
           if(d.ordinal!=null)circle.ordinal=Number(d.ordinal);
           circle.revision+=1;
         }
-        plan.revision+=1;
         const res={data:structuredClone(buildMockTripView(tripRow.id)),error:null};
         if(opKey)finIdempotency.set(opKey,structuredClone(res));
         return res;

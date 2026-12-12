@@ -282,8 +282,8 @@ html#dlight-ui[data-ui-system] .presence-review-filter>[data-ui=segment]{width:1
 html#dlight-ui[data-ui-system] .journal-stop-filter-body input[type=search]{margin:0;width:100%}
 @media(max-width:1100px){
  html#dlight-ui[data-ui-system] .journal-page-head{grid-template-columns:var(--ui-icon) minmax(0,1fr) repeat(3,var(--ui-icon));gap:8px;padding-block:8px}
- html#dlight-ui[data-ui-system] .journal-page-head>h1{grid-column:1/-1;grid-row:2}
- html#dlight-ui[data-ui-system] .journal-page-head>[data-journal-period]{grid-column:1/-1;grid-row:3;margin:0;width:100%;min-width:0;max-width:none}
+ html#dlight-ui[data-ui-system] .journal-page-head>h1{grid-column:2/4;grid-row:1;min-width:0}
+ html#dlight-ui[data-ui-system] .journal-page-head>[data-journal-period]{grid-column:1/-1;grid-row:2;margin:0;width:100%;min-width:0;max-width:none}
  html#dlight-ui[data-ui-system] .journal-page-head>.journal-search-toggle{grid-column:3}
  html#dlight-ui[data-ui-system] .journal-page-head>.journal-filters{grid-column:4}
  html#dlight-ui[data-ui-system] .journal-page-head>.journal-actions{grid-column:5}
@@ -292,16 +292,16 @@ html#dlight-ui[data-ui-system] .journal-stop-filter-body input[type=search]{marg
 /* Phone: once the GPS register scrolls, its header folds into one row like the planner's compact rail:
    back · title · period (calendar button) · filters · actions. Set in unassigned-tracks.js. */
 @media(max-width:760px){
- html#dlight-ui[data-ui-system] .unified-gps-journal[data-collapsed=true]>.journal-page-head{grid-template-columns:var(--ui-icon) minmax(0,1fr) repeat(3,var(--ui-icon));row-gap:0}
- html#dlight-ui[data-ui-system] .unified-gps-journal[data-collapsed=true]>.journal-page-head>h1{grid-column:2;grid-row:1;align-self:center;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:var(--fs-section)}
- html#dlight-ui[data-ui-system] .unified-gps-journal[data-collapsed=true]>.journal-page-head>[data-journal-period]{grid-column:3;grid-row:1;width:var(--ui-icon);min-width:0;margin:0}
- html#dlight-ui[data-ui-system] .unified-gps-journal[data-collapsed=true]>.journal-page-head>.journal-filters{grid-column:4;grid-row:1}
- html#dlight-ui[data-ui-system] .unified-gps-journal[data-collapsed=true]>.journal-page-head>.journal-actions{grid-column:5;grid-row:1}
+ html#dlight-ui[data-ui-system] .unified-gps-journal[data-collapsed=true] .journal-page-head{grid-template-columns:var(--ui-icon) minmax(0,1fr) repeat(3,var(--ui-icon));row-gap:0}
+ html#dlight-ui[data-ui-system] .unified-gps-journal[data-collapsed=true] .journal-page-head>h1{grid-column:2;grid-row:1;align-self:center;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:var(--fs-section)}
+ html#dlight-ui[data-ui-system] .unified-gps-journal[data-collapsed=true] .journal-page-head>[data-journal-period]{grid-column:3;grid-row:1;width:var(--ui-icon);min-width:0;margin:0}
+ html#dlight-ui[data-ui-system] .unified-gps-journal[data-collapsed=true] .journal-page-head>.journal-filters{grid-column:4;grid-row:1}
+ html#dlight-ui[data-ui-system] .unified-gps-journal[data-collapsed=true] .journal-page-head>.journal-actions{grid-column:5;grid-row:1}
 }
 
 /* Keep nested mobile navigation scoped to the current screen. */
 @media(max-width:1100px){
- html#dlight-ui[data-ui-system] .unified-gps-journal.gps-show-detail>.journal-page-head{display:none}
+ html#dlight-ui[data-ui-system] .unified-gps-journal.gps-show-detail .journal-page-head{display:none}
  html#dlight-ui[data-ui-system] .journal-stop-open:not(.journal-route-open)>.journal-trip-head{display:none}
 }
 

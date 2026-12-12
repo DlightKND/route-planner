@@ -1,6 +1,6 @@
 import {mountTaskPlanFact} from './fin/task-plan-fact.js';
 import {finWindow} from './fin/format.js';
-import {applySituation,taskSituation} from './fin/situation.js';
+import {applySituation,taskSituation,tripNeedsReview} from './fin/situation.js';
 import {mountPaymentTerms} from './fin/payment-terms.js';
 import {fetchTaskSummaries,mountTaskEstimate} from './fin/task-estimate.js';
 import {renderTaskCirclesReadOnly} from './fin/trip-plan.js';
@@ -111,9 +111,9 @@ export function createServiceOrders(ctx){
  function relatedTaskAction(task,trip){
   const id=esc(task.id);
   if(trip)return `<button type="button" class="btn" data-related-order-open="${id}">Открыть задание</button>`;
-  if(task.status==='completed')return `<button type="button" class="btn" data-related-order-view="${id}">Посмотреть результат</button>`;
+  if(task.financial?.closed??(task.status==='completed'))return `<button type="button" class="btn" data-related-order-view="${id}">Посмотреть результат</button>`;
   if(task.status==='cancelled')return '';
-  const accepted=(task.trip_service_orders||[]).map(x=>x.trips).some(t=>t&&!t.deleted_at&&t.status==='done');
+  const accepted=task.financial?.trip_fact??(task.trip_service_orders||[]).map(x=>x.trips).some(t=>t&&!t.deleted_at&&t.status==='done');
   if(accepted&&!['draft','paused'].includes(task.status))return `<button type="button" class="btn" data-related-order-fact="${id}">${manager(task)?'К приёмке работ':'Отчитаться о работах'}</button>`;
   return `<button type="button" class="btn" data-related-order-scope="${id}">Открыть работы</button>`;
  }
@@ -160,12 +160,14 @@ export function createServiceOrders(ctx){
    linkedTasks:id=>linked(id).map(task=>`<div class="related-task-reference">${taskButton(task,origin)}<span class="related-status">${esc(ORDER_STATUS[task.status]||task.status)}</span></div>`).join(''),
    report:trip=>{
     const visit=visits.get(trip.id);
-    if(trip.status==='finished'&&!visit?.presence?.confirmed&&manager()&&ctx.openJournalTrip)return `<button class="btn" type="button" data-related-gps="${esc(trip.id)}">Сверить данные GPS</button>`;
-    const linkedTasks=linked(trip.id),results=visit?.results;
-    const accepted=task=>results?.get(task.id)?.versions?.length>0;
-    const pending=['done','finished'].includes(trip.status)?linkedTasks.filter(task=>reportAllowed(task)&&!accepted(task)):[];
+    const review=tripNeedsReview(trip,visit);
+    if(review&&manager()&&ctx.openJournalTrip)return `<button class="btn" type="button" data-related-gps="${esc(trip.id)}">Сверить данные GPS</button>`;
+    const linkedTasks=linked(trip.id);
+    const closed=task=>task.financial?.closed??(task.status==='completed');
+    const pending=!review&&['done','finished'].includes(trip.status)
+     ?linkedTasks.filter(task=>!closed(task)&&(reportAllowed(task)||(manager(task)&&task.financial?.closed===false&&task.status==='completed'))):[];
     const canReport=pending.length>0;
-    const canView=linkedTasks.some(accepted);
+    const canView=visit?.accepted===true||linkedTasks.some(closed);
     if(!canReport&&!canView)return trip.status==='cancelled'?'':`<button class="btn" type="button" data-order-trip="${esc(trip.id)}" data-related-trip-plan>Открыть план выезда</button>`;
     return `<button class="btn" type="button" data-related-trip-result="${esc(trip.id)}"${canReport&&pending.length===1?` data-related-report-order="${esc(pending[0].id)}"`:''}${canReport?'':' data-related-view-result'}>${canReport?(manager()?'К приёмке работ':'Отчитаться о работах'):'Посмотреть результат'}</button>`;
    }});
@@ -185,13 +187,13 @@ export function createServiceOrders(ctx){
     return;
    }
    const target=order?.id||button.dataset.relatedReportOrder;
-   return target?open(target,origin,{pane:'scope',trip}):ctx.recordTripResult?.(trip,origin);
+   return target?openResult(target,origin,trip):ctx.recordTripResult?.(trip,origin);
   });
   const plan=root.querySelector('[data-related-plan]');
   if(plan)plan.onclick=()=>ctx.openTrip(null,{plannedOrderIds:tasks.filter(task=>task.work_mode==='onsite'&&!['completed','cancelled','review'].includes(task.status)).map(task=>task.id)});
  }
  let requestPanelGeneration=0;
- async function requestPanel(id){
+ async function requestPanel(id,finance=null){
   const generation=++requestPanelGeneration,box=$('jobOrders'),tripsBox=$('jobLinkedTrips'),costBox=$('jobTaskCosts');
   const stillCurrent=()=>generation===requestPanelGeneration;
   const loading='<p class="hint">Загрузка…</p>';
@@ -199,9 +201,12 @@ export function createServiceOrders(ctx){
   if(tripsBox)tripsBox.innerHTML=id?loading:'';
   if(costBox)costBox.innerHTML='';
   if(!id)return {tasks:[],remaining:false};
-  let tasks;
+  let tasks,planFact;
   try{
-   tasks=(await load()).filter(o=>belongs(o,id));
+   const [orders,view]=await Promise.all([load(),finance]);
+   planFact=view?.plan_fact;
+   const byId=new Map((planFact?.tasks||[]).map(t=>[t.task_id,t]));
+   tasks=orders.filter(o=>belongs(o,id)).map(o=>({...o,financial:byId.get(o.id)}));
    if(!stillCurrent())return;
    renderTaskTable(box,tasks,id);
   }catch(e){
@@ -211,14 +216,14 @@ export function createServiceOrders(ctx){
   const canonical=tasks.flatMap(task=>(task.trip_service_orders||[]).map(link=>link.trips));
   const renderTrips=async()=>{
    try{
-    const {data,error}=await api().from('trip_jobs').select('trips(id,date_from,date_to,status,vehicle_label,engineer_ids,deleted_at)').eq('job_id',id);
+    const {data,error}=await api().from('trip_jobs').select('trips(id,number,date_from,date_to,status,vehicle_label,engineer_ids,deleted_at)').eq('job_id',id);
     if(error)throw error;
     if(!stillCurrent())return;
     const distinct=new Map([...canonical,...(data||[]).map(link=>link.trips)].filter(trip=>trip?.id&&!trip.deleted_at).map(trip=>[trip.id,trip]));
     const trips=[...distinct.values()].sort((a,b)=>(b.date_from||'').localeCompare(a.date_from||''));
-    const visits=new Map();
+    const visits=new Map((planFact?.trips||[]).map(t=>[t.trip_id,t]));
     if(tripsBox){tripsBox.innerHTML=travelTable(trips,tasks,{origin:id,visits});wireTravel(tripsBox,tasks,{origin:id});}
-    return false;
+    return trips.some(t=>tripNeedsReview(t,visits.get(t.id)));
    }catch(e){if(stillCurrent()&&tripsBox)tripsBox.textContent='Не удалось загрузить выезды: '+e.message;}
   };
   const pendingGPS=renderTrips();
@@ -247,7 +252,7 @@ export function createServiceOrders(ctx){
  if(!onBoard&&dirty){ctx.notify('Сначала сохрани изменения задания.','warn');return;}
  let reason='';const intervention=o.owner_id===ctx.userId()&&o.curator_id!==ctx.userId();if(['paused','cancelled'].includes(status)||intervention){reason=await ctx.reason(intervention?'Причина вмешательства владельца':'Причина '+(status==='paused'?'приостановки':'отмены'));if(reason===null){if(onBoard)await board();return;}if(intervention&&reason.trim().length<5){ctx.notify('Укажи причину вмешательства не короче пяти символов.','warn');if(onBoard)await board();return;}}
  try{await rpc('service_order_transition',{p_id:o.id,p_expected:o.revision,p_status:status,p_reason:reason});ctx.notify('Задание: '+ORDER_STATUS[status]);ctx.onAfterTransition?.(o,status);if(onBoard)await board();else await open(o.id,scope);}catch(e){fail(e);if(onBoard)await board();}}
- async function open(id,origin=null,{pane:requestedPane}={}){if(ctx.beforeOpen&&!await ctx.beforeOpen())return false;if(loadedUser!==ctx.userId()){dirty=false;backCard=null;}if(dirty&&!await leave())return false;scope=origin||null;await ctx.ensureRefs();
+ async function open(id,origin=null,{pane:requestedPane}={}){if(ctx.beforeOpen&&!await ctx.beforeOpen())return false;if(loadedUser!==ctx.userId()){dirty=false;backCard=null;}if(hasDraft()&&!await leave())return false;scope=origin||null;await ctx.ensureRefs();
  const source=ctx.cardOrigin?.();
  if(source?.name!=='order')backCard=(source?.id&&['job','trip'].includes(source.name))||source?.name==='schedule'||(source?.name==='planner'&&source?.sub==='tracking')||source?.name==='gpsRecord'?source:null;
  try{const jr=await api().from('jobs').select('id,number,notes,at_depot,due_date,clients(name)').is('deleted_at',null).order('created_at',{ascending:false});if(jr.error)throw jr.error;allJobs=jr.data||[];try{await loadStock();}catch(e){stockError=e.message;}try{await loadWorkCatalog();}catch(e){ctx.notify('Справочник работ временно недоступен: '+e.message,'warn');}
@@ -377,7 +382,7 @@ export function createServiceOrders(ctx){
       onOpenTrip:async tid=>{if(await leave())await ctx.openTrip(tid,{pane:'economy'});}
      });
     }
-    $('orderOverviewState')?.querySelector('.workflow-overview-action:not([data-order-next])')?.remove();
+    $('orderOverviewState')?.querySelector('.workflow-overview-actions > .workflow-overview-action:not([data-order-next])')?.remove();
     updateSaveState();
    },
    onTermsChanged:()=>{void orderPaymentTerms?.load();},
@@ -388,7 +393,9 @@ export function createServiceOrders(ctx){
  }
  }
  // «Текущая ситуация» диспетчера — по финансовой стадии (сверка → приёмка → закрытие).
+ let situationGeneration=0;
  async function refreshSituation(o){
+  const generation=++situationGeneration;
   const role=ctx.role?.();
   if(!['admin','engineer'].includes(role)||!o?.id)return;
   let economics=null;
@@ -399,8 +406,17 @@ export function createServiceOrders(ctx){
     if(!error&&data)economics={closed:data.closed,plan_fact:{trips:data.sources?.filter(s=>s.trip_id)||[]}};
    }catch{economics=null;}
   }
-  if(current?.id!==o.id)return;
+  if(current!==o||generation!==situationGeneration)return;
   const trips=(o.trip_service_orders||[]).map(x=>x.trips).filter(t=>t&&!t.deleted_at);
+  const table=$('orderTrips');
+  if(table&&trips.length&&economics){
+   const visits=new Map((economics.plan_fact?.trips||[]).map(t=>[t.trip_id,t]));
+   const tasks=[{...o,financial:{closed:economics.closed}}];
+   table.innerHTML=travelTable(trips,tasks,{origin:scope||'',order:o,visits});
+   wireTravel(table,tasks,{origin:scope||'',order:o});
+   const view=taskEstimate?.getView();
+   if(view)fillTripCircles(table,view.circles||[],{hideMoney:!!view.hide_money,currency:view.currency||'грн'});
+  }
   const state=$('orderOverviewState');
   applySituation({state,panes:$('orderEditor'),situation:taskSituation({status:o.status,trips,economics,role}),
    native:[...(state?.querySelectorAll('.workflow-overview-actions > .workflow-overview-action, .workflow-overview-actions > [data-order-next]')||[])],
@@ -448,7 +464,7 @@ export function createServiceOrders(ctx){
   panel.innerHTML=(!metaEditable?'':field('Название задания','<input id="orderPlanTitle" type="text" required maxlength="200" value="'+esc(o.title||'')+'">')+field('Место выполнения','<select id="orderPlanMode">'+Object.entries(modes).map(([k,v])=>'<option value="'+k+'" '+(o.work_mode===k?'selected':'')+'>'+v+'</option>').join('')+'</select>'))+'<p class="hint">Изменение периода и команды записывается в историю. Состав выездов и подтверждённые трудозатраты ведутся отдельно.</p><p>Срок заявки (SLA): <b>'+esc(planningDate(requestDue())||'Не задан')+'</b></p><div class="row">'+field('Начало задания','<input id="orderPlanFrom" type="date" value="'+esc(o.date_from||'')+'">')+field('Окончание задания','<input id="orderPlanTo" type="date" value="'+esc(o.date_to||'')+'">')+'</div>'+field('Команда задания','<select id="orderPlanCrew" multiple aria-label="Команда задания">'+ctx.profiles().filter(p=>p.role==='engineer'&&(p.active!==false||o.engineer_ids.includes(p.id))).map(p=>`<option value="${esc(p.id)}" `+(o.engineer_ids.includes(p.id)?'selected':'')+'>'+esc(p.full_name||'Сотрудник')+'</option>').join('')+'</select>')+field('Ответственный инженер','<select id="orderPlanLead"></select>')+field('Причина изменения','<textarea id="orderPlanReason" minlength="5" maxlength="1000" placeholder="Почему меняем период или команду"></textarea>')+'<div class="planning-warnings" role="status"></div>'+(!metaEditable?'':field('Инструкции','<textarea id="orderPlanInstructions" maxlength="4000">'+esc(o.instructions||'')+'</textarea>'));
   document.body.append(panel);const lead=panel.querySelector('#orderPlanLead'),crew=panel.querySelector('#orderPlanCrew');const fillLead=()=>{const selected=lead.value||o.lead_engineer;lead.innerHTML='<option value="">Выберите ответственного</option>'+[...crew.selectedOptions].map(p=>'<option value="'+esc(p.value)+'" '+(selected===p.value?'selected':'')+'>'+esc(p.textContent)+'</option>').join('');};fillLead();crew.onchange=fillLead;
   const warn=()=>panel.querySelector('.planning-warnings').innerHTML=planningWarnings({requestDue:requestDue(),from:panel.querySelector('#orderPlanFrom').value,to:panel.querySelector('#orderPlanTo').value,trips:(o.trip_service_orders||[]).map(x=>x.trips).filter(Boolean)}).map(x=>'<p>'+esc(x)+'</p>').join('');panel.addEventListener('input',warn);warn();
-  const dialog=openEntityPanel({title:focus==='crew'?'Изменить команду задания':focus==='dates'?'Изменить период задания':'Изменить задание',panel,trigger,dispose:true,confirmDiscard:()=>ctx.confirmLeave(),onSave:async()=>{if(current?.id!==o.id||ctx.userId()!==uid)throw Error('Карточка или сеанс изменились. Откройте задание заново.');
+  const dialog=openEntityPanel({title:focus==='crew'?'Изменить команду задания':focus==='dates'?'Изменить период задания':'Изменить задание',panel,trigger,inlineHost:$('orderEditor'),dispose:true,confirmDiscard:()=>ctx.confirmLeave(),onSave:async()=>{if(current?.id!==o.id||ctx.userId()!==uid)throw Error('Карточка или сеанс изменились. Откройте задание заново.');
    const value=id=>panel.querySelector(id)?.value,from=value('#orderPlanFrom')||null,to=value('#orderPlanTo')||null,people=[...crew.selectedOptions].map(p=>p.value),leader=lead.value||null,reason=value('#orderPlanReason').trim();
    const meta={title:(value('#orderPlanTitle')??o.title??'').trim(),work_mode:value('#orderPlanMode')??o.work_mode,instructions:value('#orderPlanInstructions')??(o.instructions||'')};
    const metaChanged=metaEditable&&(meta.title!==o.title||meta.work_mode!==o.work_mode||meta.instructions!==(o.instructions||''));
@@ -511,11 +527,24 @@ export function createServiceOrders(ctx){
  const id=await rpc('service_order_save_one',{p_id:current.id,p_expected:current.revision??null,p_data:data,p_job:selectedJob,p_items:planItems});
  dirty=false;if(!await open(id,scope,{pane:wasNew?'scope':undefined}))throw Error('План задания сохранён. Не удалось загрузить актуальную версию. Обновите карточку перед следующим действием.');ctx.notify('Задание сохранено');});}
  let leaveFlight=null;
- function leave(){if(!dirty)return Promise.resolve(true);if(leaveFlight)return leaveFlight;leaveFlight=(async()=>{if(!await ctx.confirmLeave())return false;dirty=false;return true;})().finally(()=>{leaveFlight=null;});return leaveFlight;}
+ const inlineEditor=()=>$('orderEditor')?.querySelector('dialog.entity-inline-editor[open]');
+ const hasDraft=()=>!!(dirty||taskEstimate?.isFactDirty()||inlineEditor());
+ function leave(){
+  if(!hasDraft())return Promise.resolve(true);
+  if(leaveFlight)return leaveFlight;
+  leaveFlight=(async()=>{
+   const editor=inlineEditor();
+   if(editor&&!await editor.discardDraft())return false;
+   if((dirty||taskEstimate?.isFactDirty())&&!await ctx.confirmLeave())return false;
+   dirty=false;
+   return true;
+  })().finally(()=>{leaveFlight=null;});
+  return leaveFlight;
+ }
  async function tripParent(t){const el=$('tripOrderParent');if(!el)return;el.innerHTML='';if(!t?.id)return;try{const {data,error}=await api().from('trip_service_orders').select('order_id,service_orders(id,number,title,job_id)').eq('trip_id',t.id);if(error)throw error;const linked=(data||[]).map(x=>x.service_orders).filter(o=>o?.job_id);if(!linked.length){el.innerHTML='<span class="hint">Задания пока не связаны</span>';return;}el.innerHTML='<span class="hint">Задания выезда:</span> '+linked.map(o=>`<button type="button" class="crumb" data-trip-order="${o.id}">№${o.number} · ${esc(o.title)}</button>`).join('');el.querySelectorAll('[data-trip-order]').forEach(b=>b.onclick=()=>open(b.dataset.tripOrder,null));}catch(e){el.innerHTML='<span class="hint">Не удалось загрузить задания выезда: '+esc(e.message)+'</span>';}}
  function init(){ if($('orderViewMode'))$('orderViewMode').onchange=e=>{viewMode=e.target.value;return board();};if($('orderHistorical'))$('orderHistorical').onchange=e=>{showHistorical=e.target.checked;return board();};$('orderSearch').oninput=e=>{query=e.target.value.trim().toLowerCase();board();};$('orderEngineer').onchange=e=>{crewFilter=e.target.value;board();};$('orderClosed').onchange=e=>{showClosed=e.target.checked;visibleStates.completed=showClosed;visibleStates.cancelled=showClosed;return board();};$('orderScopeClear').onclick=()=>{scope=null;board();};$('orderAdd').onclick=()=>open(null,scope);}
  async function openFact(id){const ok=await open(id,null,{pane:'scope'});if(ok===false)return false;taskEstimate?.setMode('actual');return true;}
- return {init,board,open,openFact,openWork,openResult,invalidateCaches,eligibleOrdersForRequest,attachJobs,requestPanel,renderTaskTable,tripParent,leave,isDirty:()=>dirty,currentId:()=>current?.id,
+ return {init,board,open,openFact,openWork,openResult,invalidateCaches,eligibleOrdersForRequest,attachJobs,requestPanel,renderTaskTable,tripParent,leave,isDirty:hasDraft,currentId:()=>current?.id,
   selectPane(pane='overview'){
    entityTabs?.select(({works:'scope',trips:'travel',history:'overview'})[pane]||pane);
   },

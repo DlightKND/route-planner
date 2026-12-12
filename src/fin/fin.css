@@ -1289,7 +1289,7 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
 #jobRequestTotals, #tripPlanSummary { margin-bottom: 16px; }
 
 /* v17. Keep the work name visible while comparing amounts across columns. */
-.fin-pf-labor > .fin-pf-compact-scroll > .fin-pf-compact > :is(thead,tbody) > tr > th:first-child {
+:is(.fin-pf-labor, .fin-pf-allocation) > .fin-pf-compact-scroll > .fin-pf-compact > :is(thead,tbody) > tr > th:first-child {
   position: sticky;
   left: 0;
   z-index: 1;
@@ -1320,6 +1320,8 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
     min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere;
   }
   .fin-pf-lists .fin-pf-compact th:nth-child(2) { hyphens: auto; }
-  .fin-pf-labor .fin-pf-compact > :is(thead,tbody) > tr > th:first-child { width: 23%; }
+  :is(.fin-pf-labor, .fin-pf-allocation) .fin-pf-compact > :is(thead,tbody) > tr > th:first-child { width: 23%; }
   .fin-fact-hours input { width: 100%; max-width: none; }
+  .fin-pf-lists .fin-pf-compact thead th { vertical-align: bottom; }
+  .fin-pf-lists .fin-pf-compact th:nth-child(2) { overflow-wrap: anywhere; }
 }

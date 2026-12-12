@@ -100,7 +100,15 @@ test('planner fact palette: daily ribbons, legend, details and week cards match 
   const key=page.locator('.pf-legend .pf-key-'+tone);
   if(tone==='gps'||tone==='stop')await expect(key).toHaveCSS('background-color',rgb(color));else expect(await key.evaluate(el=>getComputedStyle(el).backgroundImage)).toContain(rgb(color));
  }
- await center(page,12);await page.locator('.pw-fact-hit[data-person="'+engineer+'"][data-facts*="planner-stay"]').first().click();
+ await center(page,12);
+ const hit=page.locator('.pw-fact-hit[data-person="'+engineer+'"][data-facts*="planner-stay"]').first();
+ const intervals=JSON.parse(await hit.getAttribute('data-facts'));
+ await hit.click();
+ if(intervals.length>1){
+  const chooser=page.locator('.pw-dialog[open]');
+  await expect(chooser).toContainText('Выберите участок факта');
+  await chooser.locator('[data-pw=choose-fact][data-fact*="planner-stay"]').first().click();
+ }
  await expect(page.locator('.pf-sources .pf-key-stop')).toHaveCSS('background-color',rgb(TRACK_STYLE.stop));
  expect(await page.locator('.pf-sources .pf-key-estimated').evaluate(el=>getComputedStyle(el).backgroundImage)).toContain(rgb(TRACK_STYLE.road));
  await capture(page,info,'fact-palette');await page.locator('.pf-popover-head [data-pw=selection-clear], [data-pw=context-close]').filter({visible:true}).first().click();

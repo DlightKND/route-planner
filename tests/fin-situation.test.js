@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {Window} from 'happy-dom';
-import {requestSituation,taskSituation,tripSituation,applySituation,clearSituation} from '../src/fin/situation.js';
+import {requestSituation,tripNeedsReview,taskSituation,tripSituation,applySituation,clearSituation} from '../src/fin/situation.js';
 
 describe('finance situation',()=>{
   it('request goes gps → fact → close',()=>{
@@ -12,6 +12,15 @@ describe('finance situation',()=>{
     expect(requestSituation({status:'in_progress',planFact:{tasks:[task({closed:true})],trips:[]}})).toMatchObject({title:'Закройте заявку',native:true});
     expect(requestSituation({status:'in_progress',planFact:{tasks:[task()],trips:[{status:'planned'}]}}).action.label).toBe('Открыть задания');
     expect(requestSituation({status:'done'}).title).toBe('Работы по заявке приняты');
+  });
+  it('uses the settlement flag even when old trip and visit states disagree',()=>{
+    expect(tripNeedsReview({status:'done'},{accepted:false,presence:{confirmed:true}})).toBe(true);
+    expect(tripNeedsReview({status:'finished'},{accepted:true})).toBe(false);
+    expect(tripNeedsReview({status:'planned'},{accepted:false})).toBe(false);
+    expect(tripNeedsReview({status:'finished'})).toBe(true);
+    expect(tripNeedsReview({status:'done'})).toBe(false);
+    const planFact={tasks:[{closed:true}],trips:[{trip_id:'t',status:'done',accepted:false}]};
+    expect(requestSituation({status:'in_progress',planFact})).toMatchObject({stage:'gps',action:{value:'t'}});
   });
   it('task follows trips and the hours pool',()=>{
     const econ=(remainder,noFact,works=2)=>({economics:{hours:{remainder}},plan_fact:{works:Array(works).fill({}),works_without_fact:noFact}});

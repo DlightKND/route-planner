@@ -94,7 +94,7 @@ export function mountTripPlanFact({ root, db, tripId, tripLabel = 'выезда'
       return;
     }
     const model = buildTripPlanFact(planView, factView);
-    const mode = compareMode();
+    const mode = compareMode('trip');
     const canEditIncome = model.accepted && !model.hideMoney && !model.incomeLocked;
     const incomeButton = canEditIncome && !editing ? '<button type="button" class="btn ghost sm" data-fin-income-edit>Изменить приход</button>' : '';
     const warning = model.costExceeds ? `<div class="fin-pf-warning"><strong>Расход превысил плановый приход</strong>${incomeButton}</div>` : '';
@@ -133,7 +133,7 @@ export function mountTripPlanFact({ root, db, tripId, tripLabel = 'выезда'
   }
 
   function bind(model) {
-    root.querySelectorAll('[data-fin-compare]').forEach(b => { b.onclick = () => { setCompareMode(b.dataset.finCompare); render(); }; });
+    root.querySelectorAll('[data-fin-compare]').forEach(b => { b.onclick = () => { setCompareMode(b.dataset.finCompare, 'trip'); render(); }; });
     root.querySelector('[data-fin-attention]')?.addEventListener('click', () => { attention = !attention; render(); });
     root.querySelector('[data-fin-open-gps]')?.addEventListener('click', () => onOpenGps?.());
     root.querySelectorAll('[data-fin-open-task]').forEach(a => { a.onclick = e => { if (!onOpenTask) return; e.preventDefault(); onOpenTask(a.dataset.finOpenTask); }; });

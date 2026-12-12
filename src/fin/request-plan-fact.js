@@ -83,7 +83,7 @@ function recordHead(kind, id, label, sub, status) {
     (sub ? `<small class="fin-pf-record-sub">${esc(sub)}</small>` : '') + badge(status.label, status.tone);
 }
 
-export function renderRequestPlanFact(model, { currency = 'грн', mode = compareMode() } = {}) {
+export function renderRequestPlanFact(model, { currency = 'грн', mode = compareMode('request') } = {}) {
   if (!model.tasks.length) return card('Итоги заявки', empty('План и факт появятся после добавления заданий.'), { cls: 'fin-pf-request-result' });
   const taskList = card('Задания', compactTable('План и факт · задания', ['Задание', 'Трудозатраты', 'Приход', 'Расход'],
     model.tasks.map(t => ({
@@ -121,7 +121,7 @@ export function mountRequestPlanFact({ root, db, jobId, currency = 'грн', onO
       return;
     }
     root.innerHTML = renderRequestPlanFact(buildRequestPlanFact(view), { currency });
-    root.querySelectorAll('[data-fin-compare]').forEach(b => { b.onclick = () => { setCompareMode(b.dataset.finCompare); render(); }; });
+    root.querySelectorAll('[data-fin-compare]').forEach(b => { b.onclick = () => { setCompareMode(b.dataset.finCompare, 'request'); render(); }; });
     root.querySelectorAll('[data-fin-open-task]').forEach(a => { a.onclick = e => { if (!onOpenTask) return; e.preventDefault(); onOpenTask(a.dataset.finOpenTask); }; });
     root.querySelectorAll('[data-fin-open-trip]').forEach(a => { a.onclick = e => { if (!onOpenTrip) return; e.preventDefault(); onOpenTrip(a.dataset.finOpenTrip); }; });
   }
@@ -133,6 +133,7 @@ export function mountRequestPlanFact({ root, db, jobId, currency = 'грн', onO
     try {
       const { data, error: rpcError } = await db.rpc('fin_request_view', { p_job_id: jobId });
       if (rpcError) throw rpcError;
+      if (destroyed) return;
       view = data; error = '';
       onLoaded?.(data);
     } catch (e) {
@@ -140,6 +141,7 @@ export function mountRequestPlanFact({ root, db, jobId, currency = 'грн', onO
     }
     loaded = true; loading = false;
     render();
+    return error || destroyed ? null : view;
   }
 
   render();

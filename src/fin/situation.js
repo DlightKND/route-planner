@@ -12,13 +12,19 @@ import { esc } from './plan-fact-ui.js';
 const hoursText = v => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ч';
 const OPEN_TRIP = ['planned', 'assigned', 'in_progress'];
 
+// Historical lifecycle labels can disagree with the financial settlement.
+export function tripNeedsReview(trip, visit) {
+  if (!['finished','done'].includes(trip.status)) return false;
+  if (typeof visit?.accepted === 'boolean') return !visit.accepted;
+  return trip.status === 'finished' && !visit?.presence?.confirmed;
+}
+
 export function requestSituation({ status, planFact } = {}) {
   if (status === 'done' && !planFact?.tasks?.some(t => !t.closed) && !planFact?.trips?.some(t => t.accepted === false)) return { stage: 'closed', title: 'Работы по заявке приняты', hint: 'Принятые результаты доступны в план/факте заявки.', action: { label: 'Открыть план/факт', key: 'tab', tab: 'estimate' } };
   if (status === 'cancelled') return { stage: 'closed', title: 'Заявка отменена', hint: 'Сохранённые задания и результаты доступны для просмотра.' };
   const tasks = Array.isArray(planFact?.tasks) ? planFact.tasks : [];
   const trips = Array.isArray(planFact?.trips) ? planFact.trips : [];
   if (!tasks.length) return { stage: 'plan', title: 'Подготовьте первое задание', hint: 'В заявке ещё нет заданий.', native: true };
-  if (tasks.every(t => t.closed)) return { stage: 'close', title: 'Закройте заявку', hint: 'Все задания закрыты. Можно закрыть заявку.', native: true };
   const open = tasks.filter(t => !t.closed);
   const hasFacts = open.some(t => t.trip_fact || t.work_fact);
   const fact = { label: 'К приёмке работ', key: 'tab', tab: 'tasks' };
@@ -27,6 +33,7 @@ export function requestSituation({ status, planFact } = {}) {
     return { stage: 'gps', title: 'Сверьте GPS по выездам заявки', hint: 'Откройте выезды на проверке и подтвердите стоянки.',
       action: { label: 'Сверить данные GPS', key: 'gps', tab: 'trips', value: pending.trip_id }, secondary: hasFacts ? fact : null };
   }
+  if (tasks.every(t => t.closed)) return { stage: 'close', title: 'Закройте заявку', hint: 'Все задания закрыты. Можно закрыть заявку.', native: true };
   if (hasFacts) return { stage: 'fact', title: 'Проверьте результаты заданий', hint: 'Откройте работы, чтобы распределить часы и заполнить результат.', action: fact };
   return { stage: 'work', title: 'Посмотрите этапы выполнения заявки', hint: 'Текущие работы и итоги доступны по заданиям заявки.', action: { label: 'Открыть задания', key: 'tab', tab: 'tasks' } };
 }

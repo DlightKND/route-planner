@@ -4192,12 +4192,13 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   }
   $('jobScopedFinance')?.remove();
   jobFinance=null;
+  let requestFacts = null;
   clearSituation(document.querySelector('.view-job'));jobSituationView=null;jobPanelReady=null;$('jobRequestTotals')?.remove();
   if(id&&role!=='engineer'&&$('jobEstimatePane')){
     const host=document.createElement('section');host.id='jobScopedFinance';host.className='fin-pf';host.setAttribute('data-fin-request-plan-fact','');host.setAttribute('data-fin-surface','');$('jobEstimatePane').prepend(host);
     const totals=mountRequestPlanFact({root:host,db:sb,jobId:id,currency:appSettings.currency||'грн',onOpenTask:taskId=>serviceOrders.open(taskId,null),onOpenTrip:tripId=>openTrip(tripId),onLoaded:view=>{jobSituationView={id,view};applyJobSituation(id);paintJobTotals(id,view);}});
     jobFinance={load:()=>totals.load(),destroy:()=>{totals.destroy();host.remove();}};
-    void jobFinance.load();
+    requestFacts=jobFinance.load();
   }else if(id&&$('jobEstimatePane')){
     const host=document.createElement('section');host.id='jobScopedFinance';host.className='fin-pf';host.setAttribute('data-fin-surface','');
     host.innerHTML='<section class="fin-pf-card"><p class="fin-pf-empty">Деньги заявки видит диспетчер. Свои трудозатраты смотрите в «План/факте» задания.</p></section>';
@@ -4209,13 +4210,13 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   configureEntityActions('job',j);
   setOverviewState($('jobOverviewState'),ST[j?.status]||'Заявка', 'Загружаем связанные задания.');
   if(id){
-    serviceOrders.requestPanel(id).then(async result=>{
+    serviceOrders.requestPanel(id,requestFacts).then(async result=>{
       if(jobEditId!==id)return;
       const button=$('jobRecordResult'),finished=['done','cancelled'].includes($('jbStatus').value);
       const create=!!$('jobOrders').querySelector('[data-order-new]');
       const {tasks,remaining,pendingGPS}=result||{};
       const shouldCreate=create&&(!tasks?.length||remaining);
-      const completed=tasks?.length&&tasks.every(task=>['completed','cancelled'].includes(task.status));
+      const completed=tasks?.length&&tasks.every(task=>task.financial?.closed??['completed','cancelled'].includes(task.status));
       const canClose=!finished&&completed&&!remaining&&canWriteJob();
       const title=finished?'Заявка '+ST[$('jbStatus').value]:remaining?'Есть остаток работ':tasks?.length?completed?'Работы завершены':'Можно продолжить работы':tasks?'Нужно подготовить задания':'Задания временно недоступны';
       const detail=finished?'Результаты доступны в план/факте.':remaining?'Выберите остаток при создании следующего задания.':canClose?'Все задания завершены. Можно закрыть заявку или проверить план/факт.':completed?'Результаты доступны в план/факте.':shouldCreate?'Опишите работы и назначьте исполнителей.':'Откройте задания, чтобы отчитаться о работах или проверить результат.';
@@ -4389,7 +4390,7 @@ function jobHead(){
   const cl=clients.find(c=>c.id==$('jbClient').value); paintJobCustomer();
   const eqName=(()=>{ const sel=$('jbEquip'); return (sel&&sel.selectedIndex>0)?sel.options[sel.selectedIndex].text:''; })();
   const nm=cl?cl.name:'Новая заявка';
-  const subject=$('jbNotes').value.trim().split('\n')[0]||curWorks[0]?.title||curWorks[0]?.name||nm;
+  const subject=jobs.find(x=>x.id===jobEditId)?.title?.trim()||curWorks[0]?.title||curWorks[0]?.name||[nm,eqName].filter(Boolean).join(' · ');
   $('jobTitle').textContent=jobEditId?requestLabel(jobs.find(x=>x.id===jobEditId),jobEditId):'Новая заявка';placeReviewBadge($('jobTitle'),'job',jobEditId);
   $('jobCrumb').textContent='Диспетчер / Заявки';
   $('jbEng').setAttribute('aria-label','Инженеры заявки');

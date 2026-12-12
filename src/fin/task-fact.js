@@ -127,7 +127,7 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
         <details class="fin-fact-entry" ${expanded.has(work.id) ? 'open' : ''}>
         <summary class="fin-fact-work-head">
           <b>${finEsc(work.title)}</b>
-          <span class="fin-cell-sub">норма ${finEsc(finHours(work.norm_hours))}${work.warranty ? ' · гарантия' : ''} · факт ${finEsc(finHours(sum))}</span>
+          <span class="fin-cell-sub">норма ${finEsc(finHours(work.norm_hours))}${work.warranty ? ' · гарантия' : ''} · факт <span data-fact-hours-sum>${finEsc(finHours(sum))}</span></span>
           <span class="fin-cell-sub">${finEsc(people.filter(p => !work.crew?.length || work.crew.includes(p.profile_id)).map(p => p.full_name).join(', '))}</span>
           <span class="fin-tag" data-fact-state>${row.done ? 'Завершена' : 'В работе'}</span>
           <span class="fin-fact-prompt">${editable ? 'Внести факт' : 'Детали'}</span>
@@ -259,6 +259,8 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
         if (!work) return;
         if (!input.value || !Number.isFinite(value) || value <= 0) delete work.hours[input.dataset.person];
         else work.hours[input.dataset.person] = r3(value);
+        input.closest('[data-fact-work]').querySelector('[data-fact-hours-sum]').textContent =
+          finHours(r3(Object.values(work.hours).reduce((sum, hours) => sum + Number(hours), 0)));
         dirty = true; notice = ''; refreshPool();
       };
     });

@@ -16,15 +16,15 @@ const shortValue = value => isNum(value) ? Number(value).toLocaleString('ru-RU',
 export const stat = (label, unit, plan, fact, options = {}) => ({ label, unit, plan, fact, ...options });
 
 const MODE_KEY = 'dlight.fin.compareMode';
-export function compareMode() {
+export function compareMode(screen) {
   try {
-    const saved = globalThis.localStorage?.getItem(MODE_KEY);
+    const saved = globalThis.localStorage?.getItem(`${MODE_KEY}.${screen}`);
     if (saved === 'charts' || saved === 'tables') return saved;
   } catch { /* storage unavailable */ }
-  return globalThis.matchMedia?.('(max-width: 640px)')?.matches ? 'tables' : 'charts';
+  return globalThis.matchMedia?.('(max-width: 760px)')?.matches ? 'tables' : 'charts';
 }
-export function setCompareMode(mode) {
-  try { globalThis.localStorage?.setItem(MODE_KEY, mode); } catch { /* storage unavailable */ }
+export function setCompareMode(mode, screen) {
+  try { globalThis.localStorage?.setItem(`${MODE_KEY}.${screen}`, mode); } catch { /* storage unavailable */ }
 }
 
 export function badge(label, tone = '') {
@@ -63,10 +63,14 @@ export function statDelta({ plan, fact, unit, partial }) {
   return (change > 0 ? '+' : '') + tableValue(change) + '%';
 }
 
+function statValue(row, value) {
+  return ['дн.', 'ноч.'].includes(row.unit) ? wholeValue(value) : tableValue(value);
+}
+
 export function statTable(title, groups) {
   const rows = list => list.map(row => `<tr${row.total ? ' class="fin-pf-stat-total"' : ''}>
       <th scope="row">${esc(row.label)} <small>${esc(row.unit)}</small></th>
-      <td>${esc(tableValue(row.plan))}</td><td class="fin-pf-stat-fact">${esc(tableValue(row.fact))}</td>
+      <td>${esc(statValue(row, row.plan))}</td><td class="fin-pf-stat-fact">${esc(statValue(row, row.fact))}</td>
       <td class="fin-pf-stat-delta">${esc(statDelta(row))}</td></tr>`).join('');
   return `<div class="fin-pf-stat-wrap"><table class="fin-pf-stat-table" aria-label="${esc(title)}">
       <colgroup><col class="fin-pf-col-label"><col><col><col class="fin-pf-col-delta"></colgroup>
@@ -111,7 +115,7 @@ export function compactDelta(planned, actual, unit = 'грн') {
 export function compactTable(title, labels, rows) {
   return `<div class="fin-pf-compact-scroll" tabindex="0" role="region" aria-label="${esc(title)}">
     <table class="fin-pf-compact"><thead><tr>${labels.map(label => `<th scope="col">${esc(label)}</th>`).join('')}</tr></thead>
-    <tbody>${rows.map((row) => `<tr${row.over ? ' class="is-over"' : ''}>${row.values.map((value, i) => i ? `<td>${value}</td>` : `<th scope="row">${value}</th>`).join('')}</tr>${row.details ? `<tr class="fin-pf-expanded" hidden><td colspan="${labels.length}">${row.details}</td></tr>` : ''}`).join('')}</tbody>
+    <tbody>${rows.map(row => `<tr${row.over ? ' class="is-over"' : ''}>${row.values.map((value, i) => i ? `<td>${value}</td>` : `<th scope="row">${value}</th>`).join('')}</tr>${row.details ? `<tr class="fin-pf-expanded" hidden><td colspan="${labels.length}">${row.details}</td></tr>` : ''}`).join('')}</tbody>
     </table></div>`;
 }
 

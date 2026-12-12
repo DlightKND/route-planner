@@ -440,10 +440,13 @@ html#dlight-ui[data-ui-system] .view .journal-trip-detail>.journal-gps-activity 
 
 /* v17. One primary command above the measured bottom rail, secondary actions stay inline. */
 .workflow-overview-state[data-fin-situation] { border-inline-start: 3px solid var(--accent-line, var(--accent)); }
-#orderEditor .crumbs:has(#orderRequest) { flex-wrap: wrap; row-gap: 4px; }
+#orderEditor .crumbs:has(#orderRequest:not([hidden])) { flex-wrap: wrap; row-gap: 4px; }
 #orderEditor .crumbs #orderRequest { flex: none; white-space: nowrap; width: auto; word-break: normal; }
 #orderEditor .order-toolbar .entity-tabs[hidden] { display: none; }
 @media (max-width: 760px) {
+  #orderEditor .workspace-masthead .crumbs:has(.workflow-crumb-link) > span { display: none; }
+  #orderEditor .workspace-masthead .crumbs .workflow-crumb-link { margin-inline-start: 0; white-space: nowrap; }
+  .workflow-trip-overview > .wb-route-card { isolation: isolate; }
   .view.active.workflow-card [data-entity-panel="overview"]:has([data-fin-situation] .workflow-overview-action:not([hidden])) {
     padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
   }

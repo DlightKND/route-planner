@@ -87,7 +87,7 @@ function workDetails(work, currency) {
   </div>`;
 }
 
-export function renderTaskPlanFact(model, { currency = 'грн', mode = compareMode(), attention = false, catalogHref = '' } = {}) {
+export function renderTaskPlanFact(model, { currency = 'грн', mode = compareMode('task'), attention = false, catalogHref = '' } = {}) {
   const head = model.closed
     ? situation(`Задание закрыто ${dateText(model.closedAt)}${model.reason ? ' · ' + model.reason : ''} — цифры зафиксированы.`)
     : model.unaccepted
@@ -146,7 +146,7 @@ export function mountTaskPlanFact({ root, db, taskId, currency = 'грн', catal
       return;
     }
     root.innerHTML = renderTaskPlanFact(buildTaskPlanFact(view), { currency, attention, catalogHref });
-    root.querySelectorAll('[data-fin-compare]').forEach(b => { b.onclick = () => { setCompareMode(b.dataset.finCompare); render(); }; });
+    root.querySelectorAll('[data-fin-compare]').forEach(b => { b.onclick = () => { setCompareMode(b.dataset.finCompare, 'task'); render(); }; });
     root.querySelector('[data-fin-attention]')?.addEventListener('click', () => { attention = !attention; render(); });
     root.querySelectorAll('[data-fin-open-work]').forEach(link => {
       link.onclick = event => { event.preventDefault(); onOpenWork?.(link.dataset.finOpenWork); };

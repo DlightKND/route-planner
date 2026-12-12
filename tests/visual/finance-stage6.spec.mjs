@@ -94,6 +94,14 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  await expect(fact).toContainText('Приход изменён вручную: Клиент оплатил дополнительный пробег');
  await auditApplicationDesign(page);
  await fact.screenshot({path:info.outputPath('stage6-trip-fact.png')});
+ const allocation=fact.locator('.fin-pf-allocation .fin-pf-compact-scroll');
+ await allocation.scrollIntoViewIfNeeded();
+ const firstCell=allocation.locator('tbody th').first();
+ const left=(await firstCell.boundingBox()).x;
+ await allocation.evaluate(el=>{el.scrollLeft=el.scrollWidth;});
+ expect(Math.abs((await firstCell.boundingBox()).x-left)).toBeLessThan(2);
+ await page.screenshot({path:info.outputPath('stage6-allocation-end.png')});
+ await allocation.evaluate(el=>{el.scrollLeft=0;});
 
  // ---- Этап 7: факт задания → закрытие → итоги заявки ----
  await fact.locator('[data-fin-open-task]').first().click();

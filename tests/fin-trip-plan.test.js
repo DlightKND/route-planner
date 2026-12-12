@@ -186,7 +186,7 @@ describe('trip-plan UI', () => {
   it('renders admin draft KPIs, expands circle with payment terms, confirms vehicle, and launches trip', async () => {
     const win = new Window();
     try {
-      let current = makeTripView();
+      let current = makeTripView({ revision: 9 });
       const calls = [];
       const db = {
         rpc: vi.fn(async (name, args) => {
@@ -268,6 +268,7 @@ describe('trip-plan UI', () => {
       host.querySelector('[data-fin-action="circle-route-ors"]').click();
       await vi.waitFor(() => expect(calls.some(([n]) => n === 'fin_circle_save')).toBe(true));
 
+      expect(calls.find(([n]) => n === 'fin_circle_save')[1].p_revision).toBe(1);
       host.querySelector('[data-fin-action="confirm-vehicle"]').click();
       await vi.waitFor(() => expect(host.querySelector('[data-fin-action="launch-trip"]').disabled).toBe(false));
 
