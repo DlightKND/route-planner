@@ -1123,8 +1123,8 @@ describe('Stage 5 SQL migration (fin trip plans, circles, layout, shares, replan
       '20261211120000_fin_request_plan_fact',
       '20261211150000_fin_task_plan_fact',
       '20261212090000_fin_period_finance',
-      '20261212140000_fin_audit_integrity',
-      '20261213120000_fin_acceptance_guards'
+      '20261213192508_fin_audit_integrity',
+      '20261213192637_fin_acceptance_guards'
     ]) {
       try {
         await db.exec(file('../supabase/migrations/' + name + '.sql'));
