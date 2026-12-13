@@ -209,6 +209,22 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  }));
  expect(gaps.length).toBeGreaterThan(2);
  expect(Math.min(...gaps)).toBeGreaterThanOrEqual(8);
+ // Stress the same CSS with six-digit totals, including a negative result.
+ const largeGap=await totals.locator('.fin-pf-request-result .fin-pf-stat-table').first().evaluate(table=>{
+  const copy=table.cloneNode(true);
+  copy.setAttribute('aria-hidden','true');
+  const [plan,fact]=copy.querySelector('tbody tr:not(.fin-pf-stat-group)').querySelectorAll('td');
+  plan.textContent='414 918,54';
+  fact.textContent='−374 718,54';
+  table.after(copy);
+  try {
+   const bounds=cell=>{const r=document.createRange();r.selectNodeContents(cell);return r.getBoundingClientRect();};
+   return bounds(fact).left-bounds(plan).right;
+  } finally {copy.remove();}
+ });
+ expect(largeGap).toBeGreaterThanOrEqual(8);
+ await totals.locator('.fin-pf-request-result .fin-pf-stat-table').first().evaluate(el=>el.scrollIntoView({block:'center'}));
+ await page.screenshot({path:info.outputPath('stage7-request-amounts.png')});
  await totals.screenshot({path:info.outputPath('stage7-request-totals.png')});
  await totals.locator('.fin-pf-lists').scrollIntoViewIfNeeded();
  for(const list of await totals.locator('.fin-pf-lists .fin-pf-compact-scroll').all()){

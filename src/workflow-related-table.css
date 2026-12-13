@@ -67,7 +67,11 @@ html#dlight-ui[data-ui-system] .related-work-preview>summary{min-height:64px!imp
  .related-table-head>div:nth-child(2){align-items:stretch;flex-direction:column;gap:8px}
  .related-table-head label{width:100%;max-width:none}
  .related-record-table,.related-record-table>tbody{display:block}
- .related-record-table{min-width:0}
+ /* The six-column desktop grid also becomes a stack of cards.
+    Its 900px minimum must not leak into the expanded editor. */
+ .related-record-table,.related-record-table.is-wide{min-width:0;max-width:100%}
+ .related-record-table.is-wide>tbody>tr{grid-template-columns:minmax(0,1fr)}
+ .related-record-table.is-wide>tbody>tr>td{min-width:0}
  .related-record-table>colgroup{display:none}
  .related-record-table>thead{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
  .related-record-table>tbody>tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;padding:12px 16px;border-block-start:1px solid var(--line)}

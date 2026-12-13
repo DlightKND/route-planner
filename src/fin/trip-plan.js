@@ -30,6 +30,7 @@ const LAYOUT_KIND_LABELS = {
 };
 
 const ROUTE_SOURCE_LABELS = {
+  router: 'По маршруту',
   ors: 'ORS',
   haversine: 'По прямой',
   manual: 'Вручную'
@@ -500,6 +501,8 @@ export function mountTripPlan({
         </div>
         ${canEditCircle ? `<div class="fin-btn-row">
           <button type="button" class="fin-btn fin-btn-primary fin-btn-xs" data-fin-action="circle-save" data-fin-circle="${finEsc(circle.id)}"${busy ? ' disabled' : ''}>Сохранить круг</button>
+          ${circle.router_km > 0 && (circle.route_source === 'manual' || Math.abs(circle.route_km - circle.router_km) > 0.005)
+            ? `<button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-action="circle-reset" data-fin-circle="${finEsc(circle.id)}"${busy ? ' disabled' : ''}>Вернуть км маршрутизатора</button>` : ''}
           ${circleRouter ? `<button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-action="circle-route-ors" data-fin-circle="${finEsc(circle.id)}"${busy ? ' disabled' : ''}>Пересчитать ORS</button>` : ''}
         </div>` : ''}
       </section>
@@ -1125,6 +1128,19 @@ export function mountTripPlan({
       });
     });
 
+    root.querySelectorAll('[data-fin-action="circle-reset"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const detail = btn.closest('[data-fin-circle-detail]');
+        const circle = (view.circles || []).find(c => String(c.id) === btn.dataset.finCircle);
+        if (!detail || !(circle?.router_km > 0)) return;
+        const km = detail.querySelector('[name="route_km"]');
+        km.value = String(circle.router_km);
+        km.dataset.reset = 'true';
+        km.addEventListener('input', () => { delete km.dataset.reset; }, { once: true });
+        km.focus();
+      });
+    });
+
     root.querySelectorAll('[data-fin-action="circle-save"]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const cId = String(btn.dataset.finCircle);
@@ -1134,7 +1150,8 @@ export function mountTripPlan({
         const checkedWorkIds = Array.from(detail.querySelectorAll(`[data-fin-circle-work="${cId}"]:checked`))
           .map(el => el.value);
         const workDate = detail.querySelector('[name="work_date"]')?.value || null;
-        const routeKmVal = Number(detail.querySelector('[name="route_km"]')?.value);
+        const kmInput = detail.querySelector('[name="route_km"]');
+        const routeKmVal = Number(kmInput?.value);
         const driveHVal = Number(detail.querySelector('[name="drive_hours"]')?.value);
         const invalid = detail.querySelector('input:invalid');
         if (invalid) { invalid.reportValidity(); return; }
@@ -1150,7 +1167,8 @@ export function mountTripPlan({
             work_date: workDate,
             route_km: Number.isFinite(routeKmVal) ? routeKmVal : circle.route_km,
             drive_hours: Number.isFinite(driveHVal) ? driveHVal : circle.drive_hours,
-            route_source: routeChanged ? 'manual' : (circle.route_source || 'manual')
+            route_source: routeChanged ? 'manual' : (circle.route_source || 'manual'),
+            reset_router_km: kmInput?.dataset.reset === 'true'
           }
         }, () => {
           statusNotice = 'Круг сохранён';

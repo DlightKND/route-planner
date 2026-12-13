@@ -23,6 +23,7 @@ test('approved planner: actual reference CSS in graph, statistics and filters',a
   expect(await appearance(page,'#canonicalPlannerHost '+selector),selector+' uses approved geometry, palette and typography').toEqual(expected);
  }
  if(!mobile){
+  if(page.viewportSize().width>1100)await expect(page.locator('.pw-desktop-heading')).toBeVisible();
   const inset=page.viewportSize().width<=1100?'16px':'32px';
   await expect(page.locator('.pw-title-row')).toHaveCSS('padding','0px '+inset);
   await expect(page.locator('.pw-toolbar')).toHaveCSS('padding','10px '+inset);

@@ -9,7 +9,7 @@ import { esc } from './plan-fact-ui.js';
 //   native: true — главное действие остаётся за существующей кнопкой записи
 //   (создать задание, закрыть заявку, начать или завершить выезд).
 
-const hoursText = v => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ч';
+const hoursText = v => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 3 }) + ' ч';
 const OPEN_TRIP = ['planned', 'assigned', 'in_progress'];
 
 // Historical lifecycle labels can disagree with the financial settlement.

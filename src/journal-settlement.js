@@ -496,7 +496,9 @@ export function mountJournalSettlement(root,ctx){
   if(pendingCrewChoice.has(row.id))return pendingCrewChoice.get(row.id);
   if(row.missing_crew)return [];
   const stay=state.stays.find(s=>s.id===row.id)||row;
-  return row.crew_ids?.length?row.crew_ids:stayCrew(stay,state.trip);
+  if(row.crew_ids?.length)return row.crew_ids;
+  const available=new Set(peopleList().map(p=>p.id));
+  return [...new Set([state.trip?.lead_engineer,...stayCrew(stay,state.trip)])].filter(id=>id&&available.has(id));
  }
  async function finDecide(row,override=null){
   if(finSaving)return;

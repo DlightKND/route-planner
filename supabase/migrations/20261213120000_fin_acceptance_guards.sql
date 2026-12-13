@@ -229,8 +229,9 @@ end $function$;
 -- A status-only transition must never outrun the financial snapshot.
 create function fin.guard_linked_start() returns trigger language plpgsql security definer set search_path='' as $$
 begin
-  if exists(select from public.trip_service_orders so join public.service_orders o on o.id=so.order_id
+  if (exists(select from public.trip_service_orders so join public.service_orders o on o.id=so.order_id
             where so.trip_id=new.id and o.status<>'cancelled')
+      or exists(select from fin.trip_circles c where c.trip_id=new.id and c.state<>'cancelled'))
     and not exists(select from fin.trip_plans p where p.trip_id=new.id and p.state='running'
                    and p.launched_at is not null and exists(select from fin.trip_circles c
                      where c.trip_id=new.id and c.state='fixed')) then
@@ -450,7 +451,7 @@ begin
       v_rows := jsonb_build_array(jsonb_build_object('task_id', v_rows->0->>'task_id', 'hours', v_hours));
     else
       for v_item in select value from jsonb_array_elements(v_rows) loop
-        if (v_item->>'hours')::numeric is null or (v_item->>'hours')::numeric < 0 then
+        if (v_item->>'hours')::numeric is null or (v_item->>'hours')::numeric < 0 or (v_item->>'hours')::numeric >= 'Infinity'::numeric then
           perform fin.raise_error('invalid_hours', 'Часы не могут быть отрицательными.', 'task_hours', '22023');
         end if;
         v_sum := v_sum + round((v_item->>'hours')::numeric, 3);
@@ -465,14 +466,16 @@ begin
     select o.job_id into v_job from public.service_orders o where o.id = v_first_task;
   end if;
 
-  if p_decision<>'ignore' and v_hours>0 and (
-      cardinality(p_crew)=0 or (p_crew is null and cardinality(coalesce(v_stay.crew_ids,'{}'))=0
-        and exists(select from jsonb_array_elements(v_rows) a
-                   where cardinality(fin.task_participants((a->>'task_id')::uuid))=0))
-   ) then
+  -- For a positive stay require the saved people or the submitted selection.
+  -- The full trip crew may differ from those present at this stop.
+  v_crew := coalesce(p_crew,v_stay.crew_ids,'{}'::uuid[]);
+  if p_decision<>'ignore' and v_hours>0 and (cardinality(v_crew)=0
+     or (select count(*) from public.profiles p where p.id=any(v_crew))<>cardinality(v_crew)) then
     perform fin.raise_error('missing_crew','Подтвердите исполнителей стоянки.','crew','22023');
   end if;
-  v_crew := coalesce(nullif(p_crew, '{}'::uuid[]), nullif(v_stay.crew_ids, '{}'::uuid[]), nullif(fin.trip_crew(v_trip), '{}'::uuid[]), '{}'::uuid[]);
+  if p_decision='ignore' then
+    v_crew := coalesce(nullif(v_crew,'{}'::uuid[]),fin.trip_crew(v_trip));
+  end if;
 
   -- Существующая проверка присутствия пишет trip_stays (GPS-часть, границы, пересечения).
   v_revision := public.trip_presence_save(
@@ -562,7 +565,7 @@ begin
     if nullif(v_item->>'task_id', '') is null or not ((v_item->>'task_id')::uuid = any(v_all)) then
       perform fin.raise_error('task_not_in_trip', 'Задание не входит в выезд.', 'task_hours', '22023');
     end if;
-    if (v_item->>'hours')::numeric is null or (v_item->>'hours')::numeric < 0 then
+    if (v_item->>'hours')::numeric is null or (v_item->>'hours')::numeric < 0 or (v_item->>'hours')::numeric >= 'Infinity'::numeric then
       perform fin.raise_error('invalid_hours', 'Часы не могут быть отрицательными.', 'task_hours', '22023');
     end if;
     v_sum := v_sum + round((v_item->>'hours')::numeric, 3);
@@ -780,11 +783,16 @@ $a$  delete from fin.work_facts where task_id = p_task_id and trip_id is not dis
 $b$  if (select count(distinct q->>'work_id') from jsonb_array_elements(p_works) q)<>jsonb_array_length(p_works) then
     perform fin.raise_error('duplicate_work','Повтор работы в факте.','works','22023');
   end if;
-  -- Only the admin who owns this task reaches this point.
+  -- The responsible manager has already been checked.
   select v into v_before from jsonb_array_elements(public.fin_task_fact_view(p_task_id)->'sources') v
     where (v->>'trip_id')::uuid is not distinct from p_trip_id;
   select nullif(btrim(q->>'reason'),'') into v_change from jsonb_array_elements(p_works) q
     where nullif(btrim(q->>'reason'),'') is not null limit 1;
+  if exists(select from jsonb_array_elements(p_materials) u
+            join fin.task_materials m on m.id=(u->>'material_id')::uuid
+            group by m.id,coalesce((u->>'work_id')::uuid,m.work_id) having count(*)>1) then
+    perform fin.raise_error('duplicate_material','Материал повторяется в одной работе.','materials','22023');
+  end if;
   select exists (
     select 1 from (select work_id,revenue_override from fin.work_facts
                   where task_id=p_task_id and trip_id is not distinct from p_trip_id) f
@@ -824,6 +832,61 @@ $b$  -- Serialize closing against trip income corrections and retain one consist
   perform 1 from fin.trip_settlements s join fin.trip_circles c on c.trip_id=s.trip_id
     where c.task_id=p_task_id and c.state<>'cancelled' order by s.trip_id for update of s;
   v_view := public.fin_task_fact_view(p_task_id);$b$);
+
+-- Retain the origin of the proposed distance across a manual billing change.
+-- Clients can restore the proposal without another ORS request. Unknown
+-- historical routes stay unknown and never acquire an invented provenance.
+alter table fin.trip_circles add column router_source text;
+select pg_temp.fin_patch('fin.keep_router_km',
+$a$  if new.route_source = 'manual' then$a$,
+$b$  if new.route_source <> 'manual' then
+    new.router_source := new.route_source;
+  elsif tg_op='UPDATE' and old.route_source<>'manual' then
+    new.router_source := old.route_source;
+  end if;
+  if new.route_source = 'manual' then$b$);
+select pg_temp.fin_patch('public.fin_circle_save',
+$a$  v_comp := fin.circle_compute($a$,
+$b$  if coalesce((p_data->>'reset_router_km')::boolean,false) then
+    if not v_has_circle or v_circle.router_km is null or v_circle.router_km<=0 then
+      perform fin.raise_error('missing_route','Нет сохранённого расчёта маршрута.','route_km','22023');
+    end if;
+    v_route_km := v_circle.router_km;
+    v_source := coalesce(v_circle.router_source,v_circle.route_source);
+    v_drive_hours := v_circle.drive_hours;
+  end if;
+  if v_route_km >= 'Infinity'::numeric or v_drive_hours >= 'Infinity'::numeric then
+    perform fin.raise_error('invalid_route','Проверьте километры и длительность пути.','route_km','22023');
+  end if;
+  v_comp := fin.circle_compute($b$);
+select pg_temp.fin_patch('public.fin_circle_save',
+$a$  update fin.trip_plans
+     set updated_at = now(),$a$,
+$b$  update fin.trip_plans
+     set revision=revision+1, updated_at = now(),$b$);
+
+-- The editor and the server must agree on when a draft can be launched.
+select pg_temp.fin_patch('public.fin_trip_view',
+$a$  v_stage_label := case v_stage$a$,
+$b$  if v_stage='ready_to_launch' and (coalesce(v_route_km,0)<=0 or exists(
+    select from fin.trip_circles c where c.trip_id=p_trip_id and c.state<>'cancelled'
+      and (c.state<>'draft' or c.route_km<=0 or c.route_km>='Infinity'::numeric
+        or not exists(select from fin.trip_circle_works cw join fin.task_works w on w.id=cw.work_id
+                      where cw.circle_id=c.id and w.task_id=c.task_id and w.status='planned'))
+  )) then
+    v_stage:='draft';
+  end if;
+  v_stage_label := case v_stage$b$);
+select pg_temp.fin_patch('public.fin_trip_view',
+$a$    when v_stage = 'draft' then 'Заполните даты выезда и бригаду'$a$,
+$b$    when v_stage='draft' and coalesce(v_route_km,0)<=0 then 'Рассчитайте маршрут выезда'
+    when v_stage='draft' and cardinality(fin.trip_crew(v_trip))>0 and v_trip.date_from is not null and v_trip.date_to is not null
+      then 'Проверьте работы и километры каждого круга в заданиях'
+    when v_stage = 'draft' then 'Заполните даты выезда и бригаду'$b$);
+
+select pg_temp.fin_patch('public.fin_trip_income_correct',
+  'if v_val is null or v_val < 0 then',
+  'if v_val is null or v_val < 0 or v_val >= ''Infinity''::numeric then');
 
 drop function pg_temp.fin_patch(text,text,text,integer);
 notify pgrst,'reload schema';

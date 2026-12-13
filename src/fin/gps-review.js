@@ -14,7 +14,7 @@ export function durationText(minutes) {
 }
 
 export function hoursText(hours) {
-  return (Number(hours) || 0).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ч';
+  return (Number(hours) || 0).toLocaleString('ru-RU', { maximumFractionDigits: 3 }) + ' ч';
 }
 
 export function kmValue(v) {

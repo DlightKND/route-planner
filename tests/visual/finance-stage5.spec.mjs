@@ -156,11 +156,26 @@ test('v17: edit a billed circle from its task row and reopen the saved value', a
   await expect(km).toBeEnabled();
   await km.fill('96.25');
   await editor.locator('[data-fin-action="circle-save"]').click();
-  await expect(toggle.locator('xpath=ancestor::tr[1]')).toContainText('96,3 км');
+  await expect(toggle.locator('xpath=ancestor::tr[1]')).toContainText('96,25 км');
   await toggle.click();
   await toggle.click();
   await expect(km).toHaveValue('96.25');
   await expect(editor.locator('[data-fin-circle-terms]')).toContainText('Платёжные условия');
-  await editor.screenshot({path:info.outputPath('stage5-circle-inline.png')});
+  if(page.viewportSize().width<=760){
+    const dims=await editor.evaluate(el=>{
+      const parent=el.closest('.related-table-scroll'),box=el.getBoundingClientRect();
+      return {left:box.left,right:box.right,overflow:parent.scrollWidth-parent.clientWidth};
+    });
+    expect(dims.left).toBeGreaterThanOrEqual(0);
+    expect(dims.right).toBeLessThanOrEqual(page.viewportSize().width);
+    expect(dims.overflow).toBeLessThanOrEqual(1);
+  }
+  await editor.locator('input[name="route_km"]').evaluate(el=>el.scrollIntoView({block:'center'}));
+  await page.screenshot({path:info.outputPath('stage5-circle-inline.png')});
+  await editor.locator('[data-fin-action="circle-reset"]').click();
+  await expect(km).toHaveValue('90');
+  await editor.locator('[data-fin-action="circle-save"]').click();
+  await expect(editor.locator('[data-fin-action="circle-reset"]')).toHaveCount(0);
+  await expect(toggle.locator('xpath=ancestor::tr[1]')).toContainText(/26,79.*%/);
   await assertClean(page,errors);
 });

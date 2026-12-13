@@ -54,6 +54,10 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
     async function load() {
       const { data, error } = await db.rpc('fin_trip_accept_preview', { p_trip_id: tripId, p_fact_nights: nights });
       if (error) throw error;
+      if (preview?.review_version && preview.review_version !== data?.review_version) {
+        zero.clear();
+        splitDrafts.clear();
+      }
       preview = data;
       if (nights == null) nights = Number(data?.fact_nights ?? data?.default_nights ?? 0);
       for (const issue of data?.issues || []) {

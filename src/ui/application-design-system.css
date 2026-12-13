@@ -172,9 +172,9 @@ html#dlight-ui[data-ui-system] .journal-periodbar .rangebar .rquick{grid-column:
 html#dlight-ui[data-ui-system] [data-ui-group=segments]{width:100%;max-width:480px;flex-wrap:nowrap!important}
 html#dlight-ui[data-ui-system] [data-ui=segment]{white-space:nowrap!important}
 html#dlight-ui[data-ui-system] [data-ui]:focus-visible{outline:2px solid var(--focus)!important;outline-offset:3px!important}
-html#dlight-ui[data-ui-system] :is(.view,dialog) table{font:400 var(--ui-font)/1.5 var(--sans)!important}
-html#dlight-ui[data-ui-system] :is(.view,dialog) table th{font-weight:500}
-html#dlight-ui[data-ui-system] :is(.view,dialog) table :is(th,td){padding:12px}
+html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact)){font:400 var(--ui-font)/1.5 var(--sans)!important}
+html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact)) th{font-weight:500}
+html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact)) :is(th,td){padding:12px}
 html#dlight-ui[data-ui-system] :is(.card h3,.kcard h4,.order-card-title){font:600 16px/1.4 var(--sans)!important}
 html#dlight-ui[data-ui-system] [data-ui-table-frame]{min-width:0;max-width:100%;overflow:auto;overscroll-behavior-x:contain}
 html#dlight-ui[data-ui-system] [data-ui-table-frame]:focus-visible{outline:2px solid var(--focus);outline-offset:3px}

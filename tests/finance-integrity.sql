@@ -111,6 +111,8 @@ end $review$;
 do $launch$
 declare
   trip uuid := (select id from public.trips where number=4 and deleted_at is null);
+  cid uuid := (select id from fin.trip_circles where trip_id=trip and state='fixed');
+  task uuid := (select task_id from fin.trip_circles where id=cid);
   launches integer := (select count(*) from fin.plan_history where trip_id=trip and kind='launch');
   rev integer;
 begin
@@ -128,6 +130,16 @@ begin
       raise exception 'incomplete circle allowed';
     exception when sqlstate '55000' then assert sqlerrm like '%круг%' or sqlerrm like '%incomplete_circle%'; end;
     begin
+      perform public.fin_circle_save(gen_random_uuid()::text,trip,task,
+        (select revision from fin.trip_circles where id=cid),'{"reset_router_km":true}');
+      assert (select route_km=303.62 and route_source='router' from fin.trip_circles where id=cid);
+      begin
+        perform public.fin_trip_launch(gen_random_uuid()::text,trip,rev,true);
+        raise exception 'stale plan launched after circle edit';
+      exception when serialization_failure then null; end;
+      raise sqlstate 'ZZ001';
+    exception when sqlstate 'ZZ001' then null; end;
+    begin
       perform public.fin_trip_launch(gen_random_uuid()::text,trip,rev,true);
       assert (select state='running' and launched_at is not null from fin.trip_plans where trip_id=trip);
       raise sqlstate 'ZZ001';
@@ -139,6 +151,64 @@ begin
     raise sqlstate 'ZZ001';
   exception when sqlstate 'ZZ001' then null; end;
 end $launch$;
+
+-- Historic cases exercise the full RPC chain only in a subtransaction.
+-- Data here are test inputs and must never drive a real acceptance.
+do $journey$
+declare
+  trip uuid := (select id from public.trips where number=11 and deleted_at is null);
+  task uuid := (select id from public.service_orders where number=12);
+  job uuid := (select job_id from public.service_orders where id=task);
+  person uuid; wid uuid;
+  draft jsonb := public.fin_trip_accept_preview(trip);
+  op text:=gen_random_uuid()::text;
+  sd integer;
+  ver text:=draft->>'review_version';
+  body jsonb;
+  rev integer;
+  settled jsonb;
+begin
+  begin
+    settled := public.fin_trip_accept(op,trip,0,'{}',ver);
+    assert settled=public.fin_trip_accept(op,trip,0,'{}',ver);
+    select revision into strict sd from fin.trip_settlements where trip_id=trip;
+    select profile_id into strict person from fin.task_presence where task_id=task and trip_id=trip and hours=4.550;
+    select cw.work_id into strict wid from fin.trip_circle_works cw join fin.trip_circles c on c.id=cw.circle_id
+      where c.trip_id=trip and c.task_id=task and c.state<>'cancelled' order by cw.work_id limit 1;
+    assert fin.distribute_by_norms(task,trip)='[]'::jsonb;
+    select (public.fin_task_fact_view(task)->>'fact_revision')::int into rev;
+    body := jsonb_build_array(jsonb_build_object('work_id',wid,'hours',jsonb_build_object(person,4.551),'done',true,'reason','Тест ручного назначения'));
+    begin
+      perform public.fin_work_fact_save(gen_random_uuid()::text,task,trip,body,'[]',rev,null);
+      raise exception '0.001 h overdraw allowed';
+    exception when sqlstate '22023' then assert sqlerrm like '%больше%' or sqlerrm like '%person_limit%'; end;
+    body := jsonb_set(body,array['0','hours',person::text],'4.549'::jsonb);
+    perform public.fin_work_fact_save(gen_random_uuid()::text,task,trip,body,'[]',rev,null);
+    assert (public.fin_task_fact_view(task)->>'remainder_hours')::numeric=0.001;
+    begin
+      perform public.fin_task_close(gen_random_uuid()::text,task,null,rev+1);
+      raise exception '0.001 h remainder lost';
+    exception when sqlstate '22023' then assert sqlerrm like '%распределено%' or sqlerrm like '%reason_required%'; end;
+    body := jsonb_set(body,array['0','hours',person::text],'4.550'::jsonb);
+    perform public.fin_work_fact_save(gen_random_uuid()::text,task,trip,body,'[]',rev+1,null);
+    perform public.fin_task_close(gen_random_uuid()::text,task,'Проверка итога',rev+2);
+    assert (select (r#>>'{fact,man_hours}')::numeric=4.55 and (r->>'closed')::boolean
+      from jsonb_array_elements(public.fin_request_view(job)#>'{plan_fact,tasks}') r where r->>'task_id'=task::text);
+    begin
+      perform public.fin_trip_income_correct(gen_random_uuid()::text,trip,sd,'{"km":1}','Проверка блокировки');
+      raise exception 'changed income after closure';
+    exception when sqlstate '55000' then assert sqlerrm like '%закрыто%' or sqlerrm like '%task_closed%'; end;
+    begin
+      perform public.fin_task_reopen(gen_random_uuid()::text,task,' ');
+      raise exception 'reopen without reason';
+    exception when sqlstate '22023' then assert sqlerrm like '%причин%' or sqlerrm like '%reason_required%'; end;
+    perform public.fin_task_reopen(gen_random_uuid()::text,task,'Проверка повторного открытия');
+    assert (public.fin_task_fact_view(task)->>'fact_revision')::int=rev+3;
+    assert not (public.fin_task_economics_view(task)->>'closed')::boolean;
+    raise sqlstate 'ZZ001';
+  exception when sqlstate 'ZZ001' then null; end;
+  assert not exists(select from fin.trip_settlements where trip_id=trip);
+end $journey$;
 
 -- Exercise the actual split RPC with the four circles from demo_v17.trip_58,
 -- not a reconstruction from percentages in the test runner.

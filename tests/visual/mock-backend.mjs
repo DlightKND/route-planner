@@ -2046,6 +2046,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
         work_ids: comp.work_ids,
         works: worksDetail,
         work_date: comp.work_date,
+        router_km: c.router_km ?? (comp.route_source==='manual'?null:comp.route_km),
         route_km: comp.route_km,
         drive_hours: comp.drive_hours,
         work_hours: comp.work_hours,
@@ -3087,7 +3088,14 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
           finTripCircles.push(circle);
         }else{
           if(Array.isArray(d.work_ids))circle.work_ids=[...d.work_ids];
-          if(d.route_km!=null){
+          if(d.reset_router_km){
+            circle.route_km=circle.router_km;
+            circle.route_source=circle.router_source;
+          }else if(d.route_km!=null){
+            if(circle.route_source!=='manual'){
+              circle.router_km=circle.route_km;
+              circle.router_source=circle.route_source;
+            }
             const km=Number(d.route_km);
             if(!Number.isFinite(km)||km<0)return finError('invalid_km','Км круга должны быть >= 0.','route_km','22023');
             circle.route_km=round2(km);
@@ -3098,7 +3106,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
             circle.drive_hours=round3(dh);
           }
           if(Object.hasOwn(d,'work_date'))circle.work_date=d.work_date||tripRow.date_from;
-          if(d.route_source)circle.route_source=d.route_source;
+          if(d.route_source&&!d.reset_router_km)circle.route_source=d.route_source;
           if(d.ordinal!=null)circle.ordinal=Number(d.ordinal);
           circle.revision+=1;
         }

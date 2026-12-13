@@ -1,5 +1,5 @@
 import {mountTaskPlanFact} from './fin/task-plan-fact.js';
-import {finWindow} from './fin/format.js';
+import {finPercent,finWindow} from './fin/format.js';
 import {applySituation,taskSituation,tripNeedsReview} from './fin/situation.js';
 import {mountPaymentTerms} from './fin/payment-terms.js';
 import {fetchTaskSummaries,mountTaskEstimate} from './fin/task-estimate.js';
@@ -98,15 +98,15 @@ export function createServiceOrders(ctx){
   for(const slot of slots){
    const c=circles.find(x=>String(x.trip_id)===slot.dataset.relatedTripCircle&&x.state!=='cancelled');
    slot.hidden=!c;if(!c){slot.innerHTML='';continue;}
-   slot.innerHTML=`<h4>Круг задания</h4><dl class="related-trip-facts"><div><dt>Окно</dt><dd>${esc(finWindow(c.departure_local,c.return_local))}</dd></div><div><dt>Км к выставлению</dt><dd>${esc(c.route_km==null?'—':Number(c.route_km).toLocaleString('ru-RU',{maximumFractionDigits:1})+' км')}</dd></div><div><dt>Дни и ночи</dt><dd>${esc((c.days??'—')+' / '+(c.nights??'—'))}</dd></div><div><dt>Доли</dt><dd>${esc(Math.round(Number(c.share_km_pct)||0)+'% км · '+Math.round(Number(c.share_duration_pct)||0)+'% длит.')}</dd></div>${hideMoney?'':`<div><dt>Приход · себестоимость</dt><dd>${esc(money(c.income?.total)+' · '+money(c.plan_cost_split?.total))}</dd></div>`}</dl>`;
+   slot.innerHTML=`<h4>Круг задания</h4><dl class="related-trip-facts"><div><dt>Окно</dt><dd>${esc(finWindow(c.departure_local,c.return_local))}</dd></div><div><dt>Км к выставлению</dt><dd>${esc(c.route_km==null?'—':Number(c.route_km).toLocaleString('ru-RU',{maximumFractionDigits:2})+' км')}</dd></div><div><dt>Дни и ночи</dt><dd>${esc((c.days??'—')+' / '+(c.nights??'—'))}</dd></div><div><dt>Доли</dt><dd>${esc(finPercent(c.share_km_pct)+' км · '+finPercent(c.share_duration_pct)+' длит.')}</dd></div>${hideMoney?'':`<div><dt>Приход · себестоимость</dt><dd>${esc(money(c.income?.total)+' · '+money(c.plan_cost_split?.total))}</dd></div>`}</dl>`;
   }
   return true;
  }
  function circleCells(c){
   if(!c)return ['—','—','<small>Круг не спланирован</small>'];
-  const km=c.route_km==null?'—':Number(c.route_km).toLocaleString('ru-RU',{maximumFractionDigits:1})+' км';
+  const km=c.route_km==null?'—':Number(c.route_km).toLocaleString('ru-RU',{maximumFractionDigits:2})+' км';
   return [esc(km)+`<small>${esc(finWindow(c.departure_local,c.return_local))}</small>`,esc(`${c.days??'—'} дн. · ${c.nights??'—'} ноч.`),
-   `${esc(Math.round(Number(c.share_km_pct)||0)+'% по пробегу')}<small>${esc(Math.round(Number(c.share_duration_pct)||0)+'% по длительности')}</small>`];
+   `${esc(finPercent(c.share_km_pct)+' по пробегу')}<small>${esc(finPercent(c.share_duration_pct)+' по длительности')}</small>`];
  }
  function relatedTaskAction(task,trip){
   const id=esc(task.id);

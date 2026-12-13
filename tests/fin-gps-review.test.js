@@ -63,3 +63,8 @@ it('checks each gap and restores individual decisions while the RPC keeps hours'
  expect(html).toContain('Минуты по заданию');
  expect(html.match(/data-fin-recovery="full"/g)).toHaveLength(2);
 });
+
+it('shows a one-thousandth difference in split hours instead of two identical amounts',()=>{
+ expect(choiceError(row,{decision:'split',recovery:'full',split:{t1:3,t2:0.999}},tasks)).toContain('3,999 ч из 4 ч');
+ expect(choiceError(row,{decision:'split',recovery:'full',split:{t1:3,t2:1.001}},tasks)).toContain('4,001 ч из 4 ч');
+});

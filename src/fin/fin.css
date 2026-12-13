@@ -740,7 +740,7 @@ td.fin-row-actions:has(.fin-work-disclose) { flex-wrap: nowrap; justify-content:
   padding: 12px 14px;
   border-radius: 10px;
   border: 1px solid var(--line);
-  background: var(--surface-2, #f8fafc);
+  background: var(--panel-2, var(--panel));
 }
 
 [data-fin-surface] .fin-trip-situation-copy {
@@ -913,7 +913,7 @@ td.fin-row-actions:has(.fin-work-disclose) { flex-wrap: nowrap; justify-content:
   flex-direction: column;
   gap: 12px;
   padding: 12px;
-  background: var(--surface-2, #f8fafc);
+  background: var(--panel-2, var(--panel));
   border-radius: 8px;
 }
 
@@ -972,7 +972,7 @@ td.fin-row-actions:has(.fin-work-disclose) { flex-wrap: nowrap; justify-content:
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 8px 12px;
-  background: var(--surface-2, #f8fafc);
+  background: var(--panel-2, var(--panel));
 }
 
 [data-fin-surface] .fin-history-panel summary {
@@ -1329,11 +1329,11 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* v17. Keep the comparison readable inside the application's default table. */
-html#dlight-ui[data-ui-system] .view .fin-pf table.fin-pf-stat-table :is(th,td) {
+[data-fin-surface] .fin-pf-stat-table :is(th,td) {
   padding: 7px 9px; font-size: 13px; line-height: 1.4; font-variant-numeric: tabular-nums;
 }
-html#dlight-ui[data-ui-system] .view .fin-pf table.fin-pf-stat-table .fin-pf-stat-delta { font-size: 12px; }
-html#dlight-ui[data-ui-system] .view .fin-pf table.fin-pf-stat-table .fin-pf-stat-total > * { font-weight: 600; }
+[data-fin-surface] .fin-pf-stat-table .fin-pf-stat-delta { font-size: 12px; }
+[data-fin-surface] .fin-pf-stat-table .fin-pf-stat-total > * { font-weight: 600; }
 .fin-shared-materials summary { cursor: pointer; padding-block: 10px; }
 .fin-fact-change { margin-block: 12px; }
 .fin-fact-change small { color: var(--ink-dim); }
@@ -1341,14 +1341,17 @@ html#dlight-ui[data-ui-system] .view .fin-pf table.fin-pf-stat-table .fin-pf-sta
 [data-fin-inline-circle]:empty { display: none; }
 [data-fin-inline-circle] .fin-circle-detail { margin: 0; text-align: start; }
 @media (max-width: 760px) {
-  html#dlight-ui[data-ui-system] .view .fin-pf table.fin-pf-stat-table :is(th,td) {
+  [data-fin-surface] .fin-pf-stat-table :is(th,td) {
     padding-inline: 5px; font-size: 12px;
   }
-  html#dlight-ui[data-ui-system] .view .fin-pf table.fin-pf-stat-table .fin-pf-stat-delta { font-size: 11px; }
-  html#dlight-ui[data-ui-system] .view .fin-pf .fin-pf-lists table.fin-pf-compact :is(th,td) {
+  [data-fin-surface] .fin-pf-stat-table .fin-pf-stat-delta { font-size: 11px; }
+  [data-fin-surface] .fin-pf-lists .fin-pf-compact :is(th,td) {
     padding: 8px 4px; font-size: 12px;
   }
-  [data-fin-inline-circle] :is(.fin-circle-money-grid,.fin-grid-cr,.fin-circle-cancel-row) { grid-template-columns: minmax(0,1fr); }
+  [data-fin-inline-circle] .fin-circle-cancel-row input { flex: 0 1 auto; min-width: 0; }
+  [data-fin-inline-circle] .fin-btn { max-width: 100%; white-space: normal; }
+  [data-fin-inline-circle] .fin-terms-summary { grid-template-columns: repeat(auto-fit,minmax(min(130px,100%),1fr)); }
+  [data-fin-inline-circle] :is(.fin-circle-money-grid,.fin-grid-cr) { grid-template-columns: minmax(0,1fr); }
   [data-fin-inline-circle] :is(.fin-field,.fin-work-subpanel,.fin-circle-detail) { min-width: 0; }
   [data-fin-inline-circle] :is(.fin-circle-detail,.fin-work-subpanel) { padding: 10px; }
 }
