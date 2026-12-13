@@ -112,6 +112,8 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  await form.getByRole('button',{name:'Сохранить приход'}).click();
  await expect(fact).toContainText('Приход изменён вручную: Клиент оплатил дополнительный пробег');
  await auditApplicationDesign(page);
+ await fact.locator('.fin-pf-stat-table').first().evaluate(el=>el.scrollIntoView({block:'center'}));
+ await page.screenshot({path:info.outputPath('stage6-trip-summary.png')});
  await fact.screenshot({path:info.outputPath('stage6-trip-fact.png')});
  const allocation=fact.locator('.fin-pf-allocation .fin-pf-compact-scroll');
  await allocation.scrollIntoViewIfNeeded();
@@ -158,6 +160,12 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
   if(!await item.evaluate(el=>el.open))await item.locator('summary').click();
   await item.locator('[data-fact-done]').check();
  }
+ const workRevenue=entry.locator('[data-fact-revenue]');
+ await expect(workRevenue).toHaveValue('');
+ await expect(workRevenue).toHaveAttribute('placeholder','По ставке');
+ await expect(factHost.locator('[data-fact-change-reason]')).toBeVisible();
+ await workRevenue.evaluate(el=>el.scrollIntoView({block:'center'}));
+ await page.screenshot({path:info.outputPath('stage7-task-input.png')});
  await factHost.locator('[data-fact-save]').click();
  await expect(factHost).toContainText('Факт сохранён');
  await auditApplicationDesign(page);

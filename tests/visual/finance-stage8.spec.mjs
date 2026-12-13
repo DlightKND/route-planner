@@ -45,7 +45,14 @@ test('stage 8: review queue lists legacy items in order and resolves data checks
  await expect(queue.locator('[data-review-kind="job"]')).toContainText('Закрыто заданий: 0 из 2');
  await expect(queue.locator('[data-review-kind="job"] [data-review-resolve]')).toHaveCount(0);
  await auditApplicationDesign(page);
- await queue.screenshot({path:info.outputPath('stage8-queue.png')});
+ // Capturing a node taller than the viewport can resize the dashboard and
+ // capture a transient loading layer. Verify that the action is unobstructed
+ // without accepting a trip, then capture the viewport as seen by the user.
+ await page.evaluate(()=>document.fonts.ready);
+ const accept=trip.locator('[data-review-accept]');
+ await accept.click({trial:true});
+ await expect(accept).toBeInViewport();
+ await page.screenshot({path:info.outputPath('stage8-queue.png')});
 
  await queue.locator('[data-review-kind="task"] [data-review-resolve]').click();
  await expect(queue.locator('[data-review-kind="task"]')).toHaveCount(0);
