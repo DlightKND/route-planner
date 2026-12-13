@@ -39,6 +39,7 @@ export function createStockAdmin(ctx) {
 
     ctx.renderCatalogTable(box, {
       label: 'Материалы и цены',
+      stackRows: true,
       scope: role,
       rows,
       rowClass: 'eqitem stock-row',
