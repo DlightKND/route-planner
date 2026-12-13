@@ -137,6 +137,7 @@ export function createWorkCatalogAdmin(ctx) {
 
     ctx.renderCatalogTable(box, {
       label: 'Нормированные работы',
+      stackRows: true,
       scope: ctx.role(),
       rows,
       rowClass: 'emrow',
@@ -152,21 +153,21 @@ export function createWorkCatalogAdmin(ctx) {
         },
         {
           key: 'labor_hours',
-          label: 'Чел·ч',
+          label: 'Объём, чел·ч',
           type: 'number',
           value: laborOf,
           render: w => esc(finDecimal(laborOf(w), 3))
         },
         {
           key: 'crew_size',
-          label: 'Регламент',
+          label: 'По регламенту, чел.',
           type: 'number',
           value: crewOf,
           render: w => esc(finInt(crewOf(w)))
         },
         {
           key: 'norm_hours',
-          label: 'Норма, н/ч',
+          label: 'Длительность, н/ч',
           type: 'number',
           value: normOf,
           render: w => esc(finDecimal(normOf(w), 3))

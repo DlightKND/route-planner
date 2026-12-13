@@ -48,3 +48,23 @@ describe('GPS review decisions',()=>{
   expect(decisionHTML(row,{decision:'split',recovery:'full',split:{}},{tasks})).toContain('data-fin-split="t2"');
  });
 });
+
+it('checks each gap and restores individual decisions while the RPC keeps hours',()=>{
+ const stay={...row,recovery:'partial',recovery_parts:[{key:'a',minutes:30,accepted:30},{key:'b',minutes:20,accepted:5}]};
+ const choice=initialChoice(stay,tasks);
+ expect(acceptedMinutes(stay,choice)).toBe(215);
+ expect(decidePayload(stay,choice).p_recovery).toEqual({mode:'partial',parts:{a:30,b:5}});
+ choice.intervals[0].recovery='reject';
+ expect(acceptedMinutes(stay,choice)).toBe(185);
+ choice.intervals[1].partial=21;
+ expect(choiceError(stay,choice,tasks)).toContain('каждому');
+ const html=decisionHTML(stay,{...choice,decision:'split',split:{t1:2}},{tasks});
+ expect(html).toContain('value="120"');
+ expect(html).toContain('Минуты по заданию');
+ expect(html.match(/data-fin-recovery="full"/g)).toHaveLength(2);
+});
+
+it('shows a one-thousandth difference in split hours instead of two identical amounts',()=>{
+ expect(choiceError(row,{decision:'split',recovery:'full',split:{t1:3,t2:0.999}},tasks)).toContain('3,999 ч из 4 ч');
+ expect(choiceError(row,{decision:'split',recovery:'full',split:{t1:3,t2:1.001}},tasks)).toContain('4,001 ч из 4 ч');
+});

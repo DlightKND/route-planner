@@ -56,6 +56,22 @@ async function openScene(page,context,testInfo,role,scene) {
   await expect(active.locator(scene.ready).first()).toBeVisible();
   await expect(active.locator('.shim')).toHaveCount(0);
   await page.evaluate(()=>document.fonts.ready);
+  if(['works','materials'].includes(scene.catalog)&&page.viewportSize().width<=900){
+    const list=active.locator(scene.catalog==='works'?'#catList':'#stockList');
+    const first=list.locator('tbody .catalog-record').first();
+    await expect(first.locator('.catalog-record-link')).toBeVisible();
+    await expect(first.locator('.catalog-row-actions summary')).toBeVisible();
+    await expect(list.locator('[data-catalog-columns]')).toBeVisible();
+    await expect(list.locator('thead')).toBeHidden();
+    expect(await list.locator('.catalog-table-scroll').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+    const cells=first.locator('td[data-label]');
+    await expect(cells).toHaveCount(6);
+    expect(await cells.evaluateAll(els=>els.every((el,i)=>{
+      const r=el.getBoundingClientRect(),label=getComputedStyle(el,'::before').content;
+      return r.height>0&&r.left>=0&&r.right<=innerWidth&&el.scrollWidth<=el.clientWidth+1
+        &&(!i||label.includes(el.dataset.label));
+    }))).toBe(true);
+  }
   return {active,audit};
 }
 async function integrity(page,active,audit,testInfo) {

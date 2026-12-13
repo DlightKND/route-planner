@@ -1,3 +1,4 @@
+import { buildTripPlanFact, tripIncomeForm, tripIncomeDraft, saveTripIncome } from './trip-plan-fact.js';
 import { finEsc, finHours, finInt, finKm, finMoneySummary, finMoneyTable } from './format.js';
 import { finOperationId, parseFinError } from './errors.js';
 
@@ -25,11 +26,11 @@ export function buildSplitDraft(issue, tasks) {
 export function splitDraftError(draft) {
   const sum = round3(draft.rows.reduce((acc, row) => acc + Number(row.hours || 0), 0));
   if (draft.rows.some(row => !Number.isFinite(Number(row.hours)) || Number(row.hours) < 0)) return 'Часы не могут быть отрицательными.';
-  if (Math.abs(sum - draft.hours) > 0.001) return `Сумма ${finHours(sum)} должна равняться ${finHours(draft.hours)}.`;
+  if (Math.abs(sum - draft.hours) > 0.0005) return `Сумма ${finHours(sum)} должна равняться ${finHours(draft.hours)}.`;
   return '';
 }
 
-export function openTripAcceptance({ db, tripId, currency = 'грн', onOpenTask = null, onAccepted = null, doc = document } = {}) {
+export function openTripAcceptance({ db, tripId, tripNumber = null, currency = 'грн', onReviewStays = null, onOpenTask = null, onAccepted = null, doc = document } = {}) {
   return new Promise(resolve => {
     const dialog = doc.createElement('dialog');
     dialog.className = 'fin-accept-dialog';
@@ -38,6 +39,7 @@ export function openTripAcceptance({ db, tripId, currency = 'грн', onOpenTask
     let preview = null;
     let busy = false;
     let accepted = null;
+    let incomeModel = null, incomeDraft = null, incomeSaved = false, reviewIncome = false;
     let nights = null;
     const zero = new Set();
     const splitDrafts = new Map();
@@ -52,13 +54,17 @@ export function openTripAcceptance({ db, tripId, currency = 'грн', onOpenTask
     async function load() {
       const { data, error } = await db.rpc('fin_trip_accept_preview', { p_trip_id: tripId, p_fact_nights: nights });
       if (error) throw error;
+      if (preview?.review_version && preview.review_version !== data?.review_version) {
+        zero.clear();
+        splitDrafts.clear();
+      }
       preview = data;
       if (nights == null) nights = Number(data?.fact_nights ?? data?.default_nights ?? 0);
       for (const issue of data?.issues || []) {
-        if (!splitDrafts.has(issue.stay_id)) splitDrafts.set(issue.stay_id, buildSplitDraft(issue, data.tasks || []));
+        if (issue.kind !== 'missing_crew' && !splitDrafts.has(issue.stay_id)) splitDrafts.set(issue.stay_id, buildSplitDraft(issue, data.tasks || []));
       }
       for (const id of [...splitDrafts.keys()]) {
-        if (!(data?.issues || []).some(issue => issue.stay_id === id)) splitDrafts.delete(id);
+        if (!(data?.issues || []).some(issue => issue.kind !== 'missing_crew' && issue.stay_id === id)) splitDrafts.delete(id);
       }
     }
 
@@ -71,15 +77,18 @@ export function openTripAcceptance({ db, tripId, currency = 'грн', onOpenTask
       if (!issues.length) return '';
       const byId = tasksById();
       return `<section class="fin-card" aria-label="Стоянки без распределения">
-        <h3 class="fin-card-title">Стоянки без распределения по заданиям · ${issues.length}</h3>
+        <h3 class="fin-card-title">${issues.some(i => i.kind === 'missing_crew') ? 'Уточните состав и часы' : 'Стоянки без распределения по заданиям'} · ${issues.length}</h3>
         ${issues.map(issue => {
+          if (issue.kind === 'missing_crew') return `<p class="fin-alert fin-alert-error" data-accept-missing-crew>
+            ${finEsc(taskLabel(byId.get(String(issue.task_id))))} · ${finEsc(finHours(issue.hours))} без исполнителей.
+            Вернитесь к стоянкам и подтвердите состав.</p>`;
           const draft = splitDrafts.get(issue.stay_id);
           const err = draft ? splitDraftError(draft) : '';
           return `<div class="fin-inline-form" data-accept-issue="${finEsc(issue.stay_id)}">
             <p class="fin-card-sub">${finEsc(issue.text)} Принято ${finEsc(finHours(issue.hours))}.</p>
             ${(draft?.rows || []).map((row, index) => `<label class="fin-field">
               <span>${finEsc(taskLabel(byId.get(String(row.task_id))))}</span>
-              <input type="number" min="0" step="0.01" inputmode="decimal" value="${finEsc(row.hours)}"
+              <input type="number" min="0" step="0.001" inputmode="decimal" value="${finEsc(row.hours)}"
                 data-accept-split-input="${finEsc(issue.stay_id)}" data-index="${index}" aria-label="Часы для задания ${finEsc(taskLabel(byId.get(String(row.task_id))))}">
             </label>`).join('')}
             <p class="fin-field-error" data-accept-split-error="${finEsc(issue.stay_id)}" ${err ? '' : 'hidden'}>${finEsc(err)}</p>
@@ -104,9 +113,52 @@ export function openTripAcceptance({ db, tripId, currency = 'грн', onOpenTask
       </section>`;
     }
 
+    // The correction has its own revision and audit entry. Never repeat acceptance
+    // when loading or saving the income fails.
+    async function editIncome() {
+      busy = true; errorText = ''; render();
+      try {
+        const { data, error } = await db.rpc('fin_trip_fact_view', { p_trip_id: tripId });
+        if (error) throw error;
+        const model = buildTripPlanFact(null, data);
+        if (!model.accepted || model.hideMoney || model.incomeLocked || model.revision == null) {
+          throw new Error('Не удалось открыть правку прихода. Проверьте план/факт выезда.');
+        }
+        incomeModel = model;
+      } catch (error) { errorText = parseFinError(error).message; }
+      finally { busy = false; render(); }
+      dialog.querySelector('[data-fin-income-form] input')?.focus();
+    }
+
+    function closeIncome() {
+      if (busy || (incomeDraft && !doc.defaultView.confirm('Отменить несохранённую правку прихода?'))) return;
+      incomeModel = null; incomeDraft = null; errorText = ''; render();
+    }
+
     function render() {
       if (!preview) {
-        dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приёмка выезда</h3></div><p role="status">Собираем факт выезда…</p>`;
+        dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приёмка выезда${tripNumber == null ? '' : ' №' + finEsc(tripNumber)}</h3></div><p role="status">Собираем факт выезда…</p>`;
+        return;
+      }
+      if (accepted && incomeModel) {
+        dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приход выезда${tripNumber == null ? '' : ' №' + finEsc(tripNumber)}</h3></div>
+          <p class="fin-card-sub">Выезд принят. Укажите согласованные суммы и причину изменения.</p>
+          ${tripIncomeForm(incomeModel, { draft: incomeDraft, formError: errorText, busy })}`;
+        const form = dialog.querySelector('[data-fin-income-form]');
+        form.querySelector('[data-fin-income-cancel]').onclick = closeIncome;
+        form.oninput = () => { incomeDraft = tripIncomeDraft(form); };
+        form.onsubmit = async event => {
+          event.preventDefault();
+          if (busy) return;
+          incomeDraft = tripIncomeDraft(form);
+          busy = true; errorText = ''; render();
+          try {
+            await saveTripIncome(db, tripId, incomeModel, incomeDraft);
+            incomeSaved = true; incomeModel = null; incomeDraft = null;
+          } catch (error) { errorText = parseFinError(error).message; }
+          finally { busy = false; render(); }
+          if (errorText) dialog.querySelector('input[name=reason]')?.focus();
+        };
         return;
       }
       if (accepted) {
@@ -115,10 +167,15 @@ export function openTripAcceptance({ db, tripId, currency = 'грн', onOpenTask
           <ul class="fin-flag-list">${(accepted.tasks || []).map(task => `<li>
             <a class="fin-fact-task-link" href="#/order/${encodeURIComponent(task.task_id)}" data-accept-open-task="${finEsc(task.task_id)}">${finEsc(taskLabel(task))}</a>
             <span class="fin-cell-sub">${finEsc(finHours(task.hours))}</span></li>`).join('')}</ul>
-          <div class="fin-btn-row modal-actions"><button type="button" class="fin-btn fin-btn-primary" data-accept-done>Готово</button></div>`;
+          ${errorText ? `<p role="alert" class="fin-alert fin-alert-error">${finEsc(errorText)}</p>` : ''}
+          ${incomeSaved ? '<p role="status">Приход изменён.</p>' : ''}
+          <div class="fin-btn-row modal-actions">
+            ${preview.can_manage && !incomeSaved ? `<button type="button" class="fin-btn fin-btn-secondary" data-accept-edit-income ${busy ? 'disabled' : ''}>Изменить приход</button>` : ''}
+            <button type="button" class="fin-btn fin-btn-primary" data-accept-done ${busy ? 'disabled' : ''}>Готово</button></div>`;
+        dialog.querySelector('[data-accept-edit-income]')?.addEventListener('click', editIncome);
         dialog.querySelector('[data-accept-done]').onclick = () => finish({ ok: true, accepted });
         dialog.querySelectorAll('[data-accept-open-task]').forEach(btn => {
-          btn.onclick = event => { event.preventDefault(); finish({ ok: true, accepted }); onOpenTask?.(btn.dataset.acceptOpenTask); };
+          btn.onclick = event => { event.preventDefault(); if (busy) return; finish({ ok: true, accepted }); onOpenTask?.(btn.dataset.acceptOpenTask); };
         });
         return;
       }
@@ -132,10 +189,10 @@ export function openTripAcceptance({ db, tripId, currency = 'грн', onOpenTask
         !preview.can_manage ? 'Принимает менеджер выезда.' : '',
         kmMissing ? 'Нет подтверждённого пробега: проверьте трек или укажите одометр.' : '',
         undecided ? `Не решено стоянок: ${undecided}.` : '',
-        issues ? `Стоянок без распределения по заданиям: ${issues}.` : '',
+        issues ? (preview.issues.some(i => i.kind === 'missing_crew') ? 'Есть часы без исполнителей.' : `Стоянок без распределения по заданиям: ${issues}.`) : '',
         zeroMissing ? `Подтвердите задания без часов: ${zeroMissing}.` : ''
       ].filter(Boolean);
-      dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приёмка выезда</h3>
+      dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приёмка выезда${tripNumber == null ? '' : ' №' + finEsc(tripNumber)}</h3>
           <button type="button" class="fin-btn fin-btn-ghost fin-btn-sm modal-close" data-accept-cancel aria-label="Закрыть окно">✕</button></div>
         <section class="fin-card" aria-label="Факт выезда">
           <dl class="fin-trip-kpi-grid">
@@ -150,6 +207,7 @@ export function openTripAcceptance({ db, tripId, currency = 'грн', onOpenTask
         </section>
         ${renderIssues()}
         ${renderTasks()}
+        ${onReviewStays && (zeroMissing || undecided || issues) ? '<button type="button" class="fin-btn fin-btn-secondary" data-accept-stays>Вернуться к стоянкам</button>' : ''}
         <section class="fin-card" aria-label="Расход и приход">
           <div class="fin-table-wrap"><table class="fin-table">
             <tbody>
@@ -160,7 +218,8 @@ export function openTripAcceptance({ db, tripId, currency = 'грн', onOpenTask
               <tr><th scope="row">Плановый приход</th><td><b>${finEsc(finMoneyTable(preview.plan_income, currency))}</b></td></tr>
             </tbody>
           </table></div>
-          ${preview.cost_exceeds_income ? `<p class="fin-alert fin-alert-warn" role="status" data-accept-cost-warning>Расход превысил приход на ${finEsc(finMoneySummary(Number(cost.total || 0) - Number(preview.plan_income || 0), currency))}. После приёмки приход можно поправить в выезде.</p>` : ''}
+          ${preview.cost_exceeds_income ? `<p class="fin-alert fin-alert-warn" role="status" data-accept-cost-warning>Расход превысил приход на ${finEsc(finMoneySummary(Number(cost.total || 0) - Number(preview.plan_income || 0), currency))}. Приход автоматически не изменится.</p>
+            <label class="fin-accept-zero"><input type="checkbox" data-accept-review-income ${reviewIncome ? 'checked' : ''}> Открыть правку прихода сразу после приёмки</label>` : ''}
         </section>
         ${reasons.length ? `<ul class="fin-alert fin-alert-muted" data-accept-blockers>${reasons.map(r => `<li>${finEsc(r)}</li>`).join('')}</ul>` : ''}
         <p class="fin-alert fin-alert-error" role="alert" data-accept-error ${errorText ? '' : 'hidden'}>${finEsc(errorText)}</p>
@@ -173,6 +232,12 @@ export function openTripAcceptance({ db, tripId, currency = 'грн', onOpenTask
 
     function bind() {
       dialog.querySelectorAll('[data-accept-cancel]').forEach(btn => { btn.onclick = () => { if (!busy) finish({ ok: false, cancelled: true }); }; });
+      dialog.querySelector('[data-accept-stays]')?.addEventListener('click', () => {
+        if (busy) return;
+        finish({ ok: false, cancelled: true });
+        onReviewStays?.();
+      });
+      dialog.querySelector('[data-accept-review-income]')?.addEventListener('change', e => { reviewIncome = e.target.checked; });
       const nightsInput = dialog.querySelector('[data-accept-nights]');
       if (nightsInput) nightsInput.onchange = async () => {
         const value = Math.max(0, Math.round(Number(nightsInput.value)));
@@ -202,7 +267,7 @@ export function openTripAcceptance({ db, tripId, currency = 'грн', onOpenTask
           busy = true; errorText = ''; render();
           try {
             const { error } = await db.rpc('fin_stay_tasks_set', {
-              p_operation_id: finOperationId('stay-split'),
+              p_operation_id: finOperationId('stay-split'), p_review_version: preview.review_version,
               p_stay_id: draft.stayId,
               p_task_hours: draft.rows.filter(row => Number(row.hours) > 0).map(row => ({ task_id: row.task_id, hours: round3(row.hours) }))
             });
@@ -220,7 +285,7 @@ export function openTripAcceptance({ db, tripId, currency = 'грн', onOpenTask
         busy = true; errorText = ''; render();
         try {
           const { data, error } = await db.rpc('fin_trip_accept', {
-            p_operation_id: finOperationId('trip-accept'),
+            p_operation_id: finOperationId('trip-accept'), p_review_version: preview.review_version,
             p_trip_id: tripId,
             p_fact_nights: nights,
             p_zero_tasks_confirmed: [...zero]
@@ -228,6 +293,7 @@ export function openTripAcceptance({ db, tripId, currency = 'грн', onOpenTask
           if (error) throw error;
           accepted = data;
           await onAccepted?.(data);
+          if (preview.cost_exceeds_income && reviewIncome) await editIncome();
         } catch (error) {
           errorText = parseFinError(error).message;
         } finally { busy = false; render(); }
@@ -240,7 +306,7 @@ export function openTripAcceptance({ db, tripId, currency = 'грн', onOpenTask
       finally { busy = false; render(); }
     }
 
-    dialog.addEventListener('cancel', event => { event.preventDefault(); if (!busy) finish(accepted ? { ok: true, accepted } : { ok: false, cancelled: true }); });
+    dialog.addEventListener('cancel', event => { event.preventDefault(); if (incomeModel) { closeIncome(); return; } if (!busy) finish(accepted ? { ok: true, accepted } : { ok: false, cancelled: true }); });
     doc.body.append(dialog);
     if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
     render();

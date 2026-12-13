@@ -772,20 +772,30 @@
 .view #unassignedHost.unified-gps-journal {
  grid-template-columns:minmax(0,1fr);
 }
-.view #unassignedHost.unified-gps-journal > .gps-journal-sidebar,
-.view #unassignedHost.unified-gps-journal > .gps-journal-detail {
- grid-area:2 / 1;
- border:0;
+.view #unassignedHost.unified-gps-journal > .journal-register-surface {
+ grid-area:1 / 1 / -1;
+ display:grid;
+ grid-template: auto minmax(0,1fr) / minmax(0,1fr);
+ gap:12px;
+ min-height:0;
+ min-width:0;
+ overflow:hidden;
+ padding:0;
+ margin:var(--sp-4);
+}
+.journal-register-surface > .gps-journal-sidebar { grid-area:2 / 1; border:0; }
+@media (max-width:760px) {
+ .view #unassignedHost.unified-gps-journal > .journal-register-surface { margin:0; }
+ .journal-register-surface > .journal-page-head { min-height:0; }
 }
 .view #unassignedHost.unified-gps-journal:not(.gps-show-detail) > .gps-journal-detail,
-.view #unassignedHost.unified-gps-journal.gps-show-detail > .gps-journal-sidebar {
+.view #unassignedHost.unified-gps-journal.gps-show-detail > .journal-register-surface {
  display:none;
-}
-.view #unassignedHost.unified-gps-journal.gps-show-detail > .journal-page-head {
- display:none;
+ visibility:hidden;
 }
 .view #unassignedHost.unified-gps-journal.gps-show-detail > .gps-journal-detail {
- grid-row:1 / -1;
+ grid-area:1 / 1 / -1;
+ border:0;
 }
 .unified-gps-journal .gps-back { display:inline-flex; }
 .unified-gps-journal .journal-search { max-width:460px; margin-bottom:var(--sp-4); }
@@ -794,7 +804,7 @@
  justify-content:flex-start;
 }
 .view .unified-gps-journal .unassigned-filter.seg > button { flex:0 0 auto; }
-.unified-gps-journal .unassigned-list { padding:0; overflow:auto; }
+.journal-register-surface .journal-table-scroll { overflow:auto; margin-top:var(--sp-3); }
 .journal-register { border-collapse:collapse; width:100%; text-align:left; }
 .journal-register th,.journal-register td { padding:var(--sp-4); border-bottom:1px solid var(--line); }
 .journal-register thead { background:var(--panel-raised,var(--panel)); }

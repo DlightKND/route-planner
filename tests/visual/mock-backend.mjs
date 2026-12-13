@@ -2046,6 +2046,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
         work_ids: comp.work_ids,
         works: worksDetail,
         work_date: comp.work_date,
+        router_km: c.router_km ?? (comp.route_source==='manual'?null:comp.route_km),
         route_km: comp.route_km,
         drive_hours: comp.drive_hours,
         work_hours: comp.work_hours,
@@ -2770,10 +2771,16 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
             return {profile_id:pid,full_name:personName(pid),available:r3(avail),distributed:dist,remainder:r3(avail-dist)};
           });
         };
+        const crewOfWork=w=>finTaskWorkCrew.filter(c=>c.work_id===w.id).map(c=>c.profile_id);
         const suggestion=(taskId,src)=>{
-          const ws=worksOf(taskId),sum=ws.reduce((a,w)=>a+Number(w.norm_hours),0);
           return Object.entries(src.presence).flatMap(([pid,avail])=>{
-            const parts=ws.map(w=>r3(avail*Number(w.norm_hours)/sum));if(parts.length)parts[0]=r3(parts[0]+avail-parts.reduce((a,b)=>a+b,0));
+            const ws=worksOf(taskId).filter(w=>crewOfWork(w).includes(pid));
+            const weights=ws.map(w=>Number(w.norm_hours));
+            const sum=weights.reduce((a,b)=>a+b,0);
+            if(!sum||!avail)return [];
+            const parts=weights.map(n=>r3(avail*n/sum));
+            const largest=weights.indexOf(Math.max(...weights));
+            parts[largest]=r3(parts[largest]+avail-parts.reduce((a,b)=>a+b,0));
             return ws.map((w,i)=>({work_id:w.id,profile_id:pid,hours:parts[i]})).filter(r=>r.hours>0);
           });
         };
@@ -2790,7 +2797,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
           const srcs=sources(taskId),e=econ(taskId),closure=st7.closures.get(taskId);
           return {task_id:taskId,number:task(taskId)?.number,status:task(taskId)?.status,is_depot:false,editable:role==='admin'&&!closure,hide_money:role!=='admin',
             sources:srcs.map(s=>s.accepted?{...s,people:people(taskId,s),facts:(st7.facts.get(taskId+'|'+s.trip_id)||[]).map(f=>({work_id:f.work_id,hours:f.hours,revenue_override:null})),materials:[],suggestion:suggestion(taskId,s)}:s),
-            works:worksOf(taskId).map(w=>({id:w.id,title:w.title,status:w.status,norm_hours:w.norm_hours,labor_hours:w.labor_hours,crew:[],warranty:false,materials:[]})),
+            works:worksOf(taskId).map(w=>({id:w.id,title:w.title,status:w.status,norm_hours:w.norm_hours,labor_hours:w.labor_hours,crew:crewOfWork(w),warranty:false,materials:[]})),
             unaccepted_trips:srcs.filter(s=>!s.accepted).length,
             remainder_hours:srcs.filter(s=>s.accepted).reduce((a,s)=>a+people(taskId,s).reduce((x,p)=>x+Math.max(0,p.remainder),0),0),
             unfinished_works:e.unfinished_works,closed:!!closure,closure:closure?{closed_at:closure.closed_at,reason:closure.reason}:null,economics:e};
@@ -2800,19 +2807,19 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
           const taskId=args.p_task_id,key=taskId+'|'+args.p_trip_id;
           if(st7.closures.has(taskId))return finError('task_closed','Задание закрыто — переоткройте его, чтобы изменить факт.','task_id','55000');
           const src=sources(taskId).find(s=>s.trip_id===args.p_trip_id);
-          for(const w of args.p_works||[]){const work=finTaskWorks.find(x=>x.id===w.work_id);if(work&&w.done!==undefined)work.status=w.done?'done':'planned';}
           const facts=(args.p_works||[]).filter(w=>Object.values(w.hours||{}).some(h=>Number(h)>0)).map(w=>({work_id:w.work_id,hours:Object.fromEntries(Object.entries(w.hours).filter(([,h])=>Number(h)>0).map(([k,h])=>[k,r3(h)]))}));
           for(const [pid,avail] of Object.entries(src?.presence||{})){
             const used=facts.reduce((a,f)=>a+Number(f.hours[pid]||0),0);
-            if(used>avail+0.001)return finError('person_limit',`${personName(pid)}: распределено больше, чем присутствовал на выезде, на ${(used-avail).toFixed(2)} ч.`,'hours','22023');
+            if(used>avail+0.0005)return finError('person_limit',`${personName(pid)}: распределено больше, чем присутствовал на выезде, на ${(used-avail).toFixed(3)} ч.`,'hours','22023');
           }
+          for(const w of args.p_works||[]){const work=finTaskWorks.find(x=>x.id===w.work_id);if(work&&w.done!==undefined)work.status=w.done?'done':'planned';}
           st7.facts.set(key,facts);
           return {data:{task_id:taskId,trip_id:args.p_trip_id},error:null};
         }
         if(name==='fin_task_close'){
           const v=view(args.p_task_id);
           if(v.unaccepted_trips)return finError('trips_not_accepted',`Не принято выездов с этим заданием: ${v.unaccepted_trips}. Сначала примите их в сверке.`,'task_id','55000');
-          if((v.remainder_hours>0.001||v.unfinished_works>0)&&!String(args.p_reason||'').trim())return finError('reason_required',`${v.remainder_hours>0.001?`Не распределено ${v.remainder_hours} ч присутствия. `:''}${v.unfinished_works?`Не завершено работ: ${v.unfinished_works}. `:''}Укажите причину закрытия.`,'reason','22023');
+          if((v.remainder_hours>0.0005||v.unfinished_works>0)&&!String(args.p_reason||'').trim())return finError('reason_required',`${v.remainder_hours>0.0005?`Не распределено ${v.remainder_hours} ч присутствия. `:''}${v.unfinished_works?`Не завершено работ: ${v.unfinished_works}. `:''}Укажите причину закрытия.`,'reason','22023');
           st7.closures.set(args.p_task_id,{closed_at:'2026-10-05T18:00:00Z',reason:String(args.p_reason||'').trim()||null,result:v.economics});
           const o=task(args.p_task_id);if(o)o.status='completed';
           return {data:{task_id:args.p_task_id,closed:true},error:null};
@@ -2919,7 +2926,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
           const rows=stays.map(x=>{const d=decisions.get(x.id);const gm=gpsMinutes(x);return {id:x.id,stay_from:x.stay_from,stay_to:x.stay_to,lat:x.lat,lng:x.lng,status:x.status,job_id:x.job_id,crew_ids:x.crew_ids||[],manual:!!x.manual_origin,gps_minutes:gm,minutes:x.status==='approved'?Number(x.minutes_mgr):gm??Number(x.minutes_raw||Math.round((Date.parse(x.stay_to)-Date.parse(x.stay_from))/60000)),recovery_parts:parts(x),decision:d?.decision||null,recovery:d?.recovery||null,presence_hours:d?.presence_hours??r3(Number(x.minutes_mgr||0)/60),split:split(x),open:!(x.status==='rejected'||(x.status==='approved'&&split(x).state==='ok'))};});
           const decided=rows.filter(r=>!r.open).length,settled=stage6.settlements.has(args.p_trip_id);
           const d=draft(args.p_trip_id,null);
-          return {data:{trip:{id:trip.id,number:trip.number,status:trip.status,started_at:trip.started_at,finished_at:trip.finished_at,fact_km:trip.fact_km,workbench_revision:trip.workbench_revision},settled,editable:!settled&&['in_progress','finished','done'].includes(trip.status)&&role==='admin',can_accept:!settled&&['finished','done'].includes(trip.status),counts:{total:rows.length,decided,open:rows.length-decided},tasks,tasks_without_hours:tasks.filter(t=>!t.hours),stays:rows,money:{plan_income:d.plan_income,fact_cost:d.fact_cost,cost_exceeds_income:d.cost_exceeds_income,issues:d.issues}},error:null};
+          return {data:{review_version:'gps-v1',trip:{id:trip.id,number:trip.number,status:trip.status,started_at:trip.started_at,finished_at:trip.finished_at,fact_km:trip.fact_km,workbench_revision:trip.workbench_revision},settled,editable:!settled&&['in_progress','finished','done'].includes(trip.status)&&role==='admin',can_accept:!settled&&['finished','done'].includes(trip.status),counts:{total:rows.length,decided,open:rows.length-decided},tasks,tasks_without_hours:tasks.filter(t=>!t.hours),stays:rows,money:{plan_income:d.plan_income,fact_cost:d.fact_cost,cost_exceeds_income:d.cost_exceeds_income,issues:d.issues}},error:null};
         }
         if(name==='fin_stay_decide'){
           if(role!=='admin')return finError('forbidden','Сверяет только менеджер выезда.','stay_id','42501');
@@ -2941,7 +2948,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
           if(trip)trip.workbench_revision=(trip.workbench_revision||0)+1;
           return {data:{stay_id:stay.id,decision:args.p_decision,presence_hours:hours,minutes,trip_revision:trip?.workbench_revision,rows:rowsOut},error:null};
         }
-        if(name==='fin_trip_accept_preview')return {data:{...draft(args.p_trip_id,args.p_fact_nights),accepted:stage6.settlements.has(args.p_trip_id)},error:null};
+        if(name==='fin_trip_accept_preview')return {data:{...draft(args.p_trip_id,args.p_fact_nights),review_version:'preview-v1',accepted:stage6.settlements.has(args.p_trip_id)},error:null};
         if(name==='fin_stay_tasks_set'){
           const stay=(tables.trip_stays||[]).find(x=>x.id===args.p_stay_id);const hours=r3(Number(stay?.minutes_mgr||0)/60);
           const sum=r3((args.p_task_hours||[]).reduce((a,r)=>a+Number(r.hours),0));
@@ -3050,7 +3057,8 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
         if(!tripRow)return finError('not_found','Выезд не найден.','trip_id','P0002');
         const plan=ensureMockTripPlan(tripRow.id);
         if(plan.state!=='draft')return finError('trip_already_launched','Круги зафиксированы в версии плана.','state');
-        if(plan.revision!==Number(args.p_revision??0))return finError('revision_conflict','План выезда изменился, обновите карточку.','revision','40001');
+        const existing=finTripCircles.find(c=>c.trip_id===tripRow.id&&c.task_id===args.p_task_id&&c.state==='draft');
+        if((existing?.revision??0)!==args.p_revision)return finError('revision_conflict','Круг изменился, обновите карточку.','revision','40001');
         const ord=tables.service_orders.find(o=>o.id===args.p_task_id);
         if(!ord)return finError('not_found','Задание не найдено.','task_id','P0002');
         const d=args.p_data||{};
@@ -3086,7 +3094,14 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
           finTripCircles.push(circle);
         }else{
           if(Array.isArray(d.work_ids))circle.work_ids=[...d.work_ids];
-          if(d.route_km!=null){
+          if(d.reset_router_km){
+            circle.route_km=circle.router_km;
+            circle.route_source=circle.router_source;
+          }else if(d.route_km!=null){
+            if(circle.route_source!=='manual'){
+              circle.router_km=circle.route_km;
+              circle.router_source=circle.route_source;
+            }
             const km=Number(d.route_km);
             if(!Number.isFinite(km)||km<0)return finError('invalid_km','Км круга должны быть >= 0.','route_km','22023');
             circle.route_km=round2(km);
@@ -3097,11 +3112,10 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
             circle.drive_hours=round3(dh);
           }
           if(Object.hasOwn(d,'work_date'))circle.work_date=d.work_date||tripRow.date_from;
-          if(d.route_source)circle.route_source=d.route_source;
+          if(d.route_source&&!d.reset_router_km)circle.route_source=d.route_source;
           if(d.ordinal!=null)circle.ordinal=Number(d.ordinal);
           circle.revision+=1;
         }
-        plan.revision+=1;
         const res={data:structuredClone(buildMockTripView(tripRow.id)),error:null};
         if(opKey)finIdempotency.set(opKey,structuredClone(res));
         return res;

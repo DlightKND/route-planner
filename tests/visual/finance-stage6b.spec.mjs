@@ -48,6 +48,7 @@ test('stage 6b: GPS record is one review page with per-stay decisions',async({pa
  const call=await page.evaluate(()=>window.__visualQA.stage6.filter(c=>c.name==='fin_stay_decide').at(-1).args);
  expect(call).toMatchObject({p_stay_id:'journal-stay-3',p_decision:'task',p_recovery:{mode:'full'}});
  expect(call.p_task_hours).toEqual([{task_id:firstTask}]);
+ expect(call.p_review_version).toBe('gps-v1');
 
  await page.locator('.journal-gps-data > summary').click();
  await expect(page.locator('.journal-gps-data .journal-data-card').first()).toBeVisible();

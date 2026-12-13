@@ -48,22 +48,41 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  await expect(dialog.locator('[data-accept-issue]')).toHaveCount(0);
 
  // Второе задание осталось без часов — нужно подтверждение «Работ не было».
+ const nights=dialog.locator('[data-accept-nights]');
+ await nights.fill('1');
+ await nights.blur();
+ await expect(dialog.locator('[data-accept-cost-warning]')).toBeVisible();
  const zero=dialog.locator('[data-accept-zero]');
  await expect(zero).toHaveCount(1);
+ await expect(dialog.locator('[data-accept-stays]')).toBeVisible();
  await expect(dialog.locator('[data-accept-confirm]')).toBeDisabled();
  await zero.check();
  await expect(dialog.locator('[data-accept-confirm]')).toBeEnabled();
+ await dialog.locator('[data-accept-review-income]').check();
  await auditApplicationDesign(page);
  await page.screenshot({path:info.outputPath('stage6-accept-dialog.png'),fullPage:false});
 
  await dialog.locator('[data-accept-confirm]').click();
+ const correction=dialog.locator('[data-fin-income-form]');
+ await expect(correction).toBeVisible();
+ await page.screenshot({path:info.outputPath('stage6-income-review.png')});
+ await correction.locator('[name="km"]').fill('1900.25');
+ await correction.getByRole('button',{name:'Сохранить приход'}).click();
+ await expect(correction.locator('[role=alert]')).toHaveText('Укажите причину правки прихода.');
+ await correction.locator('[name=reason]').fill('Согласована стоимость дороги');
+ await correction.getByRole('button',{name:'Сохранить приход'}).click();
+ await expect(dialog.getByRole('status')).toHaveText('Приход изменён.');
  await expect(dialog.getByRole('heading',{name:'Выезд принят'})).toBeVisible();
  await expect(dialog).toContainText('Распределите часы в заданиях выезда.');
  await expect(dialog.locator('[data-accept-open-task]')).toHaveCount(2);
  const writes=await page.evaluate(()=>window.__visualQA?.stage6||[]);
  const accept=writes.find(w=>w.name==='fin_trip_accept');
  expect(accept?.args?.p_zero_tasks_confirmed?.length).toBe(1);
+ expect(accept.args.p_review_version).toBe('preview-v1');
  expect(writes.filter(w=>w.name==='fin_stay_decide').length).toBeGreaterThan(0);
+ const operations=await page.evaluate(()=>window.__visualQA.stage6);
+ expect(operations.filter(w=>w.name==='fin_trip_accept')).toHaveLength(1);
+ expect(operations.filter(w=>w.name==='fin_trip_income_correct').map(w=>w.args)).toMatchObject([{p_revision:1,p_fact_income:{km:1900.25}}]);
  await dialog.locator('[data-accept-done]').click();
  await expect(dialog).toHaveCount(0);
 
@@ -93,7 +112,17 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  await form.getByRole('button',{name:'Сохранить приход'}).click();
  await expect(fact).toContainText('Приход изменён вручную: Клиент оплатил дополнительный пробег');
  await auditApplicationDesign(page);
+ await fact.locator('.fin-pf-stat-table').first().evaluate(el=>el.scrollIntoView({block:'center'}));
+ await page.screenshot({path:info.outputPath('stage6-trip-summary.png')});
  await fact.screenshot({path:info.outputPath('stage6-trip-fact.png')});
+ const allocation=fact.locator('.fin-pf-allocation .fin-pf-compact-scroll');
+ await allocation.scrollIntoViewIfNeeded();
+ const firstCell=allocation.locator('tbody th').first();
+ const left=(await firstCell.boundingBox()).x;
+ await allocation.evaluate(el=>{el.scrollLeft=el.scrollWidth;});
+ expect(Math.abs((await firstCell.boundingBox()).x-left)).toBeLessThan(2);
+ await page.screenshot({path:info.outputPath('stage6-allocation-end.png')});
+ await allocation.evaluate(el=>{el.scrollLeft=0;});
 
  // ---- Этап 7: факт задания → закрытие → итоги заявки ----
  await fact.locator('[data-fin-open-task]').first().click();
@@ -113,15 +142,37 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  const pool=factHost.locator('.fin-fact-pool');
  await expect(pool).toContainText('осталось');
  // Больше присутствия — сервер отклоняет.
+ const entry=factHost.locator('.fin-fact-entry').first();
+ await expect(entry.locator('[data-fact-hours]').first()).toBeHidden();
+ await entry.locator('summary').click();
+ await expect(entry.locator('[data-fact-revenue]')).toBeVisible();
+ await entry.locator('[data-fact-revenue]').fill('0');
+ await entry.locator('[data-fact-revenue]').clear();
  const firstHours=factHost.locator('[data-fact-hours]').first();
- await firstHours.fill('999');
+ const available=Number((await pool.locator('li').first().textContent()).match(/из\s+([\d,]+)/)?.[1].replace(',','.'));
+ expect(available).toBeGreaterThan(0);
+ await firstHours.fill((available+0.001).toFixed(3));
  await expect(pool.locator('li').first()).toHaveClass(/is-over/);
  await factHost.locator('[data-fact-save]').click();
  await expect(factHost.locator('[data-fact-error]')).toContainText('распределено больше');
  // Разложить по нормам, отметить работы завершёнными, сохранить.
  await factHost.locator('[data-fact-norms]').click();
  await expect(pool).toContainText('всё распределено');
- for(const box of await factHost.locator('[data-fact-done]').all())await box.check();
+ for(const item of await factHost.locator('.fin-fact-entry').all()){
+  if(!await item.evaluate(el=>el.open))await item.locator('summary').click();
+  await item.locator('[data-fact-done]').check();
+ }
+ const workRevenue=entry.locator('[data-fact-revenue]');
+ await expect(entry).not.toContainText('вне состава работы');
+ await expect(factHost.locator('[data-fact-close-panel]')).toContainText('Сохраните изменения');
+ await expect(factHost.locator('[data-fact-close-panel]')).not.toContainText(/Не распределено|Не завершено/);
+ await expect(factHost.locator('[data-fact-close]')).toBeDisabled();
+ await expect(factHost.locator('[data-fact-error]')).toBeHidden();
+ await expect(workRevenue).toHaveValue('');
+ await expect(workRevenue).toHaveAttribute('placeholder','По ставке');
+ await expect(factHost.locator('[data-fact-change-reason]')).toBeVisible();
+ await workRevenue.evaluate(el=>el.scrollIntoView({block:'center'}));
+ await page.screenshot({path:info.outputPath('stage7-task-input.png')});
  await factHost.locator('[data-fact-save]').click();
  await expect(factHost).toContainText('Факт сохранён');
  await auditApplicationDesign(page);
@@ -139,6 +190,11 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  await expect(taskPf.getByRole('heading',{name:'Итоги задания'})).toBeVisible();
  await expect(taskPf.getByRole('heading',{name:'Труд по работам'})).toBeVisible();
  await expect(taskPf.locator('.fin-pf-labor tbody tr').first()).toContainText('Завершена');
+ const details=taskPf.locator('[data-fin-work-details]').first();
+ await details.click();
+ await expect(taskPf.locator('.fin-pf-work-details').first()).toContainText('Команда');
+ await expect(details).toHaveAttribute('aria-expanded','true');
+ await details.click();
  await expect(taskPf.locator('[data-fin-open-catalog]')).toHaveAttribute('href','#/catalog/works');
  await taskPf.locator('[data-fin-detail^="task-share-"] summary').first().click();
  await expect(taskPf.locator('[data-fin-detail^="task-share-"]').first()).toContainText('Себестоимость по статьям');
@@ -160,8 +216,35 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  await totals.locator('[data-fin-detail=request-breakdown] summary').click();
  await expect(totals.locator('[data-fin-detail=request-breakdown]')).toContainText('Материалы');
  await auditApplicationDesign(page);
+ // Cell boxes may be separate even when overflowing digits touch. Measure glyphs.
+ const gaps=await totals.locator('.fin-pf-stat-table tbody tr:visible').evaluateAll(rows=>rows.flatMap(row=>{
+  const cells=[...row.querySelectorAll(':scope > td')];
+  const textRect=cell=>{const range=document.createRange();range.selectNodeContents(cell);return range.getBoundingClientRect();};
+  return cells.slice(1).map((cell,i)=>textRect(cell).left-textRect(cells[i]).right);
+ }));
+ expect(gaps.length).toBeGreaterThan(2);
+ expect(Math.min(...gaps)).toBeGreaterThanOrEqual(8);
+ // Stress the same CSS with six-digit totals, including a negative result.
+ const largeGap=await totals.locator('.fin-pf-request-result .fin-pf-stat-table').first().evaluate(table=>{
+  const copy=table.cloneNode(true);
+  copy.setAttribute('aria-hidden','true');
+  const [plan,fact]=copy.querySelector('tbody tr:not(.fin-pf-stat-group)').querySelectorAll('td');
+  plan.textContent='414 918,54';
+  fact.textContent='−374 718,54';
+  table.after(copy);
+  try {
+   const bounds=cell=>{const r=document.createRange();r.selectNodeContents(cell);return r.getBoundingClientRect();};
+   return bounds(fact).left-bounds(plan).right;
+  } finally {copy.remove();}
+ });
+ expect(largeGap).toBeGreaterThanOrEqual(8);
+ await totals.locator('.fin-pf-request-result .fin-pf-stat-table').first().evaluate(el=>el.scrollIntoView({block:'center'}));
+ await page.screenshot({path:info.outputPath('stage7-request-amounts.png')});
  await totals.screenshot({path:info.outputPath('stage7-request-totals.png')});
  await totals.locator('.fin-pf-lists').scrollIntoViewIfNeeded();
+ for(const list of await totals.locator('.fin-pf-lists .fin-pf-compact-scroll').all()){
+  expect(await list.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+ }
  await page.screenshot({path:info.outputPath('stage7-request-lists.png')});
  await totals.locator('[data-fin-open-task]').first().click();
  await expect(page.locator('.view-order.active, .view.active [data-fin-task-economics], .view.active').first()).toBeVisible();

@@ -83,7 +83,7 @@ function recordHead(kind, id, label, sub, status) {
     (sub ? `<small class="fin-pf-record-sub">${esc(sub)}</small>` : '') + badge(status.label, status.tone);
 }
 
-export function renderRequestPlanFact(model, { currency = 'грн', mode = compareMode() } = {}) {
+export function renderRequestPlanFact(model, { currency = 'грн', mode = compareMode('request') } = {}) {
   if (!model.tasks.length) return card('Итоги заявки', empty('План и факт появятся после добавления заданий.'), { cls: 'fin-pf-request-result' });
   const taskList = card('Задания', compactTable('План и факт · задания', ['Задание', 'Трудозатраты', 'Приход', 'Расход'],
     model.tasks.map(t => ({
@@ -121,7 +121,7 @@ export function mountRequestPlanFact({ root, db, jobId, currency = 'грн', onO
       return;
     }
     root.innerHTML = renderRequestPlanFact(buildRequestPlanFact(view), { currency });
-    root.querySelectorAll('[data-fin-compare]').forEach(b => { b.onclick = () => { setCompareMode(b.dataset.finCompare); render(); }; });
+    root.querySelectorAll('[data-fin-compare]').forEach(b => { b.onclick = () => { setCompareMode(b.dataset.finCompare, 'request'); render(); }; });
     root.querySelectorAll('[data-fin-open-task]').forEach(a => { a.onclick = e => { if (!onOpenTask) return; e.preventDefault(); onOpenTask(a.dataset.finOpenTask); }; });
     root.querySelectorAll('[data-fin-open-trip]').forEach(a => { a.onclick = e => { if (!onOpenTrip) return; e.preventDefault(); onOpenTrip(a.dataset.finOpenTrip); }; });
   }
@@ -133,6 +133,7 @@ export function mountRequestPlanFact({ root, db, jobId, currency = 'грн', onO
     try {
       const { data, error: rpcError } = await db.rpc('fin_request_view', { p_job_id: jobId });
       if (rpcError) throw rpcError;
+      if (destroyed) return;
       view = data; error = '';
       onLoaded?.(data);
     } catch (e) {
@@ -140,6 +141,7 @@ export function mountRequestPlanFact({ root, db, jobId, currency = 'грн', onO
     }
     loaded = true; loading = false;
     render();
+    return error || destroyed ? null : view;
   }
 
   render();
@@ -156,9 +158,12 @@ export function requestTotalsHTML(view) {
   const known = closed.filter(t => t.fact);
   const sum = key => known.reduce((acc, t) => acc + (Number(t.fact?.[key]) || 0), 0);
   const withHours = known.filter(t => t.fact?.man_hours != null);
-  const revenue = known.length ? sum('income') : null, cost = known.length ? sum('cost') : null;
+  const revenue = view?.fact?.income ?? (known.length ? sum('income') : null);
+  const cost = view?.fact?.cost ?? (known.length ? sum('cost') : null);
+  const result = view?.fact?.result ?? (revenue == null ? null : revenue - cost);
+  const hours = view?.fact?.man_hours ?? (withHours.length ? withHours.reduce((a, t) => a + Number(t.fact.man_hours), 0) : null);
   const metric = (label, value) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
-  const body = `<dl class="fin-pf-metrics">${metric('Приход', wholeValue(revenue, 'грн'))}${metric('Расход', wholeValue(cost, 'грн'))}${metric('Результат', wholeValue(revenue == null ? null : revenue - cost, 'грн'))}${metric('Фактические трудозатраты', tableValue(withHours.length ? withHours.reduce((a, t) => a + Number(t.fact.man_hours), 0) : null, 'чел·ч'))}</dl>`;
+  const body = `<dl class="fin-pf-metrics">${metric('Приход', wholeValue(revenue, 'грн'))}${metric('Расход', wholeValue(cost, 'грн'))}${metric('Результат', wholeValue(result, 'грн'))}${metric('Фактические трудозатраты', tableValue(hours, 'чел·ч'))}</dl>`;
   const missing = closed.length - known.length;
   return card('Итоги по заданиям', body + (missing ? empty(`Нет факта по ${missing} из закрытых заданий.`) : ''), { actions: tally, cls: 'fin-pf-request-totals' });
 }

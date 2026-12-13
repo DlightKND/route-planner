@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {buildTripPlanFact} from '../src/fin/trip-plan-fact.js';
+import {buildTripPlanFact,saveTripIncome} from '../src/fin/trip-plan-fact.js';
 import {statDelta,tableValue,compactDelta} from '../src/fin/plan-fact-ui.js';
 
 const planView={status:'finished',route_km:120,days:2,nights:1,plan_income:{km:1000,per_diem:600,lodging:400,total:2000},plan_cost:{km:700,per_diem:300,lodging:200,total:1200},
@@ -36,5 +36,19 @@ describe('trip plan/fact model',()=>{
   expect(tableValue(null,'грн')).toBe('—');
   expect(compactDelta(700,1000)).toContain('fin-pf-over');
   expect(compactDelta(700,null)).toBe('—');
+ });
+});
+
+describe('explicit trip income changes',()=>{
+ it('requires three amounts, a reason and uses the current settlement revision',async()=>{
+  const calls=[];
+  const db={rpc:async(name,args)=>{calls.push({name,args});return {data:{revision:3}};}};
+  const model={revision:2},valid={km:'0',per_diem:'32,25',lodging:'200.01',reason:' Принято клиентом '};
+  for(const wrong of [{km:''},{per_diem:'-1'},{lodging:'0.001'},{reason:' '}]) {
+   await expect(saveTripIncome(db,'trip',model,{...valid,...wrong})).rejects.toThrow();
+  }
+  expect(calls).toHaveLength(0);
+  expect(await saveTripIncome(db,'trip',model,valid)).toEqual({revision:3});
+  expect(calls).toMatchObject([{name:'fin_trip_income_correct',args:{p_trip_id:'trip',p_revision:2,p_reason:'Принято клиентом',p_fact_income:{km:0,per_diem:32.25,lodging:200.01}}}]);
  });
 });

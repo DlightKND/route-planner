@@ -153,7 +153,7 @@ Options:
   --dry-run        Calculate routes via ORS without writing changes to the DB
   --delay-ms=MS    Delay between external ORS requests in ms (default: ${DEFAULT_DELAY_MS})
   --limit=N        Max circles to process (default: 200, max: 2000)
-  --all            Recompute all non-cancelled circles (default: only route_source='haversine')
+  --all            Recompute all eligible circles (default: unresolved automatic routes only)
   --trip=UUID      Limit to a single trip_id
   -h, --help       Show this help
 

@@ -4192,12 +4192,13 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   }
   $('jobScopedFinance')?.remove();
   jobFinance=null;
+  let requestFacts = null;
   clearSituation(document.querySelector('.view-job'));jobSituationView=null;jobPanelReady=null;$('jobRequestTotals')?.remove();
   if(id&&role!=='engineer'&&$('jobEstimatePane')){
     const host=document.createElement('section');host.id='jobScopedFinance';host.className='fin-pf';host.setAttribute('data-fin-request-plan-fact','');host.setAttribute('data-fin-surface','');$('jobEstimatePane').prepend(host);
     const totals=mountRequestPlanFact({root:host,db:sb,jobId:id,currency:appSettings.currency||'грн',onOpenTask:taskId=>serviceOrders.open(taskId,null),onOpenTrip:tripId=>openTrip(tripId),onLoaded:view=>{jobSituationView={id,view};applyJobSituation(id);paintJobTotals(id,view);}});
     jobFinance={load:()=>totals.load(),destroy:()=>{totals.destroy();host.remove();}};
-    void jobFinance.load();
+    requestFacts=jobFinance.load();
   }else if(id&&$('jobEstimatePane')){
     const host=document.createElement('section');host.id='jobScopedFinance';host.className='fin-pf';host.setAttribute('data-fin-surface','');
     host.innerHTML='<section class="fin-pf-card"><p class="fin-pf-empty">Деньги заявки видит диспетчер. Свои трудозатраты смотрите в «План/факте» задания.</p></section>';
@@ -4209,13 +4210,13 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   configureEntityActions('job',j);
   setOverviewState($('jobOverviewState'),ST[j?.status]||'Заявка', 'Загружаем связанные задания.');
   if(id){
-    serviceOrders.requestPanel(id).then(async result=>{
+    serviceOrders.requestPanel(id,requestFacts).then(async result=>{
       if(jobEditId!==id)return;
       const button=$('jobRecordResult'),finished=['done','cancelled'].includes($('jbStatus').value);
       const create=!!$('jobOrders').querySelector('[data-order-new]');
       const {tasks,remaining,pendingGPS}=result||{};
       const shouldCreate=create&&(!tasks?.length||remaining);
-      const completed=tasks?.length&&tasks.every(task=>['completed','cancelled'].includes(task.status));
+      const completed=tasks?.length&&tasks.every(task=>task.financial?.closed??['completed','cancelled'].includes(task.status));
       const canClose=!finished&&completed&&!remaining&&canWriteJob();
       const title=finished?'Заявка '+ST[$('jbStatus').value]:remaining?'Есть остаток работ':tasks?.length?completed?'Работы завершены':'Можно продолжить работы':tasks?'Нужно подготовить задания':'Задания временно недоступны';
       const detail=finished?'Результаты доступны в план/факте.':remaining?'Выберите остаток при создании следующего задания.':canClose?'Все задания завершены. Можно закрыть заявку или проверить план/факт.':completed?'Результаты доступны в план/факте.':shouldCreate?'Опишите работы и назначьте исполнителей.':'Откройте задания, чтобы отчитаться о работах или проверить результат.';
@@ -4259,7 +4260,8 @@ function applyJobSituation(id){
   if(role!=='admin'||jobEditId!==id||jobPanelReady!==id||jobSituationView?.id!==id)return;
   const situation=requestSituation({status:$('jbStatus')?.value,planFact:jobSituationView.view?.plan_fact});
   applySituation({state:$('jobOverviewState'),panes:document.querySelector('.view-job'),situation,native:[$('jobRecordResult')],
-    onAction:({key,tab})=>{
+    onAction:({key,tab,value})=>{
+      if(key==='gps'&&value)return openJournalTrip(value);
       requestTabs.select(tab||'tasks');
       if(key==='gps'){const review=$('jobLinkedTrips')?.querySelector('[data-related-review]');if(review&&review.getAttribute('aria-pressed')!=='true')review.click();}
     }});
@@ -4388,7 +4390,7 @@ function jobHead(){
   const cl=clients.find(c=>c.id==$('jbClient').value); paintJobCustomer();
   const eqName=(()=>{ const sel=$('jbEquip'); return (sel&&sel.selectedIndex>0)?sel.options[sel.selectedIndex].text:''; })();
   const nm=cl?cl.name:'Новая заявка';
-  const subject=$('jbNotes').value.trim().split('\n')[0]||curWorks[0]?.title||curWorks[0]?.name||nm;
+  const subject=jobs.find(x=>x.id===jobEditId)?.title?.trim()||curWorks[0]?.title||curWorks[0]?.name||[nm,eqName].filter(Boolean).join(' · ');
   $('jobTitle').textContent=jobEditId?requestLabel(jobs.find(x=>x.id===jobEditId),jobEditId):'Новая заявка';placeReviewBadge($('jobTitle'),'job',jobEditId);
   $('jobCrumb').textContent='Диспетчер / Заявки';
   $('jbEng').setAttribute('aria-label','Инженеры заявки');
@@ -5114,11 +5116,18 @@ document.querySelector('#tpPresence')?.addEventListener('click',e=>{
 });
 // «Текущая ситуация» выезда у диспетчера — по финансовой стадии: сверка стоянок →
 // приёмка факта в заданиях → итог. До возвращения действие остаётся за кнопкой выезда.
-function applyTripSituation(t){
+let tripSituationRequest=0;
+async function applyTripSituation(t){
+ const request=++tripSituationRequest;
  const view=document.querySelector('.view-trip')||$('tripOverviewState')?.closest('.view');
  if(!t?.id||!['admin','engineer'].includes(role)||t.id!==tripEditId){clearSituation(view);return;}
- const openTasks=tripOrdersAll.filter(o=>curTripOrders.has(o.id)&&!['completed','cancelled'].includes(o.status)).map(o=>({id:o.id,number:o.number}));
- applySituation({state:$('tripOverviewState'),panes:view,situation:tripSituation({status:t.status,number:t.number,openTasks,role}),native:[$('tripRecordResult')],
+ let fact=null;
+ if(t.status==='done'){
+  try{const {data,error}=await sb.rpc('fin_trip_fact_view',{p_trip_id:t.id});if(!error)fact=data;}catch{fact=null;}
+  if(request!==tripSituationRequest||tripEditId!==t.id)return;
+ }
+ const openTasks=(fact?.tasks||[]).filter(task=>!task.closed).map(task=>({id:task.task_id,number:task.number}));
+ applySituation({state:$('tripOverviewState'),panes:view,situation:tripSituation({status:t.status,number:t.number,openTasks,role,accepted:fact?.accepted===true}),native:[$('tripRecordResult')],
   onAction:async({key,value,tab})=>{
    if(key==='gps')return openJournalTrip(t.id);
    if(key==='fact'&&value){if(await leaveTripEditor())await serviceOrders.openFact(value);return;}
@@ -5126,13 +5135,19 @@ function applyTripSituation(t){
   }});
 }
 // «План выезда» в обзоре выезда: итоги плана кругов и «Перепланировать» (ведёт к плану кругов).
-let tripCirclesView=null;
-async function paintTripPlanSummary(id,t,planner){
-  $('tripPlanSummary')?.remove();
+let tripCirclesView=null,tripSummaryRequest=0;
+const inlineCircles=new Set();
+function clearInlineCircles(){
+  for(const editor of inlineCircles)editor.destroy();
+  inlineCircles.clear();
+}
+async function paintTripPlanSummary(id,t,planner,current=null){
+  const request=++tripSummaryRequest;
   if(role!=='admin'||!id)return;
-  const {data,error}=await sb.rpc('fin_trip_view',{p_trip_id:id});
-  if(error||tripEditId!==id)return;
-  tripCirclesView={id,circles:Array.isArray(data?.circles)?data.circles:[]};renderTripLinkedOrders();
+  const {data,error}=current?{data:current}:await sb.rpc('fin_trip_view',{p_trip_id:id});
+  if(error||!data||tripEditId!==id||request!==tripSummaryRequest)return;
+  $('tripPlanSummary')?.remove();
+  tripCirclesView={id,view:data,circles:Array.isArray(data.circles)?data.circles:[]};renderTripLinkedOrders();
   const host=document.createElement('div');host.id='tripPlanSummary';host.className='fin-pf';host.setAttribute('data-fin-surface','');
   const canReplan=!!data?.can_replan;
   host.innerHTML=tripPlanSummaryHTML(data,{canReplan,currency:appSettings.currency||'грн'});
@@ -5492,6 +5507,10 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
   $('tpTabOverview').hidden=!id;
   if($('tpTabEconomy'))$('tpTabEconomy').hidden=!id;
   tripFinance?.destroy?.();
+  clearInlineCircles();
+  tripCirclesView=null;
+  tripSummaryRequest++;
+  $('tripPlanSummary')?.remove();
   tripFact?.destroy?.();tripFact=null;
   const tpEconPane=$('tpEconomyPane');
   tpEconPane?.querySelectorAll('[data-fin-trip-plan-fact],[data-fin-trip-planner],[data-fin-trip-plan],[data-fin-surface]').forEach(el=>el.remove());
@@ -5539,6 +5558,8 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
           if(v.vehicle_label!==undefined)cached.vehicle_label=v.vehicle_label;
           tripHead();
         }
+        if(tripEditId!==id)return;
+        void paintTripPlanSummary(id,t,tpPlanner,v);
         void renderTrips();
         void tripFact?.load();
       }
@@ -5633,12 +5654,28 @@ function tripPeriod(df,dt){
 function jobKey(j){ const eq=j.equipment; const lat=(eq&&eq.lat!=null)?eq.lat:(j.clients?j.clients.lat:null); const lng=(eq&&eq.lng!=null)?eq.lng:(j.clients?j.clients.lng:null); if(lat==null) return null; return (+lat).toFixed(5)+','+(+lng).toFixed(5); }
 let tripMainJobId=null;   // основная заявка выезда (для маржинального километража)
 function renderTripLinkedOrders(){
+  clearInlineCircles();
   const box=$('tpLinkedOrders');box.hidden=!tripEditId;
   if(!tripEditId)return;
   const request=tripJobsAll.find(job=>job.id===tripResultRequest);
   const requestLabel=tripResultRequest?(request?.clients?.name?'Заявка · '+request.clients.name:'Заявка'):'';
   const orders=tripOrdersAll.filter(order=>curTripOrders.has(order.id)&&(!tripResultRequest||order.job_id===tripResultRequest));
-  serviceOrders.renderTaskTable(box,orders,tripResultRequest||'',tripEditId,requestLabel,{circles:tripCirclesView?.id===tripEditId?tripCirclesView.circles:null});
+  const tripId=tripEditId,summary=tripCirclesView?.id===tripId?tripCirclesView:null;
+  serviceOrders.renderTaskTable(box,orders,tripResultRequest||'',tripId,requestLabel,{
+    circles:summary?.circles??null,
+    onCircleOpen:(root,inlineTaskId)=>{
+      if(!summary||role!=='admin'||tripEditId!==tripId)return;
+      const editor=mountTripPlan({root,db:sb,tripId,inlineTaskId,initialView:summary.view,
+        circleRouter:tripCircleRouter,
+        onTripChanged:view=>{
+          if(tripEditId!==tripId)return;
+          void paintTripPlanSummary(tripId,getTrip(tripId),document.querySelector('[data-fin-trip-planner]'),view);
+          void tripFact?.load();
+          if($('tpTabEconomy')?.getAttribute('aria-selected')==='true')void tripFinance?.load();
+        }});
+      inlineCircles.add(editor);
+    }
+  });
   const clear=box.querySelector('[data-related-clear-request]');
   if(clear)clear.onclick=()=>{tripResultRequest=null;renderTripLinkedOrders();box.querySelector('[data-related-search]').focus();};
 }
@@ -6141,8 +6178,9 @@ async function acceptTripFin(id){
   if(!canWriteTrip(row||null)){ notify('Принимает менеджер выезда.','err'); return {ok:false}; }
   if(!await settleFactKm(id)) return {ok:false,cancelled:true};
   const outcome=await openTripAcceptance({
-    db:sb,tripId:id,currency:appSettings.currency||'грн',
-    onOpenTask:taskId=>serviceOrders.open(taskId,null),
+    db:sb,tripId:id,tripNumber:row?.number,currency:appSettings.currency||'грн',
+    onOpenTask:taskId=>serviceOrders.openFact(taskId),
+    onReviewStays:()=>openJournalTrip(id,{pane:'settlement'}),
     onAccepted:async()=>{
       showToast('Выезд принят');
       if(role==='admin') await refreshReviewIds(sb);
@@ -6239,7 +6277,13 @@ async function tripAction(id,kind,engineerName){
   // Без машины GPS не попадёт в выезд: трек ляжет в журнал GPS отдельной
   // записью, и привязывать его придётся вручную. Начать можно, но осознанно.
   const noVehicle=kind==='start'&&!await tripVehicleKnown(id,row);
+  const withTasks=kind==='start'&&(tripEditId===id?curTripOrders.size>0:!!row?.trip_service_orders?.length);
+  if(noVehicle&&withTasks){
+    notify('Для запуска выезда с заданиями выберите автомобиль.','warn');
+    return {ok:false,cancelled:true};
+  }
   const question=noVehicle?'У выезда не указана машина. GPS машины не попадёт в выезд: поездка запишется в журнал GPS отдельной записью, и её придётся привязать вручную. Всё равно начать выезд?'
+    :kind==='start'?`Начать выезд${engineerName?' '+engineerName:''} на выбранном автомобиле? План связанных заданий будет зафиксирован.`
     :engineerName?a.q.replace('выезд?', 'выезд '+engineerName+'?'):a.q;
   if(!await confirmDialog(question,noVehicle?{okText:'Начать без машины',danger:true}:{okText:a.ok})) return {ok:false,cancelled:true};
   const reason=delegatedOwnerIntervenes(row)?await askInterventionReason():'';

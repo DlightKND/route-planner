@@ -681,7 +681,7 @@
   align-items: center;
 }
 td.fin-row-actions:has(.fin-work-disclose) { flex-wrap: nowrap; justify-content: flex-end; }
-html#dlight-ui[data-ui-system] [data-fin-surface] .fin-work-disclose { flex: none; width: 44px !important; min-width: 44px; padding: 8px !important; }
+[data-fin-surface] .fin-work-disclose { flex: none; width: 44px; min-width: 44px; padding: 8px; }
 [data-fin-surface] .fin-work-disclose svg { display: block; transition: transform .15s; }
 [data-fin-surface] .fin-work-disclose[aria-expanded="true"] svg { transform: rotate(180deg); }
 
@@ -740,7 +740,7 @@ html#dlight-ui[data-ui-system] [data-fin-surface] .fin-work-disclose { flex: non
   padding: 12px 14px;
   border-radius: 10px;
   border: 1px solid var(--line);
-  background: var(--surface-2, #f8fafc);
+  background: var(--panel-2, var(--panel));
 }
 
 [data-fin-surface] .fin-trip-situation-copy {
@@ -913,7 +913,7 @@ html#dlight-ui[data-ui-system] [data-fin-surface] .fin-work-disclose { flex: non
   flex-direction: column;
   gap: 12px;
   padding: 12px;
-  background: var(--surface-2, #f8fafc);
+  background: var(--panel-2, var(--panel));
   border-radius: 8px;
 }
 
@@ -972,7 +972,7 @@ html#dlight-ui[data-ui-system] [data-fin-surface] .fin-work-disclose { flex: non
   border: 1px solid var(--line);
   border-radius: 8px;
   padding: 8px 12px;
-  background: var(--surface-2, #f8fafc);
+  background: var(--panel-2, var(--panel));
 }
 
 [data-fin-surface] .fin-history-panel summary {
@@ -1178,7 +1178,9 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
 .fin-pf-track .is-fact { background: var(--accent); }
 .fin-pf-track .is-negative { opacity: .68; }
 .fin-pf-stat-wrap { margin: 12px var(--fin-inset); overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
-.fin-pf-stat-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+/* Column minima follow the full, unbroken amount. Extreme values scroll
+   inside the wrapper instead of painting across neighbouring cells. */
+.fin-pf-stat-table { width: 100%; table-layout: auto; border-collapse: collapse; font-size: 13px; line-height: 1.4; font-variant-numeric: tabular-nums; }
 .fin-pf-col-label { width: 40%; }
 .fin-pf-col-delta { width: 16%; }
 .fin-pf-stat-table :is(th, td) { padding: 10px 9px; border-bottom: 1px solid var(--line); text-align: end; overflow-wrap: break-word; }
@@ -1187,7 +1189,7 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
 .fin-pf-stat-table td { white-space: nowrap; }
 .fin-pf-stat-table tbody th { font-weight: 500; }
 .fin-pf-stat-table th small { display: block; color: var(--ink-dim); font-weight: 400; font-size: 11px; }
-.fin-pf-stat-table .fin-pf-stat-fact { font-weight: 600; }
+.fin-pf-stat-table .fin-pf-stat-fact { background: color-mix(in srgb, var(--panel-2, var(--panel)) 70%, transparent); font-weight: 600; }
 .fin-pf-stat-table .fin-pf-stat-delta { color: var(--ink-dim); font-size: 12px; }
 .fin-pf-stat-table .fin-pf-stat-total > * { font-weight: 600; }
 .fin-pf-stat-table .fin-pf-stat-group th { background: var(--panel-2, var(--panel)); padding-block: 5px; font-weight: 600; }
@@ -1226,7 +1228,7 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
 .fin-pf-record-sub { display: block; margin-top: 2px; color: var(--ink-dim); font-size: 12px; font-weight: 400; overflow-wrap: anywhere; }
 .fin-pf-lists { display: grid; gap: 16px; min-width: 0; }
 .fin-pf-lists > .fin-pf-card { min-width: 0; }
-.fin-pf-request-tasks .fin-pf-compact, .fin-pf-request-trips .fin-pf-compact { min-width: 520px; }
+.fin-pf-request-tasks .fin-pf-compact, .fin-pf-request-trips .fin-pf-compact { min-width: 0; }
 .fin-pf-request-tasks .fin-pf-compact :is(th, td):first-child, .fin-pf-request-trips .fin-pf-compact :is(th, td):first-child { width: 34%; }
 @media (min-width: 1180px) { .fin-pf-lists { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .fin-pf-record-title { display: block; font-weight: 500; overflow-wrap: anywhere; }
@@ -1243,7 +1245,7 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
   .fin-pf-overview { grid-template-columns: minmax(0, 1fr); }
   .fin-pf-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; }
   .fin-pf-stat-wrap { margin-inline: 8px; }
-  .fin-pf-stat-table { font-size: 12px; }
+  .fin-pf-stat-table { min-width: 278px; font-size: 12px; }
   .fin-pf-col-label { width: 34%; }
   .fin-pf-stat-table th { overflow-wrap: normal; word-break: keep-all; hyphens: none; }
   .fin-pf-col-delta { width: 19%; }
@@ -1263,13 +1265,13 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
 [data-fin-surface] .fin-terms .fin-card-badges { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
 
 /* Переключатель «Смета / Приёмка факта»: рамка только у выбранного пункта (макет v17). */
-html#dlight-ui[data-ui-system] [data-fin-surface] :is(.fin-segmented, .fin-pf-switch) > button { flex: 0 0 auto; border-color: transparent !important; box-shadow: none; background: transparent !important; }
-@media (max-width: 760px) { html#dlight-ui[data-ui-system] [data-fin-surface] :is(.fin-segmented, .fin-pf-switch) { display: flex !important; width: 100%; } html#dlight-ui[data-ui-system] [data-fin-surface] :is(.fin-segmented, .fin-pf-switch) > button { flex: 1 1 0; } }
-html#dlight-ui[data-ui-system] [data-fin-surface] :is(.fin-segmented, .fin-pf-switch) > button[aria-pressed="true"] {
-  border-color: var(--ink-dim) !important;
-  background: var(--raised, var(--panel)) !important;
-  color: var(--ink) !important;
-  font-weight: 600 !important;
+[data-fin-surface] :is(.fin-segmented, .fin-pf-switch) > button { flex: 0 0 auto; border-color: transparent; box-shadow: none; background: transparent; }
+@media (max-width: 760px) { [data-fin-surface] :is(.fin-segmented, .fin-pf-switch) { display: flex; width: 100%; } [data-fin-surface] :is(.fin-segmented, .fin-pf-switch) > button { flex: 1 1 0; } }
+[data-fin-surface] :is(.fin-segmented, .fin-pf-switch) > button[aria-pressed="true"] {
+  border-color: var(--ink-dim);
+  background: var(--raised, var(--panel));
+  color: var(--ink);
+  font-weight: 600;
 }
 
 /* «Итоги по заданиям» в обзоре заявки. */
@@ -1287,3 +1289,69 @@ html#dlight-ui[data-ui-system] [data-fin-surface] :is(.fin-segmented, .fin-pf-sw
 @media (max-width: 760px) { [data-fin-surface] .fin-works-footer .fin-btn { width: 100%; } }
 .fin-pf-positive { color: var(--green, var(--ink)); }
 #jobRequestTotals, #tripPlanSummary { margin-bottom: 16px; }
+
+/* v17. Keep the work name visible while comparing amounts across columns. */
+:is(.fin-pf-labor, .fin-pf-allocation) > .fin-pf-compact-scroll > .fin-pf-compact > :is(thead,tbody) > tr > th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--panel);
+  box-shadow: 1px 0 var(--line);
+}
+.fin-pf-labor .fin-pf-expanded > td { padding: 0; text-align: start; }
+.fin-pf-work-details { padding: 12px; background: var(--panel-2, var(--panel)); }
+.fin-pf-work-details p { margin: 4px 0; }
+.fin-pf-work-details .fin-pf-compact-scroll { margin: 8px 0 0; }
+.fin-pf-work-details .fin-pf-compact { min-width: 0; }
+.fin-work-toolbar { margin: 0 0 12px; justify-content: space-between; }
+.fin-fact-entry { min-width: 0; }
+.fin-fact-entry > summary { min-height: 44px; align-items: center; cursor: pointer; list-style: none; }
+.fin-fact-entry > summary::-webkit-details-marker { display: none; }
+.fin-fact-entry > summary b { overflow-wrap: anywhere; }
+.fin-fact-prompt { margin-inline-start: auto; color: var(--ink); font-weight: 600; }
+.fin-fact-prompt::after { content: ' ⌄'; }
+.fin-fact-entry[open] .fin-fact-prompt::after { content: ' ⌃'; }
+.fin-fact-fields { display: grid; gap: 12px; margin-top: 8px; }
+.fin-fact-revenue small { color: var(--ink-dim); }
+.fin-fact-revenue input { max-width: 230px; }
+@media (max-width: 760px) {
+  .fin-pf-lists .fin-pf-compact-scroll { margin-inline: 6px; }
+  .fin-pf-lists .fin-pf-compact { width: 100%; min-width: 0; font-size: 12px; }
+  .fin-pf-lists .fin-pf-compact :is(th,td) { padding: 8px 4px; overflow-wrap: anywhere; white-space: normal; }
+  .fin-pf-lists .fin-pf-compact :is(.fin-pf-pair, .fin-pf-pair > *, .fin-pf-tag) {
+    min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+  }
+  .fin-pf-lists .fin-pf-compact th:nth-child(2) { hyphens: auto; }
+  :is(.fin-pf-labor, .fin-pf-allocation) .fin-pf-compact > :is(thead,tbody) > tr > th:first-child { width: 23%; }
+  .fin-fact-hours input { width: 100%; max-width: none; }
+  .fin-pf-lists .fin-pf-compact thead th { vertical-align: bottom; }
+  .fin-pf-lists .fin-pf-compact th:nth-child(2) { overflow-wrap: anywhere; }
+}
+
+/* v17. Keep the comparison readable inside the application's default table. */
+[data-fin-surface] .fin-pf-stat-table :is(th,td) {
+  padding: 7px 9px; font-size: 13px; line-height: 1.4; font-variant-numeric: tabular-nums;
+}
+[data-fin-surface] .fin-pf-stat-table .fin-pf-stat-delta { font-size: 12px; }
+[data-fin-surface] .fin-pf-stat-table .fin-pf-stat-total > * { font-weight: 600; }
+.fin-shared-materials summary { cursor: pointer; padding-block: 10px; }
+.fin-fact-change { margin-block: 12px; }
+.fin-fact-change small { color: var(--ink-dim); }
+[data-fin-inline-circle] { min-width: 0; margin-bottom: 12px; }
+[data-fin-inline-circle]:empty { display: none; }
+[data-fin-inline-circle] .fin-circle-detail { margin: 0; text-align: start; }
+@media (max-width: 760px) {
+  [data-fin-surface] .fin-pf-stat-table :is(th,td) {
+    padding-inline: 5px; font-size: 12px;
+  }
+  [data-fin-surface] .fin-pf-stat-table .fin-pf-stat-delta { font-size: 11px; }
+  [data-fin-surface] .fin-pf-lists .fin-pf-compact :is(th,td) {
+    padding: 8px 4px; font-size: 12px;
+  }
+  [data-fin-inline-circle] .fin-circle-cancel-row input { flex: 0 1 auto; min-width: 0; }
+  [data-fin-inline-circle] .fin-btn { max-width: 100%; white-space: normal; }
+  [data-fin-inline-circle] .fin-terms-summary { grid-template-columns: repeat(auto-fit,minmax(min(130px,100%),1fr)); }
+  [data-fin-inline-circle] :is(.fin-circle-money-grid,.fin-grid-cr) { grid-template-columns: minmax(0,1fr); }
+  [data-fin-inline-circle] :is(.fin-field,.fin-work-subpanel,.fin-circle-detail) { min-width: 0; }
+  [data-fin-inline-circle] :is(.fin-circle-detail,.fin-work-subpanel) { padding: 10px; }
+}

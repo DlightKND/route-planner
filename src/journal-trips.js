@@ -286,7 +286,7 @@ export function createJournalTrips(ctx){
     onRebuild:editable?rebuild:null,
     fin:ctx.role()==='admin'?{
      db:ctx.db(),
-     onAccept:async()=>{await ctx.acceptTrip?.(id);if(current())await remount('Выезд принят.');},
+     onAccept:async()=>{const result=await ctx.acceptTrip?.(id);if(result?.ok&&current())await remount('Выезд принят.');},
      onDecided:async nextStayId=>{selected=nextStayId;changed?.(id,{__review:reviewFor(data.stays,track,{gaps:entry.review?.gaps,missingTrack:entry.review?.missingTrack})});if(current())await remount('Решение по стоянке сохранено.');}
     }:null,
     onOpenDissection:({pane:targetPane='stops',stopId:targetStop=null,reason='Настройка деталей для сверки'})=>{

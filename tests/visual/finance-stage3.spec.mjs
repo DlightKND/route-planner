@@ -25,10 +25,31 @@ async function assertClean(page, errors) {
 test('work catalog displays чел·ч / регламент / норма and saves via fin_catalog_save', async ({ page }, info) => {
   const errors = await boot(page, info, 'catalog/works');
   const list = page.locator('#catList');
-  await expect(list).toContainText('Чел·ч');
-  await expect(list).toContainText('Регламент');
-  await expect(list).toContainText('Норма, н/ч');
+  await expect(list).toContainText('Объём, чел·ч');
+  await expect(list).toContainText('По регламенту, чел.');
+  await expect(list).toContainText('Длительность, н/ч');
   await expect(list).toContainText('Диагностика гидросистемы');
+
+  const narrow = page.viewportSize().width <= 900;
+  const tools = list.locator('[data-catalog-columns]');
+  if (narrow) {
+    await expect(list.locator('thead')).toBeHidden();
+    await tools.click();
+    await expect(tools).toHaveAttribute('aria-expanded', 'true');
+  } else {
+    await expect(tools).toBeHidden();
+  }
+  const sort = list.locator('[data-column="norm_hours"]');
+  await sort.click();
+  await page.locator('.catalog-column-popup [data-sort="asc"]').click();
+  await expect(list.locator('th[aria-sort="ascending"] [data-column="norm_hours"]')).toBeVisible();
+  if (narrow) await tools.click();
+  await list.locator('[data-catalog-reset]:visible').first().click();
+  const actions=list.locator('.catalog-record .catalog-row-actions').first();
+  await actions.locator('summary').click();
+  await expect(actions.locator('[data-cwedit]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(actions.locator('[data-cwedit]')).toBeHidden();
 
   await page.locator('#catAdd').click();
   await expect(page.locator('#catOverlay.on')).toBeVisible();
