@@ -33,20 +33,26 @@ export function canCloseFact(view, dirty) {
 // Черновик факта источника: часы по людям в каждой работе, материалы, «Завершена».
 export function buildFactDraft(view, source) {
   const facts = new Map((source?.facts || []).map(f => [String(f.work_id), f]));
-  const usage = new Map((source?.materials || []).map(m => [String(m.material_id), m]));
+  const works = sourceWorks(view, source);
+  const ids = new Set(works.map(w => String(w.id)));
+  // Keep separate amounts for each destination. Older drafts only have a material ID.
+  const materials = works.flatMap(work => (work.materials || []).flatMap(m => {
+    const assigned = (source?.materials || []).filter(u => String(u.material_id) === String(m.id)
+      && ids.has(String(u.work_id ?? work.id)));
+    return assigned.length
+      ? assigned.map(u => ({ material_id: m.id, work_id: u.work_id ?? work.id, qty: Number(u.qty) }))
+      : [{ material_id: m.id, work_id: work.id, qty: 0 }];
+  }));
   return {
     zeroReason: source?.kind === 'depot' ? (view.zero_reason || '') : '',
-    works: sourceWorks(view, source).map(work => ({
+    changeReason: '',
+    works: works.map(work => ({
       work_id: work.id,
       done: work.status === 'done',
       hours: { ...(facts.get(String(work.id))?.hours || {}) },
       revenue_override: facts.get(String(work.id))?.revenue_override ?? null
     })),
-    materials: sourceWorks(view, source).flatMap(work => (work.materials || []).map(m => ({
-      material_id: m.id,
-      work_id: work.id,
-      qty: usage.has(String(m.id)) ? Number(usage.get(String(m.id)).qty) : 0
-    })))
+    materials
   };
 }
 
@@ -118,9 +124,27 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
     }).join('')}</ul>`;
   }
 
+  function materialFields(work, all, editable) {
+    const own = [], extra = [];
+    let shared = false;
+    for (const origin of all) for (const m of origin.materials || []) {
+      const usage = draft.materials.find(u => String(u.material_id) === String(m.id) && String(u.work_id) === String(work.id));
+      const same = origin.id === work.id;
+      if (!same && !usage?.qty && !editable) continue;
+      if (!same && usage?.qty) shared = true;
+      const hint = same ? `план ${finEsc(m.qty_plan)} ${finEsc(m.unit)}` : `из «${finEsc(origin.title)}» · ${finEsc(m.unit)}`;
+      (same ? own : extra).push(`<label class="fin-field"><span>${finEsc(m.title)} · ${hint}</span>
+        <input type="number" min="0" step="0.001" inputmode="decimal" ${editable ? '' : 'disabled'} value="${usage?.qty ? finEsc(usage.qty) : ''}" placeholder="0"
+          data-fact-material="${finEsc(m.id)}" data-fact-material-work="${finEsc(work.id)}" aria-label="${finEsc(work.title)} · ${finEsc(m.title)} · факт, ${finEsc(m.unit)}"></label>`);
+    }
+    return (own.length ? `<div class="fin-fact-materials">${own.join('')}</div>` : '') +
+      (extra.length ? `<details class="fin-shared-materials" ${shared ? 'open' : ''}><summary>Материалы других работ</summary><div class="fin-fact-materials">${extra.join('')}</div></details>` : '');
+  }
+
   function renderWorks(source, editable) {
     const people = source.people || [];
-    return `<ol class="fin-fact-works">${sourceWorks(view, source).map((work, index) => {
+    const works = sourceWorks(view, source);
+    return `<ol class="fin-fact-works">${works.map((work, index) => {
       const row = draft.works[index];
       const sum = r3(Object.values(row.hours).reduce((a, h) => a + (Number(h) || 0), 0));
       return `<li data-fact-work="${finEsc(work.id)}">
@@ -128,23 +152,18 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
         <summary class="fin-fact-work-head">
           <b>${finEsc(work.title)}</b>
           <span class="fin-cell-sub">норма ${finEsc(finHours(work.norm_hours))}${work.warranty ? ' · гарантия' : ''} · факт <span data-fact-hours-sum>${finEsc(finHours(sum))}</span></span>
-          <span class="fin-cell-sub">${finEsc(people.filter(p => !work.crew?.length || work.crew.includes(p.profile_id)).map(p => p.full_name).join(', '))}</span>
+          <span class="fin-cell-sub">${finEsc(people.filter(p => !work.crew || work.crew.includes(p.profile_id)).map(p => p.full_name).join(', '))}</span>
           <span class="fin-tag" data-fact-state>${row.done ? 'Завершена' : 'В работе'}</span>
           <span class="fin-fact-prompt">${editable ? 'Внести факт' : 'Детали'}</span>
         </summary>
         <div class="fin-fact-fields">
         <div class="fin-fact-hours">${people.map(p => `<label class="fin-field">
-            <span>${finEsc(p.full_name)}</span>
+            <span>${finEsc(p.full_name)}${work.crew && !work.crew.includes(p.profile_id) ? ' · вне состава работы' : ''}</span>
             <input type="number" min="0" step="0.001" inputmode="decimal" ${editable ? '' : 'disabled'}
               value="${row.hours[p.profile_id] ? finEsc(row.hours[p.profile_id]) : ''}" placeholder="0"
               data-fact-hours="${finEsc(work.id)}" data-person="${finEsc(p.profile_id)}" aria-label="${finEsc(work.title)}: часы ${finEsc(p.full_name)}">
           </label>`).join('')}</div>
-        ${(work.materials || []).length ? `<div class="fin-fact-materials">${work.materials.map(m => {
-          const usage = draft.materials.find(u => String(u.material_id) === String(m.id));
-          return `<label class="fin-field"><span>${finEsc(m.title)} · план ${finEsc(m.qty_plan)} ${finEsc(m.unit)}</span>
-            <input type="number" min="0" step="0.001" inputmode="decimal" ${editable ? '' : 'disabled'} value="${usage?.qty ? finEsc(usage.qty) : ''}" placeholder="0"
-              data-fact-material="${finEsc(m.id)}" aria-label="${finEsc(m.title)}: факт, ${finEsc(m.unit)}"></label>`;
-        }).join('')}</div>` : ''}
+        ${materialFields(work, works, editable)}
         ${view.hide_money ? '' : `<label class="fin-field fin-fact-revenue">
           <span>Фактический приход за работу, ${finEsc(currency)}</span>
           <input type="number" min="0" step="0.01" inputmode="decimal" data-fact-revenue="${finEsc(work.id)}"
@@ -216,6 +235,9 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
           ${source.kind === 'depot' && !view.hide_money ? `<label class="fin-field"><span>Причина нулевого факта в депо</span>
             <input type="text" maxlength="500" data-fact-zero-reason value="${finEsc(draft.zeroReason)}"
               placeholder="Обязательно, если часов нет" ${editable ? '' : 'disabled'}></label>` : ''}
+          ${editable && draft.works.length ? `<label class="fin-field fin-fact-change"><span>Причина изменения</span>
+            <input type="text" maxlength="500" data-fact-change-reason value="${finEsc(draft.changeReason)}">
+            <small>Обязательна при изменении прихода или назначении часов вне состава работы.</small></label>` : ''}
           <p class="fin-alert fin-alert-error" role="alert" data-fact-error ${errorText ? '' : 'hidden'}>${finEsc(errorText)}</p>
           ${notice ? `<p class="fin-cell-sub" role="status">${finEsc(notice)}</p>` : ''}
           ${editable ? `<div class="fin-btn-row"><button type="button" class="fin-btn fin-btn-secondary" data-fact-save ${busy || !dirty ? 'disabled' : ''}>${busy ? 'Сохраняем…' : 'Сохранить факт'}</button></div>` : ''}
@@ -266,7 +288,12 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
     });
     root.querySelectorAll('[data-fact-material]').forEach(input => {
       input.oninput = () => {
-        const usage = draft.materials.find(u => String(u.material_id) === input.dataset.factMaterial);
+        const { factMaterial: material_id, factMaterialWork: work_id } = input.dataset;
+        let usage = draft.materials.find(u => String(u.material_id) === material_id && String(u.work_id) === work_id);
+        if (!usage) {
+          usage = { material_id, work_id, qty: 0 };
+          draft.materials.push(usage);
+        }
         const value = num(input.value);
         if (usage) usage.qty = Number.isFinite(value) && value > 0 ? r3(value) : 0;
         dirty = true; notice = ''; refreshPool();
@@ -280,6 +307,8 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
       };
     });
     const zero = root.querySelector('[data-fact-zero-reason]');
+    const reason = root.querySelector('[data-fact-change-reason]');
+    if (reason) reason.oninput = () => { draft.changeReason = reason.value; dirty = true; notice = ''; refreshPool(); };
     if (zero) zero.oninput = () => { draft.zeroReason = zero.value; dirty = true; notice = ''; refreshPool(); };
     root.querySelectorAll('[data-fact-done]').forEach(box => {
       box.onchange = () => {
@@ -300,8 +329,7 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
       if (busy || !source || !dirty) return;
       const invalid = root.querySelector('input:invalid');
       if (invalid) {
-        const entry = invalid.closest('details');
-        if (entry) entry.open = true;
+        for (let entry = invalid.closest('details'); entry; entry = entry.parentElement?.closest('details')) entry.open = true;
         invalid.reportValidity();
         return;
       }
@@ -317,7 +345,7 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
           p_trip_id: source.trip_id || null,
           p_revision: view.fact_revision,
           p_zero_reason: source.kind === 'depot' ? draft.zeroReason.trim() || null : null,
-          p_works: draft.works.map(w => ({ work_id: w.work_id, done: w.done, hours: w.hours, revenue_override: w.revenue_override })),
+          p_works: draft.works.map(w => ({ work_id: w.work_id, done: w.done, hours: w.hours, revenue_override: w.revenue_override, reason: draft.changeReason.trim() || null })),
           p_materials: draft.materials.filter(m => m.qty > 0).map(m => ({ material_id: m.material_id, work_id: m.work_id, qty: m.qty }))
         });
         if (error) throw error;

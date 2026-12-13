@@ -78,6 +78,7 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  const writes=await page.evaluate(()=>window.__visualQA?.stage6||[]);
  const accept=writes.find(w=>w.name==='fin_trip_accept');
  expect(accept?.args?.p_zero_tasks_confirmed?.length).toBe(1);
+ expect(accept.args.p_review_version).toBe('preview-v1');
  expect(writes.filter(w=>w.name==='fin_stay_decide').length).toBeGreaterThan(0);
  const operations=await page.evaluate(()=>window.__visualQA.stage6);
  expect(operations.filter(w=>w.name==='fin_trip_accept')).toHaveLength(1);
@@ -200,6 +201,14 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  await totals.locator('[data-fin-detail=request-breakdown] summary').click();
  await expect(totals.locator('[data-fin-detail=request-breakdown]')).toContainText('Материалы');
  await auditApplicationDesign(page);
+ // Cell boxes may be separate even when overflowing digits touch. Measure glyphs.
+ const gaps=await totals.locator('.fin-pf-stat-table tbody tr:visible').evaluateAll(rows=>rows.flatMap(row=>{
+  const cells=[...row.querySelectorAll(':scope > td')];
+  const textRect=cell=>{const range=document.createRange();range.selectNodeContents(cell);return range.getBoundingClientRect();};
+  return cells.slice(1).map((cell,i)=>textRect(cell).left-textRect(cells[i]).right);
+ }));
+ expect(gaps.length).toBeGreaterThan(2);
+ expect(Math.min(...gaps)).toBeGreaterThanOrEqual(8);
  await totals.screenshot({path:info.outputPath('stage7-request-totals.png')});
  await totals.locator('.fin-pf-lists').scrollIntoViewIfNeeded();
  for(const list of await totals.locator('.fin-pf-lists .fin-pf-compact-scroll').all()){

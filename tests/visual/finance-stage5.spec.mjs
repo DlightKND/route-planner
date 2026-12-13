@@ -142,3 +142,25 @@ test('engineer views Trip #58 circles and Task #202 travel circles read-only wit
 
   await assertClean(page, errors);
 });
+
+test('v17: edit a billed circle from its task row and reopen the saved value', async ({page},info)=>{
+  const errors=await boot(page,info,'trip/'+fixtureIDs.trip58);
+  await page.locator('#tpTabPlan').click();
+  const table=page.locator('#tpLinkedOrders');
+  await expect(table.getByRole('table',{name:'Задания и круги'})).toBeVisible();
+  const toggle=table.locator('[data-related-toggle="задание №202"]');
+  await toggle.click();
+  const editor=table.locator('[data-fin-circle-detail="circle-58-202"]');
+  await expect(editor).toContainText('Работы в круге');
+  const km=editor.locator('input[name="route_km"]');
+  await expect(km).toBeEnabled();
+  await km.fill('96.25');
+  await editor.locator('[data-fin-action="circle-save"]').click();
+  await expect(toggle.locator('xpath=ancestor::tr[1]')).toContainText('96,3 км');
+  await toggle.click();
+  await toggle.click();
+  await expect(km).toHaveValue('96.25');
+  await expect(editor.locator('[data-fin-circle-terms]')).toContainText('Платёжные условия');
+  await editor.screenshot({path:info.outputPath('stage5-circle-inline.png')});
+  await assertClean(page,errors);
+});

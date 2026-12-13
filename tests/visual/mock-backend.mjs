@@ -2919,7 +2919,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
           const rows=stays.map(x=>{const d=decisions.get(x.id);const gm=gpsMinutes(x);return {id:x.id,stay_from:x.stay_from,stay_to:x.stay_to,lat:x.lat,lng:x.lng,status:x.status,job_id:x.job_id,crew_ids:x.crew_ids||[],manual:!!x.manual_origin,gps_minutes:gm,minutes:x.status==='approved'?Number(x.minutes_mgr):gm??Number(x.minutes_raw||Math.round((Date.parse(x.stay_to)-Date.parse(x.stay_from))/60000)),recovery_parts:parts(x),decision:d?.decision||null,recovery:d?.recovery||null,presence_hours:d?.presence_hours??r3(Number(x.minutes_mgr||0)/60),split:split(x),open:!(x.status==='rejected'||(x.status==='approved'&&split(x).state==='ok'))};});
           const decided=rows.filter(r=>!r.open).length,settled=stage6.settlements.has(args.p_trip_id);
           const d=draft(args.p_trip_id,null);
-          return {data:{trip:{id:trip.id,number:trip.number,status:trip.status,started_at:trip.started_at,finished_at:trip.finished_at,fact_km:trip.fact_km,workbench_revision:trip.workbench_revision},settled,editable:!settled&&['in_progress','finished','done'].includes(trip.status)&&role==='admin',can_accept:!settled&&['finished','done'].includes(trip.status),counts:{total:rows.length,decided,open:rows.length-decided},tasks,tasks_without_hours:tasks.filter(t=>!t.hours),stays:rows,money:{plan_income:d.plan_income,fact_cost:d.fact_cost,cost_exceeds_income:d.cost_exceeds_income,issues:d.issues}},error:null};
+          return {data:{review_version:'gps-v1',trip:{id:trip.id,number:trip.number,status:trip.status,started_at:trip.started_at,finished_at:trip.finished_at,fact_km:trip.fact_km,workbench_revision:trip.workbench_revision},settled,editable:!settled&&['in_progress','finished','done'].includes(trip.status)&&role==='admin',can_accept:!settled&&['finished','done'].includes(trip.status),counts:{total:rows.length,decided,open:rows.length-decided},tasks,tasks_without_hours:tasks.filter(t=>!t.hours),stays:rows,money:{plan_income:d.plan_income,fact_cost:d.fact_cost,cost_exceeds_income:d.cost_exceeds_income,issues:d.issues}},error:null};
         }
         if(name==='fin_stay_decide'){
           if(role!=='admin')return finError('forbidden','Сверяет только менеджер выезда.','stay_id','42501');
@@ -2941,7 +2941,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
           if(trip)trip.workbench_revision=(trip.workbench_revision||0)+1;
           return {data:{stay_id:stay.id,decision:args.p_decision,presence_hours:hours,minutes,trip_revision:trip?.workbench_revision,rows:rowsOut},error:null};
         }
-        if(name==='fin_trip_accept_preview')return {data:{...draft(args.p_trip_id,args.p_fact_nights),accepted:stage6.settlements.has(args.p_trip_id)},error:null};
+        if(name==='fin_trip_accept_preview')return {data:{...draft(args.p_trip_id,args.p_fact_nights),review_version:'preview-v1',accepted:stage6.settlements.has(args.p_trip_id)},error:null};
         if(name==='fin_stay_tasks_set'){
           const stay=(tables.trip_stays||[]).find(x=>x.id===args.p_stay_id);const hours=r3(Number(stay?.minutes_mgr||0)/60);
           const sum=r3((args.p_task_hours||[]).reduce((a,r)=>a+Number(r.hours),0));

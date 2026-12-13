@@ -108,7 +108,7 @@ export function choiceError(row, choice, tasks = []) {
     if (!entries.length) return 'Распределите часы по заданиям.';
     const sum = round3(entries.reduce((s, [, h]) => s + Number(h), 0));
     const need = round3((minutes || 0) / 60);
-    if (Math.abs(sum - need) > 0.001) return `Распределено ${hoursText(sum)} из ${hoursText(need)}.`;
+    if (Math.abs(sum - need) > 0.0005) return `Распределено ${hoursText(sum)} из ${hoursText(need)}.`;
     return null;
   }
   if (!choice.task) return tasks.length ? 'Выберите задание.' : 'В выезде нет заданий — сначала добавьте задание в план выезда.';

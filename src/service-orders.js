@@ -87,7 +87,7 @@ export function createServiceOrders(ctx){
       crew.length?`<span class="related-crew">${crew.map(person=>`<span>${esc(person)}</span>`).join('')}</span>`:esc('Команда не назначена'),...(trip&&circles?circleCells(circles.find(c=>c.task_id===task.id&&c.state!=='cancelled')):[`<span class="order-child-period">${esc(planningPeriod(task.date_from,task.date_to))}</span>${task.jobs?.due_date?`<small>SLA ${esc(planningDate(task.jobs.due_date))}</small>`:''}`]),
       `<span class="related-status">${esc(ORDER_STATUS[task.status]||task.status)}</span>${historicalClosedDraft(task)?`<small aria-label="${esc(historicalClosedNote)}">${esc(historicalClosedNote)}</small>`:''}`],
      actions:relatedTaskAction(task,trip),
-     detail:`<div data-related-work-details="${esc(task.id)}">${relatedWorkPreview(summary,{catalog:workCatalog,tripScoped:!!trip,open:taskButton(task,origin,'Открыть работы','data-related-order-works')})}</div>`};
+     detail:`${trip&&circles?.some(c=>c.task_id===task.id&&c.state!=='cancelled')?`<div data-fin-inline-circle="${esc(task.id)}" data-fin-surface></div>`:''}<div data-related-work-details="${esc(task.id)}">${relatedWorkPreview(summary,{catalog:workCatalog,tripScoped:!!trip,open:taskButton(task,origin,'Открыть работы','data-related-order-works')})}</div>`};
    })});
  }
  // Действие строки задания по стадии (макет v17, finRelatedAction): в выезде — «Открыть задание»;
@@ -135,6 +135,8 @@ export function createServiceOrders(ctx){
    if(!task||detail.dataset.loaded)return;
    detail.innerHTML=relatedWorkPreview(task.fin_summary||{works:[],materials:[]},{catalog:workCatalog,open:taskButton(task,origin,'Открыть работы','data-related-order-works'),tripScoped:!!trip});
    detail.dataset.loaded='yes';bindWorks(detail);
+   const circleHost=detail.parentElement.querySelector('[data-fin-inline-circle]');
+   if(circleHost)options.onCircleOpen?.(circleHost,task.id);
    root.querySelector('.related-records')?._wireNestedDetails?.(detail);
   };
   root.addEventListener('click',event=>{

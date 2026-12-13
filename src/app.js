@@ -5135,13 +5135,19 @@ async function applyTripSituation(t){
   }});
 }
 // «План выезда» в обзоре выезда: итоги плана кругов и «Перепланировать» (ведёт к плану кругов).
-let tripCirclesView=null;
-async function paintTripPlanSummary(id,t,planner){
-  $('tripPlanSummary')?.remove();
+let tripCirclesView=null,tripSummaryRequest=0;
+const inlineCircles=new Set();
+function clearInlineCircles(){
+  for(const editor of inlineCircles)editor.destroy();
+  inlineCircles.clear();
+}
+async function paintTripPlanSummary(id,t,planner,current=null){
+  const request=++tripSummaryRequest;
   if(role!=='admin'||!id)return;
-  const {data,error}=await sb.rpc('fin_trip_view',{p_trip_id:id});
-  if(error||tripEditId!==id)return;
-  tripCirclesView={id,circles:Array.isArray(data?.circles)?data.circles:[]};renderTripLinkedOrders();
+  const {data,error}=current?{data:current}:await sb.rpc('fin_trip_view',{p_trip_id:id});
+  if(error||!data||tripEditId!==id||request!==tripSummaryRequest)return;
+  $('tripPlanSummary')?.remove();
+  tripCirclesView={id,view:data,circles:Array.isArray(data.circles)?data.circles:[]};renderTripLinkedOrders();
   const host=document.createElement('div');host.id='tripPlanSummary';host.className='fin-pf';host.setAttribute('data-fin-surface','');
   const canReplan=!!data?.can_replan;
   host.innerHTML=tripPlanSummaryHTML(data,{canReplan,currency:appSettings.currency||'грн'});
@@ -5501,6 +5507,10 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
   $('tpTabOverview').hidden=!id;
   if($('tpTabEconomy'))$('tpTabEconomy').hidden=!id;
   tripFinance?.destroy?.();
+  clearInlineCircles();
+  tripCirclesView=null;
+  tripSummaryRequest++;
+  $('tripPlanSummary')?.remove();
   tripFact?.destroy?.();tripFact=null;
   const tpEconPane=$('tpEconomyPane');
   tpEconPane?.querySelectorAll('[data-fin-trip-plan-fact],[data-fin-trip-planner],[data-fin-trip-plan],[data-fin-surface]').forEach(el=>el.remove());
@@ -5548,6 +5558,8 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
           if(v.vehicle_label!==undefined)cached.vehicle_label=v.vehicle_label;
           tripHead();
         }
+        if(tripEditId!==id)return;
+        void paintTripPlanSummary(id,t,tpPlanner,v);
         void renderTrips();
         void tripFact?.load();
       }
@@ -5642,12 +5654,28 @@ function tripPeriod(df,dt){
 function jobKey(j){ const eq=j.equipment; const lat=(eq&&eq.lat!=null)?eq.lat:(j.clients?j.clients.lat:null); const lng=(eq&&eq.lng!=null)?eq.lng:(j.clients?j.clients.lng:null); if(lat==null) return null; return (+lat).toFixed(5)+','+(+lng).toFixed(5); }
 let tripMainJobId=null;   // основная заявка выезда (для маржинального километража)
 function renderTripLinkedOrders(){
+  clearInlineCircles();
   const box=$('tpLinkedOrders');box.hidden=!tripEditId;
   if(!tripEditId)return;
   const request=tripJobsAll.find(job=>job.id===tripResultRequest);
   const requestLabel=tripResultRequest?(request?.clients?.name?'Заявка · '+request.clients.name:'Заявка'):'';
   const orders=tripOrdersAll.filter(order=>curTripOrders.has(order.id)&&(!tripResultRequest||order.job_id===tripResultRequest));
-  serviceOrders.renderTaskTable(box,orders,tripResultRequest||'',tripEditId,requestLabel,{circles:tripCirclesView?.id===tripEditId?tripCirclesView.circles:null});
+  const tripId=tripEditId,summary=tripCirclesView?.id===tripId?tripCirclesView:null;
+  serviceOrders.renderTaskTable(box,orders,tripResultRequest||'',tripId,requestLabel,{
+    circles:summary?.circles??null,
+    onCircleOpen:(root,inlineTaskId)=>{
+      if(!summary||role!=='admin'||tripEditId!==tripId)return;
+      const editor=mountTripPlan({root,db:sb,tripId,inlineTaskId,initialView:summary.view,
+        circleRouter:tripCircleRouter,
+        onTripChanged:view=>{
+          if(tripEditId!==tripId)return;
+          void paintTripPlanSummary(tripId,getTrip(tripId),document.querySelector('[data-fin-trip-planner]'),view);
+          void tripFact?.load();
+          if($('tpTabEconomy')?.getAttribute('aria-selected')==='true')void tripFinance?.load();
+        }});
+      inlineCircles.add(editor);
+    }
+  });
   const clear=box.querySelector('[data-related-clear-request]');
   if(clear)clear.onclick=()=>{tripResultRequest=null;renderTripLinkedOrders();box.querySelector('[data-related-search]').focus();};
 }
@@ -6249,7 +6277,13 @@ async function tripAction(id,kind,engineerName){
   // Без машины GPS не попадёт в выезд: трек ляжет в журнал GPS отдельной
   // записью, и привязывать его придётся вручную. Начать можно, но осознанно.
   const noVehicle=kind==='start'&&!await tripVehicleKnown(id,row);
+  const withTasks=kind==='start'&&(tripEditId===id?curTripOrders.size>0:!!row?.trip_service_orders?.length);
+  if(noVehicle&&withTasks){
+    notify('Для запуска выезда с заданиями выберите автомобиль.','warn');
+    return {ok:false,cancelled:true};
+  }
   const question=noVehicle?'У выезда не указана машина. GPS машины не попадёт в выезд: поездка запишется в журнал GPS отдельной записью, и её придётся привязать вручную. Всё равно начать выезд?'
+    :kind==='start'?`Начать выезд${engineerName?' '+engineerName:''} на выбранном автомобиле? План связанных заданий будет зафиксирован.`
     :engineerName?a.q.replace('выезд?', 'выезд '+engineerName+'?'):a.q;
   if(!await confirmDialog(question,noVehicle?{okText:'Начать без машины',danger:true}:{okText:a.ok})) return {ok:false,cancelled:true};
   const reason=delegatedOwnerIntervenes(row)?await askInterventionReason():'';

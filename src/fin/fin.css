@@ -1178,7 +1178,9 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
 .fin-pf-track .is-fact { background: var(--accent); }
 .fin-pf-track .is-negative { opacity: .68; }
 .fin-pf-stat-wrap { margin: 12px var(--fin-inset); overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
-.fin-pf-stat-table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+/* Column minima follow the full, unbroken amount. Extreme values scroll
+   inside the wrapper instead of painting across neighbouring cells. */
+.fin-pf-stat-table { width: 100%; table-layout: auto; border-collapse: collapse; font-size: 13px; line-height: 1.4; font-variant-numeric: tabular-nums; }
 .fin-pf-col-label { width: 40%; }
 .fin-pf-col-delta { width: 16%; }
 .fin-pf-stat-table :is(th, td) { padding: 10px 9px; border-bottom: 1px solid var(--line); text-align: end; overflow-wrap: break-word; }
@@ -1187,7 +1189,7 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
 .fin-pf-stat-table td { white-space: nowrap; }
 .fin-pf-stat-table tbody th { font-weight: 500; }
 .fin-pf-stat-table th small { display: block; color: var(--ink-dim); font-weight: 400; font-size: 11px; }
-.fin-pf-stat-table .fin-pf-stat-fact { font-weight: 600; }
+.fin-pf-stat-table .fin-pf-stat-fact { background: color-mix(in srgb, var(--panel-2, var(--panel)) 70%, transparent); font-weight: 600; }
 .fin-pf-stat-table .fin-pf-stat-delta { color: var(--ink-dim); font-size: 12px; }
 .fin-pf-stat-table .fin-pf-stat-total > * { font-weight: 600; }
 .fin-pf-stat-table .fin-pf-stat-group th { background: var(--panel-2, var(--panel)); padding-block: 5px; font-weight: 600; }
@@ -1243,7 +1245,7 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
   .fin-pf-overview { grid-template-columns: minmax(0, 1fr); }
   .fin-pf-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; }
   .fin-pf-stat-wrap { margin-inline: 8px; }
-  .fin-pf-stat-table { font-size: 12px; }
+  .fin-pf-stat-table { min-width: 278px; font-size: 12px; }
   .fin-pf-col-label { width: 34%; }
   .fin-pf-stat-table th { overflow-wrap: normal; word-break: keep-all; hyphens: none; }
   .fin-pf-col-delta { width: 19%; }
@@ -1324,4 +1326,29 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
   .fin-fact-hours input { width: 100%; max-width: none; }
   .fin-pf-lists .fin-pf-compact thead th { vertical-align: bottom; }
   .fin-pf-lists .fin-pf-compact th:nth-child(2) { overflow-wrap: anywhere; }
+}
+
+/* v17. Keep the comparison readable inside the application's default table. */
+html#dlight-ui[data-ui-system] .view .fin-pf table.fin-pf-stat-table :is(th,td) {
+  padding: 7px 9px; font-size: 13px; line-height: 1.4; font-variant-numeric: tabular-nums;
+}
+html#dlight-ui[data-ui-system] .view .fin-pf table.fin-pf-stat-table .fin-pf-stat-delta { font-size: 12px; }
+html#dlight-ui[data-ui-system] .view .fin-pf table.fin-pf-stat-table .fin-pf-stat-total > * { font-weight: 600; }
+.fin-shared-materials summary { cursor: pointer; padding-block: 10px; }
+.fin-fact-change { margin-block: 12px; }
+.fin-fact-change small { color: var(--ink-dim); }
+[data-fin-inline-circle] { min-width: 0; margin-bottom: 12px; }
+[data-fin-inline-circle]:empty { display: none; }
+[data-fin-inline-circle] .fin-circle-detail { margin: 0; text-align: start; }
+@media (max-width: 760px) {
+  html#dlight-ui[data-ui-system] .view .fin-pf table.fin-pf-stat-table :is(th,td) {
+    padding-inline: 5px; font-size: 12px;
+  }
+  html#dlight-ui[data-ui-system] .view .fin-pf table.fin-pf-stat-table .fin-pf-stat-delta { font-size: 11px; }
+  html#dlight-ui[data-ui-system] .view .fin-pf .fin-pf-lists table.fin-pf-compact :is(th,td) {
+    padding: 8px 4px; font-size: 12px;
+  }
+  [data-fin-inline-circle] :is(.fin-circle-money-grid,.fin-grid-cr,.fin-circle-cancel-row) { grid-template-columns: minmax(0,1fr); }
+  [data-fin-inline-circle] :is(.fin-field,.fin-work-subpanel,.fin-circle-detail) { min-width: 0; }
+  [data-fin-inline-circle] :is(.fin-circle-detail,.fin-work-subpanel) { padding: 10px; }
 }

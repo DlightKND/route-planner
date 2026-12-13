@@ -192,11 +192,13 @@ export function mountTripPlan({
   availableTasks = [],
   vehicles = [],
   onOpenTask = null,
-  onTripChanged = null
+  onTripChanged = null,
+  inlineTaskId = null,
+  initialView = null
 } = {}) {
   let destroyed = false;
   let busy = false;
-  let view = null;
+  let view = initialView;
   let statusNotice = '';
   let panelMode = null; // null | 'attach-draft' | 'add-running' | 'replan' | 'edit-trip-plan'
   const expandedCircles = new Set();
@@ -487,12 +489,12 @@ export function mountTripPlan({
             <label>К выставлению, км (туда и обратно)</label>
             <span class="fin-cell-sub">По маршруту · ${circle.router_km == null ? 'нет расчёта' : finEsc(finKm(circle.router_km))}</span>
             ${circle.route_needs_review ? '<span class="fin-tag is-attention">Проверить маршрут</span>' : ''}
-            <input type="number" step="0.01" min="0" name="route_km" data-fin-field="route_km" value="${finEsc(circle.route_km ?? 0)}"${canEditCircle && !busy ? '' : ' disabled'}>
+            <input type="number" step="0.01" min="0" required name="route_km" data-fin-field="route_km" value="${finEsc(circle.route_km ?? 0)}"${canEditCircle && !busy ? '' : ' disabled'}>
             <p class="fin-field-error" data-fin-error="route_km" hidden></p>
           </div>
           <div class="fin-field">
             <label>В пути в одну сторону, ч</label>
-            <input type="number" step="0.001" min="0" name="drive_hours" data-fin-field="drive_hours" value="${finEsc(circle.drive_hours ?? 0)}"${canEditCircle && !busy ? '' : ' disabled'}>
+            <input type="number" step="0.001" min="0" required name="drive_hours" data-fin-field="drive_hours" value="${finEsc(circle.drive_hours ?? 0)}"${canEditCircle && !busy ? '' : ' disabled'}>
             <p class="fin-field-error" data-fin-error="drive_hours" hidden></p>
           </div>
         </div>
@@ -535,6 +537,17 @@ export function mountTripPlan({
     const activeCircles = circles.filter(c => c.state !== 'cancelled');
     const missingTasks = (view.attached_tasks || []).filter(t => !t.has_circle);
     const history = Array.isArray(view.history) ? view.history : [];
+
+    // Use the same editor, permissions, version and save handlers in the task row.
+    if (inlineTaskId) {
+      const circle = activeCircles.find(c => c.task_id === inlineTaskId);
+      root.innerHTML = circle ? renderCircleDetail(circle) : '';
+      if (!circle) return;
+      expandedCircles.add(String(circle.id));
+      bindHandlers();
+      if (!hideMoney) bindTerms([circle]);
+      return;
+    }
 
     const vehicleOptions = (vehicles || []).map(v => ({
       id: String(v.id ?? ''),
@@ -728,7 +741,10 @@ export function mountTripPlan({
 
     bindHandlers();
 
-    if (!hideMoney) {
+    if (!hideMoney) bindTerms(circles);
+  }
+
+  function bindTerms(circles) {
       circles.forEach(c => {
         if (!expandedCircles.has(String(c.id))) return;
         const host = root.querySelector(`[data-fin-circle-terms="${c.id}"]`);
@@ -740,13 +756,12 @@ export function mountTripPlan({
           scopeId: c.id,
           onSaved: () => {
             statusNotice = 'Условия оплаты круга обновлены';
-            void load();
+            void load().then(next => { if (next && !destroyed) onTripChanged?.(next); });
           }
         });
         mountedCircleTerms.set(String(c.id), inst);
         void inst.load?.();
       });
-    }
   }
 
   function resolveErrorHostSelector(host) {
@@ -780,6 +795,7 @@ export function mountTripPlan({
     try {
       const { data, error } = await db.rpc(rpcName, params);
       if (error) throw error;
+      if (destroyed) return false;
       if (data && typeof data === 'object' && 'trip_id' in data) {
         view = data;
       } else {
@@ -793,6 +809,7 @@ export function mountTripPlan({
     } catch (err) {
       busy = false;
       render();
+      if (destroyed) return false;
       const targetHost = (hostSelector && root.querySelector(hostSelector))
         || (errorHost && errorHost.isConnected ? errorHost : null)
         || (root.querySelector('[data-fin-trip-panel]') || root);
@@ -1119,6 +1136,8 @@ export function mountTripPlan({
         const workDate = detail.querySelector('[name="work_date"]')?.value || null;
         const routeKmVal = Number(detail.querySelector('[name="route_km"]')?.value);
         const driveHVal = Number(detail.querySelector('[name="drive_hours"]')?.value);
+        const invalid = detail.querySelector('input:invalid');
+        if (invalid) { invalid.reportValidity(); return; }
         const routeChanged = Math.abs(routeKmVal - Number(circle.route_km || 0)) > 0.005
           || Math.abs(driveHVal - Number(circle.drive_hours || 0)) > 0.0005;
         await runRpc(detail, 'fin_circle_save', {
@@ -1180,6 +1199,7 @@ export function mountTripPlan({
     }
   }
 
+  if (view) render();
   return {
     load,
     getView: () => view,

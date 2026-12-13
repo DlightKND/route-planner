@@ -43,3 +43,11 @@ it('preserves an explicit zero and requires a saved depot decision',()=>{
  expect(canCloseFact({...depot,depot_accepted:true},true)).toBe(false);
  expect(canCloseFact({...depot,depot_accepted:true},false)).toBe(true);
 });
+
+it('keeps quantities separate per destination and excludes unrelated works',()=>{
+ const materials=[{material_id:'m1',work_id:'w1',qty:1},{material_id:'m1',work_id:'w2',qty:2}];
+ const incoming={...source,materials:[...materials,{material_id:'m1',work_id:'w9',qty:99}]};
+ expect(buildFactDraft(view,incoming).materials).toEqual(materials);
+ expect(buildFactDraft(view,{...incoming,work_ids:['w1']}).materials).toEqual([materials[0]]);
+ expect(buildFactDraft(view,{...incoming,work_ids:['w2']}).materials).toEqual([]);
+});

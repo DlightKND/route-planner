@@ -1,4 +1,4 @@
--- Run after the integrity migration in a transaction on the audited dataset.
+-- Run after the integrity and acceptance migrations in a transaction on the audited dataset.
 -- Every test uses transaction-local fixtures. Roll back even on success.
 begin;
 set local jit = off;
@@ -28,6 +28,11 @@ begin
     raise exception 'zero hours without explanation';
   exception when sqlstate '22023' then assert sqlerrm like '%нулевого%' or sqlerrm like '%zero_reason_required%'; end;
   body := jsonb_build_array(jsonb_build_object('work_id',wid,'hours',jsonb_build_object(person,8),'revenue_override',123));
+  begin
+    perform public.fin_work_fact_save(op,task,null,body,'[]',0,null);
+    raise exception 'undocumented override accepted';
+  exception when sqlstate '22023' then assert sqlerrm like '%причин%' or sqlerrm like '%reason_required%'; end;
+  body := jsonb_set(body,'{0,reason}','"контроль тарифа"');
   perform public.fin_work_fact_save(op,task,null,body,'[]',0,null);
   perform public.fin_work_fact_save(op,task,null,body,'[]',0,null);
   assert (public.fin_task_fact_view(task)->>'fact_revision')::integer=1;
@@ -56,6 +61,84 @@ begin
   assert (v->>'duration_hours')::numeric=40.452 and (v->>'days')::integer=3 and (v->>'nights')::integer=2;
   assert (fin.circle_income(90,3,2,2,16,360,900)->>'total')::numeric = 7200;
 end $test$;
+
+-- The same accepted hours must be visible to the reviewer and the settlement.
+do $review$
+declare
+  trip uuid := (select id from public.trips where number=7 and deleted_at is null);
+  gps jsonb := public.fin_gps_review_view(trip);
+  draft jsonb := public.fin_trip_accept_preview(trip);
+  sid uuid;
+begin
+  assert gps->>'review_version'=draft->>'review_version';
+  assert (select (x->>'hours')::numeric from jsonb_array_elements(gps->'tasks') x where x->>'number'='14')=3.583;
+  select (i->>'stay_id')::uuid into strict sid from jsonb_array_elements(draft->'issues') i
+    where i->>'kind'='missing_crew' and (i->>'hours')::numeric=3.583;
+  assert exists(select from jsonb_array_elements(gps->'stays') s where s->>'id'=sid::text
+    and (s->>'missing_crew')::boolean and (s->>'open')::boolean);
+  begin
+    perform public.fin_stay_decide(gen_random_uuid()::text,sid,'ignore','[]',null,null,'stale');
+    raise exception 'stale GPS decision accepted';
+  exception when serialization_failure then null; end;
+  begin
+    perform public.fin_stay_tasks_set(gen_random_uuid()::text,sid,'[]','stale');
+    raise exception 'stale split accepted';
+  exception when serialization_failure then null; end;
+  begin
+    perform public.fin_trip_accept(gen_random_uuid()::text,trip,0,'{}','stale');
+    raise exception 'stale trip acceptance';
+  exception when serialization_failure then null; end;
+  declare
+    who uuid[] := (select fin.trip_crew(t) from public.trips t where t.id=trip);
+    picked jsonb := (select jsonb_build_array(jsonb_build_object('task_id',id)) from public.service_orders where number=14);
+    result jsonb;
+  begin
+    begin
+      perform public.fin_stay_decide(gen_random_uuid()::text,sid,'task',picked,null,'{}',gps->>'review_version');
+      raise exception 'empty crew accepted';
+    exception when sqlstate '22023' then assert sqlerrm like '%исполнител%' or sqlerrm like '%missing_crew%'; end;
+    result := public.fin_stay_decide(gen_random_uuid()::text,sid,'task',picked,null,who,gps->>'review_version');
+    assert (result->>'presence_hours')::numeric=3.583;
+    draft:=public.fin_trip_accept_preview(trip);
+    assert gps->>'review_version'<>draft->>'review_version';
+    assert (draft->'person_hours'->>((picked#>>'{0,task_id}')||'|'||who[1]))::numeric=3.583;
+    assert not exists(select from jsonb_array_elements(draft->'issues') i where i->>'kind'='missing_crew');
+    raise sqlstate 'ZZ001';
+  exception when sqlstate 'ZZ001' then null; end;
+end $review$;
+
+-- Recreate a draft inside a subtransaction, then discard it before golden fixtures.
+do $launch$
+declare
+  trip uuid := (select id from public.trips where number=4 and deleted_at is null);
+  launches integer := (select count(*) from fin.plan_history where trip_id=trip and kind='launch');
+  rev integer;
+begin
+  begin
+    update public.trips set status='planned',started_at=null,finished_at=null where id=trip;
+    update fin.trip_plans set state='draft',launched_at=null where trip_id=trip returning revision into rev;
+    update fin.trip_circles set state='draft',fixed_at=null where trip_id=trip and state='fixed';
+    begin
+      update public.trips set status='in_progress' where id=trip;
+      raise exception 'status without snapshot allowed';
+    exception when sqlstate '55000' then assert sqlerrm like '%план%' or sqlerrm like '%plan_required%'; end;
+    begin
+      update fin.trip_circles set route_km=0,route_source='manual' where trip_id=trip and state='draft';
+      perform public.trip_start(trip);
+      raise exception 'incomplete circle allowed';
+    exception when sqlstate '55000' then assert sqlerrm like '%круг%' or sqlerrm like '%incomplete_circle%'; end;
+    begin
+      perform public.fin_trip_launch(gen_random_uuid()::text,trip,rev,true);
+      assert (select state='running' and launched_at is not null from fin.trip_plans where trip_id=trip);
+      raise sqlstate 'ZZ001';
+    exception when sqlstate 'ZZ001' then null; end;
+    assert public.trip_start(trip)='started';
+    assert public.trip_start(trip)='wrong_status';
+    assert (select state='running' and launched_at is not null and route_km_snapshot>0 from fin.trip_plans where trip_id=trip);
+    assert (select count(*)=launches+1 from fin.plan_history where trip_id=trip and kind='launch');
+    raise sqlstate 'ZZ001';
+  exception when sqlstate 'ZZ001' then null; end;
+end $launch$;
 
 -- Exercise the actual split RPC with the four circles from demo_v17.trip_58,
 -- not a reconstruction from percentages in the test runner.
@@ -87,6 +170,11 @@ begin
   assert (select array_agg(fin.distance_share(trip,(x->>'task_id')::uuid,104.5)) from jsonb_array_elements(split)x)
          =array[27.99,23.01,33.60,19.90];
 
+  update fin.trip_settlements set income_delta='{"km":500,"per_diem":300}'::jsonb where trip_id=trip;
+  split := fin.trip_split(trip);
+  assert (select array_agg((x->>'income_delta_km')::numeric) from jsonb_array_elements(split)x)=array[133.93,110.12,160.71,95.24];
+  assert (select array_agg((x->>'income_delta_per_diem')::numeric) from jsonb_array_elements(split)x)=array[231.50,29.73,21.42,17.35];
+
   select id into strict circle from fin.trip_circles where trip_id=trip and task_id=task and state='draft';
   insert into fin.task_works(task_id,title,position,labor_hours,norm_hours) values(task,'Seal',1,6,6) returning id into w1;
   insert into fin.task_works(task_id,title,position,labor_hours,norm_hours) values(task,'Test',2,3,3) returning id into w2;
@@ -94,6 +182,8 @@ begin
   insert into fin.task_materials(task_id,work_id,title,qty_plan) values(task,outside,'Outside material',1) returning id into material;
   insert into fin.trip_circle_works(circle_id,work_id) values(circle,w1),(circle,w2);
   insert into fin.task_presence(trip_id,task_id,profile_id,hours) values(trip,task,person,6.29);
+  assert fin.distribute_by_norms(task,trip)='[]'::jsonb;
+  insert into fin.task_work_crew(work_id,profile_id) values(w1,person),(w2,person);
   suggestions := fin.distribute_by_norms(task,trip);
   assert jsonb_array_length(suggestions)=2 and (suggestions#>>'{0,hours}')::numeric=4.193 and (suggestions#>>'{1,hours}')::numeric=2.097;
   body := jsonb_build_array(jsonb_build_object('work_id',outside,'hours',jsonb_build_object(person,1)));
@@ -106,5 +196,13 @@ begin
     perform public.fin_work_fact_save(gen_random_uuid()::text,task,trip,'[]',body,0,null);
     raise exception 'forged material link accepted';
   exception when sqlstate '22023' then assert sqlerrm like '%работ%' or sqlerrm like '%Работ%' or sqlerrm like '%work_not_in_task%'; end;
+  insert into fin.task_materials(task_id,work_id,title,qty_plan) values(task,w1,'Shared',3) returning id into material;
+  body:=jsonb_build_array(jsonb_build_object('material_id',material,'work_id',w1,'qty',1),
+                          jsonb_build_object('material_id',material,'work_id',w2,'qty',2));
+  perform public.fin_work_fact_save(gen_random_uuid()::text,task,trip,'[]',body,0,null);
+  assert (select count(*)=2 and sum(qty)=3 from fin.material_usage where material_id=material and trip_id=trip);
+  assert (select count(*)=2 and sum((m#>>'{plan,qty}')::numeric)=3 and sum((m#>>'{fact,qty}')::numeric)=3
+          from jsonb_array_elements(fin.task_plan_fact(task)->'works') w
+          cross join lateral jsonb_array_elements(w->'materials') m where m->>'id'=material::text);
 end $golden$;
 rollback;

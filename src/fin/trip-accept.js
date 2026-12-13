@@ -26,7 +26,7 @@ export function buildSplitDraft(issue, tasks) {
 export function splitDraftError(draft) {
   const sum = round3(draft.rows.reduce((acc, row) => acc + Number(row.hours || 0), 0));
   if (draft.rows.some(row => !Number.isFinite(Number(row.hours)) || Number(row.hours) < 0)) return 'Часы не могут быть отрицательными.';
-  if (Math.abs(sum - draft.hours) > 0.001) return `Сумма ${finHours(sum)} должна равняться ${finHours(draft.hours)}.`;
+  if (Math.abs(sum - draft.hours) > 0.0005) return `Сумма ${finHours(sum)} должна равняться ${finHours(draft.hours)}.`;
   return '';
 }
 
@@ -57,10 +57,10 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
       preview = data;
       if (nights == null) nights = Number(data?.fact_nights ?? data?.default_nights ?? 0);
       for (const issue of data?.issues || []) {
-        if (!splitDrafts.has(issue.stay_id)) splitDrafts.set(issue.stay_id, buildSplitDraft(issue, data.tasks || []));
+        if (issue.kind !== 'missing_crew' && !splitDrafts.has(issue.stay_id)) splitDrafts.set(issue.stay_id, buildSplitDraft(issue, data.tasks || []));
       }
       for (const id of [...splitDrafts.keys()]) {
-        if (!(data?.issues || []).some(issue => issue.stay_id === id)) splitDrafts.delete(id);
+        if (!(data?.issues || []).some(issue => issue.kind !== 'missing_crew' && issue.stay_id === id)) splitDrafts.delete(id);
       }
     }
 
@@ -73,15 +73,18 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
       if (!issues.length) return '';
       const byId = tasksById();
       return `<section class="fin-card" aria-label="Стоянки без распределения">
-        <h3 class="fin-card-title">Стоянки без распределения по заданиям · ${issues.length}</h3>
+        <h3 class="fin-card-title">${issues.some(i => i.kind === 'missing_crew') ? 'Уточните состав и часы' : 'Стоянки без распределения по заданиям'} · ${issues.length}</h3>
         ${issues.map(issue => {
+          if (issue.kind === 'missing_crew') return `<p class="fin-alert fin-alert-error" data-accept-missing-crew>
+            ${finEsc(taskLabel(byId.get(String(issue.task_id))))} · ${finEsc(finHours(issue.hours))} без исполнителей.
+            Вернитесь к стоянкам и подтвердите состав.</p>`;
           const draft = splitDrafts.get(issue.stay_id);
           const err = draft ? splitDraftError(draft) : '';
           return `<div class="fin-inline-form" data-accept-issue="${finEsc(issue.stay_id)}">
             <p class="fin-card-sub">${finEsc(issue.text)} Принято ${finEsc(finHours(issue.hours))}.</p>
             ${(draft?.rows || []).map((row, index) => `<label class="fin-field">
               <span>${finEsc(taskLabel(byId.get(String(row.task_id))))}</span>
-              <input type="number" min="0" step="0.01" inputmode="decimal" value="${finEsc(row.hours)}"
+              <input type="number" min="0" step="0.001" inputmode="decimal" value="${finEsc(row.hours)}"
                 data-accept-split-input="${finEsc(issue.stay_id)}" data-index="${index}" aria-label="Часы для задания ${finEsc(taskLabel(byId.get(String(row.task_id))))}">
             </label>`).join('')}
             <p class="fin-field-error" data-accept-split-error="${finEsc(issue.stay_id)}" ${err ? '' : 'hidden'}>${finEsc(err)}</p>
@@ -182,7 +185,7 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
         !preview.can_manage ? 'Принимает менеджер выезда.' : '',
         kmMissing ? 'Нет подтверждённого пробега: проверьте трек или укажите одометр.' : '',
         undecided ? `Не решено стоянок: ${undecided}.` : '',
-        issues ? `Стоянок без распределения по заданиям: ${issues}.` : '',
+        issues ? (preview.issues.some(i => i.kind === 'missing_crew') ? 'Есть часы без исполнителей.' : `Стоянок без распределения по заданиям: ${issues}.`) : '',
         zeroMissing ? `Подтвердите задания без часов: ${zeroMissing}.` : ''
       ].filter(Boolean);
       dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приёмка выезда${tripNumber == null ? '' : ' №' + finEsc(tripNumber)}</h3>
@@ -260,7 +263,7 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
           busy = true; errorText = ''; render();
           try {
             const { error } = await db.rpc('fin_stay_tasks_set', {
-              p_operation_id: finOperationId('stay-split'),
+              p_operation_id: finOperationId('stay-split'), p_review_version: preview.review_version,
               p_stay_id: draft.stayId,
               p_task_hours: draft.rows.filter(row => Number(row.hours) > 0).map(row => ({ task_id: row.task_id, hours: round3(row.hours) }))
             });
@@ -278,7 +281,7 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
         busy = true; errorText = ''; render();
         try {
           const { data, error } = await db.rpc('fin_trip_accept', {
-            p_operation_id: finOperationId('trip-accept'),
+            p_operation_id: finOperationId('trip-accept'), p_review_version: preview.review_version,
             p_trip_id: tripId,
             p_fact_nights: nights,
             p_zero_tasks_confirmed: [...zero]

@@ -219,7 +219,7 @@ export function mountJournalSettlement(root,ctx){
 
  function peopleList(){
   const raw=typeof ctx.people==='function'?ctx.people():Array.isArray(ctx.people)?ctx.people:[];
-  return raw.filter(p=>p&&p.id&&(p.role==='engineer'||(state.trip?.engineer_ids||[]).includes(p.id)));
+  return raw.filter(p=>p&&p.id&&(p.role==='engineer'||p.id===state.trip?.lead_engineer||(state.trip?.engineer_ids||[]).includes(p.id)));
  }
 
  function ensureMap(){
@@ -478,6 +478,7 @@ export function mountJournalSettlement(root,ctx){
  }
  function decisionLabel(row){
   if(!row)return 'Требует решения';
+  if(row.missing_crew)return 'Укажите исполнителей стоянки';
   if(row.status==='rejected')return 'Не учитывается';
   if(row.status!=='approved')return 'Требует решения';
   const rows=row.split?.rows||[];
@@ -491,14 +492,22 @@ export function mountJournalSettlement(root,ctx){
   const node=root.querySelector(`[data-settlement-event="${cssEsc(id)}"]`);
   node?.scrollIntoView?.({block:'center',behavior:'smooth'});
  }
+ function selectedCrew(row){
+  if(pendingCrewChoice.has(row.id))return pendingCrewChoice.get(row.id);
+  if(row.missing_crew)return [];
+  const stay=state.stays.find(s=>s.id===row.id)||row;
+  return row.crew_ids?.length?row.crew_ids:stayCrew(stay,state.trip);
+ }
  async function finDecide(row,override=null){
+  if(finSaving)return;
   const choice={...choiceFor(row),...(override||{})};
-  const error=choiceError(row,choice,review?.tasks||[]);
+  const crew=choice.decision==='ignore'?null:selectedCrew(row);
+  const error=choiceError(row,choice,review?.tasks||[])||
+    (crew&&!crew.length&&(row.missing_crew||pendingCrewChoice.has(row.id))?'Укажите исполнителей стоянки.':'');
   if(error){finErrors.set(row.id,error);render();return;}
   finErrors.delete(row.id);finSaving=row.id;render();
   try{
-   const crew=pendingCrewChoice.has(row.id)?pendingCrewChoice.get(row.id):null;
-   const {error:rpcError}=await fin.db.rpc('fin_stay_decide',{p_operation_id:finOperationId('stay'),...decidePayload(row,choice,crew)});
+   const {error:rpcError}=await fin.db.rpc('fin_stay_decide',{p_operation_id:finOperationId('stay'),p_review_version:review.review_version,...decidePayload(row,choice,crew)});
    if(rpcError)throw rpcError;
    finChoices.delete(row.id);pendingCrewChoice.delete(row.id);
    const next=nextOpenAfter(row.id);
@@ -599,7 +608,7 @@ export function mountJournalSettlement(root,ctx){
   const engineers=peopleList();
   if(!engineers.length)return '';
   const row=reviewRow(stay.id);
-  const crew=pendingCrewChoice.has(stay.id)?pendingCrewChoice.get(stay.id):(row?.crew_ids?.length?row.crew_ids:stayCrew(stay,state.trip));
+  const crew=selectedCrew(row);
   return `<fieldset class="settlement-crew-picker"><legend>Состав стоянки (${crew.length})</legend><div class="settlement-crew-list">${engineers.map(p=>`<label><input type="checkbox" data-settlement-crew="${esc(stay.id)}" value="${esc(p.id)}" ${crew.includes(p.id)?'checked':''}> ${esc(p.full_name||p.name||p.email||'Инженер')}</label>`).join('')}</div></fieldset>`;
  }
 
