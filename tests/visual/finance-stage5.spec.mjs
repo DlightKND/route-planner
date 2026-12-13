@@ -104,7 +104,7 @@ test('Trip #58 golden circles lifecycle: draft KPIs, confirm vehicle, launch, ad
   await expect(taskCircles).toBeVisible();
   await expect(taskCircles).toContainText('Круг задания');
   await expect(taskCircles).toContainText(/7[\s\u00a0]200/);
-  await expect(taskCircles).toContainText('77%');
+  await expect(taskCircles).toContainText('26,79 % км · 77,17 % длит.');
 
   await assertClean(page, errors);
 });
@@ -137,7 +137,7 @@ test('engineer views Trip #58 circles and Task #202 travel circles read-only wit
   await tripRow.locator('[data-related-toggle]').click();
   const taskCircles = page.locator(`#orderTravel [data-related-trip-circle="${fixtureIDs.trip58}"]`);
   await expect(taskCircles).toBeVisible();
-  await expect(taskCircles).toContainText('77%');
+  await expect(taskCircles).toContainText('26,79 % км · 77,17 % длит.');
   await expect(taskCircles).not.toContainText('грн');
 
   await assertClean(page, errors);
@@ -176,6 +176,7 @@ test('v17: edit a billed circle from its task row and reopen the saved value', a
   await expect(km).toHaveValue('90');
   await editor.locator('[data-fin-action="circle-save"]').click();
   await expect(editor.locator('[data-fin-action="circle-reset"]')).toHaveCount(0);
-  await expect(toggle.locator('xpath=ancestor::tr[1]')).toContainText(/26,79.*%/);
+  await expect(toggle.locator('xpath=ancestor::tr[1]')).toContainText('26,79 % по пробегу');
+  await expect(toggle.locator('xpath=ancestor::tr[1]')).toContainText('77,17 % по длительности');
   await assertClean(page,errors);
 });

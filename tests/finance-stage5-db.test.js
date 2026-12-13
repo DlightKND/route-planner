@@ -1163,4 +1163,44 @@ describe('Stage 5 SQL migration (fin trip plans, circles, layout, shares, replan
       [op('denied'),trip,reset.task_id,reset.revision,'{"reset_router_km":true}']);
     await db.exec('reset role');
   }, 60000);
+
+  it('splits the verified cost, distance and income correction of trip 58 per task after all migrations', async () => {
+    // Use the four frozen circles created above. Rounding their percentages
+    // first would still give the correct grand total but change every cost row.
+    const trip = JSON.parse(file('./fixtures/finance-golden.json')).demo_v17.trip_58;
+    const fact = trip.fact_verified;
+    const correction = trip.income_correction;
+    await db.exec('reset role; begin');
+    try {
+      await q(`insert into fin.trip_settlements
+        (trip_id,accepted_by,fact_km,fact_days,fact_nights,people_count,fact_cost)
+        values ($1,$2,$3,$4,$5,$6,$7::jsonb)`,
+        [id(58), id(1), fact.km, fact.days, fact.nights, trip.people, JSON.stringify(fact.cost)]);
+      const distribution = async () => (await q('select fin.trip_split($1) as rows', [id(58)]))[0].rows;
+      const rows = await distribution();
+      expect(rows).toHaveLength(trip.tasks.length);
+      for (const task of trip.tasks) {
+        const taskId = id(58000 + task);
+        const row = rows.find(r => r.task_id === taskId);
+        expect(row).toBeDefined();
+        expect(row.fact_income).toBe(row.plan_income);
+        for (const [key, amounts] of Object.entries(fact.cost_split)) {
+          expect(row['cost_' + key]).toBe(amounts[task]);
+        }
+        const [{ km }] = await q('select fin.distance_share($1,$2,$3) as km', [id(58), taskId, fact.km]);
+        expect(Number(km)).toBe(fact.km_split[task]);
+      }
+      await q(`update fin.trip_settlements set income_delta=$2::jsonb, income_delta_reason='Контрольная правка'
+        where trip_id=$1`, [id(58), JSON.stringify(correction.delta)]);
+      const adjusted = await distribution();
+      for (const task of trip.tasks) {
+        const row = adjusted.find(r => r.task_id === id(58000 + task));
+        for (const [key, amounts] of Object.entries(correction.split)) {
+          expect(row['income_delta_' + key]).toBe(amounts[task]);
+        }
+      }
+    } finally {
+      await db.exec('rollback');
+    }
+  });
 });
