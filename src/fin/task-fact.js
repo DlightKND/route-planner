@@ -70,10 +70,18 @@ export function draftPeopleTotals(source, draft) {
 }
 
 export function applySuggestion(draft, suggestion) {
-  for (const work of draft.works) work.hours = {};
+  // The server omits people with no eligible work. Keep their manual
+  // assignments, including a manager's documented exceptions.
+  const works = new Map(draft.works.map(work => [String(work.work_id), work]));
+  const people = new Map();
   for (const row of suggestion || []) {
-    const work = draft.works.find(w => String(w.work_id) === String(row.work_id));
-    if (work) work.hours[row.profile_id] = r3(row.hours);
+    if (!people.has(row.profile_id)) people.set(row.profile_id, []);
+    people.get(row.profile_id).push(row);
+  }
+  for (const [person, rows] of people) {
+    if (!person || rows.some(row => !works.has(String(row.work_id)) || !Number.isFinite(Number(row.hours)) || r3(row.hours) <= 0)) continue;
+    for (const work of draft.works) delete work.hours[person];
+    for (const row of rows) works.get(String(row.work_id)).hours[person] = r3(row.hours);
   }
   return draft;
 }
@@ -194,11 +202,11 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
       </div>`;
     }
     const issues = [
-      view.is_depot && !view.depot_accepted ? 'Сохраните часы в депо или укажите причину нулевого факта.' : '',
+      !dirty && view.is_depot && !view.depot_accepted ? 'Сохраните часы в депо или укажите причину нулевого факта.' : '',
       view.unaccepted_trips ? `Не принято выездов: ${view.unaccepted_trips}. Закрыть можно после приёмки.` : '',
-      Number(view.remainder_hours || 0) > 0 ? `Не распределено ${finHours(view.remainder_hours)} присутствия.` : '',
-      Number(view.unfinished_works || 0) > 0 ? `Не завершено работ: ${view.unfinished_works}.` : '',
-      dirty ? 'Есть несохранённые изменения факта.' : ''
+      !dirty && Number(view.remainder_hours || 0) > 0 ? `Не распределено ${finHours(view.remainder_hours)} присутствия.` : '',
+      !dirty && Number(view.unfinished_works || 0) > 0 ? `Не завершено работ: ${view.unfinished_works}.` : '',
+      dirty ? 'Сохраните изменения, чтобы обновить итог задания.' : ''
     ].filter(Boolean);
     const needsReason = Number(view.remainder_hours || 0) > 0 || Number(view.unfinished_works || 0) > 0;
     const blocked = busy || !canCloseFact(view, dirty);
@@ -322,7 +330,7 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
       };
     });
     const norms = root.querySelector('[data-fact-norms]');
-    if (norms) norms.onclick = () => { applySuggestion(draft, currentSource()?.suggestion); dirty = true; notice = 'Часы разложены по нормам — проверьте и сохраните.'; render(); };
+    if (norms) norms.onclick = () => { applySuggestion(draft, currentSource()?.suggestion); dirty = true; errorText = ''; notice = 'Часы разложены по нормам — проверьте и сохраните.'; render(); };
     const save = root.querySelector('[data-fact-save]');
     if (save) save.onclick = async () => {
       const source = currentSource();

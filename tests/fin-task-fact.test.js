@@ -27,6 +27,19 @@ describe('task fact draft',()=>{
   expect(draftPeopleTotals(depot,d)[0].remainder).toBeNull();
   expect(sourceKey(depot)).toBe('depot');
  });
+ it('never erases the manual hours of a person without a matching suggestion',()=>{
+  const d=buildFactDraft(view,source);
+  d.works[1].hours.ivan=2;
+  applySuggestion(d,[{work_id:'w1',profile_id:'ivan',hours:7.79}]);
+  expect(d.works.map(w=>w.hours)).toEqual([{ivan:7.79},{anna:1}]);
+  applySuggestion(d,[]);
+  expect(draftPeopleTotals(source,d).map(p=>p.distributed)).toEqual([7.79,1]);
+ });
+ it('skips the whole suggestion for a person if any destination is outside the source',()=>{
+  const d=buildFactDraft(view,{...source,work_ids:['w2']});
+  applySuggestion(d,[{work_id:'w1',profile_id:'anna',hours:4.193},{work_id:'w2',profile_id:'anna',hours:2.097}]);
+  expect(d.works[0].hours).toEqual({anna:1});
+ });
 });
 
 it('only sends selected works, even when the selected list is empty',()=>{

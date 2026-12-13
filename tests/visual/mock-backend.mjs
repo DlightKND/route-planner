@@ -2771,10 +2771,16 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
             return {profile_id:pid,full_name:personName(pid),available:r3(avail),distributed:dist,remainder:r3(avail-dist)};
           });
         };
+        const crewOfWork=w=>finTaskWorkCrew.filter(c=>c.work_id===w.id).map(c=>c.profile_id);
         const suggestion=(taskId,src)=>{
-          const ws=worksOf(taskId),sum=ws.reduce((a,w)=>a+Number(w.norm_hours),0);
           return Object.entries(src.presence).flatMap(([pid,avail])=>{
-            const parts=ws.map(w=>r3(avail*Number(w.norm_hours)/sum));if(parts.length)parts[0]=r3(parts[0]+avail-parts.reduce((a,b)=>a+b,0));
+            const ws=worksOf(taskId).filter(w=>crewOfWork(w).includes(pid));
+            const weights=ws.map(w=>Number(w.norm_hours));
+            const sum=weights.reduce((a,b)=>a+b,0);
+            if(!sum||!avail)return [];
+            const parts=weights.map(n=>r3(avail*n/sum));
+            const largest=weights.indexOf(Math.max(...weights));
+            parts[largest]=r3(parts[largest]+avail-parts.reduce((a,b)=>a+b,0));
             return ws.map((w,i)=>({work_id:w.id,profile_id:pid,hours:parts[i]})).filter(r=>r.hours>0);
           });
         };
@@ -2791,7 +2797,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
           const srcs=sources(taskId),e=econ(taskId),closure=st7.closures.get(taskId);
           return {task_id:taskId,number:task(taskId)?.number,status:task(taskId)?.status,is_depot:false,editable:role==='admin'&&!closure,hide_money:role!=='admin',
             sources:srcs.map(s=>s.accepted?{...s,people:people(taskId,s),facts:(st7.facts.get(taskId+'|'+s.trip_id)||[]).map(f=>({work_id:f.work_id,hours:f.hours,revenue_override:null})),materials:[],suggestion:suggestion(taskId,s)}:s),
-            works:worksOf(taskId).map(w=>({id:w.id,title:w.title,status:w.status,norm_hours:w.norm_hours,labor_hours:w.labor_hours,crew:[],warranty:false,materials:[]})),
+            works:worksOf(taskId).map(w=>({id:w.id,title:w.title,status:w.status,norm_hours:w.norm_hours,labor_hours:w.labor_hours,crew:crewOfWork(w),warranty:false,materials:[]})),
             unaccepted_trips:srcs.filter(s=>!s.accepted).length,
             remainder_hours:srcs.filter(s=>s.accepted).reduce((a,s)=>a+people(taskId,s).reduce((x,p)=>x+Math.max(0,p.remainder),0),0),
             unfinished_works:e.unfinished_works,closed:!!closure,closure:closure?{closed_at:closure.closed_at,reason:closure.reason}:null,economics:e};
@@ -2801,19 +2807,19 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
           const taskId=args.p_task_id,key=taskId+'|'+args.p_trip_id;
           if(st7.closures.has(taskId))return finError('task_closed','Задание закрыто — переоткройте его, чтобы изменить факт.','task_id','55000');
           const src=sources(taskId).find(s=>s.trip_id===args.p_trip_id);
-          for(const w of args.p_works||[]){const work=finTaskWorks.find(x=>x.id===w.work_id);if(work&&w.done!==undefined)work.status=w.done?'done':'planned';}
           const facts=(args.p_works||[]).filter(w=>Object.values(w.hours||{}).some(h=>Number(h)>0)).map(w=>({work_id:w.work_id,hours:Object.fromEntries(Object.entries(w.hours).filter(([,h])=>Number(h)>0).map(([k,h])=>[k,r3(h)]))}));
           for(const [pid,avail] of Object.entries(src?.presence||{})){
             const used=facts.reduce((a,f)=>a+Number(f.hours[pid]||0),0);
-            if(used>avail+0.001)return finError('person_limit',`${personName(pid)}: распределено больше, чем присутствовал на выезде, на ${(used-avail).toFixed(2)} ч.`,'hours','22023');
+            if(used>avail+0.0005)return finError('person_limit',`${personName(pid)}: распределено больше, чем присутствовал на выезде, на ${(used-avail).toFixed(3)} ч.`,'hours','22023');
           }
+          for(const w of args.p_works||[]){const work=finTaskWorks.find(x=>x.id===w.work_id);if(work&&w.done!==undefined)work.status=w.done?'done':'planned';}
           st7.facts.set(key,facts);
           return {data:{task_id:taskId,trip_id:args.p_trip_id},error:null};
         }
         if(name==='fin_task_close'){
           const v=view(args.p_task_id);
           if(v.unaccepted_trips)return finError('trips_not_accepted',`Не принято выездов с этим заданием: ${v.unaccepted_trips}. Сначала примите их в сверке.`,'task_id','55000');
-          if((v.remainder_hours>0.001||v.unfinished_works>0)&&!String(args.p_reason||'').trim())return finError('reason_required',`${v.remainder_hours>0.001?`Не распределено ${v.remainder_hours} ч присутствия. `:''}${v.unfinished_works?`Не завершено работ: ${v.unfinished_works}. `:''}Укажите причину закрытия.`,'reason','22023');
+          if((v.remainder_hours>0.0005||v.unfinished_works>0)&&!String(args.p_reason||'').trim())return finError('reason_required',`${v.remainder_hours>0.0005?`Не распределено ${v.remainder_hours} ч присутствия. `:''}${v.unfinished_works?`Не завершено работ: ${v.unfinished_works}. `:''}Укажите причину закрытия.`,'reason','22023');
           st7.closures.set(args.p_task_id,{closed_at:'2026-10-05T18:00:00Z',reason:String(args.p_reason||'').trim()||null,result:v.economics});
           const o=task(args.p_task_id);if(o)o.status='completed';
           return {data:{task_id:args.p_task_id,closed:true},error:null};
