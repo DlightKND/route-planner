@@ -175,7 +175,7 @@ export function unmeasuredRoads(items) {
 }
 
 // Разметка панели решения по стоянке.
-export function decisionHTML(row, choice, { tasks = [], error = '', saving = false } = {}) {
+export function decisionHTML(row, choice, { tasks = [], error = '', saving = false, blocked = false } = {}) {
   const { gps, recovery, parts } = stayParts(row);
   const total = gps + recovery;
   const gpsPct = total > 0 ? Math.round((gps / total) * 100) : 100;
@@ -212,8 +212,8 @@ export function decisionHTML(row, choice, { tasks = [], error = '', saving = fal
     ${minutes != null ? `<p class="fin-stay-hint">В учёт: ${esc(durationText(minutes))}</p>` : ''}
     ${error ? `<p class="fin-stay-hint is-error" role="alert">${esc(error)}</p>` : ''}
     <div class="settlement-issue-actions">
-      <button type="button" class="btn" data-fin-save ${saving ? 'disabled' : ''}>${saving ? 'Сохраняем…' : 'Сохранить решение'}</button>
-      <button type="button" class="btn ghost" data-fin-ignore ${saving ? 'disabled' : ''}>Не учитывать</button>
+      <button type="button" class="btn" data-fin-save ${saving || blocked ? 'disabled' : ''}>${saving ? 'Сохраняем…' : 'Сохранить решение'}</button>
+      <button type="button" class="btn ghost" data-fin-ignore ${saving || blocked ? 'disabled' : ''}>Не учитывать</button>
       <details class="journal-actions fin-stay-menu"><summary>Действия со стоянкой</summary><div class="fin-stay-menu-list">
         <button type="button" class="btn ghost sm" data-settlement-dissect-stop="${esc(row.id)}">Изменить границы и время</button>
         <button type="button" class="btn ghost sm" data-settlement-route-stop="${esc(row.id)}">Показать на маршруте</button>

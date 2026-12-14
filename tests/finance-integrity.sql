@@ -70,6 +70,10 @@ declare
   draft jsonb := public.fin_trip_accept_preview(trip);
   sid uuid;
 begin
+  begin
+    perform fin.assert_review_version(trip,null);
+    raise exception 'missing review version accepted';
+  exception when sqlstate 'PT409' then null; end;
   assert gps->>'review_version'=draft->>'review_version';
   assert (select (x->>'hours')::numeric from jsonb_array_elements(gps->'tasks') x where x->>'number'='14')=3.583;
   select (i->>'stay_id')::uuid into strict sid from jsonb_array_elements(draft->'issues') i
@@ -79,15 +83,15 @@ begin
   begin
     perform public.fin_stay_decide(gen_random_uuid()::text,sid,'ignore','[]',null,null,'stale');
     raise exception 'stale GPS decision accepted';
-  exception when serialization_failure then null; end;
+  exception when sqlstate 'PT409' then assert sqlerrm like 'Сверка изменилась%'; end;
   begin
     perform public.fin_stay_tasks_set(gen_random_uuid()::text,sid,'[]','stale');
     raise exception 'stale split accepted';
-  exception when serialization_failure then null; end;
+  exception when sqlstate 'PT409' then assert sqlerrm like 'Сверка изменилась%'; end;
   begin
     perform public.fin_trip_accept(gen_random_uuid()::text,trip,0,'{}','stale');
     raise exception 'stale trip acceptance';
-  exception when serialization_failure then null; end;
+  exception when sqlstate 'PT409' then assert sqlerrm like 'Сверка изменилась%'; end;
   declare
     who uuid[] := (select fin.trip_crew(t) from public.trips t where t.id=trip);
     picked jsonb := (select jsonb_build_array(jsonb_build_object('task_id',id)) from public.service_orders where number=14);
@@ -106,6 +110,34 @@ begin
     raise sqlstate 'ZZ001';
   exception when sqlstate 'ZZ001' then null; end;
 end $review$;
+
+-- Journal, GPS review and acceptance must agree for real reconstructed
+-- visits. Raw points and earlier manager/engineer decisions must survive.
+do $fragments$
+declare
+  trip uuid; ids uuid[]; gps jsonb; snap jsonb; draft jsonb; n integer;
+begin
+  for trip in select t.id from public.trips t where t.deleted_at is null
+    and dlight_private.responsibility_manager('trip',t.id)
+    and exists(select from fin.gps_fragment_ids(t.id))
+  loop
+    ids:=array(select fin.gps_fragment_ids(trip));
+    select count(*) into n from public.trip_stays where trip_id=trip;
+    assert not exists(select from public.trip_stays where id=any(ids)
+      and (status<>'detected' or manual_origin or mgr_at is not null or eng_at is not null
+        or presence_evidence is not null or task_allocations_explicit));
+    snap:=public.trip_journal_read(trip);
+    gps:=public.fin_gps_review_view(trip);
+    draft:=fin.trip_settlement_draft(trip,null);
+    assert jsonb_array_length(snap->'stays')=n-cardinality(ids);
+    assert not exists(select from jsonb_array_elements(snap->'stays') r where (r->>'id')::uuid=any(ids));
+    assert (gps#>>'{counts,total}')::int=n-cardinality(ids);
+    assert not exists(select from jsonb_array_elements(gps->'stays') r where (r->>'id')::uuid=any(ids));
+    assert (draft->>'stays_undecided')::int=(select count(*) from jsonb_array_elements(gps->'stays') r
+      where r#>>'{split,state}'='undecided');
+  end loop;
+end $fragments$;
+
 
 -- Recreate a draft inside a subtransaction, then discard it before golden fixtures.
 do $launch$

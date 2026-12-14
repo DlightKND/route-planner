@@ -24,6 +24,8 @@ test('stage 6b: GPS record is one review page with per-stay decisions',async({pa
  await record.locator('[data-settlement-primary="next-issue"]:visible').click();
  const panel=record.locator('[data-fin-stay]');
  await expect(panel).toHaveAttribute('data-fin-stay','journal-stay-1');
+ const canvas=await record.locator('[data-settlement-map-canvas]').elementHandle();
+ const heading=await record.locator('.journal-trip-head').elementHandle();
  const task=panel.locator('[data-fin-task]');
  const firstTask=await task.locator('option').nth(1).getAttribute('value');
  // Стоянки 1 и 2 подтверждены по старой модели без задания: выбираем задание.
@@ -34,6 +36,8 @@ test('stage 6b: GPS record is one review page with per-stay decisions',async({pa
  }
  // Стоянка 3 с достройкой: без решения по достройке сохранить нельзя.
  await expect(panel).toHaveAttribute('data-fin-stay','journal-stay-3');
+ expect(await canvas.evaluate(el=>el.isConnected)).toBe(true);
+ expect(await heading.evaluate(el=>el.isConnected)).toBe(true);
  await expect(panel.locator('[data-fin-recovery]')).toHaveText(['Целиком','Частично','Отклонить']);
  await panel.locator('[data-fin-task]').selectOption(firstTask);
  await panel.locator('[data-fin-save]').click();
@@ -42,13 +46,45 @@ test('stage 6b: GPS record is one review page with per-stay decisions',async({pa
  await expect(panel.locator('[data-fin-recovery="full"]')).toHaveAttribute('aria-pressed','true');
  await auditApplicationDesign(page);
  await page.screenshot({path:info.outputPath('stage6b-decision.png'),fullPage:true});
+ // The track was recalculated elsewhere. A rejected RPC must not be replayed
+ // with either the old token or a fresh token until the manager confirms.
+ await page.evaluate(()=>{
+  const db=window.supabase.createClient(),rpc=db.rpc.bind(db);
+  const seen=window.__visualQA.reviewConflict={versions:[],journalReads:0};
+  db.rpc=async(name,args)=>{
+   if(name==='fin_stay_decide'){
+    seen.versions.push(args.p_review_version);
+    if(seen.versions.length===1)return {status:409,data:null,error:{
+     code:'PT409',hint:'revision_conflict',details:'{"target":"review_version","code":"revision_conflict"}',message:'Сверка изменилась.'
+    }};
+   }
+   if(name==='trip_journal_read')seen.journalReads++;
+   const response=await rpc(name,args);
+   if(name==='fin_gps_review_view'&&response.data)response.data.review_version='gps-v2';
+   return response;
+  };
+ });
+ await panel.locator('[data-fin-save]').click();
+ await expect(banner).toContainText('Решение не сохранено');
+ await expect(panel.locator('[data-fin-save]')).toBeDisabled();
+ await expect(panel.locator('[data-fin-ignore]')).toBeDisabled();
+ const refresh=record.locator('[data-settlement-primary="refresh-review"]:visible');
+ await expect(refresh).toHaveText('Обновить сверку');
+ await page.screenshot({path:info.outputPath('stage6b-conflict.png')});
+ await refresh.click();
+ await expect(banner).toContainText('Проверьте черновик');
+ await expect(panel).toHaveAttribute('data-fin-stay','journal-stay-3');
+ await expect(panel.locator('[data-fin-task]')).toHaveValue(firstTask);
+ await expect(panel.locator('[data-fin-recovery="full"]')).toHaveAttribute('aria-pressed','true');
+ expect(await page.evaluate(()=>window.__visualQA.reviewConflict)).toEqual({versions:['gps-v1'],journalReads:1});
  await panel.locator('[data-fin-save]').click();
  await expect(banner).toContainText('Все стоянки разобраны');
  await expect(record.locator('[data-settlement-primary="fin-accept"]:visible')).toHaveText('Принять выезд');
  const call=await page.evaluate(()=>window.__visualQA.stage6.filter(c=>c.name==='fin_stay_decide').at(-1).args);
  expect(call).toMatchObject({p_stay_id:'journal-stay-3',p_decision:'task',p_recovery:{mode:'full'}});
  expect(call.p_task_hours).toEqual([{task_id:firstTask}]);
- expect(call.p_review_version).toBe('gps-v1');
+ expect(call.p_review_version).toBe('gps-v2');
+ expect(await page.evaluate(()=>window.__visualQA.reviewConflict)).toEqual({versions:['gps-v1','gps-v2'],journalReads:1});
 
  await page.locator('.journal-gps-data > summary').click();
  await expect(page.locator('.journal-gps-data .journal-data-card').first()).toBeVisible();
