@@ -54,7 +54,10 @@ export function acceptedMinutes(row, choice = {}) {
   }
   const mode = choice.recovery;
   if (mode === 'full') return round3(gps + recovery);
-  if (mode === 'partial') return round3(gps + Math.min(recovery, Math.max(0, Number(choice.partial) || 0)));
+  if (mode === 'partial') {
+    const value = num(choice.partial);
+    return value == null || value < 0 || value > recovery ? null : round3(gps + value);
+  }
   if (mode === 'reject') return round3(gps);
   return null;
 }
@@ -98,8 +101,7 @@ export function choiceError(row, choice, tasks = []) {
   if (parts.length === 1 && !choice.recovery) return 'Выберите решение по достройке.';
   if (parts.length === 1 && choice.recovery === 'partial') {
     const max = stayParts(row).recovery;
-    const v = Number(choice.partial);
-    if (!Number.isFinite(v) || v < 0 || v > max + 0.001) return `Принятая часть достройки — от 0 до ${Math.round(max)} мин.`;
+    if (acceptedMinutes(row, choice) == null) return `Принятая часть достройки — от 0 до ${max} мин.`;
   }
   const minutes = acceptedMinutes(row, choice);
   if (choice.decision === 'split') {
@@ -204,12 +206,12 @@ export function decisionHTML(row, choice, { tasks = [], error = '', saving = fal
         ${tasks.length > 1 ? `<option value="__split" ${split ? 'selected' : ''}>Несколько заданий…</option>` : ''}
       </select></label>`;
   const splitRows = split ? `<div class="fin-stay-split">${tasks.map(t => `<label><span>№${esc(t.number)} · ${esc(t.title || 'Задание')} · мин</span><input type="number" min="0" step="0.001" inputmode="decimal" data-fin-split="${esc(t.task_id)}" value="${choice.split?.[t.task_id] == null ? '' : esc(round3(choice.split[t.task_id] * 60))}" aria-label="Минуты по заданию №${esc(t.number)}"></label>`).join('')}
-      <p class="fin-stay-hint">Время стоянки: ${minutes == null ? '—' : esc(round3(minutes)) + ' мин'}</p></div>` : '';
+      <p class="fin-stay-hint" data-fin-minute-total>Время стоянки: ${minutes == null ? '—' : esc(round3(minutes)) + ' мин'}</p></div>` : '';
   return `
     <div class="fin-stay-bar" aria-hidden="true"><span class="is-recovery" style="width:${100 - gpsPct}%"></span><span class="is-gps" style="width:${gpsPct}%"></span></div>
     ${recoveryChoice}
     ${taskSelect}${splitRows}
-    ${minutes != null ? `<p class="fin-stay-hint">В учёт: ${esc(durationText(minutes))}</p>` : ''}
+    <p class="fin-stay-hint" data-fin-accepted aria-live="polite"${minutes == null ? ' hidden' : ''}>${minutes == null ? '' : 'В учёт: '+esc(durationText(minutes))}</p>
     ${error ? `<p class="fin-stay-hint is-error" role="alert">${esc(error)}</p>` : ''}
     <div class="settlement-issue-actions">
       <button type="button" class="btn" data-fin-save ${saving || blocked ? 'disabled' : ''}>${saving ? 'Сохраняем…' : 'Сохранить решение'}</button>

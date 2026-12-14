@@ -132,6 +132,15 @@ begin
     assert jsonb_array_length(snap->'stays')=n-cardinality(ids);
     assert not exists(select from jsonb_array_elements(snap->'stays') r where (r->>'id')::uuid=any(ids));
     assert (gps#>>'{counts,total}')::int=n-cardinality(ids);
+    -- The tab may have kept a raw fragment and still have a current token.
+    begin
+      perform public.fin_stay_decide(gen_random_uuid()::text,ids[1],'ignore','[]',null,null,gps->>'review_version');
+      raise exception 'decision accepted on a nested GPS fragment';
+    exception when sqlstate 'PT409' then
+      assert sqlerrm like 'Интервал уже входит%';
+    end;
+    assert gps->>'review_version'=fin.review_version(trip);
+    assert not exists(select from fin.stay_decisions where stay_id=any(ids));
     assert not exists(select from jsonb_array_elements(gps->'stays') r where (r->>'id')::uuid=any(ids));
     assert (draft->>'stays_undecided')::int=(select count(*) from jsonb_array_elements(gps->'stays') r
       where r#>>'{split,state}'='undecided');

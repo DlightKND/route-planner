@@ -97,6 +97,10 @@ html#dlight-ui[data-ui-system] [data-ui=count][data-ui-tone=success]:not([data-u
 html#dlight-ui[data-ui-system] [data-ui-group=filters]{display:flex;flex-wrap:wrap;gap:8px!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;border-radius:0!important}
 html#dlight-ui[data-ui-system] [data-ui-group=segments]{gap:2px!important;padding:2px!important;border:1px solid var(--line)!important;border-radius:8px!important;background:var(--panel-2)!important;box-shadow:none!important;align-items:stretch}
 html#dlight-ui[data-ui-system] [data-ui=segment]{flex:1 1 0;min-width:0;padding:var(--ui-py) 12px!important;border:1px solid transparent!important;border-radius:6px!important;background:transparent!important;color:var(--ink-dim)!important;white-space:normal;box-shadow:none!important}
+/* Keep the three recovery choices legible in a narrow GPS timeline. */
+@container gps-recovery (max-width:319px){
+  html#dlight-ui[data-ui-system] .fin-stay-recovery-choice>[data-ui=segment]{padding-inline:3px!important;overflow-wrap:normal}
+}
 html#dlight-ui[data-ui-system] [data-ui=segment]:is(.on,[aria-pressed=true]){background:var(--ink)!important;color:var(--panel)!important;border-color:var(--ink)!important;font-weight:600!important}
 html#dlight-ui[data-ui-system] :is(.summary-period-presets,.rquick) [data-ui=segment]:is(.on,[aria-pressed=true],[data-rnow]){background:var(--panel-2)!important;color:var(--ink)!important;border-color:var(--input-line)!important}
 html#dlight-ui[data-ui-system] [data-ui=tab]{border:0!important;border-bottom:2px solid transparent!important;border-radius:0!important;background:transparent!important;color:var(--ink-dim)!important;white-space:nowrap}

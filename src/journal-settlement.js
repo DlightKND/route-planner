@@ -703,6 +703,17 @@ export function mountJournalSettlement(root,ctx){
   const box=root.querySelector('[data-fin-stay]');
   if(box){
    const row=reviewRow(box.dataset.finStay),choice=row&&choiceFor(row);
+   // Replacing the form on change removes the target of the next click
+   // between pointerdown and pointerup, including Save and the actions menu.
+   const updateMinutes=()=>{
+    if(finErrors.delete(row.id)&&!reviewBlock)box.querySelector('.fin-stay-hint.is-error')?.remove();
+    const minutes=acceptedMinutes(row,choice);
+    const hint=box.querySelector('[data-fin-accepted]');
+    hint.hidden=minutes==null;
+    hint.textContent=minutes==null?'':'В учёт: '+finDuration(minutes);
+    const total=box.querySelector('[data-fin-minute-total]');
+    if(total)total.textContent='Время стоянки: '+(minutes==null?'—':minutes+' мин');
+   };
    box.querySelectorAll('[data-fin-interval]').forEach(group=>{
     const index=Number(group.dataset.finInterval),selected=choice.intervals?.[index]||choice;
     group.querySelectorAll('[data-fin-recovery]').forEach(b=>b.onclick=()=>{
@@ -711,7 +722,7 @@ export function mountJournalSettlement(root,ctx){
      finErrors.delete(row.id);render();
     });
     const partial=group.querySelector('[data-fin-partial]');
-    if(partial)partial.onchange=()=>{selected.partial=partial.value===''?null:Number(partial.value);finErrors.delete(row.id);render();};
+    if(partial)partial.oninput=partial.onchange=()=>{selected.partial=partial.value===''?null:Number(partial.value);updateMinutes();};
    });
    const task=box.querySelector('[data-fin-task]');
    if(task){
@@ -724,7 +735,7 @@ export function mountJournalSettlement(root,ctx){
      finErrors.delete(row.id);render();
     };
    }
-   box.querySelectorAll('[data-fin-split]').forEach(input=>input.onchange=()=>{choice.split={...choice.split,[input.dataset.finSplit]:Number(input.value)/60};finErrors.delete(row.id);render();});
+   box.querySelectorAll('[data-fin-split]').forEach(input=>input.oninput=input.onchange=()=>{choice.split={...choice.split,[input.dataset.finSplit]:Number(input.value)/60};updateMinutes();});
    box.querySelector('[data-fin-save]')?.addEventListener('click',()=>finDecide(row));
    box.querySelector('[data-fin-ignore]')?.addEventListener('click',()=>finDecide(row,{decision:'ignore'}));
    box.querySelectorAll('[data-settlement-crew]').forEach(input=>input.onchange=()=>{const boxes=[...box.querySelectorAll('[data-settlement-crew]')];pendingCrewChoice.set(row.id,boxes.filter(b=>b.checked).map(b=>b.value));render();});

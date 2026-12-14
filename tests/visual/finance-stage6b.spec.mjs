@@ -42,8 +42,39 @@ test('stage 6b: GPS record is one review page with per-stay decisions',async({pa
  await panel.locator('[data-fin-task]').selectOption(firstTask);
  await panel.locator('[data-fin-save]').click();
  await expect(panel.locator('.fin-stay-hint.is-error')).toContainText('достройке');
+ // Checking the page width alone misses controls spilling out of the card
+ // into the journal gutter, especially on a 360px screen.
+ const checkStayWidth=async()=>{
+  expect(await panel.evaluate(el=>{
+   const bounds=el.getBoundingClientRect(),style=getComputedStyle(el);
+   const left=bounds.left+parseFloat(style.paddingLeft),right=bounds.right-parseFloat(style.paddingRight);
+   return Array.from(el.querySelectorAll('button,select,input,summary,fieldset,.fin-stay-recovery-choice'))
+    .filter(node=>{
+     const rect=node.getBoundingClientRect();
+     return rect.width>0 && (rect.left<left-1||rect.right>right+1||
+      (node.hasAttribute('data-fin-recovery') && node.scrollWidth>node.clientWidth+1));
+    }).map(node=>node.tagName+': '+node.className);
+  })).toEqual([]);
+ };
+ await panel.locator('[data-fin-recovery="partial"]').click();
+ await expect(panel.locator('[data-fin-partial]')).toBeVisible();
+ const partial=await panel.locator('[data-fin-partial]').elementHandle();
+ await panel.locator('[data-fin-partial]').fill('');
+ await expect(panel.locator('[data-fin-accepted]')).toBeHidden();
+ await panel.locator('[data-fin-partial]').fill('15');
+ await expect(panel.locator('[data-fin-accepted]')).toHaveText('В учёт: 3 ч 15 мин');
+ await expect(panel.locator('[data-fin-partial]')).toBeFocused();
+ await checkStayWidth();
+ await panel.locator('.fin-stay-menu > summary').click();
+ expect(await partial.evaluate(el=>el.isConnected)).toBe(true);
+ await expect(panel.locator('[data-settlement-dissect-stop]')).toBeVisible();
+ await checkStayWidth();
+ await page.screenshot({path:info.outputPath('stage6b-partial.png')});
+ await panel.locator('.fin-stay-menu > summary').click();
+ await expect(panel.locator('[data-fin-task]')).toHaveValue(firstTask);
  await panel.locator('[data-fin-recovery="full"]').click();
  await expect(panel.locator('[data-fin-recovery="full"]')).toHaveAttribute('aria-pressed','true');
+ await checkStayWidth();
  await auditApplicationDesign(page);
  await page.screenshot({path:info.outputPath('stage6b-decision.png'),fullPage:true});
  // The track was recalculated elsewhere. A rejected RPC must not be replayed
