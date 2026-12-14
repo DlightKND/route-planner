@@ -179,3 +179,65 @@ describe('journal-settlement',()=>{
     view.destroy();
   });
 });
+
+describe('GPS financial review recovery',()=>{
+  function fixture(){
+    const win=new Window();windows.push(win);
+    const root=win.document.body;
+    const stay={...baseStays[1],minutes:90,open:true,recovery_parts:[],split:{state:'undecided',rows:[]}};
+    const data={trip:{...baseTrip},review_version:'a',editable:true,settled:false,can_accept:true,
+      tasks:[{task_id:'o1',job_id:'j1',number:501},{task_id:'o2',job_id:'j2',number:502}],
+      stays:[stay],counts:{open:1,total:1,decided:0}};
+    const writes=[];
+    const error={status:504,error:{message:'upstream request timeout'}};
+    const db={rpc:vi.fn(async(name,args)=>{
+      if(name==='fin_gps_review_view')return {data:structuredClone(data)};
+      if(name==='fin_stay_decide'){writes.push(args);return error;}
+      throw Error(name);
+    })};
+    const reload=vi.fn();
+    const mount=draft=>mountJournalSettlement(root,{
+      trip:{...baseTrip},track:null,stays:[{...stay}],jobs:baseJobs,orders:baseOrders,
+      people:()=>[{id:'e1',role:'engineer'},{id:'e2',role:'engineer'}],
+      editable:true,leaflet:()=>null,makeTrackBase:()=>null,selectedStopId:'s2',
+      fin:{db,onReload:reload,restoreDraft:draft}
+    });
+    const get=sel=>root.querySelector(sel);
+    return {get,mount,writes,data,stay,reload,error};
+  }
+
+  it('does not retry an uncertain save or apply an old draft to a changed stop',async()=>{
+    const {get,mount,writes,data,stay,reload}=fixture();
+    const view=mount();
+    await vi.waitFor(()=>expect(get('[data-fin-task]')).toBeTruthy());
+    const select=get('[data-fin-task]');
+    select.value='o1';select.onchange();
+    get('[data-fin-save]').click();
+    await vi.waitFor(()=>expect(get('[data-settlement-banner]').textContent).toContain('не подтвердил'));
+    expect(get('[data-fin-ignore]').disabled).toBe(true);
+    get('[data-fin-save]').click();
+    get('[data-settlement-primary="refresh-review"]').click();
+    expect(reload).toHaveBeenCalledOnce();
+    const [sid,draft]=reload.mock.calls[0];
+    expect(sid).toBe('s2');
+    expect(draft.choice.task).toBe('o1');
+    view.destroy();
+    data.review_version='b';stay.minutes=60;stay.minutes_raw=60;
+    const refreshed=mount(draft);
+    await vi.waitFor(()=>expect(get('[data-fin-task]')?.value).toBe('o2'));
+    expect(get('[data-settlement-banner]').textContent).toContain('Проверьте решение заново');
+    expect(writes.map(x=>x.p_review_version)).toEqual(['a']);
+    refreshed.destroy();
+  });
+
+  it('blocks writes if the timeline and financial review came from different revisions',async()=>{
+    const {get,mount,writes,data}=fixture();
+    data.trip.workbench_revision++;
+    const view=mount();
+    await vi.waitFor(()=>expect(get('[data-settlement-primary="refresh-review"]')).toBeTruthy());
+    expect(get('[data-fin-save]').disabled).toBe(true);
+    get('[data-fin-ignore]').click();
+    expect(writes).toEqual([]);
+    view.destroy();
+  });
+});

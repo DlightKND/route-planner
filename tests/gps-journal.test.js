@@ -1,5 +1,5 @@
 import {it,expect} from 'vitest';
-import {journalEntries,routeAmounts,presenceRoadConflicts,activityTimeline} from '../src/core/gps-journal.js';
+import {journalStays,journalEntries,routeAmounts,presenceRoadConflicts,activityTimeline} from '../src/core/gps-journal.js';
 it('combines trip and orphan records without duplicating a linked source or losing unlinked sources',()=>{
  const rows=journalEntries([{id:'orphan',state:'review',started_at:'2026-10-01'},{id:'source',state:'linked',trip_id:'trip',started_at:'2026-10-02'}],[{id:'trip',started_at:'2026-10-02'}]);expect(rows.map(r=>r.id)).toEqual(['trip:trip','orphan']);
 });
@@ -44,4 +44,19 @@ it('parses a large track linearly rather than reparsing every interval at every 
 });
 it('coalesces visually identical GPS intervals without merging across gaps, stops or confidence changes',async()=>{
  const {timelineHTML}=await import('../src/journal-route.js');const trip={started_at:'2026-10-21T08:00Z',finished_at:'2026-10-21T12:00Z'},motion_intervals=[{from:'2026-10-21T08:00Z',to:'2026-10-21T09:00Z',source:'gps'},{from:'2026-10-21T09:00Z',to:'2026-10-21T10:00Z',source:'gps'},{from:'2026-10-21T11:00Z',to:'2026-10-21T12:00Z',source:'ors'}];const html=timelineHTML(trip,{presence:{motion_intervals}},[]);expect((html.match(/class="journal-time-part /g)||[])).toHaveLength(3);expect(html).toContain('drive recovery');expect(html).toContain('unknown');
+});
+
+it('folds only untouched exact recovery parts into the same trip, vehicle and job',()=>{
+ const base={trip_id:'t1',job_id:'j',vehicle_id:'v',service_order_id:'o',crew_source:'snapshot',status:'detected',created_at:'2026-10-04T10:00:00Z'};
+ const at=n=>'2026-10-04T'+n+':00Z';
+ const parts=[['10:04','10:23'],['10:24','18:51'],['18:52','19:36']].map(([a,b])=>({from:at(a),to:at(b)}));
+ const parent={...base,id:'visit',created_at:at('20:00'),status:'approved',recovery_key:'site',
+  stay_from:at('10:00'),stay_to:at('19:41'),presence_evidence:{job_ids:['j'],recovery_parts:parts}};
+ const gaps=parts.map((p,id)=>({...base,id,stay_from:p.from.replace('Z','+00:00'),stay_to:p.to}));
+ const keep=[{manual_origin:true},{status:'approved'},{status:'rejected'},{crew_source:'manager'},{minutes_eng:0},
+  {trip_id:'t2'},{vehicle_id:'v2'},{job_id:'j2'},{service_order_id:'o2'},{note:'проверить'},
+  {task_allocations_explicit:true},{stay_to:at('10:22')},{stay_from:at('10:03')},{created_at:at('21:00')}]
+  .map((x,i)=>({...gaps[0],...x,id:'keep'+i}));
+ expect(journalStays([parent,...gaps,...keep])).toEqual([parent,...keep]);
+ expect(journalStays(gaps)).toEqual(gaps);
 });

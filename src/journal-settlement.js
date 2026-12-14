@@ -152,7 +152,8 @@ export function mountJournalSettlement(root,ctx){
  let editingResolvedId=null;
  let mapView=null,timelineView=null,phoneMapOpen=false,desktopMapCollapsed=false,saving=false,destroyed=false;
  const fin=ctx.fin||null;
- let review=null,reviewError='',finSaving=null;
+ let review=null,reviewError='',finSaving=null,reviewLoad=0;
+ let reviewBlock='',reviewNotice='',restoreDraft=fin?.restoreDraft;
  const finChoices=new Map(),finErrors=new Map();
 
  root.classList.add('settlement-view');
@@ -246,6 +247,7 @@ export function mountJournalSettlement(root,ctx){
  }
 
  function paintMapTimeline(){
+  const left=mapTimeline.scrollLeft;
   timelineView?.destroy();
   mapTimeline.innerHTML=timelineHTML(state.trip,state.track,state.stays);
   mapTimeline.querySelectorAll('[data-journal-stop]').forEach(btn=>{
@@ -259,6 +261,7 @@ export function mountJournalSettlement(root,ctx){
   });
   timelineView=wireJournalTimeline(mapTimeline);
   floatJournalTimeline(mapTimeline,true);
+  mapTimeline.scrollLeft=left;
   mapTimeline.querySelectorAll('[data-journal-stop]').forEach(b=>b.classList.toggle('is-selected',b.dataset.journalStop===activeEventId));
   timelineView?.syncSelected?.();
  }
@@ -451,14 +454,70 @@ export function mountJournalSettlement(root,ctx){
   timelineView?.syncSelected?.();
  }
 
- async function loadReview(){
+ // A rebuild can replace stays, change durations or invalidate a task/crew
+ // while the journal is open. Never pair a newer token with the old timeline.
+ function draftKey(row){
+  return JSON.stringify([state.trip.id,row,review.tasks?.map(t=>[t.task_id,t.job_id]),
+   state.trip.lead_engineer,state.trip.engineer_ids,peopleList().map(p=>p.id)]);
+ }
+ function reviewDraft(){
+  const row=reviewRow(activeEventId);
+  if(!row||!finChoices.has(row.id))return null;
+  return {id:row.id,key:draftKey(row),choice:finChoices.get(row.id),crew:pendingCrewChoice.get(row.id)};
+ }
+ async function loadReview({saved=null,nextId=null}={}){
   if(!fin||destroyed)return;
+  const seq=++reviewLoad;
+  const focusId=restoreDraft?.id;
   try{
-   const {data,error}=await fin.db.rpc('fin_gps_review_view',{p_trip_id:state.trip.id});
+   const [{data,error}]=await Promise.all([
+    fin.db.rpc('fin_gps_review_view',{p_trip_id:state.trip.id}),
+    saved?fin.onDecided?.(nextId,saved):null
+   ]);
+   if(destroyed||seq!==reviewLoad)return;
    if(error)throw error;
-   review=data;reviewError='';
-  }catch(error){review=null;reviewError=parseFinError(error).message;}
-  if(!destroyed)render();
+   if(!data||data.trip?.id!==state.trip.id)throw Error('Не удалось получить сверку этого выезда.');
+   const revision=data.trip.workbench_revision;
+   if(saved){
+    state.trip.workbench_revision=saved.trip_revision;
+    activeEventId=nextId;
+    mapView?.refreshPresence?.();
+    paintMapTimeline();
+   }
+   review=data;reviewError='';reviewNotice='';
+   reviewBlock=!data.review_version||(revision!=null&&state.trip.workbench_revision!=null&&revision!==state.trip.workbench_revision)
+    ?'Данные выезда изменились. Обновите сверку.':'';
+   if(saved){
+    const stays=new Set((data.stays||[]).map(r=>r.id));
+    if(reviewBlock||stays.size!==state.stays.length||state.stays.some(s=>!stays.has(s.id))){
+     reviewBlock='Решение сохранено. Выезд изменился. Обновите сверку.';
+    }
+   }
+   if(!reviewBlock&&restoreDraft){
+    const row=reviewRow(restoreDraft.id);
+    if(row&&review.editable&&!review.settled&&draftKey(row)===restoreDraft.key){
+     finChoices.set(row.id,restoreDraft.choice);
+     if(restoreDraft.crew)pendingCrewChoice.set(row.id,restoreDraft.crew);
+     reviewNotice='Сверка обновлена. Проверьте черновик перед сохранением.';
+    }else{
+     reviewNotice=row?'Данные изменились. Проверьте решение заново.':'Стоянки больше нет в записи. Проверьте список.';
+     if(!row)activeEventId=null;
+    }
+    restoreDraft=null;
+   }
+  }catch(error){
+   if(destroyed||seq!==reviewLoad)return;
+   if(saved)reviewBlock='Решение сохранено. Не удалось загрузить новые данные. Обновите сверку.';
+   else{review=null;reviewError=parseFinError(error).message;}
+  }
+  if(saved)finSaving=null;
+  render();
+  if(saved&&!reviewBlock){
+   const active=root.querySelector('[data-settlement-event].is-current .settlement-event-row');
+   active?.scrollIntoView?.({block:'nearest',inline:'nearest'});
+  }else if(focusId&&activeEventId===focusId){
+   root.querySelector('[data-fin-stay]')?.scrollIntoView?.({block:'center'});
+  }
  }
 
  function reviewRow(id){return review?.stays?.find(r=>r.id===id)||null;}
@@ -487,6 +546,7 @@ export function mountJournalSettlement(root,ctx){
   return rows.map(r=>{const t=tasks.find(x=>x.task_id===r.task_id);return (t?'№'+t.number:'Задание')+' · '+hoursText(r.hours);}).join(', ');
  }
  function selectStop(id,{scroll=true}={}){
+  if(id!==activeEventId)reviewNotice='';
   activeEventId=id;ctx.onSelectStop?.(id);render();
   if(!scroll||!id)return;
   const node=root.querySelector(`[data-settlement-event="${cssEsc(id)}"]`);
@@ -501,7 +561,8 @@ export function mountJournalSettlement(root,ctx){
   return [...new Set([state.trip?.lead_engineer,...stayCrew(stay,state.trip)])].filter(id=>id&&available.has(id));
  }
  async function finDecide(row,override=null){
-  if(finSaving)return;
+  if(destroyed||finSaving||reviewBlock||!review?.editable||!review.review_version||row!==reviewRow(row.id))return;
+  reviewNotice='';
   const choice={...choiceFor(row),...(override||{})};
   const crew=choice.decision==='ignore'?null:selectedCrew(row);
   const error=choiceError(row,choice,review?.tasks||[])||
@@ -509,14 +570,28 @@ export function mountJournalSettlement(root,ctx){
   if(error){finErrors.set(row.id,error);render();return;}
   finErrors.delete(row.id);finSaving=row.id;render();
   try{
-   const {error:rpcError}=await fin.db.rpc('fin_stay_decide',{p_operation_id:finOperationId('stay'),p_review_version:review.review_version,...decidePayload(row,choice,crew)});
-   if(rpcError)throw rpcError;
+   const {data:saved,error:rpcError,status}=await fin.db.rpc('fin_stay_decide',{
+    p_operation_id:finOperationId('stay'),p_review_version:review.review_version,...decidePayload(row,choice,crew)
+   });
+   if(destroyed)return;
+   if(rpcError)throw Object.assign(new Error(rpcError.message),rpcError,{status});
    finChoices.delete(row.id);pendingCrewChoice.delete(row.id);
-   const next=nextOpenAfter(row.id);
-   finSaving=null;
-   await fin.onDecided?.(next?.id||null);
-   if(!destroyed){activeEventId=next?.id||null;await loadReview();}
-  }catch(e){finErrors.set(row.id,parseFinError(e).message);finSaving=null;if(!destroyed)render();}
+   if(!saved||saved.stay_id!==row.id||!Number.isInteger(saved.trip_revision)){
+    reviewBlock='Сервер не подтвердил сохранение. Обновите сверку и проверьте стоянку.';
+    finSaving=null;render();return;
+   }
+   await loadReview({saved,nextId:nextOpenAfter(row.id)?.id||null});
+  }catch(e){
+   if(destroyed)return;
+   const parsed=parseFinError(e);
+   if(parsed.code==='revision_conflict'||e?.code==='PT409'||e?.code==='40001'){
+    reviewBlock='Сверка изменилась. Решение не сохранено. Обновите сверку.';
+   }else if(e?.status===0||e?.status>=500||/timeout|timed out|failed to fetch|networkerror/i.test(parsed.message)){
+    // A disconnected client cannot know whether the write reached the server.
+    reviewBlock='Сервер не подтвердил сохранение. Обновите сверку и проверьте стоянку.';
+   }else finErrors.set(row.id,parsed.message);
+   finSaving=null;render();
+  }
  }
 
  function renderFin(){
@@ -532,16 +607,21 @@ export function mountJournalSettlement(root,ctx){
    banner.classList.add('is-neutral');
    banner.innerHTML=reviewError?`<span>${esc(reviewError)}</span>`:'<span>Загружаем сверку…</span>';
    metricsEl.innerHTML='';listEl.innerHTML='';
-   root.querySelector('[data-settlement-cta-desk]').innerHTML=reviewError?'<button type="button" class="btn" data-fin-retry>Повторить</button>':'';
-   root.querySelector('[data-settlement-cta-phone]').innerHTML='';
-   root.querySelector('[data-fin-retry]')?.addEventListener('click',()=>{reviewError='';render();void loadReview();});
+   root.querySelectorAll('[data-settlement-cta-desk],[data-settlement-cta-phone]').forEach(el=>{
+    el.innerHTML=reviewError?'<button type="button" class="btn" data-fin-retry>Повторить загрузку</button>':'';
+    el.querySelector('[data-fin-retry]')?.addEventListener('click',()=>{reviewError='';render();void loadReview();});
+   });
    return;
   }
   const counts=review.counts||{total:0,decided:0,open:0};
   const feed=buildReviewFeed({trip:state.trip,track:state.track,stays:state.stays,name:(stay,index)=>stopTitle(stay,state.jobs,index)});
   const unmeasured=unmeasuredRoads(feed);
   banner.classList.remove('is-warning','is-neutral');
-  if(review.settled){banner.innerHTML=`<span>Выезд принят</span><span class="settlement-decision-scope">Разобрано ${counts.decided} из ${counts.total}</span>`;}
+  if(reviewBlock||reviewNotice){
+   banner.classList.add('is-neutral');
+   banner.innerHTML=`<span role="${reviewBlock?'alert':'status'}">${esc(reviewBlock||reviewNotice)}</span>`;
+  }
+  else if(review.settled){banner.innerHTML=`<span>Выезд принят</span><span class="settlement-decision-scope">Разобрано ${counts.decided} из ${counts.total}</span>`;}
   else if(counts.open>0){/* Макет v17: строка ситуации нейтральная, без жёлтой заливки. */banner.classList.add('is-neutral');banner.innerHTML=`<span>Сверьте стоянки выезда · Разобрано ${counts.decided} из ${counts.total}</span>`;}
   else if(review.can_accept){banner.innerHTML=`<span>Все стоянки разобраны · можно принять выезд</span>`;}
   else{banner.classList.add('is-neutral');banner.innerHTML=`<span>Выезд ещё не завершён · Разобрано ${counts.decided} из ${counts.total}</span>`;}
@@ -552,7 +632,8 @@ export function mountJournalSettlement(root,ctx){
    <div class="settlement-metric"><dt>Всего известно</dt><dd>${esc(fmtNum(amounts.total))}<small>км</small></dd></div>
    <div class="settlement-metric"><dt>Стоянки</dt><dd>${counts.total}</dd>${unmeasured?`<span class="settlement-metric-note">${unmeasured} ${plural(unmeasured,'участок','участка','участков')} без измеренного пробега</span>`:''}</div>`;
   let cta='';
-  if(counts.open>0)cta='<button type="button" class="btn amber" data-settlement-primary="next-issue">Следующая стоянка</button>';
+  if(reviewBlock)cta='<button type="button" class="btn amber" data-settlement-primary="refresh-review">Обновить сверку</button>';
+  else if(counts.open>0)cta='<button type="button" class="btn amber" data-settlement-primary="next-issue">Следующая стоянка</button>';
   else if(review.can_accept&&ctx.editable)cta='<button type="button" class="btn amber" data-settlement-primary="fin-accept">Принять выезд</button>';
   else cta='<button type="button" class="btn" data-settlement-primary="open-trip">Открыть выезд →</button>';
   root.querySelector('[data-settlement-cta-desk]').innerHTML=cta;
@@ -573,7 +654,7 @@ export function mountJournalSettlement(root,ctx){
    const parts=row?stayParts(row):{gps:0,recovery:0,parts:[]};
    const minutes=row?(row.status==='approved'||row.status==='rejected'?Number(row.minutes)||0:parts.gps+parts.recovery):0;
    const sub=[decisionLabel(row),intervalText(stay.stay_from,stay.stay_to)].filter(Boolean).join(' · ');
-   const body=selected&&row?(editable&&!review.settled?`<div class="settlement-issue-body fin-stay-decide" data-fin-stay="${esc(stay.id)}">${decisionHTML(row,choiceFor(row),{tasks:review.tasks||[],error:finErrors.get(stay.id)||'',saving:finSaving===stay.id})}
+   const body=selected&&row?(editable&&!review.settled?`<div class="settlement-issue-body fin-stay-decide" data-fin-stay="${esc(stay.id)}">${decisionHTML(row,choiceFor(row),{tasks:review.tasks||[],error:reviewBlock||finErrors.get(stay.id)||'',saving:finSaving===stay.id,blocked:!!reviewBlock||!!finSaving})}
      ${engineerPicker(stay)}</div>`:`<div class="settlement-issue-body"><div class="settlement-issue-actions">${stayTools(stay.id)}</div></div>`):'';
    return `<li class="settlement-event${open&&selected?' has-issue':''}${selected?' is-current':''}" data-settlement-event="${esc(stay.id)}" data-stop-status="${esc(row?.status||'detected')}">
      <button type="button" class="settlement-event-row" data-settlement-pick-stop="${esc(stay.id)}" aria-pressed="${selected}" aria-expanded="${selected}">
@@ -645,6 +726,11 @@ export function mountJournalSettlement(root,ctx){
   root.querySelectorAll('[data-settlement-primary]').forEach(btn=>{
    btn.onclick=async()=>{
     const action=btn.dataset.settlementPrimary;
+    if(destroyed||finSaving)return;
+    if(action==='refresh-review'){
+     if(fin.onReload)await fin.onReload(activeEventId,reviewDraft());
+     return;
+    }
     if(action==='next-issue'){const first=activeEventId?nextOpenAfter(activeEventId)||openRows()[0]:openRows()[0];if(first)selectStop(first.id);return;}
     if(action==='fin-accept'){await fin.onAccept?.();return;}
     if(action==='open-trip')ctx.onOpenTrip?.(state.trip.id);
@@ -817,6 +903,12 @@ export function mountJournalSettlement(root,ctx){
 
  return {
   sync(next={}){
+   if(fin){
+    // Sync also runs after a separate edit in the detailed stops pane.
+    restoreDraft=reviewDraft();
+    finChoices.clear();pendingCrewChoice.clear();finErrors.clear();
+    review=null;reviewError='';
+   }
    if(next.trip)state.trip=next.trip;
    if(next.track!==undefined)state.track=next.track;
    if(next.stays)state.stays=next.stays;
