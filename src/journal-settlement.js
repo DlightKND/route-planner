@@ -713,7 +713,17 @@ export function mountJournalSettlement(root,ctx){
     const partial=group.querySelector('[data-fin-partial]');
     if(partial)partial.onchange=()=>{selected.partial=partial.value===''?null:Number(partial.value);finErrors.delete(row.id);render();};
    });
-   const task=box.querySelector('[data-fin-task]');if(task)task.onchange=()=>{if(task.value==='__split'){choice.decision='split';}else{choice.decision=null;choice.task=task.value;}finErrors.delete(row.id);render();};
+   const task=box.querySelector('[data-fin-task]');
+   if(task){
+    // Use the choice tied to the current review, even if the browser restores
+    // a previous form value when it rebuilds a select with the same options.
+    task.value=choice.decision==='split'?'__split':choice.task||'';
+    task.onchange=()=>{
+     if(task.value==='__split')choice.decision='split';
+     else{choice.decision=null;choice.task=task.value;}
+     finErrors.delete(row.id);render();
+    };
+   }
    box.querySelectorAll('[data-fin-split]').forEach(input=>input.onchange=()=>{choice.split={...choice.split,[input.dataset.finSplit]:Number(input.value)/60};finErrors.delete(row.id);render();});
    box.querySelector('[data-fin-save]')?.addEventListener('click',()=>finDecide(row));
    box.querySelector('[data-fin-ignore]')?.addEventListener('click',()=>finDecide(row,{decision:'ignore'}));

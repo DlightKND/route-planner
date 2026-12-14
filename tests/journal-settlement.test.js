@@ -183,8 +183,8 @@ describe('journal-settlement',()=>{
 describe('GPS financial review recovery',()=>{
   function fixture(){
     const win=new Window();windows.push(win);
-    const root=win.document.body;
-    const stay={...baseStays[1],minutes:90,open:true,recovery_parts:[],split:{state:'undecided',rows:[]}};
+    let root;
+    const stay={...baseStays[1],job_id:'j2',minutes:90,open:true,recovery_parts:[],split:{state:'undecided',rows:[]}};
     const data={trip:{...baseTrip},review_version:'a',editable:true,settled:false,can_accept:true,
       tasks:[{task_id:'o1',job_id:'j1',number:501},{task_id:'o2',job_id:'j2',number:502}],
       stays:[stay],counts:{open:1,total:1,decided:0}};
@@ -196,12 +196,16 @@ describe('GPS financial review recovery',()=>{
       throw Error(name);
     })};
     const reload=vi.fn();
-    const mount=draft=>mountJournalSettlement(root,{
+    const mount=draft=>{
+      root=win.document.createElement('section');
+      win.document.body.replaceChildren(root);
+      return mountJournalSettlement(root,{
       trip:{...baseTrip},track:null,stays:[{...stay}],jobs:baseJobs,orders:baseOrders,
       people:()=>[{id:'e1',role:'engineer'},{id:'e2',role:'engineer'}],
       editable:true,leaflet:()=>null,makeTrackBase:()=>null,selectedStopId:'s2',
       fin:{db,onReload:reload,restoreDraft:draft}
-    });
+      });
+    };
     const get=sel=>root.querySelector(sel);
     return {get,mount,writes,data,stay,reload,error};
   }
@@ -224,9 +228,12 @@ describe('GPS financial review recovery',()=>{
     view.destroy();
     data.review_version='b';stay.minutes=60;stay.minutes_raw=60;
     const refreshed=mount(draft);
-    await vi.waitFor(()=>expect(get('[data-fin-task]')?.value).toBe('o2'));
-    expect(get('[data-settlement-banner]').textContent).toContain('Проверьте решение заново');
+    await vi.waitFor(()=>expect(get('[data-settlement-banner]').textContent).toContain('Проверьте решение заново'));
+    expect(get('[data-fin-task] option[selected]')?.value).toBe('o2');
+    expect(get('[data-fin-task]').value).toBe('o2');
     expect(writes.map(x=>x.p_review_version)).toEqual(['a']);
+    get('[data-fin-save]').click();
+    expect(writes[1]).toMatchObject({p_review_version:'b',p_task_hours:[{task_id:'o2'}]});
     refreshed.destroy();
   });
 
