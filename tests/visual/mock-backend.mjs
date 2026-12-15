@@ -2719,6 +2719,45 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
         finCostRates.push(added);
         return {data:{item:structuredClone(added),view:buildTariffsView(true)},error:null};
       }
+      if(name==='fin_flow_alerts')return {data:{gps:[],review:[]},error:null};
+      if(name==='fin_flow_overview'){
+        const id=args.p_id,k=args.p_kind, money=role==='admin';
+        const tasks=tables.service_orders.filter(o=>k==='order'?o.id===id:k==='job'?o.job_id===id:tables.trip_service_orders.some(x=>x.trip_id===id&&x.order_id===o.id));
+        const jobs=tables.jobs.filter(j=>k==='job'?j.id===id:tasks.some(o=>o.job_id===j.id));
+        const trips=tables.trips.filter(t=>!t.deleted_at&&(k==='trip'?t.id===id:tables.trip_service_orders.some(x=>x.trip_id===t.id&&tasks.some(o=>o.id===x.order_id))));
+        const record=(k==='order'?tasks:k==='job'?jobs:trips)[0];
+        if(!record)return {data:null,error:{message:'Нет данных'}};
+        const tv=k==='trip'?buildMockTripView(id):null;
+        const econ=!money?{}:k==='job'?(await db.rpc('fin_request_view',{p_job_id:id})).data.plan_fact:
+          k==='order'?(await db.rpc('fin_task_economics_view',{p_task_id:id})).data.economics:
+          {plan:{income:tv.plan_income.total,cost:tv.plan_cost.total}};
+        const who=x=>people.find(p=>p.id===x)?.full_name;
+        return {data:{id,money,status:record.status,locked:['in_progress','done','completed'].includes(record.status),
+          info:{description:record.notes||record.instructions||record.title,lead:who(record.lead_engineer),team:record.engineer_ids?.map(who).join(', '),
+            client:jobs[0]?.clients?.name,from:record.date_from,to:record.date_to,hours:econ.plan?.man_hours,km:tv?.route_km,
+            vehicle:tv?.vehicle_label||tables.vehicles.find(x=>x.id===record.vehicle_id)?.name,points:record.route_stops?.length},
+          plan:econ.plan,fact:econ.fact,terms:!money?null:k==='trip'?{payer_name:'Клієнт',router:tv.router_km_sum,savings:tv.km_savings}:resolveMockTerms(k==='order'?'task':k,id),
+          jobs:jobs.map(r=>({id:r.id,number:r.number,title:r.clients?.name,status:r.status,detail:r.notes})),
+          tasks:tasks.map(r=>({id:r.id,number:r.number,title:r.title,status:r.status,missing:!r.lead_engineer,detail:who(r.lead_engineer)})),
+          trips:trips.map(r=>({id:r.id,number:r.number,title:r.vehicle_label||tables.vehicles.find(x=>x.id===r.vehicle_id)?.name,status:r.status,detail:r.date_from})),
+          works:finTaskWorks.filter(w=>w.task_id===id).map(w=>({id:w.id,title:w.title,status:w.status,detail:w.norm_hours+' чел·ч'}))
+        },error:null};
+      }
+      if(name==='fin_price_change'){
+        const t=args.p_terms,quote={total:2400,rows:[{key:'w',label:'Работы',amount:2400}]};
+        if(!args.p_mode)return {data:{token:'mock',locked:true,before:quote,planned:quote,started:{total:2800,rows:[{...quote.rows[0],amount:2800}]}},error:null};
+        return db.rpc('fin_terms_set',{p_scope_kind:'job',p_scope_id:args.p_job,p_operation_id:args.p_operation_id,p_revision:t.revision,
+          p_payer_profile_id:t.payer_profile_id,p_warranty:t.warranty,p_special_rate:t.special_rate,p_reason:t.reason});
+      }
+      if(name==='fin_launch_group'){
+        const tr=tables.trips.find(t=>t.id===args.p_trip);
+        if(!args.p_operation_id)return {data:{token:'mock',number:tr?.number,vehicle:tr?.vehicle_label,count:1,problems:[],
+          jobs:[{id:job,number:request.number,status:'planned'}],tasks:[{id:order,job_id:job,number:task.number,title:task.title,status:'draft'}],
+          crew:[{id:engineer,name:'Инженер'}]},error:null};
+        if(!args.p_assignments[order])return {data:null,error:{message:'Не назначен инженер'}};
+        tr.status=task.status=request.status='in_progress';
+        return {data:{status:'started',count:1},error:null};
+      }
       if(name==='fin_terms_read'){
         const resolved=resolveMockTerms(args.p_scope_kind,args.p_scope_id);
         if(!resolved)return {data:null,error:{code:'P0002',message:'Карточка не найдена.',details:JSON.stringify({code:'not_found',target:'scope_id'})}};

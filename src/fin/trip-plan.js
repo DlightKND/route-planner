@@ -1,3 +1,4 @@
+import {planLaunch} from './linked-actions.js';
 import {
   finDate,
   finEsc,
@@ -851,12 +852,16 @@ export function mountTripPlan({
     root.querySelector('[data-fin-action="launch-trip"]')?.addEventListener('click', async () => {
       const sel = root.querySelector('[data-fin-field="trip_vehicle_id"]');
       const hasVehicleSelected = !!(sel?.value || view.vehicle_id);
-      await runRpc(root, 'fin_trip_launch', {
+      let group;
+      try{group=await planLaunch(db,tripId,view.revision);}
+      catch(error){showFinError(root,error);return;}
+      if(!group||destroyed)return;
+      await runRpc(root, group.unlinked?'fin_trip_launch':'fin_launch_group', group.unlinked?{
         p_operation_id: finOperationId('trip-launch'),
         p_trip_id: tripId,
         p_revision: view.revision,
         p_confirm_vehicle: Boolean(view.vehicle_confirmed || hasVehicleSelected)
-      }, () => {
+      }:group, () => {
         panelMode = null;
         statusNotice = 'Выезд запущен';
       });

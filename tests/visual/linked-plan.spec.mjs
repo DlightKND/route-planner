@@ -1,0 +1,62 @@
+import {test,expect} from '@playwright/test';
+import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
+
+async function visit(page,testInfo,key,role='admin'){
+ await page.clock.setFixedTime(new Date('2026-10-01T08:00:00Z'));
+ await page.addInitScript(installMockBackend,{role,theme:testInfo.project.metadata.theme,financeJourney:true});
+ await page.goto('/#/'+key+'/'+fixtureIDs[key]);
+ await expect(page.locator('.linked-overview:visible .lf-grid')).toBeVisible();
+}
+const visible=(page,s)=>page.locator('.view.active .linked-overview:visible '+s).first();
+test('shared context layout and links on all three cards',async({page},testInfo)=>{
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await visit(page,testInfo,'job');
+ for(const [kind,group,next] of [['job','tasks','order'],['order','trips','trip'],['trip','jobs','job']]){
+   await expect(page.locator('.view-'+kind+'.active .linked-overview .lf-grid')).toBeVisible();
+   await expect(visible(page,kind==='job'?'#requestContext':'.lf-info')).toBeVisible();
+   await expect(visible(page,'.lf-finance')).toBeVisible();
+   if(kind==='job')await expect(visible(page,'.lf-bar')).toBeVisible();
+   await visible(page,'[data-list="1"]').click();
+   const sizes=await visible(page,'.lf-grid').evaluate(g=>[
+     ...[...g.querySelectorAll('.lf-links,.lf-side,.lf-values,.lf-record,.lf-line')].filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>e.className),
+     ...(getComputedStyle(g).display==='grid'&&Math.abs(g.firstChild.getBoundingClientRect().bottom-g.lastElementChild.getBoundingClientRect().bottom)>1?['bottom']:[])
+   ]);
+   expect(sizes).toEqual([]);
+   const row=visible(page,'[data-group="'+group+'"] .lf-record');
+   await row.click();await expect(visible(page,'.lf-peek')).toBeVisible();
+   await visible(page,'[data-back]').click();
+   await row.click();await visible(page,'[data-go]').click();
+   await expect(page.locator('.view-'+next+'.active')).toBeVisible();
+ }
+ expect(errors).toEqual([]);
+});
+test('repricing preview defaults to planned and requires reason for started',async({page},testInfo)=>{
+ await visit(page,testInfo,'job');
+ await visible(page,'[data-price]').click();
+ await page.locator('dialog[open] [data-fin-action="terms-save"]').click();
+ const modal=page.locator('dialog.linked-modal');
+ await expect(modal).toBeVisible();
+ await expect(modal.locator('[value=planned]')).toBeChecked();
+ await modal.locator('[value=started]').check();
+ await modal.locator('[type=submit]').click();await expect(modal).toBeVisible();
+ await modal.locator('[name=reason]').fill('Изменение объёма');
+ await modal.locator('[type=submit]').click();await expect(modal).toHaveCount(0);
+ await expect(page.locator('dialog.entity-panel-dialog[open]')).toHaveCount(0);
+});
+test('launch requires crew selection and confirmation, then writes once',async({page},testInfo)=>{
+ await visit(page,testInfo,'trip');
+ await page.locator('#tripRecordResult').click();
+ const m=page.locator('dialog.linked-modal');
+ await expect(m).toBeVisible();
+ await m.locator('[type=checkbox]').check();
+ await m.locator('[type=submit]').click();await expect(m).toBeVisible();
+ await m.locator('select').selectOption({index:1});await m.locator('[type=submit]').click();
+ await expect(m).toHaveCount(0);
+ await expect.poll(()=>page.evaluate(()=>window.__visualQA.reads.filter(r=>r==='rpc:fin_launch_group').length)).toBe(2);
+});
+test('engineer sees links without financial data',async({page},testInfo)=>{
+ await visit(page,testInfo,'order','engineer');
+ await expect(visible(page,'.lf-links')).toBeVisible();
+ await expect(visible(page,'.lf-values')).toHaveCount(0);
+ await expect(visible(page,'[data-price]')).toHaveCount(0);
+});

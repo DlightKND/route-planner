@@ -1,3 +1,4 @@
+import {changePrice} from './linked-actions.js';
 import { finEsc, finMoneyTable } from './format.js';
 import { clearFinErrors, finOperationId, finOriginBadgeHTML, showFinError } from './errors.js';
 
@@ -185,7 +186,7 @@ export function mountPaymentTerms({ root, db, scopeKind, scopeId, onSaved } = {}
       surfaceHost()?.querySelector('[data-fin-field="warranty"]')?.focus();
     });
     host.querySelector('[data-fin-action="terms-cancel"]')?.addEventListener('click', () => {
-      editing = false; render();
+      editing = false; render();root.closest('dialog.entity-panel-dialog')?.close();
     });
     host.querySelector('[data-fin-action="terms-save"]')?.addEventListener('click', () => {
       void save(false);
@@ -229,7 +230,7 @@ export function mountPaymentTerms({ root, db, scopeKind, scopeId, onSaved } = {}
     btns.forEach(b => { b.disabled = true; });
 
     try {
-      const { data, error } = await db.rpc('fin_terms_set', {
+      const args = {
         p_operation_id: finOperationId('terms'),
         p_scope_kind: scopeKind,
         p_scope_id: scopeId,
@@ -238,7 +239,10 @@ export function mountPaymentTerms({ root, db, scopeKind, scopeId, onSaved } = {}
         p_payer_profile_id: pPayer,
         p_special_rate: pRate,
         p_reason: pReason
-      });
+      };
+      const response=scopeKind==='job'?await changePrice(db,args):await db.rpc('fin_terms_set',args);
+      if(!response){btns.forEach(b=>{b.disabled=false;});return;}
+      const {data,error}=response;
       if (destroyed) return;
       if (error) {
         busy = false;

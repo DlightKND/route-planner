@@ -1,0 +1,148 @@
+import {esc} from './plan-fact-ui.js';
+import {amount,versionLog,workflowDialog,when} from './linked-actions.js';
+
+const labels={jobs:'Заявки',tasks:'Задания',works:'Работы',trips:'Выезды'};
+const single={jobs:'Заявка',tasks:'Задание',works:'Работа',trips:'Выезд'};
+const layout={job:['tasks','trips'],order:['jobs','works','trips'],trip:['jobs','tasks']};
+const names={open:'Открыта',planned:'Запланировано',assigned:'Назначено',paused:'Приостановлено',
+ review:'На приёмке',completed:'Закрыто',done:'Закрыто',cancelled:'Отменено',draft:'Черновик',in_progress:'В работе',finished:'На проверке',accepted:'Принят'};
+const hue={in_progress:'blue',planned:'purple',assigned:'purple',paused:'orange',review:'orange',finished:'orange',
+ completed:'green',done:'green',accepted:'green',cancelled:'red'};
+const state=(key,row)=>key==='trips'&&row.accepted?'accepted':key==='trips'&&row.status==='done'?'finished':row.status;
+const caption=(key,s)=>({trips:{in_progress:'В пути',planned:'Запланирован',assigned:'Назначен'},jobs:{done:'Закрыта',planned:'Запланирована'},works:{done:'Выполнено',planned:'В плане'}}[key]?.[s]||names[s]||'—');
+const dot=s=>`<i class="lf-dot lf-${hue[s]||'gray'}"></i>`;
+const num=r=>r.number?'№'+esc(r.number):'';
+const title=r=>[num(r),esc(r.title)].filter(Boolean).join(' · ');
+const date=s=>s?.slice(0,10).split('-').reverse().join('.');
+const detail=(key,r)=>key==='trips'?date(r.detail):r.detail;
+
+function description(kind,x){
+ const rows=kind==='order'?[['Ответственный',x.lead],['Объект',x.client],['Плановый объём',amount(x.hours)+' чел·ч'],['Дата',x.from===x.to?date(x.from):[date(x.from),date(x.to)].filter(Boolean).join(' — ')]]:
+ [['Транспорт',x.vehicle],['Команда',x.team],['Маршрут',x.km==null?'—':amount(x.km)+' км'],['Точки маршрута',x.points]];
+ return `<div><h3>${kind==='order'?'Описание задания':'Описание выезда'}</h3><p>${esc(x.description||'Описание не указано')}</p></div>
+ <dl>${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v==null||v===''?'—':v)}</dd></div>`).join('')}</dl>`;
+}
+function group(key,v,list){
+ const rows=v[key]||[],n=rows.length;
+ const statuses=[...new Set(rows.map(r=>state(key,r)))].sort((a,b)=>['blue','purple','orange','green'].indexOf(hue[a])-['blue','purple','orange','green'].indexOf(hue[b]));
+ const sets=statuses.map(s=>({s,items:rows.filter(r=>state(key,r)===s)}));
+ const sum=key==='trips'&&v.plan?.transport_income!=null?['Дорога',v.plan.transport_income]:
+   key==='works'&&v.plan?['По смете',v.plan.labor_revenue]:
+   key==='tasks'&&v.plan?.labor_revenue!=null?['Работы',v.plan.labor_revenue]:null;
+ const head=`<div class="lf-line"><h3>${n===1?single[key]:labels[key]} <span>${n}</span></h3>
+ ${sum?`<small>${sum[0]} <b>${amount(sum[1])} грн</b></small>`:''}</div>`;
+ let body='';
+ if(!n)body='<small>Нет связанных записей</small>';
+ else if(list||n===1)body=rows.map((r,i)=>{
+  const s=state(key,r);
+  return `<button type="button" class="lf-record" data-index="${i}"><span><b>${title(r)}</b><small>${esc(detail(key,r))}</small></span><span>${dot(s)}${caption(key,s)}</span><strong>›</strong></button>`;
+ }).join('');
+ else body=`<div class="lf-bar" aria-hidden="true">${sets.map(({s,items})=>`<i class="lf-${hue[s]||'gray'}" style="flex:${items.length}"></i>`).join('')}</div>`+
+ sets.map(({s,items})=>`<button type="button" class="lf-row" data-state="${esc(s)}"><span>${dot(s)}${caption(key,s)}</span>
+ <small>${items.slice(0,3).map(num).filter(Boolean).join(', ')}${items.length>3?'…':''}</small><b>${items.length}</b><small>${Math.round(100*items.length/n)}%</small><strong>›</strong></button>`).join('');
+ return `<section data-group="${key}">${head}${body}</section>`;
+}
+function finance(kind,v){
+ const p=v.plan,f=v.fact,t=v.terms||{},h=v.history||[],base=h.find(x=>x.kind==='start')?.plan;
+ const version=kind==='trip'?v.info.version:h.at(-1)?.version;
+ const line=(name,a,b,cls='')=>`<tr class="${cls}"><th>${name}</th>${[a,b].map(n=>`<td class="${n<0?'negative':n==null?'unknown':''}">${amount(n)}</td>`).join('')}</tr>`;
+ const net=a=>a?.income==null||a?.cost==null?null:Math.round((a.income-a.cost)*100)/100;
+ const rates=kind==='trip'?`<span>Круги ${amount(t.router)} км</span><span>Маршрут ${amount(v.info.km)} км</span>${t.savings>0?`<span>Экономия ${amount(t.savings)} км</span>`:''}`:
+  `<span>${amount(t.effective_work_rate)} грн/чел·ч</span><span>${amount(t.km_rate)} грн/км</span><span>${amount(t.day_rate)} грн/сутки</span>`;
+ const partly=kind==='job'&&[...(v.tasks||[]),...(v.trips||[])].some(r=>['draft','assigned','planned'].includes(r.status));
+ const lock=v.locked?((partly?'План частично зафиксирован':'План зафиксирован')+(version?' · версия '+version:'')):'В плане';
+ return `<header><h2>${v.money?'Экономика':'Выполнение'}</h2><button type="button" data-pf>План/факт →</button></header>
+ ${v.money?`<div class="lf-values"><table><thead><tr><th>грн</th><td>План</td><td>Факт</td></tr></thead><tbody>
+ ${line('Приход',p?.income,f?.income,'lf-income')}${line('Расход',p?.cost,f?.cost)}${line('Результат',net(p),net(f),'lf-result')}</tbody></table>
+ <div class="lf-line"><small>${base?'Приход на старте '+amount(base.income)+' грн':kind==='trip'?'Только дорога':amount(p?.man_hours)+' чел·ч'}</small><small>${f?['done','completed'].includes(v.status)?'Принято':'Частично':'Нет приёмки'}</small></div></div>
+ <section><div class="lf-line"><h3>Тариф</h3><div>${h.length?'<button type="button" data-versions>История</button>':''}
+ ${kind==='trip'?(v.status==='in_progress'?'<button type="button" data-replan>Перепланировать</button>':''):!['done','completed','cancelled','review'].includes(v.status)&&!(kind==='order'&&v.locked)?'<button type="button" data-price>Сменить тариф</button>':''}</div></div>
+ <div class="lf-rates"><b>${esc(t.payer_name||'По условиям плательщика')}</b>${rates}</div>
+ <small>${lock}${t.warranty?' · Гарантия':''}${t.special_rate!=null?' · Спецставка':''}</small></section>`:
+ `<section><h3>${lock}</h3><p>${esc(v.info.description||'')}</p><small>Суммы доступны администратору</small></section>`}`;
+}
+const current=new WeakMap();
+export function clearFlow(panel){
+ if(!panel)return;
+ current.delete(panel);
+ panel.classList.remove('linked-overview');
+ panel.querySelectorAll(':scope>.lf-info,:scope>.lf-grid,:scope>.lf-alert').forEach(el=>el.remove());
+}
+export async function showFlow({panel,db,id,kind,open,plan,edit,replan,launch}){
+ if(!panel||!id)return;
+ const token={};current.set(panel,token);
+ const {data:v,error}=await Promise.resolve(db.rpc('fin_flow_overview',{p_kind:kind,p_id:id})).catch(err=>({error:err}));
+ if(current.get(panel)!==token||!panel.isConnected)return;
+ if(error||v?.id!==id||!v.info){if(error)console.warn('Обзор',error.message);return;}
+ const action=panel.querySelector('.workflow-overview-state');
+ if(!action)return;
+ clearFlow(panel);current.set(panel,token);panel.classList.add('linked-overview');
+ if(kind==='job')action.before(panel.querySelector('#requestContext'));
+ else{
+   const info=document.createElement('section');info.className='lf-info'; info.dataset.type=kind;info.innerHTML=description(kind,v.info);action.before(info);
+ }
+ const grid=document.createElement('div');grid.className='lf-grid';action.after(grid);
+ grid.innerHTML=`<div class="lf-links"><header><h2>Связи</h2><div class="lf-switch"><button type="button" data-list="0">По статусам</button><button type="button" data-list="1">Списком</button></div></header><div class="lf-groups"></div></div>
+ <div class="lf-side"><div class="lf-finance">${finance(kind,v)}</div><div class="lf-peek" hidden></div></div>`;
+ const $=s=>grid.querySelector(s),groups=$('.lf-groups'),peek=$('.lf-peek');
+ let last=null;
+ function close(){
+  peek.hidden=true;grid.classList.remove('lf-inspecting');$('.lf-side').append(peek);
+  last?.removeAttribute('aria-current');
+ }
+ function draw(list){
+  close();grid.querySelectorAll('[data-list]').forEach(b=>b.setAttribute('aria-pressed',String(Boolean(+b.dataset.list)===list)));
+  groups.innerHTML=layout[kind].map(k=>group(k,v,list)).join('');
+ }
+ draw(false);
+ function inspect(btn){
+  close();last=btn;btn.setAttribute('aria-current','true');
+  const box=btn.closest('[data-group]'),key=box.dataset.group;
+  const items=btn.dataset.state?v[key].filter(r=>state(key,r)===btn.dataset.state):[v[key][+btn.dataset.index]];
+  peek.innerHTML=`<header><h2>${labels[key]} · ${items.length}</h2><button type="button" data-back>К сводке</button></header>`+
+   items.map((r,i)=>`<section><small>${dot(state(key,r))}${caption(key,state(key,r))}</small><h3>${title(r)}</h3><p>${esc(detail(key,r))}</p>
+   <div class="lf-line"><b>${r.amount!=null?amount(r.amount)+' грн':''}</b><button type="button" data-go="${i}">Открыть ${({jobs:"заявку",tasks:"задание",works:"работы",trips:"выезд"})[key]} →</button></div></section>`).join('');
+  peek.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>open(key,items[+b.dataset.go].id));
+  if(getComputedStyle(grid).display==='flex')box.append(peek);
+  else grid.classList.add('lf-inspecting');
+  peek.hidden=false;peek.scrollTop=0;peek.querySelector('[data-back]').focus({preventScroll:true});
+  peek.scrollIntoView({block:'nearest'});
+ }
+ grid.onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.matches('[data-list]'))draw(!!+b.dataset.list);
+  if(b.matches('[data-state],[data-index]'))inspect(b);
+  if(b.matches('[data-back]')){close();last?.focus();}
+  if(b.matches('[data-pf]'))plan();
+  if(b.matches('[data-price]'))edit?.();
+  if(b.matches('[data-versions]'))void versionLog(v);
+  if(b.matches('[data-replan]'))replan?.();
+ };
+ const paused=kind==='job'&&v.status==='in_progress'&&v.tasks?.find(t=>t.status==='paused');
+ const draft=kind==='trip'&&['assigned','planned'].includes(v.status)&&v.tasks?.find(t=>t.status==='draft'||t.missing);
+ if(v.info.departed||paused||draft){
+   const el=document.createElement('div');el.className='lf-alert';
+   el.innerHTML=`<div><small>${v.info.departed?'GPS · '+when(v.info.departed):'Требует внимания'}</small>
+   <h3>${v.info.departed?'Автомобиль покинул базу':paused?'Приостановлено задание '+title(paused):'Подтвердите задание '+title(draft)}</h3></div>
+   <button type="button" class="btn amber">${paused?'Проверить задание':'Проверить состав'}</button>`;
+   el.querySelector('button').onclick=()=>paused?open('tasks',paused.id):launch?.();
+   action.before(el);
+ }
+}
+export async function checkFlowAlerts(db,root,open,notify){
+ if(!root)return;
+ const {data}=await Promise.resolve(db.rpc('fin_flow_alerts')).catch(()=>({}));
+ if(!data||!root.isConnected)return;
+ let host=root.querySelector('.lf-issues');
+ if(!host){host=document.createElement('div');host.className='lf-issues';root.prepend(host);}
+ host.replaceChildren();
+ for(const x of data.gps||[]){
+  const b=document.createElement('button');b.type='button';b.className='btn';b.textContent='GPS · №'+x.number+' · Согласовать старт '+when(x.departed);b.onclick=()=>open('trips',x.id);host.append(b);
+  if(!seen.has(x.id)){seen.add(x.id);notify(b.textContent,'warn');}
+ }
+ if(data.review?.length){
+  const b=document.createElement('button');b.type='button';b.className='btn';b.textContent='Черновики после выезда · '+data.review.length;host.append(b);
+  b.onclick=()=>workflowDialog('Проверка исторических связей','<p>Маршрут завершён, задание осталось черновиком. Проверьте документы перед изменением статуса.</p>'+data.review.map((x,i)=>`<section class="linked-line"><b>Выезд №${esc(x.trip)} · Заявка №${esc(x.job)}</b><button type="button" class="btn" data-i="${i}">Задание №${esc(x.number)} →</button></section>`).join(''),'',d=>{d.querySelectorAll('[data-i]').forEach(el=>el.onclick=()=>{d.close();open('tasks',data.review[+el.dataset.i].id);});});
+ }
+}
+const seen=new Set();

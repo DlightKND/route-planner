@@ -1,3 +1,5 @@
+import {showFlow,clearFlow,checkFlowAlerts} from './fin/linked-overview.js';
+import {planLaunch} from './fin/linked-actions.js';
 import './styles.css';
 import { telHref, navHref, geoSearch, geoReverse } from './app/geocoder.js';
 import { snapSet, snapGet, isNetErr, qAllStrict, qAll, qDrop, qAddEntry, qReplaceJobEntries, qMarkBlocked, qClearBlocked } from './app/offline-store.js';
@@ -4112,7 +4114,23 @@ function mountCardFinancePlaceholder(scope,id,pane){
   pane.prepend(host);
   return {load:()=>Promise.resolve(),destroy:()=>host.remove()};
 }
-async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning=false}={}){ if(!await leaveSettingsEditor())return;if(!await leaveJobEditor())return;if(!await leaveTripEditor())return;if(serviceOrders.isDirty()&&!await serviceOrders.leave())return; await ensureRefs(); jobEditId=id;
+function flowOpen(key,id){
+  if(key==='tasks')return serviceOrders.open(id);
+  if(key==='jobs')return openJob(id);
+  return openTrip(id);
+}
+function jobFlow(id){
+ if(!id||jobEditId!==id)return;
+ void showFlow({panel:$('jobOverviewPane'),db:sb,id,kind:'job',open:flowOpen,plan:()=>requestTabs.select('estimate'),
+   edit:()=>{const panel=$('jobPaymentTermsHost');openEntityPanel({title:'Тариф заявки',panel,trigger:document.activeElement});
+    panel.querySelector('[data-fin-action="terms-edit"]')?.click();}});
+}
+function tripFlow(id){
+ if(!id||tripEditId!==id)return;
+ void showFlow({panel:$('tpOverviewPane'),db:sb,id,kind:'trip',open:flowOpen,plan:()=>setTripPane('economy'),
+   launch:()=>$('tripRecordResult').click(),replan:()=>$('tripPlanSummary')?.querySelector('[data-fin-trip-replan]')?.click()});
+}
+async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning=false}={}){ if(!await leaveSettingsEditor())return;if(!await leaveJobEditor())return;if(!await leaveTripEditor())return;if(serviceOrders.isDirty()&&!await serviceOrders.leave())return; await ensureRefs(); jobEditId=id;clearFlow($('jobOverviewPane'));
   let j=null,pendingEdit=false;
   if(id){
     j=jobs.find(x=>x.id==id)||null;
@@ -4192,7 +4210,7 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
         termsHost.className='trip-wide';
         ($('jobActivitySection')?.closest('#jobOverviewPane')?$('jobActivitySection').before(termsHost):$('jobOverviewPane')?.append(termsHost));
       }
-      jobPaymentTerms=mountPaymentTerms({root:termsHost,db:sb,scopeKind:'job',scopeId:id,onSaved:()=>{jobsDirty=true;}});
+      jobPaymentTerms=mountPaymentTerms({root:termsHost,db:sb,scopeKind:'job',scopeId:id,onSaved:()=>{jobsDirty=true;termsHost.closest('dialog')?.close();jobFlow(id);void jobFinance?.load();}});
       void jobPaymentTerms.load();
     }else if(termsHost){
       termsHost.remove();
@@ -4212,6 +4230,7 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
     host.innerHTML='<section class="fin-pf-card"><p class="fin-pf-empty">Деньги заявки видит диспетчер. Свои трудозатраты смотрите в «План/факте» задания.</p></section>';
     $('jobEstimatePane').prepend(host);
   }
+  jobFlow(id);
   if(id) mountEntityActivity({root:$('jobActivity'),db:sb,entity:'job',id,userId:()=>session?.user?.id,people:()=>profilesList,canPin:()=>canWriteJob(),onOpenPhoto:openActivityPhoto,onOpenResult:()=>requestTabs.select('estimate'),label:'Заявка №'+(j?.number??''),related:()=>jobRelatedRecords(id)});
   placeActivity($('jobActivitySection'),document.querySelector('.view-job [data-entity-panel="'+requestTabs.value+'"]'));
   if(id&&j)mountEntityResponsibility({root:$('jobResponsibilitySection'),db:sb,kind:'job',id,record:j,people:()=>profilesList,userId:()=>session?.user?.id,role:()=>role,showHistory:false,beforeAssign:async()=>{const saved=!!(jobEditorDirty||jobSaveT||jobSaveFlight||Object.keys(partT).length);if(!await leaveJobEditor())return false;if((await qAll()).some(x=>x.payload?.jobId===id)){notify('Сначала дождитесь отправки изменений заявки на сервер.','warn');return false;}return {saved};},onChange:data=>canWrite()||[data.owner_id,data.curator_id].includes(session?.user?.id)?openJob(id):switchTab('planner','jobs'),onError:e=>notify(e.message,'err')});
@@ -4266,9 +4285,19 @@ function paintJobTotals(id,view){
 }
 function applyJobSituation(id){
   if(role!=='admin'||jobEditId!==id||jobPanelReady!==id||jobSituationView?.id!==id)return;
-  const situation=requestSituation({status:$('jbStatus')?.value,planFact:jobSituationView.view?.plan_fact});
+  let situation=requestSituation({status:$('jbStatus')?.value,planFact:jobSituationView.view?.plan_fact});
+  if(situation.stage==='work'&&canWriteJob()&&['open','planned'].includes(jobSavedStatus)){
+    situation={stage:'start',title:'Заявка готова к запуску',hint:'Исходный план сохранится. Задания останутся по расписанию.',
+      action:{label:'Начать заявку',key:'start'},secondary:{label:'Открыть задания',key:'tab',tab:'tasks'}};
+  }
   applySituation({state:$('jobOverviewState'),panes:document.querySelector('.view-job'),situation,native:[$('jobRecordResult')],
-    onAction:({key,tab,value})=>{
+    onAction:async({key,tab,value})=>{
+      if(key==='start'){
+        if(jobEditId!==id||!await confirmDialog('Зафиксировать исходный план заявки?',{okText:'Начать заявку'}))return;
+        if(jobEditId!==id)return;
+        $('jbStatus').value='in_progress';jobHead();jobFootUpdate();
+        await saveJobNow();if(jobEditId===id)await openJob(id);return;
+      }
       if(key==='gps'&&value)return openJournalTrip(value);
       requestTabs.select(tab||'tasks');
       if(key==='gps'){const review=$('jobLinkedTrips')?.querySelector('[data-related-review]');if(review&&review.getAttribute('aria-pressed')!=='true')review.click();}
@@ -4599,7 +4628,7 @@ async function qFlush(){
 async function qSendOne(it){
   const p=it.payload||{};
   if(it.kind==='trip'){
-    const {data,error}=p.reason?await sb.rpc('entity_status_intervene',{p_kind:'trip',p_id:p.tripId,p_status:TRIP_NEXT_STATUS[p.action],p_reason:p.reason}):await sb.rpc(TRIP_RPC[p.action],{p_trip:p.tripId});
+    const {data,error}=p.group?await sb.rpc('fin_launch_group',p.group):p.reason?await sb.rpc('entity_status_intervene',{p_kind:'trip',p_id:p.tripId,p_status:TRIP_NEXT_STATUS[p.action],p_reason:p.reason}):await sb.rpc(TRIP_RPC[p.action],{p_trip:p.tripId});
     if(error) throw error;
     if(data==='wrong_status'||data==='not_found') throw new Error(TRIP_SAY[data]||String(data));
     return;
@@ -5567,7 +5596,7 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
           tripHead();
         }
         if(tripEditId!==id)return;
-        void paintTripPlanSummary(id,t,tpPlanner,v);
+        void paintTripPlanSummary(id,t,tpPlanner,v);tripFlow(id);
         void renderTrips();
         void tripFact?.load();
       }
@@ -5575,6 +5604,7 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
   }else{
     tripFinance=mountCardFinancePlaceholder('trip',id,tpEconPane);
   }
+  clearFlow($('tpOverviewPane'));tripFlow(id);
   const initialTripPane=requestedPane||(!id||newPlan||includeIds.length?'plan':'overview');
   setTripPane(initialTripPane,{notify:false});
   if(id&&initialTripPane==='economy'){void tripFinance?.load();void tripFact?.load();}
@@ -6290,11 +6320,18 @@ async function tripAction(id,kind,engineerName){
     notify('Для запуска выезда с заданиями выберите автомобиль.','warn');
     return {ok:false,cancelled:true};
   }
+  let group=null;
+  if(kind==='start'){
+    try{group=await planLaunch(sb,id);}
+    catch(e){notify(e.message||'Не удалось проверить состав','err');return {ok:false,error:e};}
+    if(!group)return {ok:false,cancelled:true};
+    if(group.unlinked)group=null;
+  }
   const question=noVehicle?'У выезда не указана машина. GPS машины не попадёт в выезд: поездка запишется в журнал GPS отдельной записью, и её придётся привязать вручную. Всё равно начать выезд?'
     :kind==='start'?`Начать выезд${engineerName?' '+engineerName:''} на выбранном автомобиле? План связанных заданий будет зафиксирован.`
     :engineerName?a.q.replace('выезд?', 'выезд '+engineerName+'?'):a.q;
-  if(!await confirmDialog(question,noVehicle?{okText:'Начать без машины',danger:true}:{okText:a.ok})) return {ok:false,cancelled:true};
-  const reason=delegatedOwnerIntervenes(row)?await askInterventionReason():'';
+  if(!group&&!await confirmDialog(question,noVehicle?{okText:'Начать без машины',danger:true}:{okText:a.ok})) return {ok:false,cancelled:true};
+  const reason=!group&&delegatedOwnerIntervenes(row)?await askInterventionReason():'';
   if(reason===null)return {ok:false,cancelled:true};
   // Подтверждение — последняя точка, где пробег ещё можно поправить: сразу
   // после него число уходит в одометр машины и в себестоимость. Поэтому
@@ -6303,8 +6340,9 @@ async function tripAction(id,kind,engineerName){
     if(!await settleFactKm(id)) return {ok:false,cancelled:true};
   }
   try{
-    const { data, error }=reason?await sb.rpc('entity_status_intervene',{p_kind:'trip',p_id:id,p_status:TRIP_NEXT_STATUS[kind],p_reason:reason}):await sb.rpc(TRIP_RPC[kind],{p_trip:id});
+    const { data:reply, error }=group?await sb.rpc('fin_launch_group',group):reason?await sb.rpc('entity_status_intervene',{p_kind:'trip',p_id:id,p_status:TRIP_NEXT_STATUS[kind],p_reason:reason}):await sb.rpc(TRIP_RPC[kind],{p_trip:id});
     if(error) throw error;
+    const data=group?reply.status:reply;
     // Сервер отвечает словом, а не молчанием: не сработало — говорим прямо,
     // а не делаем вид, что всё прошло.
     if(data==='wrong_status'){ notify('Статус уже изменился — обнови страницу.','err'); return {ok:false,status:data}; }
@@ -6324,8 +6362,8 @@ async function tripAction(id,kind,engineerName){
     // Нет связи — не теряем действие, а кладём в очередь и сразу двигаем
     // статус в местном снимке: инженер должен видеть, что нажатие
     // засчитано, иначе он нажмёт ещё раз и ещё.
-    if(isNetErr(e) && await qPush('trip',{tripId:id,action:kind,reason})){
-      await snapTripStatus(id,TRIP_NEXT_STATUS[kind]);
+    if(isNetErr(e) && await qPush('trip',{tripId:id,action:kind,reason,group})){
+      if(!group)await snapTripStatus(id,TRIP_NEXT_STATUS[kind]);
       showToast('Нет связи — отправлю, когда появится');
       if(plannerCur==='mine') renderMine();
       return {ok:false,queued:true};
@@ -7478,6 +7516,8 @@ const VEH_STALE_MIN = 12;   // старше — считаем данные пр
 
 
 async function loadVehState(){
+  if(['admin','logist'].includes(role))void checkFlowAlerts(sb,$('plTrips'),flowOpen,notify);
+  else $('plTrips')?.querySelector('.lf-issues')?.remove();
   try{
     const {data,error}=await sb.from('vehicle_state')
       .select('vehicle_id,ts,lat,lng,speed,status,lost_since,trip_id,current_depot_id,depot_state,depot_inside_since,depot_outside_since,depot_distance_km');
