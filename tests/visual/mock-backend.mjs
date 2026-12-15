@@ -825,6 +825,23 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
     const segments=[{kind:'track',km:74.2,fromTs:ride.started_at,toTs:'2026-10-05T07:50:00Z',line:[[36.2,49.98],[36.23,49.99],[36.25,50.01]],fromPt:{lat:49.98,lng:36.2},toPt:{lat:50.01,lng:36.25}},{kind:'road',km:13.2,fromTs:'2026-10-05T07:50:00Z',toTs:'2026-10-05T08:20:00Z',line:[[36.25,50.01],[36.24,50.015],[36.23,50.01]],fromPt:{lat:50.01,lng:36.25},toPt:{lat:50.01,lng:36.23}}];
     tables.trip_tracks.push({trip_id:trip,km:87.4,updated_at:stamp,data:{trackKm:74.2,roadKm:13.2,segments,presence:{source_to:ride.finished_at,motion_intervals:[{...span('07:50','08:20'),source:'ors'}]}}});
   }
+  if(unifiedJournalJourney==='gps-edit'){
+    settings.ors_proxy='https://anqfbljgfimoaziztdxe.supabase.co/functions/v1/ors';
+    const ts=h=>'2026-10-05T'+h+':00Z';
+    const stop=stays[2],track=tables.trip_tracks.find(t=>t.trip_id===trip);
+    Object.assign(stop.presence_evidence.recovery_parts[0],{gap_from:ts('11:20'),gap_to:ts('13:05')});
+    Object.assign(ride,{fact_km:300.4,fact_km_source:'track'});
+    const point={lat:50.01,lng:36.23},end={lat:50.03,lng:36.23};
+    const segments=[{kind:'track',km:77.53,fromTs:ride.started_at,toTs:ts('07:50'),
+      fromPt:{lat:49.98,lng:36.2},toPt:end,line:[[36.2,49.98],[36.25,50.02],[36.23,50.03]]},
+      {kind:'track',km:3.87,fromTs:ts('11:15'),toTs:ts('11:20'),fromPt:end,toPt:point,
+       line:[[36.23,50.03],[36.24,50.015],[36.23,50.01]]},
+      {kind:'road',km:219,fromTs:ts('12:20'),toTs:ts('13:05'),gapFromTs:ts('11:20'),gapToTs:ts('13:05'),
+       fromPt:point,toPt:end,line:[[36.23,50.01],[36.11,49.73],[36.61,49.8],[36.23,50.03]]}];
+    Object.assign(track,{km:300.4,data:{km:300.4,trackKm:81.4,roadKm:219,lineKm:0,segments,
+      presence:{version:1,usable:true,source_to:ride.finished_at,motion_intervals:[{source:'ors',from:ts('12:20'),to:ts('13:05')}]}}});
+    audit.editFixture={track,stop,ride};
+  }
   if(unifiedJournalJourney==='long'){
     const baseTime=Date.parse('2026-10-05T04:00Z'),iso=m=>new Date(baseTime+m*60000).toISOString();ride.started_at=iso(0);ride.finished_at=iso(6000);
     const base=stays[2];stays.splice(0,stays.length,...Array.from({length:29},(_,i)=>({...base,id:'long-stay-'+i,stay_from:iso(i*200+20),stay_to:iso(i*200+50),minutes_raw:30,minutes_mgr:null,status:'detected',presence_evidence:null})));
@@ -3595,6 +3612,36 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
     removeChannel: async () => {},
     functions: { invoke: async (name) => reject("function:" + name) },
   };
+  if(unifiedJournalJourney==='gps-edit'){
+    const rpc=db.rpc.bind(db);
+    const {track,ride,stop}=audit.editFixture;
+    audit.writes=[];
+    db.rpc=async(name,args)=>{
+      const leg=track.data.segments[2];
+      if(name==='fin_gps_review_view'){
+        const response=await rpc(name,args);
+        response.data.editor={legs:[{index:2,key:'leg',from:leg.fromTs,to:leg.toTs,risk:!leg.gps_mode,pending:!leg.gps_mode}],issues:[]};
+        return response;
+      }
+      if(name.startsWith('gps_edit_')){
+        const {road,parts}=args.p_edit;
+        const until=parts[0]?.to||stop.stay_to;
+        const summary={km:81.4+(road?.km??leg.km),stay_id:parts.length?stop.id:null,
+          parts,minutes:180+(Date.parse(until)-Date.parse(leg.gapFromTs))/60000};
+        if(name==='gps_edit_preview')return {data:{preview:'checked',summary}};
+        if(name==='gps_edit_apply'){
+          audit.writes.push(args);
+          if(road)Object.assign(leg,{gps_original:structuredClone(leg),gps_mode:road.mode,gps_source:road.source,line:road.line||null,km:road.km});
+          leg.fromTs=until;stop.stay_to=until;
+          Object.assign(stop.presence_evidence.recovery_parts[0],{to:until,minutes:summary.minutes-180});
+          Object.assign(track.data,{km:summary.km,roadKm:leg.km});
+          ride.fact_km=summary.km;ride.workbench_revision++;
+          return {data:{summary,trip_revision:ride.workbench_revision}};
+        }
+      }
+      return rpc(name,args);
+    };
+  }
   window.supabase = { createClient: () => db };
   const savedRanges=preserveRanges?Object.fromEntries(['gt','load','rev','journal','summary'].map(k=>[k,localStorage.getItem('dl_range_'+k)])):{};
   if(canonicalPlanner==='week-facts'){

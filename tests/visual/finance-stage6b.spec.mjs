@@ -129,3 +129,133 @@ test('stage 6b: GPS record is one review page with per-stay decisions',async({pa
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
  expect(errors).toEqual([]);
 });
+
+// Exercise the real production editor. The SQL contract is also exercised in
+// finance-integrity.sql. This adapter only supplies transaction results to the UI.
+test('GPS editor keeps the page and separates time, road and task credit',async({page},info)=>{
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',r=>{
+  const u=new URL(r.request().url());
+  if(u.hostname.endsWith('tile.openstreetmap.org'))return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#c5d3c6"/></svg>'});
+  return u.origin==='http://127.0.0.1:4173'?r.continue():r.abort();
+ });
+ await page.clock.setFixedTime(new Date('2026-10-05T17:00:00Z'));
+ await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,unifiedJournalJourney:'gps-edit'});
+ await page.goto('/#/journal/trip/'+fixtureIDs.trip);
+ if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
+ const journal=page.locator('[data-journal-trip]');
+ await expect(journal.locator('[data-settlement-road]').first()).toBeVisible();
+ const head=await journal.locator('.journal-trip-head').elementHandle();
+ const map=await journal.locator('[data-settlement-map-canvas]').elementHandle();
+ const row=journal.locator('[data-settlement-road]').filter({hasText:'219,00'}).locator('button');
+ await row.focus();await row.press('Enter');
+ const editor=page.locator('#gx-editor');
+ const press=key=>editor.locator('[data-gx="'+key+'"]').click();
+ const snap=async name=>{
+  expect(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.querySelector('#gx-work').scrollWidth<=el.clientWidth+1)).toBe(true);
+  await page.screenshot({path:info.outputPath('gps-edit-'+name+'.png')});
+ };
+ await expect(editor).toBeVisible();
+ await snap('selection');
+ await press('reverse');await expect(editor.locator('[data-gx=save]')).toBeDisabled();
+ await press('manual');await editor.locator('#gx-km').fill('19');
+ await editor.locator('#gx-verify').check();
+ if(page.viewportSize().width<=760)await press('stop');
+ const bound=editor.locator('#gx-bound');
+ await bound.fill('17:00');
+ await expect(editor.locator('[data-gx=save]')).toBeDisabled();
+ await snap('conflict');
+ await bound.fill('15:00');
+ await expect(bound).toBeFocused();
+ await expect(editor.locator('#gx-values')).toContainText('100,4 км');
+ await expect(editor.locator('#gx-duration')).toHaveValue('03:40');
+ await expect(editor.locator('#gx-drive')).toHaveText('Дорога 01:05');
+ await expect(editor.locator('.ui-range-exact')).toHaveCount(0);
+ await press('cancel');await press('keep');
+ if(page.viewportSize().width<=760)await press('road');
+ await editor.locator('#gx-verify').check();
+ await expect(editor.locator('[data-gx=save]')).toBeEnabled();
+ await snap('editing');
+ await press('save');await expect(editor).toHaveCount(0);
+ await expect(journal.locator('[data-settlement-metrics]')).toContainText('100,4');
+ expect(await head.evaluate(el=>el.isConnected)).toBe(true);
+ expect(await map.evaluate(el=>el.isConnected)).toBe(true);
+ expect(await page.evaluate(()=>window.__visualQA.writes)).toMatchObject([{p_preview:'checked',p_edit:{road:{key:'leg',km:19,mode:'manual'},parts:[{key:'restored-1',to:'2026-10-05T12:00:00.000Z'}]}}]);
+ await page.screenshot({path:info.outputPath('gps-edit-saved.png')});
+ await journal.locator('[data-settlement-pick-stop="journal-stay-3"]').click();
+ await journal.locator('[data-fin-stay] .fin-stay-menu > summary').click();
+ await journal.locator('[data-fin-stay] [data-settlement-dissect-stop]').click();
+ await expect(bound).toHaveValue('15:00');
+ await press('zero');await press('cancel');await press('drop');
+ expect(await page.evaluate(()=>window.__visualQA.writes.length)).toBe(1);
+ expect(errors).toEqual([]);
+});
+
+test('GPS routing retries, ignores late replies and checks a timed-out write by operation id',async({page},info)=>{
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const requests=[];
+ let release;
+ const hold=new Promise(r=>{release=r;});
+ await page.route('**/*',async route=>{
+  const request=route.request(),url=new URL(request.url());
+  if(url.pathname==='/functions/v1/ors'){
+   const body=request.postDataJSON().body;
+   const n=requests.push(body);
+   if(n===1)return route.fulfill({json:{features:[]}});
+   if(n===2)await hold;
+   const coordinates=n===2?body.coordinates:[[36.23,50.01],[36.362,50.02],[36.23,50.03]];
+   return route.fulfill({json:{features:[{geometry:{coordinates},properties:{summary:{distance:n===2?24000:19000,duration:1200}}}]}});
+  }
+  return url.origin==='http://127.0.0.1:4173'?route.continue():route.abort();
+ });
+ await page.clock.setFixedTime(new Date('2026-10-05T17:00:00Z'));
+ await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,unifiedJournalJourney:'gps-edit'});
+ await page.goto('/#/journal/trip/'+fixtureIDs.trip);
+ if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
+ const row=page.locator('[data-settlement-road]').filter({hasText:'219,00'}).locator('button');
+ await row.click();
+ const editor=page.locator('#gx-editor'),action=k=>editor.locator('[data-gx="'+k+'"]');
+ await action('via').click();
+ await editor.locator('#gx-canvas').click({position:{x:130,y:125}});
+ await expect(action('retry')).toBeVisible();
+ await expect(action('save')).toBeDisabled();
+ await action('retry').click();
+ await expect.poll(()=>requests.length).toBe(2);
+ expect(requests[0].coordinates.length).toBe(3);
+ expect(requests[1]).toEqual(requests[0]);
+ await action('variants').click();await action('rebuild').click();
+ await expect(editor.locator('#gx-values')).toContainText('100,4');
+ release();
+ await expect(action('save')).toBeEnabled();
+ expect(requests[2].coordinates.length).toBe(2);
+ await expect(editor.locator('#gx-values')).toContainText('100,4');
+ await page.evaluate(()=>{
+  const db=window.supabase.createClient(),rpc=db.rpc.bind(db),audit=window.__visualQA;
+  let stale=true,committed,operation;
+  audit.statusChecks=0;
+  db.rpc=async(name,args)=>{
+   if(name==='gps_edit_apply'){
+    if(stale){stale=false;return {error:{code:'PT409',message:'Изменилась сверка'}};}
+    committed=await rpc(name,args);operation=args.p_operation_id;
+    throw Error('response lost');
+   }
+   if(name==='gps_edit_result'){
+    audit.statusChecks++;
+    if(args.p_operation_id!==operation)throw Error('different operation');
+    return committed;
+   }
+   return rpc(name,args);
+  };
+ });
+ await action('save').click();
+ await expect(action('save')).toHaveText('Обновить сверку');
+ await action('save').click();
+ await expect(action('save')).toHaveText('Сохранить путь');
+ await expect(action('save')).toBeEnabled();
+ await expect(editor.locator('#gx-values')).toContainText('100,4');
+ await action('save').dblclick();
+ await expect(editor).toHaveCount(0);
+ await expect(page.locator('[data-settlement-metrics]')).toContainText('100,4');
+ expect(await page.evaluate(()=>[window.__visualQA.writes.length,window.__visualQA.statusChecks,window.__visualQA.editFixture.track.data.segments[2].line[1]])).toEqual([1,1,[36.362,50.02]]);
+ expect(errors).toEqual([]);
+});

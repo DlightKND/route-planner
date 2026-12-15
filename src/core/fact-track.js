@@ -1,6 +1,6 @@
 // The same reviewed result supplies the map and financial mileage.
 export function validatedTrackFact(m) {
-  if (!m || !Number.isFinite(m.km) || m.km < 0 || !m.verdict
+  if (!m || m.segments?.some(s=>s.gps_mode==='defer') || !Number.isFinite(m.km) || m.km < 0 || !m.verdict
       || m.verdict.startsWith('трек недостоверен')) return null;
   const note=[];
   if(m.dropped?.length) note.push('вырезано аномалий: '+m.dropped.length

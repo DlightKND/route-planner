@@ -1,3 +1,4 @@
+import {segmentKey} from '../core/gps-edit.js';
 // Сверка GPS-записи (этап 6): решение по стоянке — задание, достройка, состав.
 // Чистые функции: лента «стоянки и дорога», расчёт присутствия, разметка решения.
 
@@ -110,7 +111,7 @@ export function choiceError(row, choice, tasks = []) {
     if (!entries.length) return 'Распределите часы по заданиям.';
     const sum = round3(entries.reduce((s, [, h]) => s + Number(h), 0));
     const need = round3((minutes || 0) / 60);
-    if (Math.abs(sum - need) > 0.0005) return `Распределено ${hoursText(sum)} из ${hoursText(need)}.`;
+    if (Math.abs(sum - need) > 0.0005) return `Распределено ${hoursText(sum)} из ${hoursText(need)}. Разница ${round3(Math.abs(sum*60-minutes))} мин.`;
     return null;
   }
   if (!choice.task) return tasks.length ? 'Выберите задание.' : 'В выезде нет заданий — сначала добавьте задание в план выезда.';
@@ -130,50 +131,56 @@ export function decidePayload(row, choice, crew = null) {
   return { p_stay_id: row.id, p_decision: decision, p_task_hours: taskHours, p_recovery: recovery, p_crew: crew && crew.length ? crew : null };
 }
 
-function segmentsOf(track) {
-  const raw = track?.data?.segments || track?.segments || [];
-  return raw.map(s => ({ from: Date.parse(s.fromTs || s.from), to: Date.parse(s.toTs || s.to), km: Number(s.km) || 0, kind: s.kind }))
-    .filter(s => Number.isFinite(s.from) && Number.isFinite(s.to));
-}
-
-function kmBetween(segments, from, to) {
-  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return { km: 0, measured: false };
-  let km = 0, measured = false, gap = false;
-  for (const s of segments) {
-    const mid = (s.from + s.to) / 2;
-    if (mid < from || mid > to) continue;
-    if (s.kind === 'gap') { gap = true; continue; }
-    km += s.km; measured = true;
+// A leg belongs to exactly one row. A crossing is marked, never silently
+// dropped just because its midpoint is inside a stop. Keys survive sorting.
+export function buildReviewFeed({trip,track,stays=[],name=s=>s.id}){
+ const segments=track?.data?.segments||track?.segments||[];
+ const ordered=stays.slice().sort((a,b)=>Date.parse(a.stay_from)-Date.parse(b.stay_from));
+ const items=[],roads=[];
+ let prevName='Старт',prev='start',prevTo=Date.parse(trip?.started_at);
+ const road=(from,to,title,id)=>{
+  const item={kind:'road',id,title,from:new Date(from).toISOString(),to:new Date(to).toISOString(),
+   km:0,lineKm:0,measured:false,gap:false,legs:[],start:from,end:to};
+  items.push(item);roads.push(item);
+  return item;
+ };
+ const append=(end,label,id)=>{
+  if(Number.isFinite(prevTo)&&Number.isFinite(end)&&end>prevTo)
+    road(prevTo,end,prevName+' → '+label,'road-'+prev+'~'+id);
+ };
+ for(const [index,stay] of ordered.entries()){
+  const label=name(stay,index);
+  append(Date.parse(stay.stay_from),label,stay.id);
+  items.push({kind:'stay',id:stay.id,stay,title:label,index});
+  prev=stay.id;prevName=label;prevTo=Date.parse(stay.stay_to);
+ }
+ const end=Date.parse(trip?.finished_at||segments.at(-1)?.toTs);
+ if(ordered.length||segments.length)append(end,'Финиш','finish');
+ segments.forEach((s,index)=>{
+  const from=Date.parse(s.fromTs||s.from),to=Date.parse(s.toTs||s.to);
+  if(!Number.isFinite(from)||!Number.isFinite(to)||to<from)return;
+  let best=null,overlap=0;
+  for(const r of roads){
+   const dt=Math.min(r.end,to)-Math.max(r.start,from);
+   if(dt>overlap||(!best&&to===from&&r.start<=from&&r.end>=to)){overlap=dt;best=r;}
   }
-  return { km: Math.round(km * 100) / 100, measured, gap };
-}
-
-// Лента в порядке времени: дорога → стоянка → дорога → …
-export function buildReviewFeed({ trip, track, stays = [], name = s => s.id }) {
-  const segments = segmentsOf(track);
-  const ordered = [...stays].sort((a, b) => Date.parse(a.stay_from) - Date.parse(b.stay_from));
-  const items = [];
-  let prevName = 'Старт', prevTo = Date.parse(trip?.started_at);
-  ordered.forEach((stay, index) => {
-    const from = Date.parse(stay.stay_from);
-    const label = name(stay, index);
-    if (Number.isFinite(prevTo) && Number.isFinite(from) && from > prevTo) {
-      const road = kmBetween(segments, prevTo, from);
-      items.push({ kind: 'road', id: 'road-' + index, from: new Date(prevTo).toISOString(), to: stay.stay_from, title: `${prevName} → ${label}`, ...road });
-    }
-    items.push({ kind: 'stay', id: stay.id, stay, title: label, index });
-    prevName = label; prevTo = Date.parse(stay.stay_to);
-  });
-  const end = Date.parse(trip?.finished_at);
-  if (ordered.length && Number.isFinite(prevTo) && Number.isFinite(end) && end > prevTo) {
-    const road = kmBetween(segments, prevTo, end);
-    items.push({ kind: 'road', id: 'road-end', from: new Date(prevTo).toISOString(), to: trip.finished_at, title: `${prevName} → Финиш`, ...road });
+  if(!best){
+   if(s.kind==='track')return; // GPS jitter inside a visit is not a proposed road.
+   best=road(from,to,'Участок внутри стоянки','road-'+segmentKey(s));
+   best.conflict=true;
   }
-  return items;
+  if(s.kind!=='track'&&overlap<to-from)best.conflict=true;
+  if(['road','line'].includes(s.kind))best.legs.push(index);
+  if(s.kind==='line'){best.lineKm+=Number(s.km)||0;best.gap=true;}
+  else if(!['track','road'].includes(s.kind)||s.gps_mode==='defer')best.gap=true;
+  else{best.km+=Number(s.km)||0;best.measured=true;}
+ });
+ for(const r of roads)r.km=Math.round(r.km*100)/100;
+ return items.sort((a,b)=>(a.start??Date.parse(a.stay.stay_from))-(b.start??Date.parse(b.stay.stay_from)));
 }
 
-export function unmeasuredRoads(items) {
-  return items.filter(i => i.kind === 'road' && !i.measured).length;
+export function unmeasuredRoads(items){
+ return items.filter(i=>i.kind==='road'&&(!i.measured||i.gap)).length;
 }
 
 // Разметка панели решения по стоянке.
