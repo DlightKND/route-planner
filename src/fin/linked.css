@@ -146,13 +146,17 @@ dialog.linked-modal::backdrop{background:#050a14ae}
 
 
 /* Scoped v17 palette. Preserve the host app navigation and light theme. */
-html[data-theme=dark] :is(.view:has(.linked-overview),.linked-modal,.entity-panel-dialog:has(.fin-terms)){
- --bg:#10151d;--panel:#1b232e;--panel-2:#283342;--line:#354152;--ink:#f1f5fa;--ink-dim:#aab8ca;--ink-faint:#a2b2c7;--input-line:#62758c;
+html[data-theme=dark] :is(.linked-overview,.linked-modal,.entity-panel-dialog:has(.fin-terms)){
+ --bg:#10151d;--panel:#1b232e;--panel-2:#283342;--line:#354152;--ink:#f1f5fa;--ink-faint:#a2b2c7;--input-line:#62758c;
  background:var(--bg)
 }
-html[data-theme=dark] .view:has(.linked-overview) .workspace-masthead{background:var(--panel)!important}
+html[data-theme=dark] .view:has(.linked-overview){background:#10151d}
+html[data-theme=dark] .view:has(.linked-overview) .workspace-masthead{background:#1b232e!important}
+html[data-theme=dark] .linked-overview :is(.lf-grid,.lf-info,#requestContext){--ink-dim:#aab8ca}
+.linked-overview{--lf-target:40px}
+@media(pointer:coarse),(max-width:760px){.linked-overview{--lf-target:48px}}
 html#dlight-ui[data-ui-system] .linked-overview .lf-grid button{
- min-height:32px!important;padding:5px 8px!important;border:0!important;border-radius:7px!important;
+ min-height:var(--lf-target)!important;padding:5px 8px!important;border:0!important;border-radius:8px!important;
  white-space:normal!important;overflow-wrap:anywhere!important;min-width:0!important;font:500 14px/19px var(--sans)!important;max-width:100%
 }
 html#dlight-ui[data-ui-system] .linked-overview .lf-grid button:is(.lf-row,.lf-record){
@@ -161,7 +165,8 @@ html#dlight-ui[data-ui-system] .linked-overview .lf-grid button:is(.lf-row,.lf-r
 html#dlight-ui[data-ui-system] .linked-overview .lf-grid button.lf-record{border-radius:9px!important;padding:10px 12px!important}
 html#dlight-ui[data-ui-system] .linked-overview .lf-grid button.lf-row+.lf-row{border-top:1px solid var(--line)!important}
 html#dlight-ui[data-ui-system] .linked-overview .lf-grid :is(.lf-record,.lf-row) span{min-width:0;overflow-wrap:anywhere}
-html#dlight-ui[data-ui-system] .linked-overview .lf-grid .lf-switch button{min-height:28px!important;font:500 13px/18px var(--sans)!important;padding:4px 10px!important}
+html#dlight-ui[data-ui-system] .linked-overview .lf-grid .lf-switch button{font:500 13px/18px var(--sans)!important;padding:4px 10px!important}
+html#dlight-ui[data-ui-system] .linked-overview .lf-grid .lf-switch button[aria-pressed=true]{background:var(--ink)!important;color:var(--panel)!important}
 html#dlight-ui[data-ui-system] .linked-overview .lf-grid button:is([data-price],[data-replan]){border:1px solid var(--input-line)!important}
 html#dlight-ui[data-ui-system] .linked-overview .lf-grid .lf-values :is(th,td){padding-block:7px!important}
 html#dlight-ui[data-ui-system] .linked-overview .lf-grid .lf-values .lf-result td{padding-block:10px!important}
@@ -185,8 +190,6 @@ html#dlight-ui[data-ui-system] .view:has(.linked-overview) .workspace-main{paddi
 }
 @media(max-width:760px){
  html#dlight-ui[data-ui-system] .linked-modal footer button{white-space:normal!important;overflow-wrap:anywhere!important;min-width:0!important;max-width:100%}
- html#dlight-ui[data-ui-system] .linked-overview .lf-switch button{min-height:36px!important}
- html#dlight-ui[data-ui-system] .linked-overview .lf-grid button.lf-row{min-height:44px!important}
  html#dlight-ui[data-ui-system] .view:has(.linked-overview) .trip-head .workflow-metadata{gap:3px!important}
  html#dlight-ui[data-ui-system] .view:has(.linked-overview) .workspace-masthead .trip-head{margin-bottom:6px!important}
  .lf-record span:nth-child(2){max-width:106px}

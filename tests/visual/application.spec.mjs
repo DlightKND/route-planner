@@ -264,12 +264,30 @@ for(const role of ['admin','engineer'])for(const source of scenes.filter(scene=>
     }
     if(scene.name==='trip'){
       if(testInfo.project.use.viewport.width>1050){
-        // Макет v17: ситуация во всю ширину над маршрутом; маршрут и правая колонка начинаются на одной линии.
-        const bounds=await active.evaluate(root=>['.workflow-overview-state','.wb-route-card','.workflow-overview-side'].map(selector=>{const r=root.querySelector(selector).getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height,width:r.width};}));
-        expect(bounds[0].bottom,'Overview state sits above the route').toBeLessThanOrEqual(bounds[1].top);
-        expect(Math.abs(bounds[1].top-bounds[2].top),'Route and side column share a baseline').toBeLessThan(1);
-        expect(bounds[0].width,'Overview state spans both columns').toBeGreaterThan(bounds[1].width+bounds[2].width);
-        expect(bounds[1].width,'The route gets the primary workspace column').toBeGreaterThan(bounds[2].width);
+        // v17 Context places the description above the status, links and economy.
+        // The map and points share the next row. Comments follow the route.
+        await expect(active.locator('#tpOverviewPane .lf-grid')).toBeVisible();
+        const [info,state,links,economy,route,comments]=await active.evaluate(root=>
+          ['.lf-info','.workflow-overview-state','.lf-links','.lf-side','.wb-route-card','#tripActivitySection'].map(selector=>{
+            const r=root.querySelector(selector).getBoundingClientRect();
+            return {top:r.top,bottom:r.bottom,width:r.width,left:r.left,right:r.right};
+          }));
+        expect(info.bottom).toBeLessThanOrEqual(state.top);
+        expect(state.bottom).toBeLessThanOrEqual(links.top);
+        expect(Math.abs(links.top-economy.top),'Shared upper edge').toBeLessThan(1);
+        expect(Math.abs(links.bottom-economy.bottom),'Shared lower edge').toBeLessThan(1);
+        expect(links.width).toBeGreaterThan(economy.width);
+        expect(links.right).toBeLessThan(economy.left);
+        expect(state.width).toBeGreaterThan(links.width+economy.width);
+        expect(links.bottom).toBeLessThanOrEqual(route.top);
+        expect(route.width).toBeGreaterThan(links.width+economy.width);
+        expect(route.bottom).toBeLessThanOrEqual(comments.top+1);
+        if(await active.locator('#tpRoutePoints').isVisible()){
+          const map=await active.locator('.workflow-route-head').boundingBox();
+          const points=await active.locator('#tpRoutePoints').boundingBox();
+          expect(map.x+map.width).toBeLessThanOrEqual(points.x+1);
+          expect(map.width).toBeGreaterThan(points.width);
+        }
       }
       const modal=await active.locator('#tripEditData').isVisible();
       if(modal)await active.locator('#tripEditData').click();

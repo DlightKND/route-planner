@@ -185,6 +185,7 @@ describe('circle-router', () => {
 describe('trip-plan UI', () => {
   it('renders admin draft KPIs, expands circle with payment terms, confirms vehicle, and launches trip', async () => {
     const win = new Window();
+    vi.stubGlobal('document', win.document);
     try {
       let current = makeTripView({ revision: 9 });
       const calls = [];
@@ -203,7 +204,16 @@ describe('trip-plan UI', () => {
             });
             return { data: current, error: null };
           }
-          if (name === 'fin_trip_launch') {
+          if (name === 'fin_launch_group' && !args.p_operation_id) {
+            return { data: {
+              token: 'check-58', revision: current.revision, number: 58,
+              count: 1, vehicle: 'Iveco Daily', problems: [], crew: [],
+              jobs: [{ id: 'job-1', number: 1, status: 'planned' }],
+              tasks: [{ id: 'task-202', job_id: 'job-1', number: 202, status: 'assigned',
+                title: 'Ремонт', lead: 'eng-1', person: 'Инженер' }]
+            }, error: null };
+          }
+          if (name === 'fin_launch_group' && args.p_operation_id) {
             current = makeTripView({
               revision: current.revision + 1,
               status: 'in_progress',
@@ -218,7 +228,7 @@ describe('trip-plan UI', () => {
               history: [{ id: 'h-1', plan_version: 1, kind: 'launch', reason: 'Запуск выезда', created_at: '2026-11-15T15:00:00Z' }],
               stage_meta: { ...current.stage_meta, stage: 'running', label: 'Выезд в работе' }
             });
-            return { data: current, error: null };
+            return { data: {status: 'started', count: 1}, error: null };
           }
           if (name === 'fin_circle_save') {
             current = makeTripView({
@@ -273,7 +283,17 @@ describe('trip-plan UI', () => {
       await vi.waitFor(() => expect(host.querySelector('[data-fin-action="launch-trip"]').disabled).toBe(false));
 
       host.querySelector('[data-fin-action="launch-trip"]').click();
+      await vi.waitFor(() => expect(win.document.querySelector('dialog[open]')).toBeTruthy());
+      const dialog = win.document.querySelector('dialog[open]');
+      expect(dialog.textContent).toContain('№202');
+      expect(calls.filter(([n]) => n === 'fin_launch_group')).toHaveLength(1);
+      expect(current.state).toBe('draft');
+      dialog.querySelector('input[type=checkbox]').click();
+      dialog.querySelector('button[type=submit]').click();
       await vi.waitFor(() => expect(host.textContent).toContain('Выезд в работе'));
+      expect(calls.filter(([n]) => n === 'fin_launch_group')).toHaveLength(2);
+      expect(calls.find(([n, a]) => n === 'fin_launch_group' && a.p_operation_id)[1])
+        .toMatchObject({p_trip:'trip-58',p_token:'check-58',p_assignments:{}});
       expect(host.textContent).toContain('Запуск выезда');
       expect(host.querySelector('[data-fin-action="open-panel"][data-fin-panel="add-running"]')).toBeTruthy();
       expect(host.querySelector('[data-fin-action="open-panel"][data-fin-panel="replan"]')).toBeTruthy();
@@ -286,6 +306,7 @@ describe('trip-plan UI', () => {
       inst.destroy();
       expect(host.innerHTML).toBe('');
     } finally {
+      vi.unstubAllGlobals();
       await win.happyDOM.close();
     }
   });
