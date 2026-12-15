@@ -7517,7 +7517,7 @@ const VEH_STALE_MIN = 12;   // старше — считаем данные пр
 
 async function loadVehState(){
   if(['admin','logist'].includes(role))void checkFlowAlerts(sb,$('plTrips'),flowOpen,notify);
-  else $('plTrips')?.querySelector('.lf-issues')?.remove();
+  else $('plTrips')?.querySelectorAll('.lf-issues,[data-flow-review]').forEach(el=>el.remove());
   try{
     const {data,error}=await sb.from('vehicle_state')
       .select('vehicle_id,ts,lat,lng,speed,status,lost_since,trip_id,current_depot_id,depot_state,depot_inside_since,depot_outside_since,depot_distance_km');

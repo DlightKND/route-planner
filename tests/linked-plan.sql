@@ -154,6 +154,15 @@ begin
  assert not exists(select from fin.flow_rates where scope_id=parked);
  assert (select count(*)=1 from fin.flow_versions where job_id=tx);
  assert not exists(select from fin.flow_versions where job_id=tx and kind<>'start');
+ -- A legacy trip with multiple tasks appears once in the settlement list.
+ update public.jobs set status='cancelled' where id=tx;
+ insert into public.trip_service_orders(trip_id,order_id,ordinal) values(tr,parked,3);
+ update public.trips set status='done' where id=tr;
+ q:=public.fin_flow_review();
+ assert jsonb_array_length(q->'unsigned')=1 and q#>>'{unsigned,0,trip_id}'=tr::text;
+ assert q#>>'{unfinished,0,task_id}'=parked::text and q#>>'{drafts,0,job_id}'=tx::text;
+ assert not (q?'active');
+ assert (select status='draft' from public.service_orders where id=parked);
 end $$;
 select 'linked-plan OK';
 rollback;

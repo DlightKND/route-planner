@@ -2720,6 +2720,10 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
         return {data:{item:structuredClone(added),view:buildTariffsView(true)},error:null};
       }
       if(name==='fin_flow_alerts')return {data:{gps:[],review:[]},error:null};
+      if(name==='fin_flow_review'){
+        const link={job_id:job,job:101,job_status:'done',task_id:order,task:207,task_status:'draft'};
+        return {data:{drafts:[{...link,trip_id:trip,trip:58}],unfinished:[link],unsigned:[{trip_id:trip,trip:58}]},error:null};
+      }
       if(name==='fin_flow_overview'){
         const id=args.p_id,k=args.p_kind, money=role==='admin';
         const tasks=tables.service_orders.filter(o=>k==='order'?o.id===id:k==='job'?o.job_id===id:tables.trip_service_orders.some(x=>x.trip_id===id&&x.order_id===o.id));

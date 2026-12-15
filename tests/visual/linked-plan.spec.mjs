@@ -59,4 +59,24 @@ test('engineer sees links without financial data',async({page},testInfo)=>{
  await expect(visible(page,'.lf-links')).toBeVisible();
  await expect(visible(page,'.lf-values')).toHaveCount(0);
  await expect(visible(page,'[data-price]')).toHaveCount(0);
+ await expect(page.locator('[data-flow-review]')).toHaveCount(0);
+});
+test('dispatcher reviews historical links on demand and navigates without writes',async({page},testInfo)=>{
+ await page.clock.setFixedTime(new Date('2026-10-05T07:00:00Z'));
+ await page.addInitScript(installMockBackend,{role:'admin',theme:testInfo.project.metadata.theme});
+ await page.goto('/#/planner/trips');
+ await expect(page.locator('#tripList .kcard').first()).toBeVisible();
+ if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
+ expect(await page.evaluate(()=>window.__visualQA.reads.includes('rpc:fin_flow_review'))).toBe(false);
+ const more=page.locator('#plTrips .dispatcher-more>summary');
+ if(await more.isVisible())await more.click();
+ await page.getByRole('button',{name:'Проверить связи'}).click();
+ const m=page.locator('dialog.linked-modal');
+ await expect(m.locator('details')).toHaveCount(3);
+ await expect(m.locator('.lf-checks summary').last()).toContainText('без приёмки');
+ expect(await m.evaluate(d=>d.scrollWidth<=d.clientWidth+1)).toBe(true);
+ await m.locator('[data-ref=tasks]').first().click();
+ await expect(m).toHaveCount(0);
+ await expect(page.locator('.view-order.active .lf-grid')).toBeVisible();
+ expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
 });

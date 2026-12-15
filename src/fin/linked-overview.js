@@ -129,12 +129,54 @@ export async function showFlow({panel,db,id,kind,open,plan,edit,replan,launch}){
    action.before(el);
  }
 }
+async function reviewLinks(db,button,open,notify){
+ if(button.disabled)return;
+ button.disabled=true;
+ try{
+  const {data,error}=await db.rpc('fin_flow_review');
+  if(error||!data)throw error||Error('Не удалось сверить документы');
+  if(!button.isConnected)return;
+  const sections=[
+   ['active','Состав активных выездов','Проверьте статус заявки, задания и назначение ответственного.'],
+   ['drafts','Черновики после выезда','Маршрут завершён. Сверьте задания с отчётом инженера.'],
+   ['unfinished','Задания закрытых и отменённых заявок','Здесь могут повторяться черновики из предыдущей группы. Проверьте работы и фактическое выполнение.'],
+   ['unsigned','Закрытые выезды без приёмки','В системе нет отдельной записи о финансовой приёмке. Проверьте архивные документы перед изменениями.']
+  ];
+  let expanded=false;
+  const link=(key,id,label)=>id?`<button type="button" class="btn" data-ref="${key}" data-id="${esc(id)}">${esc(label)}</button>`:'';
+  const groups=sections.map(([key,title,hint])=>{
+   const rows=data[key]||[];
+   if(!rows.length)return '';
+   const first=!expanded;expanded=true;
+   return `<details class="lf-checks" ${first?'open':''}><summary>${title} · ${rows.length}</summary>
+    <p>${hint}</p>${rows.map(r=>`<div class="lf-line">
+     ${link('trips',r.trip_id,'Выезд №'+r.trip)}
+     ${link('jobs',r.job_id,'Заявка №'+r.job+' · '+(r.job_status==='cancelled'?'Отменена':caption('jobs',r.job_status)))}
+     ${link('tasks',r.task_id,'Задание №'+r.task+' · '+caption('tasks',r.task_status))}
+     </div>`).join('')}</details>`;
+  }).join('');
+  await workflowDialog('Проверка связей',groups||'<p>Расхождений по статусам и приёмке не найдено.</p>','',d=>{
+   d.querySelectorAll('[data-ref]').forEach(el=>el.onclick=()=>{d.close();open(el.dataset.ref,el.dataset.id);});
+  });
+ }catch(e){notify(e.message||'Не удалось проверить связи','err');}
+ finally{button.disabled=false;}
+}
 export async function checkFlowAlerts(db,root,open,notify){
  if(!root)return;
+ const menu=root.querySelector('.dispatcher-menu');
+ if(menu&&!menu.querySelector('[data-flow-review]')){
+  const b=document.createElement('button');
+  b.type='button';b.className='btn sm ghost';b.dataset.flowReview='';b.textContent='Проверить связи';
+  b.onclick=()=>reviewLinks(db,b,open,notify);
+  menu.querySelector('#tripTrash')?.before(b);
+ }
  const {data}=await Promise.resolve(db.rpc('fin_flow_alerts')).catch(()=>({}));
  if(!data||!root.isConnected)return;
  let host=root.querySelector('.lf-issues');
- if(!host){host=document.createElement('div');host.className='lf-issues';root.prepend(host);}
+ if(!host){host=document.createElement('div');host.className='lf-issues';(root.querySelector('#tripBoard')||root).prepend(host);}
+ const fingerprint=JSON.stringify(data);
+ if(rendered.get(host)===fingerprint)return;
+ rendered.set(host,fingerprint);
  host.replaceChildren();
  for(const x of data.gps||[]){
   const b=document.createElement('button');b.type='button';b.className='btn';b.textContent='GPS · №'+x.number+' · Согласовать старт '+when(x.departed);b.onclick=()=>open('trips',x.id);host.append(b);
@@ -142,7 +184,8 @@ export async function checkFlowAlerts(db,root,open,notify){
  }
  if(data.review?.length){
   const b=document.createElement('button');b.type='button';b.className='btn';b.textContent='Черновики после выезда · '+data.review.length;host.append(b);
-  b.onclick=()=>workflowDialog('Проверка исторических связей','<p>Маршрут завершён, задание осталось черновиком. Проверьте документы перед изменением статуса.</p>'+data.review.map((x,i)=>`<section class="linked-line"><b>Выезд №${esc(x.trip)} · Заявка №${esc(x.job)}</b><button type="button" class="btn" data-i="${i}">Задание №${esc(x.number)} →</button></section>`).join(''),'',d=>{d.querySelectorAll('[data-i]').forEach(el=>el.onclick=()=>{d.close();open('tasks',data.review[+el.dataset.i].id);});});
+  b.onclick=()=>reviewLinks(db,b,open,notify);
  }
 }
 const seen=new Set();
+const rendered=new WeakMap();

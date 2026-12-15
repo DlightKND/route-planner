@@ -88,6 +88,11 @@ html#dlight-ui[data-ui-system] .view .lf-grid .lf-record{grid-template-columns:m
 .lf-peek section h3{margin-top:5px!important}
 .lf-issues{justify-content:flex-start;flex-wrap:wrap;margin-bottom:12px}
 .lf-issues:empty{display:none}
+.lf-checks{border-top:1px solid var(--line);padding-block:6px}
+.lf-checks summary{font-weight:600;line-height:1.4;cursor:pointer;white-space:normal;overflow-wrap:anywhere;padding:12px 0}
+.lf-checks p{color:var(--ink-dim)}
+.lf-checks .lf-line{justify-content:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.lf-checks .lf-line .btn{white-space:normal!important;height:auto!important;max-width:100%}
 dialog.linked-modal{width:min(660px,94vw);max-width:94vw;border:1px solid var(--line);border-radius:16px;padding:0;background:var(--panel);color:var(--ink);margin:auto;box-shadow:0 12px 60px #0005}
 dialog.linked-modal:not([open]){display:none}
 dialog.linked-modal::backdrop{background:#050a14ae}
