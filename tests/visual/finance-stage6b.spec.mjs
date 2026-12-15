@@ -168,6 +168,26 @@ test('GPS editor keeps the page and separates time, road and task credit',async(
  await bound.fill('15:00');
  await expect(bound).toBeFocused();
  await expect(editor.locator('#gx-values')).toContainText('100,4 км');
+ if(page.viewportSize().width<=760){
+  // Mobile keyboards can leave the layout viewport unchanged and pan the
+  // visual viewport after focus. The save button must stay above the keyboard.
+  await page.evaluate(()=>{
+   Object.defineProperty(visualViewport,'height',{configurable:true,value:384});
+   visualViewport.dispatchEvent(new Event('resize'));
+   Object.defineProperty(visualViewport,'offsetTop',{configurable:true,value:32});
+   visualViewport.dispatchEvent(new Event('scroll'));
+  });
+  await expect.poll(()=>editor.evaluate(el=>{
+   const [box,field,button]=['#gx-work','#gx-bound','[data-gx=save]'].map(q=>el.querySelector(q).getBoundingClientRect());
+   return field.top>=box.top-1&&field.bottom<=box.bottom+1&&field.top>=visualViewport.offsetTop&&
+    field.bottom<=button.top&&button.bottom<=visualViewport.height+visualViewport.offsetTop+1;
+  })).toBe(true);
+  await expect(bound).toBeFocused();
+  await page.evaluate(()=>{
+   delete visualViewport.height;delete visualViewport.offsetTop;
+   visualViewport.dispatchEvent(new Event('resize'));
+  });
+ }
  await expect(editor.locator('#gx-duration')).toHaveValue('03:40');
  await expect(editor.locator('#gx-drive')).toHaveText('Дорога 01:05');
  await expect(editor.locator('.ui-range-exact')).toHaveCount(0);

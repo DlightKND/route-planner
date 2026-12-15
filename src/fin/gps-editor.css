@@ -196,10 +196,9 @@ html body #gx-editor.gx-mobile .gx-inputs input{font-size:16px!important}
 .gx-record-history{padding:10px 12px;font-size:13px;line-height:20px}
 .gx-record-history summary{cursor:pointer}
 .gx-record-history p{margin:5px 0}
-@media(max-height:520px) and (max-width:760px){
- #gx-editor.gx-mobile .gx-head p,#gx-editor.gx-mobile #gx-values{display:none}
- #gx-editor.gx-mobile .gx-head{padding-block:3px}
-}
+html body #gx-editor.gx-keyboard[open]{margin-block:0;bottom:auto}
+#gx-editor.gx-mobile.gx-compact .gx-head p,#gx-editor.gx-mobile.gx-compact #gx-values{display:none}
+#gx-editor.gx-mobile.gx-compact .gx-head{padding-block:3px}
 html#dlight-ui #gx-editor .gx-btn.gx-link{
  min-height:34px!important;height:auto!important;padding:4px 7px!important;
  border:none!important;box-shadow:none!important;background:transparent!important;color:var(--ink)!important

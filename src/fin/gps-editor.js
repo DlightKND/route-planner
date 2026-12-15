@@ -122,10 +122,26 @@ export function openGpsEditor({root,trip,track,stay,legs,leg,review,fin,title,st
  const save=action('save');
  const warn=msg=>{get('warning').textContent=msg||'';};
  const dirty=()=>!!(timeError||mode||parts.some(changed));
- function resize(){
-  dialog.classList.toggle('gx-mobile',win.innerWidth<=760);
-  dialog.style.setProperty('--gx-vh',(win.visualViewport?.height||win.innerHeight)+'px');
+ function alignViewport(){
   if(win.visualViewport)dialog.style.top=win.visualViewport.offsetTop+'px';
+ }
+ // A soft keyboard can resize only the visual viewport, after the input
+ // already received focus. Move the form within the dialog, never the journal.
+ const work=get('work');
+ const inputObserver=win.ResizeObserver&&new win.ResizeObserver(()=>{
+  const input=doc.activeElement;
+  if(!dialog.open||!work.contains(input)||!input.matches('input,select'))return;
+  const visible=work.getBoundingClientRect(),field=input.getBoundingClientRect();
+  if(field.bottom>visible.bottom)work.scrollTop+=Math.ceil(field.bottom-visible.bottom);
+  else if(field.top<visible.top)work.scrollTop-=Math.ceil(visible.top-field.top);
+ });
+ function resize(){
+  const height=win.visualViewport?.height||win.innerHeight;
+  dialog.classList.toggle('gx-mobile',win.innerWidth<=760);
+  dialog.classList.toggle('gx-compact',height<=520);
+  dialog.classList.toggle('gx-keyboard',height+1<win.innerHeight);
+  dialog.style.setProperty('--gx-vh',height+'px');
+  alignViewport();
   map?.resize();
  }
  function tab(next){
@@ -137,6 +153,8 @@ export function openGpsEditor({root,trip,track,stay,legs,leg,review,fin,title,st
  function close(){
   closed=true;clearTimeout(timer);previewSeq++;routeSeq++;
   win.removeEventListener('resize',resize);win.visualViewport?.removeEventListener('resize',resize);
+  win.visualViewport?.removeEventListener('scroll',alignViewport);
+  inputObserver?.disconnect();
   map?.destroy();map=null;dialog.close();dialog.remove();onClose?.();
  }
  function discard(ask){
@@ -469,6 +487,8 @@ export function openGpsEditor({root,trip,track,stay,legs,leg,review,fin,title,st
  if(canRoute&&s.gps_mode==='manual'){get('km').value=s.km;get('evidence').value=s.gps_source;}
  if(canRoute&&s.gps_via)via=s.gps_via.map(p=>p.slice());
  resize();win.addEventListener('resize',resize);win.visualViewport?.addEventListener('resize',resize);
+ win.visualViewport?.addEventListener('scroll',alignViewport);
+ inputObserver?.observe(work);
  dialog.showModal();tab(pane);syncFields();
  map=editorMap(get('canvas'),leaflet?.(),makeBase,{segments,leg,stay,change:changePoint});
  draw();update();get('title').focus({preventScroll:true});
