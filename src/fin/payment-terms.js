@@ -1,3 +1,4 @@
+import {openEntityPanel} from '../entity-actions.js';
 import {changePrice} from './linked-actions.js';
 import { finEsc, finMoneyTable } from './format.js';
 import { clearFinErrors, finOperationId, finOriginBadgeHTML, showFinError } from './errors.js';
@@ -9,12 +10,28 @@ function resetButtonLabel(scopeKind) {
   return 'Сбросить';
 }
 
-export function mountPaymentTerms({ root, db, scopeKind, scopeId, onSaved } = {}) {
+export function openPaymentTerms({db,scopeKind,scopeId,trigger,onSaved}) {
+  const panel = document.createElement('section');
+  panel.setAttribute('data-fin-surface', '');
+  const title = scopeKind === 'job' ? 'Тариф заявки' : 'Тариф задания';
+  const dialog = openEntityPanel({title, panel, trigger, dispose: true});
+  const terms = mountPaymentTerms({
+    root: panel, db, scopeKind, scopeId, startEditing: true,
+    onSaved(data) {
+      dialog.close();
+      onSaved?.(data);
+    }
+  });
+  dialog.addEventListener('close', () => terms.destroy(), {once: true});
+  void terms.load();
+}
+
+export function mountPaymentTerms({ root, db, scopeKind, scopeId, onSaved, startEditing = false } = {}) {
   let destroyed = false;
   let model = null;
   let busy = false;
   let statusNotice = '';
-  let editing = false;
+  let editing = startEditing;
 
   const surfaceHost = () => {
     if (!root) return null;

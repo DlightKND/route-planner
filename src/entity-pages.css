@@ -23,11 +23,9 @@
 .view-trip .entity-review-details[open]>summary::before { transform:rotate(90deg); }
 :is(.view-job,.view-order,.view-trip,.view-customer) .savestate { color:var(--ink-dim);font-size:12px; }
 :is(.view-job,.view-order,.view-trip,.view-customer) :is(.entity-pending-note,.entity-pending) { display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 12px;padding:12px 16px;margin:12px 0 16px;background:var(--panel-2);border-left:3px solid var(--warning);border-radius:var(--r-sm);font-size:14px;line-height:1.5;overflow-wrap:anywhere; }
-:is(.view-job,.view-order,.view-trip,.view-customer) .order-brief { border:0;padding:0;margin:0 0 16px; }
-:is(.view-job,.view-order,.view-trip,.view-customer) .order-brief p { margin:8px 0 0; }
 :is(.view-job,.view-order,.view-trip,.view-customer) .order-result-summary { display:grid;gap:8px;margin-bottom:16px;padding:16px;border-radius:var(--r-md);background:var(--panel-2); }
 :is(.view-job,.view-order,.view-trip,.view-customer) .order-result-summary p { margin:0;line-height:1.5; }
-:is(.view-job,.view-order,.view-trip,.view-customer) :is(.order-items>fieldset,.order-child,.order-children,.order-brief) { border-top:0;border-bottom:0; }
+:is(.view-job,.view-order,.view-trip,.view-customer) :is(.order-items>fieldset,.order-child,.order-children) { border-top:0;border-bottom:0; }
 :is(.view-job,.view-order,.view-trip,.view-customer) .order-items>fieldset { padding:12px 0!important;border-bottom:0!important; }
 :is(.view-job,.view-order,.view-trip,.view-customer) .order-items>fieldset+fieldset { margin-top:4px; }
 :is(.view-job,.view-order,.view-trip,.view-customer) .order-child { border-radius:var(--r-sm);min-height:44px;padding:12px; }

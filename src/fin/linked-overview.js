@@ -1,3 +1,4 @@
+import {applySituation,clearSituation} from './situation.js';
 import {esc} from './plan-fact-ui.js';
 import {amount,versionLog,workflowDialog,when} from './linked-actions.js';
 
@@ -51,37 +52,78 @@ function finance(kind,v){
   `<span>${amount(t.effective_work_rate)} грн/чел·ч</span><span>${amount(t.km_rate)} грн/км</span><span>${amount(t.day_rate)} грн/сутки</span>`;
  const partly=kind==='job'&&[...(v.tasks||[]),...(v.trips||[])].some(r=>['draft','assigned','planned'].includes(r.status));
  const lock=v.locked?((partly?'План частично зафиксирован':'План зафиксирован')+(version?' · версия '+version:'')):'В плане';
- return `<header><h2>${v.money?'Экономика':'Выполнение'}</h2><button type="button" data-pf>План/факт →</button></header>
+ return `<header><h2>${v.money?'Экономика':'Выполнение'}</h2><button type="button" class="lf-link" data-pf>План/факт →</button></header>
  ${v.money?`<div class="lf-values"><table><thead><tr><th>грн</th><td>План</td><td>Факт</td></tr></thead><tbody>
  ${line('Приход',p?.income,f?.income,'lf-income')}${line('Расход',p?.cost,f?.cost)}${line('Результат',net(p),net(f),'lf-result')}</tbody></table>
  <div class="lf-line"><small>${base?'Приход на старте '+amount(base.income)+' грн':kind==='trip'?'Только дорога':amount(p?.man_hours)+' чел·ч'}</small><small>${f?['done','completed'].includes(v.status)?'Принято':'Частично':'Нет приёмки'}</small></div></div>
- <section><div class="lf-line"><h3>Тариф</h3><div>${h.length?'<button type="button" data-versions>История</button>':''}
+ <section><div class="lf-line"><h3>Тариф</h3><div>${h.length?'<button type="button" class="lf-link" data-versions>История</button>':''}
  ${kind==='trip'?(v.status==='in_progress'?'<button type="button" data-replan>Перепланировать</button>':''):!['done','completed','cancelled','review'].includes(v.status)&&!(kind==='order'&&v.locked)?'<button type="button" data-price>Сменить тариф</button>':''}</div></div>
  <div class="lf-rates"><b>${esc(t.payer_name||'По условиям плательщика')}</b>${rates}</div>
  <small>${lock}${t.warranty?' · Гарантия':''}${t.special_rate!=null?' · Спецставка':''}</small></section>`:
  `<section><h3>${lock}</h3><p>${esc(v.info.description||'')}</p><small>Суммы доступны администратору</small></section>`}`;
 }
+// The shell belongs to the card. Only the latest read may publish a snapshot.
 const current=new WeakMap();
-export function clearFlow(panel){
- if(!panel)return;
+export function prepareFlow(panel,id){
  current.delete(panel);
- panel.classList.remove('linked-overview');
- panel.querySelectorAll(':scope>.lf-info,:scope>.lf-grid,:scope>.lf-alert').forEach(el=>el.remove());
+ panel.removeAttribute('aria-busy');
+ panel.classList.toggle('linked-overview',!!id);
+ panel.querySelector('.lf-summary').hidden=true;
+ const grid=panel.querySelector('.lf-grid');
+ grid.onclick=null;
+ grid.replaceChildren();
+ panel.querySelector('.lf-feedback')?.remove();
+ clearSituation(panel.closest('.view'));
+ if(!id)return;
+ const feedback=panel.ownerDocument.createElement('div');
+ feedback.className='lf-feedback';
+ feedback.setAttribute('role','status');
+ feedback.innerHTML='<span>Загружаем обзор…</span><div aria-hidden="true"></div><div aria-hidden="true"></div>';
+ panel.querySelector('.lf-summary').before(feedback);
 }
-export async function showFlow({panel,db,id,kind,open,plan,edit,replan,launch}){
- if(!panel||!id)return;
- const token={};current.set(panel,token);
- const {data:v,error}=await Promise.resolve(db.rpc('fin_flow_overview',{p_kind:kind,p_id:id})).catch(err=>({error:err}));
- if(current.get(panel)!==token||!panel.isConnected)return;
- if(error||v?.id!==id||!v.info){if(error)console.warn('Обзор',error.message);return;}
- const action=panel.querySelector('.workflow-overview-state');
- if(!action)return;
- clearFlow(panel);current.set(panel,token);panel.classList.add('linked-overview');
- if(kind==='job')action.before(panel.querySelector('#requestContext'));
- else{
-   const info=document.createElement('section');info.className='lf-info'; info.dataset.type=kind;info.innerHTML=description(kind,v.info);action.before(info);
+
+export async function showFlow(options){
+ const {panel,db,id,kind,load,resolve,isCurrent}=options;
+ const token={};
+ current.set(panel,token);
+ const active=()=>current.get(panel)===token&&panel.isConnected&&isCurrent();
+ const summary=panel.querySelector('.lf-summary');
+ panel.setAttribute('aria-busy','true');
+ try{
+   const [{data:view,error},context]=await Promise.all([
+     db.rpc('fin_flow_overview',{p_kind:kind,p_id:id}),load()
+   ]);
+   if(!active())return;
+   if(error||view?.id!==id||!view.info)throw error||Error('Нет данных обзора');
+   const {situation,onAction}=resolve(view,context);
+   const state=summary.querySelector('.workflow-overview-state');
+   const native=state.querySelectorAll('.workflow-overview-actions > button');
+   applySituation({state,panes:panel.closest('.view'),situation,onAction,native});
+   if(kind!=='job')summary.querySelector('.lf-info').innerHTML=description(kind,view.info);
+   drawGrid(summary.querySelector('.lf-grid'),view,options);
+   panel.querySelector('.lf-feedback')?.remove();
+   summary.hidden=false;
+ }catch(error){
+   if(!active())return;
+   console.warn('Обзор',error.message);
+   const feedback=panel.querySelector('.lf-feedback')||panel.ownerDocument.createElement('div');
+   feedback.className='lf-feedback';
+   feedback.setAttribute('role','alert');
+   const message=summary.hidden?'Не удалось загрузить обзор.':'Не удалось обновить обзор. Показаны предыдущие данные.';
+   feedback.innerHTML=message+' <button type="button" class="btn">Повторить</button>';
+   feedback.querySelector('button').onclick=e=>{
+     if(!active())return;
+     e.currentTarget.disabled=true;
+     void showFlow(options);
+   };
+   summary.before(feedback);
+ }finally{
+   if(active())panel.removeAttribute('aria-busy');
  }
- const grid=document.createElement('div');grid.className='lf-grid';action.after(grid);
+}
+
+function drawGrid(grid,v,{kind,open,plan,edit,replan}){
+ const listMode=grid.querySelector('[data-list="1"]')?.getAttribute('aria-pressed')==='true';
  grid.innerHTML=`<div class="lf-links"><header><h2>Связи</h2><div class="lf-switch"><button type="button" data-list="0">По статусам</button><button type="button" data-list="1">Списком</button></div></header><div class="lf-groups"></div></div>
  <div class="lf-side"><div class="lf-finance">${finance(kind,v)}</div><div class="lf-peek" hidden></div></div>`;
  const $=s=>grid.querySelector(s),groups=$('.lf-groups'),peek=$('.lf-peek');
@@ -94,14 +136,14 @@ export async function showFlow({panel,db,id,kind,open,plan,edit,replan,launch}){
   close();grid.querySelectorAll('[data-list]').forEach(b=>b.setAttribute('aria-pressed',String(Boolean(+b.dataset.list)===list)));
   groups.innerHTML=layout[kind].map(k=>group(k,v,list)).join('');
  }
- draw(false);
+ draw(listMode);
  function inspect(btn){
   close();last=btn;btn.setAttribute('aria-current','true');
   const box=btn.closest('[data-group]'),key=box.dataset.group;
   const items=btn.dataset.state?v[key].filter(r=>state(key,r)===btn.dataset.state):[v[key][+btn.dataset.index]];
-  peek.innerHTML=`<header><h2>${labels[key]} · ${items.length}</h2><button type="button" data-back>К сводке</button></header>`+
+  peek.innerHTML=`<header><h2>${labels[key]} · ${items.length}</h2><button type="button" class="lf-link" data-back>К сводке</button></header>`+
    items.map((r,i)=>`<section><small>${dot(state(key,r))}${caption(key,state(key,r))}</small><h3>${title(r)}</h3><p>${esc(detail(key,r))}</p>
-   <div class="lf-line"><b>${r.amount!=null?amount(r.amount)+' грн':''}</b><button type="button" data-go="${i}">Открыть ${({jobs:"заявку",tasks:"задание",works:"работы",trips:"выезд"})[key]} →</button></div></section>`).join('');
+   <div class="lf-line"><b>${r.amount!=null?amount(r.amount)+' грн':''}</b><button type="button" class="lf-link" data-go="${i}">Открыть ${({jobs:"заявку",tasks:"задание",works:"работы",trips:"выезд"})[key]} →</button></div></section>`).join('');
   peek.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>open(key,items[+b.dataset.go].id));
   if(getComputedStyle(grid).display==='flex')box.append(peek);
   else grid.classList.add('lf-inspecting');
@@ -114,21 +156,12 @@ export async function showFlow({panel,db,id,kind,open,plan,edit,replan,launch}){
   if(b.matches('[data-state],[data-index]'))inspect(b);
   if(b.matches('[data-back]')){close();last?.focus();}
   if(b.matches('[data-pf]'))plan();
-  if(b.matches('[data-price]'))edit?.();
+  if(b.matches('[data-price]'))edit?.(b);
   if(b.matches('[data-versions]'))void versionLog(v);
   if(b.matches('[data-replan]'))replan?.();
  };
- const paused=kind==='job'&&v.status==='in_progress'&&v.tasks?.find(t=>t.status==='paused');
- const draft=kind==='trip'&&['assigned','planned'].includes(v.status)&&v.tasks?.find(t=>t.status==='draft'||t.missing);
- if(v.info.departed||paused||draft){
-   const el=document.createElement('div');el.className='lf-alert';
-   el.innerHTML=`<div><small>${v.info.departed?'GPS · '+when(v.info.departed):'Требует внимания'}</small>
-   <h3>${v.info.departed?'Автомобиль покинул базу':paused?'Приостановлено задание '+title(paused):'Подтвердите задание '+title(draft)}</h3></div>
-   <button type="button" class="btn amber">${paused?'Проверить задание':'Проверить состав'}</button>`;
-   el.querySelector('button').onclick=()=>paused?open('tasks',paused.id):launch?.();
-   action.before(el);
- }
 }
+
 async function reviewLinks(db,button,open,notify){
  if(button.disabled)return;
  button.disabled=true;

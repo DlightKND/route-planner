@@ -139,21 +139,18 @@ export function applySituation({ state, panes, situation, onAction, native = [] 
   if (!situation) return;
   if (state) {
     state.dataset.finSituation = situation.stage;
+    state.querySelector('span').textContent = situation.caption || 'Текущая ситуация';
     state.querySelector('h2').textContent = situation.title;
     state.querySelector('p').textContent = situation.hint || '';
-    const box = state.querySelector('.workflow-overview-actions') || state;
-    let acts = box.querySelector(':scope > [data-fin-overview-actions]');
-    if (!acts) {
-      acts = state.ownerDocument.createElement('div');
-      acts.className = 'fin-overview-actions';
-      acts.dataset.finOverviewActions = '';
-      box.append(acts);
-    }
-    box.querySelectorAll(':scope > [data-overview-secondary]').forEach(b => b.remove());
+    const box = state.querySelector('.workflow-overview-actions');
+    const acts = state.ownerDocument.createElement('div');
+    acts.className = 'fin-overview-actions';
+    acts.dataset.finOverviewActions = '';
     for (const button of native) if (button) button.hidden = !situation.native;
     acts.innerHTML = (situation.native ? '' : actionButton(situation.action, 'btn amber workflow-overview-action')) +
       actionButton(situation.secondary, 'btn workflow-overview-secondary');
     bind(acts, onAction);
+    box.replaceChildren(...native, acts);
   }
   for (const pane of panes ? panes.querySelectorAll('[data-entity-panel]:not([data-entity-panel="overview"])') : []) {
     const key = pane.dataset.entityPanel;

@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import {Window} from 'happy-dom';
 import {afterEach, expect, it, vi} from 'vitest';
 import {createEntityTabs} from '../src/entity-tabs.js';
-import {installWorkspaceStructure,setOverviewState} from '../src/workspace-ui.js';
+import {installWorkspaceStructure} from '../src/workspace-ui.js';
 
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const app=readFileSync(new URL('../src/app.js',import.meta.url),'utf8');
@@ -12,7 +12,7 @@ const windows=[];
 afterEach(async()=>{await Promise.all(windows.splice(0).map(win=>win.happyDOM.close()));});
 function setup({writable=true}={}){
   const win=new Window();windows.push(win);win.document.body.innerHTML=html;
-  const context=vm.createContext({document:win.document,window:win,createEntityTabs,setOverviewState,placeActivity,requestAnimationFrame:()=>{},
+  const context=vm.createContext({document:win.document,window:win,createEntityTabs,placeActivity,requestAnimationFrame:()=>{},
     $:id=>win.document.getElementById(id),canWriteJob:()=>writable,jobFinance:null,tripFinance:null,
     mountEntityActions:vi.fn(),openEntityPanel:vi.fn(),confirmDialog:vi.fn(async()=>true)});
   const prepareStart=app.indexOf('function prepareEntityPages()'),prepareEnd=app.indexOf('async function openActivityPhoto(',prepareStart);
@@ -77,7 +77,7 @@ it('opens the canonical journal from the trip review CTA without changing trip f
   const renderer=app.slice(app.indexOf('function renderTripReviewSummary()'),app.indexOf('function listLoadError(',app.indexOf('function renderTripReviewSummary()')));
   Object.assign(context,{tripWorkbench:{trip:{id:'t1',status:'assigned'},stays:[]},tripEditId:'t1',getTrip:()=>null,
     tripOrdersAll:[],curTripOrders:new Set(),ST_TRIP:{assigned:'назначен'},tripCostReviewState:'не проверены',
-    plural:()=>'',esc:String,canWriteTrip:()=>false,tripPlanDirty:true,tripPresenceDirty:true,applyTripSituation:()=>{}});
+    plural:()=>'',esc:String,canWriteTrip:()=>false,tripPlanDirty:true,tripPresenceDirty:true});
   vm.runInContext(renderer,context);vm.runInContext('renderTripReviewSummary()',context);
   const notes=get('tpNotes');notes.value='Изменённый план';get('tpFrom').value='2026-10-01';get('tpFrom').disabled=true;
   const changes=vi.fn();get('tpPresence').closest('.view-trip').addEventListener('change',changes);context.openJournalTrip=vi.fn();

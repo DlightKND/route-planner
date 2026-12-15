@@ -35,74 +35,6 @@ export async function fetchTaskSummaries(db, taskIds = null) {
   return map;
 }
 
-export function applyTaskSituation({ root, view, onNavigateTab } = {}) {
-  if (!root || !view?.next_step) return;
-  const step = view.next_step;
-  const doc = root.ownerDocument || document;
-  // У диспетчера ситуацию задаёт финансовая стадия (fin/situation.js).
-  if (doc.getElementById('orderOverviewState')?.dataset.finSituation) return;
-
-  const overviewState = doc.getElementById('orderOverviewState');
-  if (overviewState) {
-    const h2 = overviewState.querySelector('h2');
-    const p = overviewState.querySelector('p');
-    if (h2) h2.textContent = step.title || step.stage_label || 'Текущая ситуация';
-    if (p) p.textContent = step.hint || '';
-
-    let finActs = overviewState.querySelector('[data-fin-overview-actions]');
-    if (!finActs) {
-      const box = overviewState.querySelector('.workflow-overview-actions') || overviewState;
-      finActs = doc.createElement('div');
-      finActs.className = 'fin-overview-actions';
-      finActs.dataset.finOverviewActions = '';
-      finActs.setAttribute('data-fin-surface', '');
-      box.append(finActs);
-    }
-
-    const btns = [];
-    if (step.action?.label && step.action?.target_tab) {
-      btns.push(
-        `<button type="button" class="fin-btn fin-btn-secondary fin-btn-sm" data-fin-nav-tab="${finEsc(step.action.target_tab)}">${finEsc(step.action.label)}</button>`
-      );
-    }
-    if (step.secondary?.label && step.secondary?.target_tab) {
-      btns.push(
-        `<button type="button" class="fin-btn fin-btn-ghost fin-btn-sm" data-fin-nav-tab="${finEsc(step.secondary.target_tab)}">${finEsc(step.secondary.label)}</button>`
-      );
-    }
-    finActs.innerHTML = btns.join('');
-    finActs.querySelectorAll('[data-fin-nav-tab]').forEach(btn => {
-      btn.addEventListener('click', () => onNavigateTab?.(btn.dataset.finNavTab));
-    });
-  }
-
-  for (const [paneKey, paneId] of [['scope', 'orderPane-scope'], ['travel', 'orderPane-travel'], ['plan-fact', 'orderPane-plan-fact']]) {
-    const pane = doc.getElementById(paneId);
-    if (!pane) continue;
-    let strip = pane.querySelector(':scope > [data-fin-situation-strip]');
-    if (!strip) {
-      strip = doc.createElement('section');
-      strip.className = 'fin-situation-line';
-      strip.dataset.finSituationStrip = paneKey;
-      strip.setAttribute('data-fin-surface', '');
-      strip.setAttribute('aria-label', 'Текущая ситуация');
-      pane.prepend(strip);
-    }
-    const text = paneKey === 'scope'
-      ? (step.compact_text || step.title)
-      : (step.title + (step.hint ? ' · ' + step.hint : ''));
-    const actionBtn = step.action?.target_tab && step.action.target_tab !== paneKey
-      ? `<button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-nav-tab="${finEsc(step.action.target_tab)}">${finEsc(step.action.label)}</button>`
-      : step.secondary?.target_tab && step.secondary.target_tab !== paneKey
-        ? `<button type="button" class="fin-btn fin-btn-ghost fin-btn-xs" data-fin-nav-tab="${finEsc(step.secondary.target_tab)}">${finEsc(step.secondary.label)}</button>`
-        : '';
-    strip.innerHTML = `<span class="fin-situation-text"><strong class="fin-situation-badge">${finEsc(step.stage_label || 'Смета')}</strong><span>${finEsc(text)}</span></span>${actionBtn ? `<div class="fin-situation-actions">${actionBtn}</div>` : ''}`;
-    strip.querySelectorAll('[data-fin-nav-tab]').forEach(btn => {
-      btn.addEventListener('click', () => onNavigateTab?.(btn.dataset.finNavTab));
-    });
-  }
-}
-
 export function mountTaskEstimate({
   root,
   db,
@@ -111,7 +43,6 @@ export function mountTaskEstimate({
   workCatalog = [],
   onViewChange,
   onTermsChanged,
-  onNavigateTab,
   onFactChanged
 } = {}) {
   let factModule = null;
@@ -982,7 +913,6 @@ export function mountTaskEstimate({
       onSuccess?.(data);
       if (!view?.hide_money) await ensureProfiles();
       render();
-      applyTaskSituation({ root, view, onNavigateTab });
       onViewChange?.(view);
       onTermsChanged?.();
     } catch (err) {
@@ -1007,7 +937,6 @@ export function mountTaskEstimate({
       view = data;
       if (!view?.hide_money) await ensureProfiles();
       render();
-      applyTaskSituation({ root, view, onNavigateTab });
       onViewChange?.(view);
       return view;
     } catch (err) {

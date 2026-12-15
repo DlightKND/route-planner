@@ -80,3 +80,84 @@ test('dispatcher reviews historical links on demand and navigates without writes
  await expect(page.locator('.view-order.active .lf-grid')).toBeVisible();
  expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
 });
+
+// Keep a single backend response pending while the other readers finish.
+// Record only frames a person could see, including the first active frame.
+function holdOverview(kind){
+ const db=window.supabase.createClient(),rpc=db.rpc.bind(db);
+ const trace=window.overviewTrace={frames:[],requests:0};
+ const gate=new Promise(resolve=>{trace.release=resolve;});
+ db.rpc=async(name,args)=>{
+   if(name!=='fin_flow_overview'||++trace.requests>1)return rpc(name,args);
+   const res=await rpc(name,args);
+   const fail=await gate;
+   if(fail)return {error:{message:'Offline'}};
+   return res;
+ };
+ function sample(){
+   const panel=document.querySelector('.view-'+kind+'.active [data-entity-panel="overview"]:not([hidden])');
+   if(panel?.getClientRects().length){
+     const title=panel.querySelector('.workflow-overview-state h2');
+     const frame=!panel.classList.contains('linked-overview')?'legacy':
+       title?.getClientRects().length?title.textContent:'pending';
+     if(trace.frames.at(-1)!==frame)trace.frames.push(frame);
+   }
+   requestAnimationFrame(sample);
+ }
+ requestAnimationFrame(sample);
+}
+async function openDelayed(page,info,kind,extra={}){
+ const setup={role:'admin',theme:info.project.metadata.theme,financeJourney:true,...extra};
+ await page.clock.setFixedTime(new Date('2026-10-01T08:00:00Z'));
+ await page.addInitScript({content:`(${installMockBackend})(${JSON.stringify(setup)});(${holdOverview})('${kind}');`});
+ await page.goto('/#/'+kind+'/'+fixtureIDs[kind]);
+ await expect.poll(()=>page.evaluate(()=>window.overviewTrace.frames)).toEqual(['pending']);
+ await expect(page.locator('.view.active .linked-overview[aria-busy=true] .lf-feedback')).toBeVisible();
+}
+
+for(const kind of ['trip','job','order']){
+ test('one initial situation with delayed overview · '+kind,async({page},info)=>{
+   await openDelayed(page,info,kind,kind==='trip'?{legacyCrewMissing:true}:{});
+   const overview=page.locator('.view.active .linked-overview');
+   await expect(overview.locator('#orderBrief,#tripPlanSummary,#jobRequestTotals,.workflow-trip-description,.lf-alert')).toHaveCount(0);
+   await expect(overview.locator('.workflow-overview-state')).toBeHidden();
+   await page.evaluate(()=>window.overviewTrace.release());
+   const title=overview.locator('.workflow-overview-state h2');
+   await expect(title).toBeVisible();
+   await expect(overview.locator('.lf-grid')).toBeVisible();
+   const finalTitle=await title.textContent();
+   expect(finalTitle).toBeTruthy();
+   await expect.poll(()=>page.evaluate(()=>window.overviewTrace.frames)).toEqual(['pending',finalTitle]);
+   expect(await page.evaluate(()=>window.overviewTrace.requests)).toBe(1);
+   if(kind==='trip'){
+     await expect(title).toContainText('Сверьте стоянки');
+     expect(await page.evaluate(()=>window.__visualQA.reads.filter(r=>r==='rpc:fin_trip_fact_view'))).toHaveLength(1);
+   }
+ });
+}
+
+test('overview failure retries in place without a legacy action',async({page},info)=>{
+ await openDelayed(page,info,'trip');
+ await page.evaluate(()=>window.overviewTrace.release(true));
+ const panel=page.locator('.view.active .linked-overview');
+ await expect(panel.locator('.lf-feedback[role=alert]')).toBeVisible();
+ await expect(panel.locator('#tripRecordResult')).toBeHidden();
+ await panel.getByRole('button',{name:'Повторить',exact:true}).click();
+ await expect(panel.locator('#tripRecordResult')).toBeVisible();
+ await expect(panel.locator('.lf-feedback')).toHaveCount(0);
+ expect(await page.evaluate(()=>window.overviewTrace.requests)).toBe(2);
+});
+
+test('late overview cannot replace another assignment',async({page},info)=>{
+ await openDelayed(page,info,'order');
+ await page.evaluate(id=>{location.hash='#/order/'+id;},fixtureIDs.activeOrder);
+ const summary=page.locator('.view-order.active .lf-summary');
+ await expect(summary).toBeVisible();
+ const snapshot=await summary.innerText();
+ await page.evaluate(async()=>{
+   window.overviewTrace.release();
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+ });
+ expect(await summary.innerText()).toBe(snapshot);
+ expect(await page.evaluate(()=>window.overviewTrace.requests)).toBe(2);
+});

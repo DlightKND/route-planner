@@ -1,6 +1,6 @@
 import {
   esc, stat, compareMode, setCompareMode, moneyOverview, compareToolbar, statSummary, statTable,
-  detail, card, compactTable, compactPair, note, empty, badge, wholeValue, tableValue
+  detail, card, compactTable, compactPair, note, empty, badge, tableValue
 } from './plan-fact-ui.js';
 import { parseFinError } from './errors.js';
 
@@ -109,7 +109,7 @@ export function renderRequestPlanFact(model, { currency = 'грн', mode = compa
     `<div class="fin-pf-lists">${taskList}${tripList}</div>`;
 }
 
-export function mountRequestPlanFact({ root, db, jobId, currency = 'грн', onOpenTask = null, onOpenTrip = null, onLoaded = null } = {}) {
+export function mountRequestPlanFact({ root, db, jobId, currency = 'грн', onOpenTask = null, onOpenTrip = null } = {}) {
   let view = null, error = '', destroyed = false, loaded = false, loading = false;
 
   function render() {
@@ -135,7 +135,6 @@ export function mountRequestPlanFact({ root, db, jobId, currency = 'грн', onO
       if (rpcError) throw rpcError;
       if (destroyed) return;
       view = data; error = '';
-      onLoaded?.(data);
     } catch (e) {
       error = 'Не удалось загрузить план-факт заявки: ' + parseFinError(e).message;
     }
@@ -146,24 +145,4 @@ export function mountRequestPlanFact({ root, db, jobId, currency = 'грн', onO
 
   render();
   return { load, destroy() { destroyed = true; if (root) root.innerHTML = ''; } };
-}
-
-// «Итоги по заданиям» в обзоре заявки (макет v17, finRequestTotals): только закрытые
-// задания — их результат зафиксирован; пока ни одно не закрыто, итоги не показываются.
-export function requestTotalsHTML(view) {
-  const tasks = Array.isArray(view?.plan_fact?.tasks) ? view.plan_fact.tasks : [];
-  const closed = tasks.filter(t => t.closed);
-  const tally = `<span class="fin-pf-tally">Закрыто ${closed.length} из ${tasks.length}</span>`;
-  if (!closed.length) return card('Итоги по заданиям', empty('Итоги появятся после закрытия первого задания.'), { actions: tally, cls: 'fin-pf-request-totals' });
-  const known = closed.filter(t => t.fact);
-  const sum = key => known.reduce((acc, t) => acc + (Number(t.fact?.[key]) || 0), 0);
-  const withHours = known.filter(t => t.fact?.man_hours != null);
-  const revenue = view?.fact?.income ?? (known.length ? sum('income') : null);
-  const cost = view?.fact?.cost ?? (known.length ? sum('cost') : null);
-  const result = view?.fact?.result ?? (revenue == null ? null : revenue - cost);
-  const hours = view?.fact?.man_hours ?? (withHours.length ? withHours.reduce((a, t) => a + Number(t.fact.man_hours), 0) : null);
-  const metric = (label, value) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`;
-  const body = `<dl class="fin-pf-metrics">${metric('Приход', wholeValue(revenue, 'грн'))}${metric('Расход', wholeValue(cost, 'грн'))}${metric('Результат', wholeValue(result, 'грн'))}${metric('Фактические трудозатраты', tableValue(hours, 'чел·ч'))}</dl>`;
-  const missing = closed.length - known.length;
-  return card('Итоги по заданиям', body + (missing ? empty(`Нет факта по ${missing} из закрытых заданий.`) : ''), { actions: tally, cls: 'fin-pf-request-totals' });
 }

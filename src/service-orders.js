@@ -1,14 +1,14 @@
-import {showFlow} from './fin/linked-overview.js';
+import {prepareFlow,showFlow} from './fin/linked-overview.js';
 import {mountTaskPlanFact} from './fin/task-plan-fact.js';
 import {finPercent,finWindow} from './fin/format.js';
-import {applySituation,taskSituation,tripNeedsReview} from './fin/situation.js';
-import {mountPaymentTerms} from './fin/payment-terms.js';
+import {taskSituation,tripNeedsReview} from './fin/situation.js';
+import {openPaymentTerms} from './fin/payment-terms.js';
 import {fetchTaskSummaries,mountTaskEstimate} from './fin/task-estimate.js';
 import {renderTaskCirclesReadOnly} from './fin/trip-plan.js';
 import {resolveEntityDraft} from './entity-draft-resolution.js';
 import {planningDate,planningPeriod,planningWarnings} from './core/planning-dates.js';
 import { infoHint } from './info-hints.js';
-import {frameOrderWorkspace,setOverviewSecondary} from './workspace-ui.js';
+import {frameOrderWorkspace} from './workspace-ui.js';
 import {relatedTable,relatedTripRows,relatedWorkPreview,wireRelatedTable} from './workflow-related-table.js';
 // Service assignments are independent from requests and travel lifecycle.
 import { mountEntityActivity, placeActivity } from './entity-activity.js';
@@ -47,7 +47,7 @@ const historicalClosedNote='Заявка закрыта в старой сист
 export function createServiceOrders(ctx){
  const $=id=>document.getElementById(id);let orders=[],current=null,items=[],selectedJob=null,allJobs=[],stockCatalog=[],workCatalog=[],stockLoaded=false,stockError='',dirty=false,scope=null,query='',crewFilter='',showClosed=false,showHistorical=false,viewMode='kanban',loaded=false;
  const visibleStates=Object.fromEntries(Object.keys(ORDER_STATUS).map(s=>[s,!['completed','cancelled'].includes(s)]));
- let taskEstimate=null,orderPaymentTerms=null,taskCircles=null;
+ let taskEstimate=null,taskCircles=null;
  let entityTabs=null,tabEntity=null,tabValue=null,loadedUser=null;
  let backCard=null;
  const reportAllowed=o=>!!o?.id&&(manager(o)&&historicalClosedDraft(o)||['in_progress','paused','review'].includes(o.status)&&(manager(o)||o.status!=='review'&&o.engineer_ids?.includes(ctx.userId())));
@@ -264,14 +264,14 @@ export function createServiceOrders(ctx){
  loadedUser=ctx.userId();items=[];selectedJob=current.job_id||(!id?scope:null);dirty=false;render(requestedPane);ctx.showOrder();return true;
  }catch(e){fail(e);return false;}}
  function field(label,html){return `<label>${label}${html}</label>`;}
- function render(requestedPane){taskEstimate?.destroy();taskEstimate=null;orderPaymentTerms?.destroy();orderPaymentTerms=null;taskCircles?.destroy();taskCircles=null;document.querySelectorAll('dialog.entity-panel-dialog').forEach(d=>{if(d.querySelector('#orderResponsibility,#orderDeadlinePanel,#orderTripPicker'))d.close();});if(entityTabs){tabValue=entityTabs.value;entityTabs.destroy();entityTabs=null;}const o=current,edit=manager(o)&&['draft','assigned'].includes(o.status),primary=nextOrderStates(o.status,manager(o)).find(s=>s===({draft:'assigned',assigned:'in_progress',paused:'in_progress',review:'completed'}[o.status]));
+ function render(requestedPane){taskEstimate?.destroy();taskEstimate=null;taskCircles?.destroy();taskCircles=null;document.querySelectorAll('dialog.entity-panel-dialog').forEach(d=>{if(d.querySelector('#orderResponsibility,#orderDeadlinePanel,#orderTripPicker'))d.close();});if(entityTabs){tabValue=entityTabs.value;entityTabs.destroy();entityTabs=null;}const o=current,edit=manager(o)&&['draft','assigned'].includes(o.status),primary=nextOrderStates(o.status,manager(o)).find(s=>s===({draft:'assigned',assigned:'in_progress',paused:'in_progress',review:'completed'}[o.status]));
  $('orderEditor').innerHTML=`<div class="crumbs"><button class="crumb" id="orderBack">${backCard?.name==='trip'?'Назад к выезду':backCard?.name==='job'?'Назад к заявке':backCard?.name==='schedule'?'Назад к планировщику':backCard?.sub==='tracking'||backCard?.name==='gpsRecord'?'Назад к журналу GPS':scope?'Заявка → задания':'Диспетчер → задания'}</button>${o.job_id?`<button class="crumb" id="orderRequest">Заявка${(o.jobs?.number??allJobs.find(j=>j.id===o.job_id)?.number)!=null?' №'+esc(o.jobs?.number??allJobs.find(j=>j.id===o.job_id)?.number):''}</button>`:''}<span>› ${o.id?'Задание №'+o.number:'Новое задание'}</span></div>
   <div class="trip-head"><div><h2>${o.id?'Задание №'+o.number:'Новое задание'}${o.title?' · '+esc(o.title):''}${o.id?(ctx.reviewBadge?.('task',o.id)||''):''}</h2><div class="hint">${esc(jobName(o.job_id))}${o.jobs?.equipment?.model?' · '+esc(o.jobs.equipment.model):''}</div><div class="entity-head-meta"><span class="design-status" data-state="${o.status}">${ORDER_STATUS[o.status]}</span><span>${esc(modes[o.work_mode])}</span>${o.id?`<span>${esc(humanDate(o.date_from)||'Без периода')}${o.date_to?' — '+esc(humanDate(o.date_to)):''}</span>${o.owner_id&&o.owner_id!==o.curator_id?`<span>Владелец: ${esc(name(o.owner_id))}</span>`:''}`:''}</div></div><div class="acts entity-header-actions">${o.id?`${primary?`<button class="btn amber" data-order-next="${primary}" title="${esc(orderTransitionBlocker(o,primary))}">${orderActionLabel(o.status,primary)}</button>`:''}<button id="orderMore" type="button" class="btn" aria-label="Другие действия">⋯</button>`:''}</div></div>
  ${o.id?`<p class="sr-only" id="orderTransitionHint" role="status">${[...new Set(nextOrderStates(o.status,manager(o)).map(s=>orderTransitionBlocker(o,s)).filter(Boolean))].map(esc).join(' ')}</p>`:''}
  <div class="entity-toolbar order-toolbar"><nav class="entity-tabs" role="tablist" aria-label="Разделы задания" ${o.id?'':'hidden'}>${(o.id?[['overview','Обзор'],['scope','Работы'],['travel','Выезды'],['plan-fact','План/факт']]:[['scope','Работы']]).map(([key,label])=>`<button type="button" id="orderTab-${key}" role="tab" aria-label="${key==='travel'?'Выезды':label}" data-entity-tab="${key}" aria-controls="orderPane-${key}">${label}</button>`).join('')}</nav><div class="order-savebar"><span id="orderSaveState" role="status">Сохранено</span>${edit?'<button class="btn'+(o.id?'':' amber')+'" id="orderSave">'+(o.id?'Сохранить задание':'Создать задание')+'</button>':''}</div><p class="err" id="orderError" role="alert"></p></div>
  ${historicalClosedDraft(o)?`<p class="wb-note" role="note">${historicalClosedNote}</p>`:''}
  ${o.legacy_trip_id?'<p class="wb-note">Задание создано из существующего выезда. Состав работ и результат не восстановлены автоматически; их нужно уточнить.</p>':''}
- ${o.id?`<section class="order-brief" id="orderBrief" aria-label="Брифинг инженера"><div class="order-brief-head"><h3>Описание задания</h3><span class="hint">${esc(modes[o.work_mode])} · выездов ${visibleTripCount(o)}</span></div><p>${esc(o.instructions||'Инструкции не указаны.')}</p><div class="order-team-meta"><span>Команда: ${esc((o.engineer_ids||[]).map(name).join(', ')||'не назначена')}</span><span>Ответственный: ${esc(o.lead_engineer?name(o.lead_engineer):'не назначен')}</span><span>Куратор: ${esc(o.curator_id?name(o.curator_id):'не назначен')}</span></div></section><section id="orderApprovalBanner" class="entity-pending" hidden></section>`:''}
+ ${o.id?`<section id="orderApprovalBanner" class="entity-pending" hidden></section>`:''}
 
  <div class="order-grid"><section class="card" id="orderOrganization"><h3>Организация работы</h3><fieldset ${edit?'':'disabled'}>
  ${field('Название','<input type="text" id="orderTitle" maxlength="200" value="'+esc(o.title)+'">')}
@@ -288,11 +288,8 @@ export function createServiceOrders(ctx){
  {origin:scope||'',order:o,visits:new Map()})}</div><section id="orderTaskCirclesHost" data-fin-surface></section>${manager(o)&&o.work_mode==='onsite'&&!['completed','cancelled','review'].includes(o.status)?'<div class="order-line-adds"><button class="btn amber" id="orderTripAdd">Запланировать выезд</button><button class="btn" id="orderTripExisting" hidden>Добавить в существующий выезд</button></div><div id="orderTripPicker" hidden></div>':''}</section>
  <section class="entity-activity" id="orderHistory"><div id="orderActivity"></div></section>`:''}`;
  const editor=$('orderEditor'),grid=$('orderOrganization').parentElement;
- let termsHost=null;
- if(o.id){termsHost=document.createElement('section');termsHost.id='orderPaymentTermsHost';termsHost.setAttribute('data-fin-surface','');}
- const panes=o.id?{overview:[$('orderApprovalBanner'),$('orderBrief'),termsHost,$('orderHistory')],scope:[grid],travel:[$('orderTravel')],'plan-fact':[]}:{scope:[grid]};
+ const panes=o.id?{overview:[$('orderApprovalBanner'),$('orderHistory')],scope:[grid],travel:[$('orderTravel')],'plan-fact':[]}:{scope:[grid]};
  for(const [key,nodes] of Object.entries(panes)){const panel=document.createElement('div');panel.id='orderPane-'+key;panel.dataset.entityPanel=key;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','orderTab-'+key);nodes.filter(Boolean).forEach(node=>panel.append(node));editor.append(panel);}
- if(o.id&&termsHost){orderPaymentTerms=mountPaymentTerms({root:termsHost,db:api(),scopeKind:'task',scopeId:o.id,onSaved:()=>{termsHost.closest('dialog')?.close();taskFlow(o);void taskEstimate?.reload();void finance?.load();}});void orderPaymentTerms.load();}
  if(o.id){const auxiliary=document.createElement('div');auxiliary.id='orderAuxiliary';auxiliary.className='order-auxiliary';auxiliary.hidden=true;[$('orderDeadlinePanel'),$('orderResponsibility')].forEach(node=>auxiliary.append(node));editor.append(auxiliary);}
  const identity=o.id||'new';
  const wanted=({works:'scope',trips:'travel',history:'overview'})[requestedPane]||requestedPane||(identity===tabEntity?tabValue:o.id?'overview':'scope'),initial=wanted;
@@ -332,8 +329,9 @@ export function createServiceOrders(ctx){
    ...(manager(o)&&selectedJob?[{label:'Дополнительное задание',onSelect:()=>open(null,selectedJob),disabled:dirty}]:[]),
    ...(selectedJob?[{label:'Открыть заявку',onSelect:async()=>{if(await leave())ctx.openJob(selectedJob);}}]:[])
   ]});
- }updateSaveState();frameOrderWorkspace({record:o,editable:edit,people:ctx.profiles()});renderPlanning(o);void refreshSituation(o);if(o.id)placeActivity($('orderHistory'),editor.querySelector('[data-entity-panel="'+entityTabs.value+'"]'));
+ }updateSaveState();frameOrderWorkspace({record:o,editable:edit,people:ctx.profiles()});renderPlanning(o);if(o.id)placeActivity($('orderHistory'),editor.querySelector('[data-entity-panel="'+entityTabs.value+'"]'));
  if(o.id){
+  prepareFlow($('orderPane-overview'),o.id);
   const estimateHost=document.createElement('section');
   estimateHost.id='orderTaskEstimateHost';
   estimateHost.setAttribute('data-fin-surface','');
@@ -345,7 +343,7 @@ export function createServiceOrders(ctx){
    stockCatalog,
    workCatalog,
    onViewChange:view=>{
-    if(current?.id!==o.id||!view)return;
+    if(current!==o||!view)return;
     current.fin_summary={
      task_id:o.id,
      chain_hours:Number(view.chain?.hours??view.totals?.duration_hours??0),
@@ -386,38 +384,53 @@ export function createServiceOrders(ctx){
       onOpenTrip:async tid=>{if(await leave())await ctx.openTrip(tid,{pane:'economy'});}
      });
     }
-    $('orderOverviewState')?.querySelector('.workflow-overview-actions > .workflow-overview-action:not([data-order-next])')?.remove();
-    updateSaveState();void refreshSituation(current);
+    updateSaveState();
    },
-   onTermsChanged:()=>{void orderPaymentTerms?.load();taskFlow(current);},
-   onNavigateTab:tab=>{entityTabs?.select(tab);},
-   onFactChanged:async change=>{void finance?.load();void refreshSituation(current);void ctx.onReviewChanged?.();if(change?.closed!==undefined){await open(o.id,scope,{pane:'scope'});taskEstimate?.setMode('actual');}}
+   onTermsChanged:()=>taskFlow(o),
+   onFactChanged:async change=>{
+    if(current!==o)return;
+    void ctx.onReviewChanged?.();
+    if(change?.closed!==undefined){
+     await open(o.id,scope,{pane:'scope'});
+     taskEstimate?.setMode('actual');
+    }else{
+     void finance?.load();
+     taskFlow(o);
+    }
+   }
   });
-  void taskEstimate.load();
+  taskFlow(o,{reloadEstimate:true});
  }
  }
- // «Текущая ситуация» диспетчера — по финансовой стадии (сверка → приёмка → закрытие).
- let situationGeneration=0;
- function taskFlow(o){
-   if(!o?.id||current!==o)return;
-   void showFlow({panel:$('orderPane-overview'),db:api(),id:o.id,kind:'order',plan:()=>entityTabs.select('plan-fact'),
-    edit:()=>{const panel=$('orderPaymentTermsHost');openEntityPanel({title:'Тариф задания',panel,trigger:document.activeElement});panel.querySelector('[data-fin-action="terms-edit"]')?.click();},
-    open:async(key,id)=>{if(key==='works')return entityTabs.select('scope');if(await leave())return key==='jobs'?ctx.openJob(id):ctx.openTrip(id);}});
- }
- async function refreshSituation(o){
-  taskFlow(o);
-  const generation=++situationGeneration;
-  const role=ctx.role?.();
-  if(!['admin','engineer'].includes(role)||!o?.id)return;
-  let economics=null;
-  if(role==='admin'){try{const {data,error}=await api().rpc('fin_task_economics_view',{p_task_id:o.id});if(!error)economics=data;}catch{economics=null;}}
-  if(role==='engineer'){
-   try{
-    const {data,error}=await api().rpc('fin_task_fact_view',{p_task_id:o.id});
-    if(!error&&data)economics={closed:data.closed,plan_fact:{trips:data.sources?.filter(s=>s.trip_id)||[]}};
-   }catch{economics=null;}
+
+ function taskFlow(o,{reloadEstimate=false}={}){
+  if(!o?.id||current!==o)return;
+  const role=ctx.role(),db=api(),estimate=taskEstimate;
+  async function load(){
+   const engineer=role==='engineer';
+   const [{data,error},view]=await Promise.all([
+    db.rpc(engineer?'fin_task_fact_view':'fin_task_economics_view',{p_task_id:o.id}),
+    reloadEstimate?estimate.load():estimate.getView()
+   ]);
+   if(error||!data||!view)throw error||Error('Нет данных задания');
+   return engineer?{closed:data.closed,plan_fact:{trips:data.sources?.filter(s=>s.trip_id)||[]}}:data;
   }
-  if(current!==o||generation!==situationGeneration)return;
+  void showFlow({
+   panel:$('orderPane-overview'),db,id:o.id,kind:'order',load,
+   isCurrent:()=>current===o&&ctx.role()===role&&taskEstimate===estimate,
+   resolve:(_,economics)=>taskOverview(o,economics,role),
+   plan:()=>entityTabs.select('plan-fact'),
+   edit:trigger=>openPaymentTerms({
+    db,scopeKind:'task',scopeId:o.id,trigger,
+    onSaved:()=>{
+      if(current!==o)return;
+      taskFlow(o,{reloadEstimate:true});
+    }
+   }),
+   open:async(key,id)=>{if(key==='works')return entityTabs.select('scope');if(await leave())return key==='jobs'?ctx.openJob(id):ctx.openTrip(id);}
+  });
+ }
+ function taskOverview(o,economics,role){
   const trips=(o.trip_service_orders||[]).map(x=>x.trips).filter(t=>t&&!t.deleted_at);
   const table=$('orderTrips');
   if(table&&trips.length&&economics){
@@ -440,16 +453,15 @@ export function createServiceOrders(ctx){
   // review. Keep reconciliation and closure ahead of a fresh start.
   const ready=start&&!orderTransitionBlocker(o,'in_progress')&&['assigned','paused'].includes(o.status)
     &&['plan','wait','hold'].includes(situation.stage)&&!trips.some(t=>t.status==='finished');
-  applySituation({state,panes:$('orderEditor'),situation:ready?{stage:'start',native:true,
+  return {situation:ready?{stage:'start',native:true,
     title:o.status==='paused'?'Возобновите задание':'Задание готово к запуску',
     hint:o.status==='paused'?'Ставка сохранена с момента запуска.':'При запуске зафиксируем ставки работ. Связанная заявка будет в работе.',
     secondary:{label:'Открыть смету',key:'estimate',tab:'scope'}}:situation,
-   native:[...(state?.querySelectorAll('.workflow-overview-actions > .workflow-overview-action, .workflow-overview-actions > [data-order-next]')||[])],
    onAction:async({key,value,tab})=>{
     if(key==='gps'){if(value&&await leave())ctx.openJournalTrip(value);return;}
     entityTabs?.select(tab||'scope');
     if(key==='fact')taskEstimate?.setMode('actual');else if(key==='estimate')taskEstimate?.setMode('estimate');
-   }});
+   }};
  }
  async function openWork(id){await open(id,null,{pane:'scope'});}
  async function settleDraft(title='Перед изменением плана'){
@@ -461,26 +473,46 @@ export function createServiceOrders(ctx){
  }
  function requestDue(){return current?.jobs?.due_date||allJobs.find(j=>j.id===selectedJob)?.due_date||null;}
  function renderPlanning(o){
-  const doc=$('orderEditor').ownerDocument,summary=doc.createElement('section');summary.className='card order-planning-summary';const due=requestDue(),editable=!!o.id&&manager(o)&&['draft','assigned','in_progress','paused','review'].includes(o.status),canPropose=!manager(o)&&o.engineer_ids?.includes(ctx.userId())&&['assigned','in_progress','paused','review'].includes(o.status);
-  summary.innerHTML='<div class="workspace-section-head"><h3>Планирование задания</h3></div><dl class="planning-summary-data"><div><dt>Период задания</dt><dd>'+esc(planningPeriod(o.date_from,o.date_to))+'</dd>'+(editable?'<button type="button" class="btn sm ghost" data-order-edit-dates>Изменить срок</button>':canPropose?'<button type="button" class="btn sm ghost" data-order-propose-date>Предложить срок</button>':'')+'</div><div><dt>Срок заявки (SLA)</dt><dd>'+esc(planningDate(due)||'Не задан')+'</dd></div><div><dt>Команда задания</dt><dd>'+esc((o.engineer_ids||[]).map(name).join(', ')||'Не назначена')+'</dd>'+(editable?'<button type="button" class="btn sm ghost" data-order-edit-crew>Изменить команду</button>':'')+'</div></dl><div class="planning-warnings" role="status"></div>'+(o.id&&!editable&&!canPropose&&['completed','cancelled'].includes(o.status)?'<p class="hint">План закрытого задания доступен для просмотра. Новые работы согласуйте с куратором.</p>':'');
-  const warnings=planningWarnings({requestDue:due,from:o.date_from,to:o.date_to,trips:(o.trip_service_orders||[]).map(x=>x.trips).filter(Boolean)});summary.querySelector('.planning-warnings').innerHTML=warnings.map(x=>'<p>'+esc(x)+'</p>').join('');
-  const planningPane=$('orderPane-overview')||$('orderEditor').querySelector('.workspace-main');
-  // Saved tasks show dates and crew in the header (mockup v65); only warnings stay in the overview.
-  if(o.id){const closedNote=!editable&&!canPropose&&['completed','cancelled'].includes(o.status)?['План закрытого задания доступен для просмотра. Новые работы согласуйте с куратором.']:[];warnings.push(...closedNote);if(warnings.length){const notice=doc.createElement('div');notice.className='planning-warnings workflow-planning-warnings';notice.setAttribute('role','status');notice.innerHTML=warnings.map(x=>'<p>'+esc(x)+'</p>').join('');$('orderBrief').after(notice);}}else planningPane.prepend(summary);
+  const doc=$('orderEditor').ownerDocument;
   if(o.id){
-   const state=$('orderOverviewState'),previous=state.querySelector('.workflow-overview-action');
-   const go=previous||doc.createElement('button');
-   if(!previous&&!['cancelled','draft'].includes(o.status)){
-    go.type='button';go.className='btn amber workflow-overview-action';
-    go.textContent=o.status==='completed'?'Посмотреть результат':'Открыть работы';
-    go.onclick=()=>entityTabs.select(o.status==='completed'?'plan-fact':'scope');(state.querySelector('.workflow-overview-actions')||state).append(go);
+   const editable=manager(o)&&['draft','assigned','in_progress','paused','review'].includes(o.status);
+   const editButton=$('orderEditData');
+   editButton.hidden=!editable;
+   editButton.onclick=()=>openOrganization(null,editButton);
+   const warnings=planningWarnings({requestDue:requestDue(),from:o.date_from,to:o.date_to,
+     trips:(o.trip_service_orders||[]).map(x=>x.trips).filter(Boolean)});
+   if(['completed','cancelled'].includes(o.status))warnings.push('План закрытого задания доступен для просмотра. Новые работы согласуйте с куратором.');
+   if(warnings.length){
+    const notice=doc.createElement('div');
+    notice.className='planning-warnings workflow-planning-warnings';
+    notice.setAttribute('role','status');
+    notice.innerHTML=warnings.map(x=>'<p>'+esc(x)+'</p>').join('');
+    $('orderHistory').before(notice);
    }
-   const reviewTrip=manager(o)&&(o.trip_service_orders||[]).map(x=>x.trips).find(t=>t?.status==='finished');
-   setOverviewSecondary(state,reviewTrip&&!['completed','cancelled'].includes(o.status)?{label:'Сверить данные GPS',onClick:async()=>{if(await leave())ctx.openJournalTrip(reviewTrip.id);}}:null);
-   const editButton=$('orderEditData');if(editButton){editButton.hidden=!editable;editButton.onclick=()=>openOrganization(null,editButton);}
+   return;
   }
-  summary.querySelector('[data-order-edit-dates]')?.addEventListener('click',e=>openOrganization('dates',e.currentTarget));summary.querySelector('[data-order-edit-crew]')?.addEventListener('click',e=>openOrganization('crew',e.currentTarget));summary.querySelector('[data-order-propose-date]')?.addEventListener('click',e=>openEntityPanel({title:'Предложить срок',panel:$('orderDeadlinePanel'),trigger:e.currentTarget,confirmDiscard:()=>ctx.confirmLeave()}));
-  if(!o.id){const refresh=()=>{summary.querySelector('.planning-summary-data>div:first-child dd').textContent=planningPeriod($('orderFrom').value,$('orderTo').value);summary.querySelector('.planning-summary-data>div:nth-child(3) dd').textContent=[...$('orderCrew').selectedOptions].map(o=>o.textContent).join(', ')||'Не назначена';summary.querySelector('.planning-summary-data>div:nth-child(2) dd').textContent=planningDate(requestDue())||'Не задан';summary.querySelector('.planning-warnings').innerHTML=planningWarnings({requestDue:requestDue(),from:$('orderFrom').value,to:$('orderTo').value}).map(x=>'<p>'+esc(x)+'</p>').join('');};$('orderJobPick')?.addEventListener('change',refresh);$('orderFrom').addEventListener('input',refresh);$('orderTo').addEventListener('input',refresh);$('orderCrew').addEventListener('change',refresh);}
+  const summary=doc.createElement('section');
+  summary.className='card order-planning-summary';
+  summary.innerHTML=`<div class="workspace-section-head"><h3>Планирование задания</h3></div>
+    <dl class="planning-summary-data">
+      <div><dt>Период задания</dt><dd></dd></div>
+      <div><dt>Срок заявки (SLA)</dt><dd></dd></div>
+      <div><dt>Команда задания</dt><dd></dd></div>
+    </dl><div class="planning-warnings" role="status"></div>`;
+  $('orderEditor').querySelector('.workspace-main').prepend(summary);
+  const [period,due,crew]=summary.querySelectorAll('dd');
+  const refresh=()=>{
+   const from=$('orderFrom').value,to=$('orderTo').value;
+   period.textContent=planningPeriod(from,to);
+   due.textContent=planningDate(requestDue())||'Не задан';
+   crew.textContent=[...$('orderCrew').selectedOptions].map(person=>person.textContent).join(', ')||'Не назначена';
+   summary.querySelector('.planning-warnings').innerHTML=planningWarnings({requestDue:requestDue(),from,to}).map(x=>'<p>'+esc(x)+'</p>').join('');
+  };
+  refresh();
+  $('orderJobPick')?.addEventListener('change',refresh);
+  $('orderFrom').addEventListener('input',refresh);
+  $('orderTo').addEventListener('input',refresh);
+  $('orderCrew').addEventListener('change',refresh);
  }
  async function openOrganization(focus,trigger){
   if(!current?.id||!manager(current)||!['draft','assigned','in_progress','paused','review'].includes(current.status))return;
