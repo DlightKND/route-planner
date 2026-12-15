@@ -720,7 +720,16 @@ html#dlight-ui[data-ui-system] .view .journal-trip-route [data-road-split-editor
   border: 1px solid var(--line);
   border-radius: var(--r-sm, 8px);
 }
-.fin-stay-decide { display: grid; gap: 10px; }
+.fin-stay-decide { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+/* A long native option, the crew fieldset or an input must never size the
+   whole grid beyond the selected stay. */
+.fin-stay-decide > *, .fin-stay-decide .settlement-crew-picker,
+.fin-stay-decide .fin-stay-menu { min-width: 0; max-width: 100%; }
+.fin-stay-decide :is(.fin-stay-task, .fin-stay-partial, .fin-stay-recovery, .fin-stay-split) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.fin-stay-decide .fin-recovery-interval { min-width: 0; container: gps-recovery / inline-size; }
+.fin-stay-decide .settlement-crew-list label { min-width: 0; overflow-wrap: anywhere; }
 .fin-stay-bar {
   display: flex;
   height: 6px;
@@ -793,8 +802,22 @@ html#dlight-ui[data-ui-system] .view .journal-trip-route [data-road-split-editor
   align-items: center;
   gap: 8px;
 }
-.fin-stay-decide .fin-stay-menu > summary { white-space: nowrap; }
+.fin-stay-decide .fin-stay-menu > summary { width: auto; white-space: normal; }
+.fin-stay-decide .fin-stay-menu-list { grid-template-columns: minmax(0, 1fr); }
+.fin-stay-decide .fin-stay-menu-list .btn { white-space: normal; }
 .fin-stay-recovery-choice { width: fit-content; max-width: 100%; }
+@container gps-recovery (max-width: 319px) {
+  .fin-stay-decide .fin-recovery-interval .fin-stay-recovery-choice.seg {
+    display: grid;
+    width: 100%;
+    grid-template-columns: auto auto auto;
+  }
+}
+@container gps-recovery (max-width: 263px) {
+  .fin-stay-decide .fin-recovery-interval .fin-stay-recovery-choice.seg {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 
 /* «Действия с треком» выглядит как вторичная кнопка с раскрытием (макет v17), а не как подпись. */
 .settlement-track-tools { margin: 12px 0 0; }

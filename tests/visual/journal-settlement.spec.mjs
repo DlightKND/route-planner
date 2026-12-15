@@ -54,10 +54,15 @@ test('GPS record review page passes DLIGHT DS audit, aligns 50/50 split with Р�
  await expect(page.locator('[data-settlement-banner]')).toContainText('Разобрано');
  await expect(page.locator('[data-settlement-allocation]')).toBeHidden();
 
- // 5. Deep-link to Разбор трека shows contextual return bar, zero overlap with list/map, and preserves shared activity feed
+ // 5. Editing stays in the review. Advanced visit tools still have a contextual return.
  await page.locator('[data-settlement-primary="next-issue"]:visible').click();
  await page.locator('[data-fin-stay] .fin-stay-menu > summary').click();
  await page.locator('[data-fin-stay] [data-settlement-dissect-stop]').click();
+ await expect(page.locator('#gx-editor')).toBeVisible();
+ await expect(page.locator('[data-journal-return-bar]')).toBeHidden();
+ await page.locator('[data-gx="cancel"]').click();
+ await page.locator('[data-settlement-track-tools] > summary').click();
+ await page.locator('[data-settlement-dissect="stops"]').click();
  await expect(page.locator('[data-journal-return-bar]')).toBeVisible();
  await expect(page.locator('.journal-gps-activity')).toBeVisible();
  // Also switch to Стоянки inside Разбор трека to verify non-overlapping 50/50 grid

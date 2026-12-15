@@ -16,6 +16,16 @@ describe('GPS review decisions',()=>{
   expect(initialChoice(row,tasks).task).toBe('t1');
   expect(initialChoice({...row,job_id:null},tasks).task).toBe('');
  });
+ it('distinguishes zero recovery from an empty or out-of-bounds edit',()=>{
+  const edit=partial=>({recovery:'partial',partial,task:'t1'});
+  for(const invalid of ['',null,undefined,-1,60.001,NaN]){
+   expect(acceptedMinutes(row,edit(invalid))).toBeNull();
+   expect(choiceError(row,edit(invalid),tasks)).toContain('от 0 до 60');
+  }
+  expect(acceptedMinutes(row,edit(0))).toBe(180);
+  expect(choiceError(row,edit(0),tasks)).toBeNull();
+  expect(acceptedMinutes(row,edit(60))).toBe(240);
+ });
  it('requires a recovery decision and a task',()=>{
   expect(choiceError(row,{task:'t1'},tasks)).toContain('достройке');
   expect(choiceError(row,{recovery:'full',task:''},tasks)).toContain('задание');

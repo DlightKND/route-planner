@@ -61,7 +61,7 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
       preview = data;
       if (nights == null) nights = Number(data?.fact_nights ?? data?.default_nights ?? 0);
       for (const issue of data?.issues || []) {
-        if (issue.kind !== 'missing_crew' && !splitDrafts.has(issue.stay_id)) splitDrafts.set(issue.stay_id, buildSplitDraft(issue, data.tasks || []));
+        if (issue.stay_id && issue.kind !== 'missing_crew' && !splitDrafts.has(issue.stay_id)) splitDrafts.set(issue.stay_id, buildSplitDraft(issue, data.tasks || []));
       }
       for (const id of [...splitDrafts.keys()]) {
         if (!(data?.issues || []).some(issue => issue.kind !== 'missing_crew' && issue.stay_id === id)) splitDrafts.delete(id);
@@ -77,8 +77,9 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
       if (!issues.length) return '';
       const byId = tasksById();
       return `<section class="fin-card" aria-label="Стоянки без распределения">
-        <h3 class="fin-card-title">${issues.some(i => i.kind === 'missing_crew') ? 'Уточните состав и часы' : 'Стоянки без распределения по заданиям'} · ${issues.length}</h3>
+        <h3 class="fin-card-title">${issues.some(i => i.kind?.startsWith('gps_')) ? 'Проверьте GPS-запись' : issues.some(i => i.kind === 'missing_crew') ? 'Уточните состав и часы' : 'Стоянки без распределения по заданиям'} · ${issues.length}</h3>
         ${issues.map(issue => {
+          if (issue.kind?.startsWith('gps_')) return `<p class="fin-alert fin-alert-error">${finEsc(issue.text)}</p>`;
           if (issue.kind === 'missing_crew') return `<p class="fin-alert fin-alert-error" data-accept-missing-crew>
             ${finEsc(taskLabel(byId.get(String(issue.task_id))))} · ${finEsc(finHours(issue.hours))} без исполнителей.
             Вернитесь к стоянкам и подтвердите состав.</p>`;
@@ -189,7 +190,8 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
         !preview.can_manage ? 'Принимает менеджер выезда.' : '',
         kmMissing ? 'Нет подтверждённого пробега: проверьте трек или укажите одометр.' : '',
         undecided ? `Не решено стоянок: ${undecided}.` : '',
-        issues ? (preview.issues.some(i => i.kind === 'missing_crew') ? 'Есть часы без исполнителей.' : `Стоянок без распределения по заданиям: ${issues}.`) : '',
+        issues ? (preview.issues.find(i=>i.kind?.startsWith('gps_'))?.text ||
+          (preview.issues.some(i=>i.kind==='missing_crew')?'Есть часы без исполнителей.':`Стоянок без распределения по заданиям: ${issues}.`)) : '',
         zeroMissing ? `Подтвердите задания без часов: ${zeroMissing}.` : ''
       ].filter(Boolean);
       dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приёмка выезда${tripNumber == null ? '' : ' №' + finEsc(tripNumber)}</h3>

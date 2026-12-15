@@ -13,7 +13,7 @@ export function journalStays(rows=[]){
   if(!s.recovery_key||s.manual_origin||!s.job_id||!s.vehicle_id||!ev?.job_ids?.includes(s.job_id))continue;
   for(const part of ev.recovery_parts||[]){
    if(!(Date.parse(part.to)>Date.parse(part.from)))continue;
-   const k=key(s,part.from,part.to);
+   const k=key(s,part.gps_original?.from||part.from,part.gps_original?.to||part.to);
    parts.set(k,Math.max(parts.get(k)||0,Date.parse(s.created_at)));
   }
  }
@@ -78,7 +78,7 @@ export function journalEntries(unassigned,trips){
 export function routeAmounts(track){
  const data=track?.data||track||{},parts=data.segments||[],sum=kind=>parts.filter(s=>s.kind===kind).reduce((n,s)=>n+(Number(s.km)||0),0);
  const gps=Number.isFinite(data.trackKm)?data.trackKm:parts.length?sum('track'):null,restored=Number.isFinite(data.roadKm)?data.roadKm:parts.length?sum('road'):null;
- return {gps,restored,total:gps==null?null:gps+(restored||0),unknown:parts.filter(s=>!['track','road'].includes(s.kind))};
+ return {gps,restored,total:gps==null?null:gps+(restored||0),unknown:parts.filter(s=>!['track','road'].includes(s.kind)||s.gps_mode==='defer')};
 }
 export function presenceRoadConflicts(stay,track){
  if(stay.status!=='approved')return [];

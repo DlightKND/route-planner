@@ -34,6 +34,7 @@ import { openContextPanel } from './context-panels.js';
 import {installMoreNavigation} from './more-navigation.js';
 import { wireSchedulePieceDrag, wireScheduleCutDrag, scheduleJoinCandidate } from './schedule-interactions.js';
 import { readPersonalScheduleTrips } from './personal-schedule.js';
+import {makeEditorRouter} from './core/gps-edit.js';
 import {createJournalTrips} from './journal-trips.js';
 import {journalIcon} from './journal-icons.js';
 import { createUnassignedTracks } from './unassigned-tracks.js';
@@ -105,7 +106,14 @@ function journalRecordRoute(id,{stopId,pane,returnStopId}={}){
   pane&&pane!=='settlement'?'/'+pane+(returnStopId?'/'+returnStopId:''):'';
  return 'journal/trip/'+id+tail;
 }
-const journalTrips=createJournalTrips({acceptTrip:id=>acceptTripFin(id),db:()=>sb,userId:()=>session?.user?.id,role:()=>role,period:()=>dashRanges.journal,vehicles:()=>vehicles,people:()=>profilesList,
+const journalTrips=createJournalTrips({
+ routeEdit:makeEditorRouter(body=>orsPost(ORS_DIR,body)),
+ onTrackEdit:(trip,track)=>{
+  lastMeasure[trip.id]=normalizedTrack(track);
+  if(tripCache[trip.id])Object.assign(tripCache[trip.id],trip);
+  void loadFactHours(trip.id).catch(()=>notify('Пробег обновлён. Не удалось обновить сводку.','warn'));
+ },
+ acceptTrip:id=>acceptTripFin(id),db:()=>sb,userId:()=>session?.user?.id,role:()=>role,period:()=>dashRanges.journal,vehicles:()=>vehicles,people:()=>profilesList,
  confirm:confirmDialog,prompt:promptDialog,leaflet:()=>L,makeTrackBase:()=>makeBase(baseKey())||makeBase('map-'+mapMode),canEdit:canWriteTrip,openTrip,openOrder:id=>serviceOrders.open(id),confirmTrip:id=>tripAction(id,'confirm'),currency:()=>appSettings.currency||'грн',showTripMap:id=>showTripOnMap(id,{back:location.hash}),onNavigate:state=>routeSet(journalRecordRoute(state.tripId,state)),
  jobs:async ids=>{if(!ids.length)return [];const {data,error}=await sb.from('jobs').select('id,number,clients(name),equipment(model)').in('id',ids);if(error)throw error;return data||[];},
  afterManualVisit:async trip=>{
@@ -7028,6 +7036,7 @@ function drawFact(m){
   const flushRun=()=>{ if(run){ runs.push(run); run=null; } };
   (m.segments||[]).forEach(g=>{
     if(!inWin(g.fromTs,g.toTs)){ flushRun(); return; }
+    if(['manual','defer'].includes(g.gps_mode)){flushRun();return;}
     const ab=[[g.fromPt.lat,g.fromPt.lng],[g.toPt.lat,g.toPt.lng]];
     if(g.kind==='road'){
       flushRun();
@@ -7259,9 +7268,17 @@ async function recalculateFactTrack(tid,{replaceOdometer=false}={}){
  const measured=await measureTripKm(tid);
  if(!measured.ok)return measured;
  busy('Записываю проверенный трек…',1);
- await writeFactTrack(tid,measured.measure,replaceOdometer?{km:measured.km,source:'track',note:measured.note}:null);
+ const written=await writeFactTrack(tid,measured.measure,replaceOdometer?{km:measured.km,source:'track',note:measured.note}:null);
  try{await loadFactHours(tid);
  }catch(e){notify('Трек сохранён; обновить сводку не удалось: '+e.message,'warn');}
+ if(written?.gps_preserved){
+  const stored=lastMeasure[tid],fact=validatedTrackFact(stored);
+  if(!fact||written.gps_conflict){
+   if(replaceOdometer)throw Error('Сначала проверьте ручные правки в журнале GPS.');
+   return {...measured,measure:stored,km:null,note:'Требуется сверка GPS'};
+  }
+  return {...measured,measure:stored,km:fact.km,note:fact.note};
+ }
  return measured;
 }
 async function measureTripKm(tid){
@@ -7411,7 +7428,13 @@ async function writeFactTrack(tid,m,fact=null){
   const {data,error}=await sb.rpc('trip_track_rebuild_save',{p_trip:tid,p_expected:context.trip.workbench_revision,p_source_to:context.source_to,p_source_digest:context.source_digest,p_track:track,p_fact_km:nextFact?.km??null,p_fact_source:nextFact?.source??null,p_fact_note:nextFact?.note??null});
   if(error)throw error;
   // A failed save must never make the map display an unpersisted calculation.
-  lastMeasure[tid]={...m,stored:true,at:track.at};
+  if(data?.gps_preserved){
+    delete lastMeasure[tid];
+    const saved=await sb.from('trip_tracks').select('data,km,updated_at').eq('trip_id',tid).maybeSingle();
+    if(saved.error||!saved.data)throw Error('Обновите сохранённый трек.');
+    lastMeasure[tid]=normalizedTrack(saved.data);
+    if(data.gps_conflict)notify('Основание изменилось. Ручной вариант сохранён и требует сверки.','warn');
+  }else lastMeasure[tid]={...m,stored:true,at:track.at};
   return {...data,fact_updated:data.fact_updated??!!nextFact};
 }
 

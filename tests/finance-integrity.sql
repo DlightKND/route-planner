@@ -132,6 +132,15 @@ begin
     assert jsonb_array_length(snap->'stays')=n-cardinality(ids);
     assert not exists(select from jsonb_array_elements(snap->'stays') r where (r->>'id')::uuid=any(ids));
     assert (gps#>>'{counts,total}')::int=n-cardinality(ids);
+    -- The tab may have kept a raw fragment and still have a current token.
+    begin
+      perform public.fin_stay_decide(gen_random_uuid()::text,ids[1],'ignore','[]',null,null,gps->>'review_version');
+      raise exception 'decision accepted on a nested GPS fragment';
+    exception when sqlstate 'PT409' then
+      assert sqlerrm like 'Интервал уже входит%';
+    end;
+    assert gps->>'review_version'=fin.review_version(trip);
+    assert not exists(select from fin.stay_decisions where stay_id=any(ids));
     assert not exists(select from jsonb_array_elements(gps->'stays') r where (r->>'id')::uuid=any(ids));
     assert (draft->>'stays_undecided')::int=(select count(*) from jsonb_array_elements(gps->'stays') r
       where r#>>'{split,state}'='undecided');
@@ -307,4 +316,163 @@ begin
           from jsonb_array_elements(fin.task_plan_fact(task)->'works') w
           cross join lateral jsonb_array_elements(w->'materials') m where m->>'id'=material::text);
 end $golden$;
+
+-- GPS editor. Anonymous fixtures, no writes to historical trips.
+do $gps_edit$
+declare
+ t public.trips; d jsonb; leg jsonb; k text; e jsonb; out_doc jsonb; next_leg jsonb;
+ ev jsonb; intervals jsonb; iv jsonb; reverse_route jsonb; second jsonb;
+begin
+ assert not has_table_privilege('authenticated','fin.gps_edit_log','select');
+ assert not has_function_privilege('anon','public.gps_edit_apply(uuid,text,integer,jsonb,text,text)','execute');
+ assert has_function_privilege('authenticated','public.gps_edit_preview(uuid,text,integer,jsonb)','execute');
+ t.id:=gen_random_uuid();t.fact_km:=300.4;t.fact_km_source:='track';
+ t.started_at:='2026-12-03T08:00Z';t.finished_at:='2026-12-03T20:00Z';
+ leg:='{"kind":"road","km":219,"fromTs":"2026-12-03T12:30Z","toTs":"2026-12-03T14:00Z","gapFromTs":"2026-12-03T11:00Z","gapToTs":"2026-12-03T14:00Z",
+        "fromPt":{"lat":48,"lng":33},"toPt":{"lat":48.02,"lng":33},"line":[[33,48],[34,48],[33,48.02]]}';
+ d:=jsonb_build_object('km',300.4,'verdict','чисто','presence','{"version":1,"usable":true,"motion_intervals":[]}'::jsonb,
+    'segments',jsonb_build_array('{"kind":"track","km":81.4}'::jsonb,leg));
+ k:=fin.gps_leg_id(leg);
+ assert fin.gps_risk(leg);
+ e:=jsonb_build_object('parts','[]'::jsonb,'road',jsonb_build_object('key',k,'mode','route',
+     'line','[[33,48],[33.127,48.01],[33,48.02]]'::jsonb,'via','[[33.127,48.01]]'::jsonb,'km',19,'sec',1200));
+ out_doc:=fin.gps_calculate(t,d,e);
+ next_leg:=out_doc#>'{track,segments,1}';
+ assert next_leg->'gps_original'=leg and fin.gps_leg_id(next_leg)=k;
+ assert next_leg->'line'=e#>'{road,line}' and out_doc#>'{track,segments,0}'=d#>'{segments,0}';
+ assert (out_doc#>>'{summary,km}')::numeric=100.4 and (out_doc#>>'{summary,fact_km}')::numeric=100.4;
+ assert out_doc#>>'{summary,stay_id}' is null;
+ assert fin.gps_path(next_leg,'{"mode":"reset"}',d,1)=leg;
+ t.fact_km:=104;t.fact_km_source:='odometer';
+ second:=leg||'{"fromTs":"2026-12-03T15:00Z","toTs":"2026-12-03T16:00Z","km":12}'::jsonb;
+ out_doc:=fin.gps_calculate(t,jsonb_set(d,'{segments,2}',second),e);
+ assert out_doc#>'{track,segments,2}'=second and (out_doc#>>'{summary,km}')::numeric=112.4;
+ assert (out_doc#>>'{summary,fact_km}')::numeric=104;
+ begin
+  perform fin.gps_calculate(t,d,jsonb_set(e,'{road,sec}','6000'));
+  raise exception 'Impossible duration accepted';
+ exception when raise_exception then assert sqlerrm like 'Путь не помещается%'; end;
+ begin
+  perform fin.gps_calculate(t,jsonb_set(d,'{segments,2}',leg),e);
+  raise exception 'Ambiguous leg accepted';
+ exception when sqlstate 'PT409' then null; end;
+ ev:='{"gps_intervals":[{"from":"2026-12-03T10:00Z","to":"2026-12-03T10:40Z"}],
+       "recovery_parts":[{"key":"a","side":"before","from":"2026-12-03T09:45Z","to":"2026-12-03T10:00Z"},
+                         {"key":"b","side":"after","from":"2026-12-03T10:40Z","to":"2026-12-03T11:00Z"}]}';
+ intervals:=dlight_private.presence_intervals(ev,'{"a":5,"b":10}');
+ assert dlight_private.interval_minutes(intervals)=55;
+ assert (intervals#>>'{1,from}')::timestamptz='2026-12-03T09:55Z'::timestamptz and
+        (intervals#>>'{2,to}')::timestamptz='2026-12-03T10:50Z'::timestamptz;
+ -- A five-minute translation keeps both ends of the recovered interval.
+ iv:=fin.gps_retime('[{"source":"ors","from":"2026-12-03T10:00Z","to":"2026-12-03T10:30Z"}]',
+       '2026-12-03T10:00Z','2026-12-03T10:30Z','2026-12-03T10:05Z','2026-12-03T10:35Z');
+ assert dlight_private.interval_minutes(iv)=30 and (iv#>>'{0,from}')::timestamptz='2026-12-03T10:05Z'::timestamptz
+   and (iv#>>'{0,to}')::timestamptz='2026-12-03T10:35Z'::timestamptz;
+ -- Anonymised shape of the three consecutive fixes before the December gap.
+ reverse_route:=fin.gps_reverse('{"segments":[
+   {"kind":"track","km":1.36566481,"fromTs":"2026-12-03T11:42:37Z","toTs":"2026-12-03T11:46:43Z","fromPt":{"lat":48.029,"lng":33},"toPt":{"lat":48.018,"lng":33.007}},
+   {"kind":"track","km":1.94114648,"fromTs":"2026-12-03T11:46:43Z","toTs":"2026-12-03T11:50:53Z","fromPt":{"lat":48.018,"lng":33.007},"toPt":{"lat":48.005,"lng":33}},
+   {"kind":"track","km":0.55973862,"fromTs":"2026-12-03T11:50:53Z","toTs":"2026-12-03T11:52:31Z","fromPt":{"lat":48.005,"lng":33},"toPt":{"lat":48,"lng":33}},
+   {"kind":"road","km":176.0003,"gapFromTs":"2026-12-03T11:52:31Z","fromTs":"2026-12-03T13:00:14.900Z","toTs":"2026-12-03T15:52:37Z","fromPt":{"lat":48,"lng":33},"toPt":{"lat":48.029,"lng":33}}
+ ]}',3);
+ assert round((reverse_route->>'km')::numeric,2)=3.87;
+end $gps_edit$;
+
+-- Only generated ids and reserved negative fixture numbers are used here.
+-- No live trip is a target. Exercise the public API with the actual DB role.
+do $gps_control$
+declare
+ task_id uuid:=gen_random_uuid(); admin_id uuid; engineer_id uuid;
+ t uuid:=gen_random_uuid(); s uuid:=gen_random_uuid(); k text; src text; e jsonb; d jsonb; a jsonb; b jsonb; ans jsonb;
+ start_at timestamptz:='2026-12-03T11:00Z'; end_at timestamptz:='2026-12-03T14:00Z';
+ version text; rev integer; op text:=gen_random_uuid()::text;
+begin
+ select id into admin_id from public.profiles where active and role='admin' order by id limit 1;
+ select id into engineer_id from public.profiles where active and role='engineer' order by id limit 1;
+ assert admin_id is not null;
+ perform set_config('request.jwt.claim.sub',admin_id::text,true);
+ insert into public.service_orders(id,number,title) overriding system value
+ values(task_id,-9223372036854775000,'Контрольная задача GPS');
+ insert into public.trips(id,number,service_order_id,started_at,finished_at,workbench_revision,status,fact_km,fact_km_source)
+ overriding system value values(t,-9223372036854775000,task_id,start_at-interval '3 hours',end_at,1,'finished',300.4,'track');
+ src:=dlight_private.trip_position_digest(t,end_at);
+ e:='{"gps_intervals":[{"from":"2026-12-03T10:00Z","to":"2026-12-03T11:00Z"}],"recovery_parts":[{"key":"part","from":"2026-12-03T11:00Z","to":"2026-12-03T12:30Z","gap_from":"2026-12-03T11:00Z","gap_to":"2026-12-03T14:00Z","side":"after","minutes":90}]}';
+ insert into public.trip_stays(id,trip_id,stay_from,stay_to,presence_evidence,status,recovery_key,recovery_acceptance,minutes_mgr,accepted_intervals)
+ values(s,t,start_at-interval '1 hour',start_at+interval '90 minutes',e,'approved','site','{"part":90}',150,dlight_private.presence_intervals(e,'{"part":90}'));
+ d:='{"trackKm":81.4,"roadKm":219,"lineKm":0,"km":300.4,"verdict":"чисто","segments":[{"kind":"track","km":81.4,"fromTs":"2026-12-03T08:00Z","toTs":"2026-12-03T10:00Z"},{"kind":"road","km":219,"fromPt":{"lat":48,"lng":33},"toPt":{"lat":48.02,"lng":33},"fromTs":"2026-12-03T12:30Z","toTs":"2026-12-03T14:00Z","gapFromTs":"2026-12-03T11:00Z","gapToTs":"2026-12-03T14:00Z","ms":5400000,"driveSeconds":5400,"line":[[33,48],[34,48],[33,48.02]]}],"presence":{"source_to":"2026-12-03T14:00Z","version":1,"usable":true,"stays":[],"motion_intervals":[{"source":"ors","from":"2026-12-03T12:30Z","to":"2026-12-03T14:00Z"}]}}';
+ d:=jsonb_set(d,'{presence,source_digest}',to_jsonb(src));
+ insert into public.trip_tracks(trip_id,km,data) values(t,300.4,d);
+ k:=fin.gps_leg_id(d->'segments'->1);
+ assert jsonb_array_length(fin.gps_issues(t))=1;
+ version:=fin.review_version(t);
+ select workbench_revision into rev from public.trips where id=t;
+ assert public.fin_gps_review_view(t)#>>'{editor,legs,0,key}'=k;
+ e:=jsonb_build_object('road',jsonb_build_object('key',k,'mode','manual','km',19,'source','Путевой лист','confirmed',true),
+  'stay_id',s,'parts','[{"key":"part","from":"2026-12-03T11:00Z","to":"2026-12-03T12:00Z"}]'::jsonb);
+ if engineer_id is not null then
+ perform set_config('request.jwt.claim.sub',engineer_id::text,true);
+ begin perform public.fin_gps_review_view(t);raise exception 'engineer finance';exception when insufficient_privilege then null;end;
+ begin perform public.gps_edit_preview(t,version,rev,e);raise exception 'role';exception when insufficient_privilege then null;end;
+ perform set_config('request.jwt.claim.sub',admin_id::text,true);
+ end if;
+ begin perform public.fin_trip_accept('accept-risk',t,0,'{}',version);raise exception 'risk not blocked';
+ exception when sqlstate '55000' then assert sqlerrm like 'Сначала проверьте%';end;
+ begin perform public.gps_edit_preview(t,version,rev,jsonb_set(e,'{parts,0,from}','"2026-12-03T10:55Z"'));raise exception 'gps overlap';
+ exception when raise_exception then assert sqlerrm like 'Границы стоянки%';end;
+ set local role authenticated;
+ a:=public.gps_edit_preview(t,version,rev,e);
+ reset role;
+ begin perform public.gps_edit_apply(t,version,rev,jsonb_set(e,'{road,km}','23'),op,a->>'preview');raise exception 'forged edit';
+ exception when sqlstate 'PT409' then null;end;
+ assert not exists(select from fin.gps_edit_log where trip_id=t);
+ insert into fin.trip_settlements(trip_id,fact_days,fact_nights,fact_km,people_count) values(t,1,0,300.4,1);
+ begin perform public.gps_edit_apply(t,version,rev,e,op,a->>'preview');raise exception 'settled';
+ exception when sqlstate '55000' then null;end;
+ delete from fin.trip_settlements where trip_id=t;
+ a:=public.gps_edit_preview(t,version,rev,e);
+ assert (a#>>'{summary,km}')::numeric=100.4;
+ assert (a#>>'{summary,minutes}')::numeric=120;
+ assert (select data=d from public.trip_tracks where trip_id=t);
+ set local role authenticated;
+ ans:=public.gps_edit_apply(t,version,rev,e,op,a->>'preview');
+ assert ans=public.gps_edit_apply(t,version,rev,e,op,a->>'preview');
+ assert ans=public.gps_edit_result(t,op);
+ reset role;
+ assert (select count(*)=1 from fin.gps_edit_log where trip_id=t);
+ assert (select fact_km=100.4 from public.trips where id=t);
+ assert (public.fin_trip_accept_preview(t,0)->>'fact_km')::numeric=100.4;
+ assert (select status='detected' from public.trip_stays where id=s);
+ assert (select data#>>'{segments,1,line}' is null and (data#>>'{presence,drive_minutes}')::numeric=120 from public.trip_tracks where trip_id=t);
+ assert fin.gps_issues(t)='[]';
+ begin perform public.gps_edit_preview(t,version,rev,e); raise exception 'stale';exception when sqlstate 'PT409' then null;end;
+ rev:=(ans->>'trip_revision')::int;
+ b:=dlight_private.track_rebuild_save(t,rev,end_at,src,d,null,null,null);
+ assert b->>'gps_preserved'='true' and b->>'gps_conflict'='false';
+ assert (select fact_km=100.4 from public.trips where id=t);
+ b:=dlight_private.track_rebuild_save(t,rev,end_at,src,jsonb_set(d,'{segments,1,line,1,0}','34.1'),null,null,null);
+ assert b->>'gps_conflict'='true' and fin.gps_issues(t)#>>'{0,kind}'='gps_change';
+ assert (select km=100.4 from public.trip_tracks where trip_id=t);
+ rev:=(b->>'revision')::int;
+ begin perform public.fin_trip_accept('accept-conflict',t,0,'{}',fin.review_version(t));raise exception 'accept conflict';
+ exception when sqlstate '55000' then assert sqlerrm like 'Сначала проверьте%';end;
+ b:=dlight_private.track_rebuild_save(t,rev,end_at,src,d,null,null,null);
+ assert b->>'gps_conflict'='false';
+ rev:=(b->>'revision')::int;
+ update public.trips set fact_km=104,fact_km_source='odometer' where id=t returning workbench_revision into rev;
+ e:=jsonb_build_object('road',jsonb_build_object('key',k,'mode','reset'),'stay_id',s,'parts','[{"key":"part","reset":true}]'::jsonb);
+ version:=fin.review_version(t);
+ a:=public.gps_edit_preview(t,version,rev,e);
+ ans:=public.gps_edit_apply(t,version,rev,e,gen_random_uuid()::text,a->>'preview');
+ assert (select fact_km=104 from public.trips where id=t);
+ assert (select km=300.4 and data->'segments'=d->'segments' from public.trip_tracks where trip_id=t);
+ assert not exists(select from fin.gps_edit_state where trip_id=t);
+ rev:=(ans->>'trip_revision')::int;
+ version:=fin.review_version(t);
+ e:=jsonb_build_object('road',jsonb_build_object('key',k,'mode','defer'),'parts','[]'::jsonb);
+ a:=public.gps_edit_preview(t,version,rev,e);
+ assert a#>>'{summary,pending}'='true';
+ ans:=public.gps_edit_apply(t,version,rev,e,gen_random_uuid()::text,a->>'preview');
+ assert (select fact_km=104 from public.trips where id=t);
+ assert fin.gps_issues(t)#>>'{0,kind}'='gps_road';
+end $gps_control$;
 rollback;
