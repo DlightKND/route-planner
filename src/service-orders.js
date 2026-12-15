@@ -436,8 +436,10 @@ export function createServiceOrders(ctx){
   const state=$('orderOverviewState');
   const situation=taskSituation({status:o.status,trips,economics,role});
   const start=state?.querySelector('[data-order-next="in_progress"]');
+  // Legacy assignments can already have accepted hours or a pending GPS
+  // review. Keep reconciliation and closure ahead of a fresh start.
   const ready=start&&!orderTransitionBlocker(o,'in_progress')&&['assigned','paused'].includes(o.status)
-    &&!trips.some(t=>t.status==='finished');
+    &&['plan','wait','hold'].includes(situation.stage)&&!trips.some(t=>t.status==='finished');
   applySituation({state,panes:$('orderEditor'),situation:ready?{stage:'start',native:true,
     title:o.status==='paused'?'Возобновите задание':'Задание готово к запуску',
     hint:o.status==='paused'?'Ставка сохранена с момента запуска.':'При запуске зафиксируем ставки работ. Связанная заявка будет в работе.',

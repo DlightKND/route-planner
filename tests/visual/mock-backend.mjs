@@ -2749,12 +2749,31 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
       }
       if(name==='fin_price_change'){
         const t=args.p_terms,quote={total:2400,rows:[{key:'w',label:'Работы',amount:2400}]};
-        if(!args.p_mode)return {data:{token:'mock',locked:true,before:quote,planned:quote,started:{total:2800,rows:[{...quote.rows[0],amount:2800}]}},error:null};
+        const locked=tables.jobs.some(j=>j.id===args.p_job&&j.status==='in_progress')||
+          tables.service_orders.some(o=>o.job_id===args.p_job&&!['draft','assigned','cancelled'].includes(o.status));
+        if(!args.p_mode)return {data:{token:'mock',locked,before:quote,planned:quote,started:locked?{total:2800,rows:[{...quote.rows[0],amount:2800}]}:null},error:null};
         return db.rpc('fin_terms_set',{p_scope_kind:'job',p_scope_id:args.p_job,p_operation_id:args.p_operation_id,p_revision:t.revision,
           p_payer_profile_id:t.payer_profile_id,p_warranty:t.warranty,p_special_rate:t.special_rate,p_reason:t.reason});
       }
       if(name==='fin_launch_group'){
         const tr=tables.trips.find(t=>t.id===args.p_trip);
+        if(finGolden&&tr?.id!==trip){
+          const plan=ensureMockTripPlan(tr.id);
+          const tasks=tables.service_orders.filter(o=>tables.trip_service_orders.some(l=>l.trip_id===tr.id&&l.order_id===o.id));
+          const jobs=tables.jobs.filter(j=>tasks.some(o=>o.job_id===j.id));
+          const count=tasks.filter(o=>o.status!=='in_progress').length;
+          const token=tr.id+'-'+plan.revision;
+          if(!args.p_operation_id)return {data:{token,revision:plan.revision,number:tr.number,vehicle:tr.vehicle_label,
+            count,jobs:jobs.map(({id,number,status})=>({id,number,status})),problems:[],crew:[],
+            tasks:tasks.map(o=>({id:o.id,job_id:o.job_id,number:o.number,title:o.title,status:o.status,
+              lead:o.lead_engineer,person:people.find(p=>p.id===o.lead_engineer)?.full_name}))},error:null};
+          if(args.p_token!==token)return finError('revision_conflict','Состав изменён','revision','40001');
+          const result=await db.rpc('fin_trip_launch',{p_operation_id:args.p_operation_id,p_trip_id:tr.id,
+            p_revision:plan.revision,p_confirm_vehicle:true});
+          if(result.error)return result;
+          for(const row of [...jobs,...tasks])row.status='in_progress';
+          return {data:{status:'started',count},error:null};
+        }
         if(!args.p_operation_id)return {data:{token:'mock',number:tr?.number,vehicle:tr?.vehicle_label,count:1,problems:[],
           jobs:[{id:job,number:request.number,status:'planned'}],tasks:[{id:order,job_id:job,number:task.number,title:task.title,status:'draft'}],
           crew:[{id:engineer,name:'Инженер'}]},error:null};

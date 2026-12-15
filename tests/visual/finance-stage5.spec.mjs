@@ -56,6 +56,13 @@ test('Trip #58 golden circles lifecycle: draft KPIs, confirm vehicle, launch, ad
   await host.locator('[data-fin-action="confirm-vehicle"]').click();
   await expect(host.locator('[data-fin-action="launch-trip"]')).toBeEnabled();
   await host.locator('[data-fin-action="launch-trip"]').click();
+  const composition=page.locator('dialog.linked-modal[open]');
+  await expect(composition).toContainText('Состав выезда №58');
+  for(const number of [202,204,205,206])await expect(composition).toContainText('№'+number);
+  await expect(host).toContainText('Готов к запуску');
+  await composition.locator('input[type=checkbox]').check();
+  await composition.locator('button[type=submit]').click();
+  await expect(composition).toHaveCount(0);
 
   await expect(host).toContainText('Выезд в работе');
   await expect(host).toContainText('Запуск выезда');
