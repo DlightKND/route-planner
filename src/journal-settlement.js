@@ -752,7 +752,7 @@ export function mountJournalSettlement(root,ctx){
     const extra=item.lineKm?'По прямой · '+kmText(item.lineKm):source;
     return `<li class="settlement-event is-road" data-settlement-road="${esc(item.id)}">
      <button type="button" class="settlement-event-row" data-pick-road="${esc(item.id)}"><span class="settlement-time">${esc(clock(item.from))}</span><span class="settlement-node is-road" aria-hidden="true">${trouble?'!':'⇢'}</span>
-     <span class="settlement-event-name"><strong>${esc(item.title)}</strong><small>${esc(intervalText(item.from,item.to))}${extra?' · '+esc(extra):''}</small></span>
+     <span class="settlement-event-name"><strong title="${esc(item.title)}">${esc(item.title)}</strong><small>${esc(intervalText(item.from,item.to))}${extra?' · '+esc(extra):''}</small></span>
      <span class="settlement-event-val">${item.measured?esc(kmValue(item.km)):'—'}${trouble?'<span class="gx-flag">Проверить</span>':''}</span></button></li>`;
    }
    const stay=item.stay,row=reviewRow(stay.id),open=!row||(row.open??!['approved','rejected'].includes(row.status));
@@ -768,7 +768,7 @@ export function mountJournalSettlement(root,ctx){
      <button type="button" class="settlement-event-row" data-settlement-pick-stop="${esc(stay.id)}" aria-pressed="${selected}" aria-expanded="${selected}">
       <span class="settlement-time">${esc(clock(stay.stay_from))}</span>
       <span class="settlement-node ${nodeCls}" aria-hidden="true">${nodeChar}</span>
-      <span class="settlement-event-name"><strong>${esc(item.title)}</strong><small>${esc(sub)}</small></span>
+      <span class="settlement-event-name"><strong title="${esc(item.title)}">${esc(item.title)}</strong><small>${esc(sub)}</small></span>
       <span class="settlement-event-val">${esc(finDuration(minutes))}${parts.recovery&&open?`<span>достройка ${esc(finDuration(parts.recovery))}</span>`:''}</span>
      </button>${body}</li>`;
   }).join('');
