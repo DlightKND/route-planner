@@ -87,3 +87,22 @@ for(const role of ['admin','engineer'])test(`${role}: independent drafts, filter
   expect(state.blockedWrites).toEqual([]);expect(state.queryErrors).toEqual([]);expect(failures).toEqual([]);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width+1);
 });
+
+// Кнопки «Текущей ситуации» открывают задание сразу на «Работах»: комментарии
+// должны стоять под сметой, а не над ней.
+test('task opened straight on works keeps comments below the estimate',async({page},info)=>{
+  const failures=[];page.on('pageerror',error=>failures.push(error.message));
+  await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4173'?route.continue():route.abort());
+  await page.clock.setFixedTime(new Date('2026-10-05T07:00:00Z'));
+  await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,entityAudit:true});
+  await page.goto('/#/order/'+fixtureIDs.order+'/scope');
+  await expect(page.locator('.view-order.active')).toBeVisible();
+  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
+  const pane=page.locator('#orderPane-scope');
+  await expect(pane.locator('#orderTaskEstimateHost')).toBeVisible();
+  await expect(pane.locator('#orderHistory')).toBeVisible();
+  expect(await pane.evaluate(node=>node.lastElementChild?.id)).toBe('orderHistory');
+  const estimate=await pane.locator('#orderTaskEstimateHost').boundingBox(),comments=await pane.locator('#orderHistory').boundingBox();
+  expect(comments.y).toBeGreaterThan(estimate.y+estimate.height-1);
+  expect(failures).toEqual([]);
+});

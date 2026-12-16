@@ -335,7 +335,10 @@ export function createServiceOrders(ctx){
   const estimateHost=document.createElement('section');
   estimateHost.id='orderTaskEstimateHost';
   estimateHost.setAttribute('data-fin-surface','');
-  $('orderPane-scope').append(estimateHost);
+  // Задание могли открыть сразу на «Работах»: комментарии уже стоят в этой вкладке,
+  // смета должна оказаться над ними, а не после.
+  const scopePane=$('orderPane-scope'),history=$('orderHistory');
+  if(history?.parentNode===scopePane)scopePane.insertBefore(estimateHost,history);else scopePane.append(estimateHost);
   taskEstimate=mountTaskEstimate({
    root:estimateHost,
    db:api(),
