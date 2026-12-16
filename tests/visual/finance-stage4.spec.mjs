@@ -101,6 +101,13 @@ test('Demo Task #202 estimate displays golden numbers, handles crew/norm/materia
 test('engineer sees Task #202 works, crew, norms, and materials read-only with money masked', async ({ page }, info) => {
   const errors = await boot(page, info, 'order/' + fixtureIDs.task202, { role: 'engineer', finGolden: true });
 
+  const overview = page.locator('#orderPane-overview');
+  await expect(overview.locator('.lf-links')).toBeVisible();
+  await expect(overview.getByRole('heading', { name: 'Выполнение', exact: true })).toBeVisible();
+  await expect(overview).not.toContainText('грн');
+  await expect(overview.locator('.lf-values, .lf-rates, [data-price], [data-versions]')).toHaveCount(0);
+  await expect(page.locator('[data-fin-terms], [data-fin-action="terms-edit"]')).toHaveCount(0);
+
   await page.locator('#orderTab-scope').click();
   const host = page.locator('#orderTaskEstimateHost[data-fin-surface]');
   await expect(host).toBeVisible();
@@ -116,7 +123,7 @@ test('engineer sees Task #202 works, crew, norms, and materials read-only with m
   await expect(host).toContainText('Кольцо уплотнительное');
 
   await expect(host).not.toContainText('грн');
-  await expect(page.locator('#orderPaymentTermsHost')).not.toContainText('грн');
+  await expect(host.locator('[data-fin-work-terms]')).toHaveCount(0);
 
   for (const action of ['open-add-catalog', 'open-add-manual', 'crew-save', 'mat-new', 'work-remove']) {
     await expect(host.locator(`[data-fin-action="${action}"]`)).toHaveCount(0);
