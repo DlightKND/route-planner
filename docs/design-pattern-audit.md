@@ -123,7 +123,7 @@
 - `button` → `action-button` (2 файла)
 - `combobox` → `search-result-picker` (1 файл)
 - `dialog` → `modal-editor`, `context-panel`, `multi-select-popover` (6 файлов)
-- `group` → `view-segment`, `checkbox-group`, `filter-chip` (20 файлов)
+- `group` → `view-segment`, `checkbox-group`, `filter-chip` (21 файл)
 - `img` → `map-explorer`, `charts-tables` (4 файла)
 - `listbox` → `search-result-picker` (1 файл)
 - `note` → `feedback` (1 файл)
@@ -139,4 +139,4 @@
 
 Связь type/role с ID классифицирует сигнал, а не автоматически распознаёт смысл каждого его вхождения.
 
-Хеш проверенных production-исходников: `bb632fc9b20f237f2733abbd92f3c9b797f53e7f7a0b3e7301e210100b54c99e`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.
+Хеш проверенных production-исходников: `7f7db6e56114993ed02d2d53ee50f1a0b13c616a41eda5272c7d104dd34f6077`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.

@@ -1,0 +1,103 @@
+/* GPS-запись · лента «Маршрут и остановки» (вариант A, 16.12).
+   Стоянки — карточки с номером метки на карте, дорога — тонкие связки между ними.
+   Правка отрезка раскрывается в ленте, карта участка встаёт в панель «Карта записи». */
+.fin-gps-review { --lane-rest: #c9701f; --lane-manual: #7a5bb0; }
+[data-theme=dark] .fin-gps-review, html:not([data-theme=light]) #canonicalPlannerHost:not([data-theme=light]) .fin-gps-review { --lane-rest: #f2a153; --lane-manual: #b9a2e0; }
+
+.fin-gps-review .settlement-timeline.lane { display: flex; flex-direction: column; padding: 12px 14px 16px; }
+.fin-gps-review .lane-filters { display: flex; gap: 6px; margin-left: auto; }
+.fin-gps-review .lane-filters[hidden] { display: none; }
+
+.fin-gps-review .lane-cap { display: flex; align-items: center; gap: 10px; min-height: 28px; padding-left: 20px; font-size: 13px; color: var(--ink-dim); }
+.fin-gps-review .lane-cap i { width: 10px; height: 10px; border-radius: 50%; background: var(--ink); flex: none; margin-left: -1px; }
+.fin-gps-review .lane-cap b { color: var(--ink); font-weight: 600; }
+.fin-gps-review .lane-cap span { font-family: var(--mono); font-size: 12px; }
+
+/* Отрезок дороги */
+.fin-gps-review .lane-item.is-road { display: flex; gap: 12px; padding-left: 23px; }
+.fin-gps-review .lane-line { flex: none; width: 0; border-left: 4px solid var(--green); }
+.fin-gps-review .lane-line.is-rest { border-left-style: dashed; border-left-color: var(--lane-rest); }
+.fin-gps-review .lane-line.is-manual { border-left-style: dashed; border-left-color: var(--lane-manual); }
+.fin-gps-review .lane-line.is-defer { border-left-style: dashed; border-left-color: var(--red); }
+.fin-gps-review .lane-line.is-none { border-left-style: dotted; border-left-color: var(--ink-faint); }
+.fin-gps-review .lane-road-body { flex: 1; min-width: 0; padding: 4px 0; }
+.fin-gps-review .lane-link { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; box-sizing: border-box; min-height: 40px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-dim); font: 400 12px/18px var(--sans); text-align: left; }
+html#dlight-ui[data-ui-system] .fin-gps-review button.lane-link { min-height: var(--ui-h) !important; background: var(--panel-2) !important; cursor: pointer; color: var(--ink-dim) !important; font: 400 12px/18px var(--sans) !important; padding: 6px 10px !important; justify-content: flex-start !important; white-space: normal !important; }
+.fin-gps-review .lane-kind { padding: 2px 8px; border-radius: 999px; font-weight: 500; white-space: nowrap; background: var(--success-bg); color: var(--green); }
+.fin-gps-review .lane-kind.is-rest { background: color-mix(in srgb, var(--lane-rest) 16%, var(--panel)); color: color-mix(in srgb, var(--lane-rest) 70%, var(--ink)); }
+.fin-gps-review .lane-kind.is-manual { background: color-mix(in srgb, var(--lane-manual) 16%, var(--panel)); color: color-mix(in srgb, var(--lane-manual) 70%, var(--ink)); }
+.fin-gps-review .lane-kind.is-defer { background: var(--danger-bg); color: var(--red); }
+.fin-gps-review .lane-kind.is-none { background: var(--panel-2); color: var(--ink-dim); }
+.fin-gps-review .lane-text { min-width: 0; }
+.fin-gps-review .lane-flag { padding: 2px 8px; border-radius: 999px; font-weight: 500; background: var(--warning-bg); color: var(--warning); white-space: nowrap; }
+.fin-gps-review .lane-flag.is-block { background: var(--red); color: var(--panel); }
+.fin-gps-review .lane-edit { margin-left: auto; color: var(--ink); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.fin-gps-review .lane-note { margin: 2px 10px 0; font-size: 12px; line-height: 17px; color: var(--ink-dim); }
+
+/* Стоянка */
+.fin-gps-review .lane-stop { margin: 4px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); scroll-margin-top: 12px; }
+.fin-gps-review .lane-stop.is-off { background: var(--panel-2); }
+.fin-gps-review .lane-stop.is-current { border-color: var(--ink); box-shadow: 0 2px 0 var(--ink); }
+html#dlight-ui[data-ui-system] .fin-gps-review .lane-row { display: grid !important; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: start !important; gap: 12px; width: 100%; padding: 12px 14px !important; border: 0 !important; border-radius: 12px !important; background: transparent !important; color: var(--ink) !important; text-align: left; font: 400 14px/20px var(--sans) !important; cursor: pointer; white-space: normal !important; }
+.fin-gps-review .lane-row .settlement-node { width: 28px; height: 28px; font-size: 13px; font-weight: 600; border: 0; }
+.fin-gps-review .lane-row .settlement-node.is-issue { background: var(--accent); color: var(--on-accent); }
+.fin-gps-review .lane-row .settlement-node.is-stop { background: var(--green); color: var(--panel); }
+.fin-gps-review .lane-row .settlement-node.is-rejected { background: transparent; color: var(--ink-dim); border: 1px dashed var(--ink-faint); }
+.fin-gps-review .lane-main { display: block; min-width: 0; }
+.fin-gps-review .lane-main strong { display: block; font-weight: 600; font-size: 14px; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fin-gps-review .lane-main small { display: block; font-size: 12px; line-height: 17px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fin-gps-review .lane-time { display: block; margin-top: 6px; font-family: var(--mono); font-size: 12px; line-height: 17px; color: var(--ink-dim); }
+.fin-gps-review .lane-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.fin-gps-review .lane-side b { font-weight: 600; font-size: 14px; white-space: nowrap; }
+.fin-gps-review .lane-chip { padding: 2px 8px; border-radius: 999px; font-size: 11px; line-height: 16px; font-weight: 500; white-space: nowrap; background: var(--panel-2); color: var(--ink-dim); }
+.fin-gps-review .lane-chip.is-open { background: var(--warning-bg); color: var(--warning); }
+.fin-gps-review .lane-chip.is-ok { background: var(--success-bg); color: var(--green); }
+.fin-gps-review .lane .settlement-issue-body { padding: 0 14px 14px 54px; }
+.fin-gps-review .lane-stop.has-issue { background: var(--panel); }
+
+/* Правка отрезка в ленте */
+html body #gx-editor.gx-inline[open] { --gx-pad: 14px; display: flex; flex-direction: column; width: auto; height: auto; max-width: none; max-height: none !important; margin: 8px 0 4px; border: 2px solid var(--ink); border-radius: 12px; box-shadow: 0 2px 0 var(--ink); overflow: visible; position: static; }
+.lane-stop > #gx-editor.gx-inline[open] { margin: 0 12px 12px !important; }
+#gx-editor.gx-inline .gx-head { padding: 12px var(--gx-pad); }
+#gx-editor.gx-inline .gx-head h2 { font-size: 16px; line-height: 22px; }
+#gx-editor.gx-inline .gx-head p { font-size: 12px; line-height: 17px; }
+#gx-editor.gx-inline .gx-work { display: flex; flex-direction: column; overflow: visible; }
+#gx-editor.gx-inline .gx-map { flex: none; height: 260px; }
+#gx-editor.gx-inline #gx-road { order: 1; border-left: 0; overflow: visible; padding: 12px var(--gx-pad) 14px; }
+#gx-editor.gx-inline #gx-time { order: 2; border-top: 1px solid var(--line); padding: 12px var(--gx-pad) 14px; gap: 8px; }
+#gx-editor.gx-inline .gx-foot { max-height: none; padding: 12px var(--gx-pad); border-radius: 0 0 10px 10px; }
+#gx-editor.gx-inline #gx-values { flex-wrap: wrap; gap: 8px 14px; }
+#gx-editor.gx-inline #gx-values div + div { padding-left: 14px; }
+#gx-editor.gx-inline #gx-buttons { flex-wrap: wrap; }
+#gx-editor.gx-inline .gx-actions button:last-child { min-width: 0; }
+html body #gx-editor.gx-inline .gx-route { min-height: 52px !important; padding: 8px 12px !important; font-size: 14px !important; }
+#gx-editor.gx-inline .gx-route strong { font-size: 15px; }
+#gx-editor.gx-inline .gx-inputs { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
+
+/* Карта участка в панели «Карта записи» */
+.settlement-map-host > .gx-map-docked { --gx-pad: 16px; grid-area: 1 / 1; position: relative; z-index: 750; display: flex; flex-direction: column; min-height: 0; height: 100%; background: var(--bg); font: 14px/21px var(--sans); color: var(--ink); }
+.gx-map-docked #gx-canvas { flex: 1; min-height: 260px; isolation: isolate; background: var(--bg); }
+.gx-map-docked [hidden] { display: none !important; }
+.gx-map-docked #gx-old { display: flex; align-items: center; gap: 5px; min-height: 35px; cursor: pointer; font: 500 12px/18px var(--sans); color: var(--ink-dim); }
+.gx-map-docked #gx-compare { width: 16px; height: 16px; margin: 0; }
+html#dlight-ui[data-ui-system] .gx-map-docked button.gx-link { min-height: 32px !important; padding: 3px 0 !important; border: 0 !important; background: none !important; font-size: 13px !important; font-weight: 500; color: var(--ink-dim) !important; text-decoration: underline; text-underline-offset: 3px; margin-left: auto; }
+.gx-map-docked #gx-canvas .gx-pin { border: 2px solid #fff; border-radius: 50%; background: #292a26; color: #fff; font: 600 14px/24px var(--sans); text-align: center; }
+.gx-map-docked #gx-canvas .gx-via-pin { background: #faad50; color: #161614; cursor: grab; }
+
+@media (max-width: 760px) {
+  .fin-gps-review .settlement-timeline.lane { padding: 10px 8px 14px; }
+  .fin-gps-review .lane .settlement-issue-body { padding: 0 12px 12px; }
+  html#dlight-ui[data-ui-system] .fin-gps-review .lane-row { padding: 10px 12px !important; gap: 10px; }
+  .fin-gps-review .lane-item.is-road { padding-left: 21px; }
+  .fin-gps-review .lane-filters { margin-left: 0; }
+}
+html#dlight-ui[data-ui-system] .gx-map-docked #gx-compare { width: 16px !important; height: 16px !important; min-width: 16px !important; min-height: 16px !important; margin: 0 !important; }
+html#dlight-ui[data-ui-system] .gx-map-docked #gx-old { min-height: 35px !important; padding: 0 !important; font: 500 12px/18px var(--sans) !important; color: var(--ink-dim) !important; }
+/* Итоги и «Сохранить» видны, пока правку прокручивают в ленте. */
+#gx-editor.gx-inline .gx-foot { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -1px 0 var(--line); }
+.fin-gps-review .lane-chip-inline { display: none; }
+@media (max-width: 760px) {
+  .fin-gps-review .lane-side .lane-chip { display: none; }
+  .fin-gps-review .lane-main .lane-chip-inline { display: inline-block; margin-top: 6px; }
+  .fin-gps-review .lane-main strong { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+}

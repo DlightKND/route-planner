@@ -17,12 +17,17 @@ const sum=parts=>parts.reduce((n,p)=>n+duration(p),0);
 const fmt=t=>durationClock(t).replace(/:00$/,'');
 const gapSide={before:'До GPS',after:'После GPS',between:'Между точками',island:'Внутри разрыва'};
 
-export function openGpsEditor({root,trip,track,stay,legs,leg,review,fin,title,stopName,pane,readonly,
+// host — правка раскрывается в ленте (не модальное окно); mapDock — куда поставить
+// карту участка (панель «Карта записи»). Без host — прежнее модальное окно.
+export function openGpsEditor({root,host=null,mapDock=null,trip,track,stay,legs,leg,review,fin,title,stopName,pane,readonly,
  leaflet,makeBase,onSaved,onClose,onConflict,switchLeg}){
  const doc=root.ownerDocument,win=doc.defaultView;
- const dialog=doc.createElement('dialog');
+ const inline=!!host;
+ const dialog=doc.createElement(inline?'section':'dialog');
  dialog.id='gx-editor';
  dialog.setAttribute('aria-labelledby','gx-title');
+ if(inline){dialog.classList.add('gx-inline');dialog.setAttribute('open','');}
+ let mapEl=null;
  const data=track?.data||track||{},segments=data.segments||[],s=leg?.s;
  const ev=stay?.presence_evidence;
  const gps=ev?.gps_intervals||[];
@@ -40,8 +45,8 @@ export function openGpsEditor({root,trip,track,stay,legs,leg,review,fin,title,st
  const version={p_trip_id:trip.id,p_version:review.review_version,p_revision:review.trip.workbench_revision};
  let mode='',candidate=null,via=[],routeSeq=0,previewSeq=0,timer,waiting=false,routeError='',timeError='';
  let preview=null,busy=false,closed=false,near=false,stale=false,pendingOp=null,map=null;
- const get=id=>dialog.querySelector('#gx-'+id);
- const action=name=>dialog.querySelector('[data-gx="'+name+'"]');
+ const get=id=>dialog.querySelector('#gx-'+id)||mapEl?.querySelector('#gx-'+id);
+ const action=name=>dialog.querySelector('[data-gx="'+name+'"]')||mapEl?.querySelector('[data-gx="'+name+'"]');
  const show=(el,ok)=>{el.hidden=!ok;};
  const amount=Number(data.km??((+data.roadKm||0)+(+data.trackKm||0)+(+data.lineKm||0)));
  const available=!!review.editor&&review.editor.ready!==false&&!!review.review_version&&(!s||!!leg.key);
@@ -83,7 +88,7 @@ export function openGpsEditor({root,trip,track,stay,legs,leg,review,fin,title,st
      ${link('zoom','У точек GPS')}</div>
    </section>
    <section id="gx-time">
-    <div class="gx-between"><h3>Стоянка${stay?' · '+esc(stopName):''}</h3>${canTime?link('resetTime','Сбросить'):''}</div>
+    <div class="gx-between"><h3 title="${esc(stopName||'')}">${inline?'Время: дорога и стоянка':'Стоянка'+(stay?' · '+esc(stopName):'')}</h3>${canTime?link('resetTime','Сбросить'):''}</div>
     <div class="gx-anchor">${gps.length?gps.map(p=>pair(p.from,p.to)).join(', ')+' · '+fmt(gpsSeconds)+' по GPS':
       stay?(ev?'Точное время стоянки GPS не зафиксировал.':pair(stay.stay_from,stay.stay_to)+' · защищённый интервал'):'У участка нет связанной стоянки.'}</div>
     ${parts.length>1?`<label class="gx-upper">Часть стоянки<select id="gx-part">${parts.map((p,i)=>`<option value="${i}" ${p===current?'selected':''}>${esc(gapSide[p.side]||'Разрыв')} · ${pair(p.low,p.high)}</option>`).join('')}</select></label>`:''}
@@ -118,11 +123,20 @@ export function openGpsEditor({root,trip,track,stay,legs,leg,review,fin,title,st
     <div class="gx-actions">${btn('cancel',readonly?'Закрыть':'Отмена')}${!readonly?btn('save','Сохранить','primary'):''}</div></div>
    <div id="gx-discard" hidden><b>Выйти без сохранения?</b><div class="gx-actions">${btn('drop','Выйти')}${btn('keep','Продолжить правку','primary')}</div></div>
   </footer>`;
- doc.body.append(dialog);
+ if(inline){
+  host.append(dialog);
+  if(mapDock){
+   mapEl=dialog.querySelector('.gx-map');
+   mapEl.classList.add('gx-map-docked');
+   mapDock.append(mapEl);
+   get('work').classList.add('gx-no-map');
+  }
+ }else doc.body.append(dialog);
  const save=action('save');
  const warn=msg=>{get('warning').textContent=msg||'';};
  const dirty=()=>!!(timeError||mode||parts.some(changed));
  function alignViewport(){
+  if(inline)return;
   if(win.visualViewport)dialog.style.top=win.visualViewport.offsetTop+'px';
  }
  // A soft keyboard can resize only the visual viewport, after the input
@@ -136,6 +150,7 @@ export function openGpsEditor({root,trip,track,stay,legs,leg,review,fin,title,st
   else if(field.top<visible.top)work.scrollTop-=Math.ceil(visible.top-field.top);
  });
  function resize(){
+  if(inline){map?.resize();return;}
   const height=win.visualViewport?.height||win.innerHeight;
   dialog.classList.toggle('gx-mobile',win.innerWidth<=760);
   dialog.classList.toggle('gx-compact',height<=520);
@@ -155,7 +170,7 @@ export function openGpsEditor({root,trip,track,stay,legs,leg,review,fin,title,st
   win.removeEventListener('resize',resize);win.visualViewport?.removeEventListener('resize',resize);
   win.visualViewport?.removeEventListener('scroll',alignViewport);
   inputObserver?.disconnect();
-  map?.destroy();map=null;dialog.close();dialog.remove();onClose?.();
+  map?.destroy();map=null;dialog.close?.();dialog.remove();mapEl?.remove();onClose?.();
  }
  function discard(ask){
   get('work').inert=ask||!!pendingOp;dialog.querySelector('nav').inert=ask;
@@ -479,6 +494,8 @@ export function openGpsEditor({root,trip,track,stay,legs,leg,review,fin,title,st
  if(get('part'))get('part').onchange=()=>{current=parts[Number(get('part').value)];syncFields();update();};
  if(get('leg'))get('leg').onchange=()=>{const next=legs[Number(get('leg').value)];close();switchLeg(next);};
  dialog.oncancel=e=>{e.preventDefault();cancel();};
+ if(inline)dialog.onkeydown=e=>{if(e.key==='Escape'){e.preventDefault();cancel();}};
+ if(mapEl){mapEl.onclick=dialog.onclick;mapEl.oninput=dialog.oninput;mapEl.onkeydown=dialog.onkeydown;}
  dialog.onfocusin=e=>{
   if(e.target.matches('input[inputmode]'))e.target.select();
   if(e.target.matches('input,select'))win.requestAnimationFrame(()=>e.target.scrollIntoView({block:'nearest'}));
@@ -489,9 +506,11 @@ export function openGpsEditor({root,trip,track,stay,legs,leg,review,fin,title,st
  resize();win.addEventListener('resize',resize);win.visualViewport?.addEventListener('resize',resize);
  win.visualViewport?.addEventListener('scroll',alignViewport);
  inputObserver?.observe(work);
- dialog.showModal();tab(pane);syncFields();
+ if(inline)win.requestAnimationFrame(()=>dialog.scrollIntoView?.({block:'nearest'}));
+ else dialog.showModal();
+ tab(pane);syncFields();
  map=editorMap(get('canvas'),leaflet?.(),makeBase,{segments,leg,stay,change:changePoint});
  draw();update();get('title').focus({preventScroll:true});
  if(pane==='stop'&&canTime&&win.innerWidth>760)get('bound').select();
- return {destroy:close,isDirty:dirty};
+ return {destroy:close,isDirty:dirty,element:dialog};
 }
