@@ -12,7 +12,10 @@ export function mergeIntervals(rows=[]){
 export function acceptedPresenceIntervals(stay,acceptance=stay.recovery_acceptance||{}){
  const evidence=stay.presence_evidence;if(!evidence)return [{from:stay.stay_from,to:stay.stay_to}];
  const rows=[...(evidence.gps_intervals||[])];
- for(const p of evidence.recovery_parts||[]){const n=Number(acceptance[p.key]??0);if(!(n>0))continue;const a=Date.parse(p.from),b=Date.parse(p.to);rows.push(p.side==='before'?interval(Math.max(a,b-n*MIN),b):interval(a,Math.min(b,a+n*MIN)));}
+ for(const p of evidence.recovery_parts||[]){const n=Number(acceptance[p.key]??0);if(!(n>0))continue;const a=Date.parse(p.from),b=Date.parse(p.to);
+  // New edits retain milliseconds. Preserve the acceptance contract of older reviews.
+  rows.push(p.gps_original&&n===minutes(a,b)?interval(a,b):p.side==='before'?interval(Math.max(a,b-n*MIN),b):interval(a,Math.min(b,a+n*MIN)));
+ }
  return mergeIntervals(rows);
 }
 export function presenceBounds(stay){

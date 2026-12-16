@@ -56,6 +56,22 @@ async function openScene(page,context,testInfo,role,scene) {
   await expect(active.locator(scene.ready).first()).toBeVisible();
   await expect(active.locator('.shim')).toHaveCount(0);
   await page.evaluate(()=>document.fonts.ready);
+  if(['works','materials'].includes(scene.catalog)&&page.viewportSize().width<=900){
+    const list=active.locator(scene.catalog==='works'?'#catList':'#stockList');
+    const first=list.locator('tbody .catalog-record').first();
+    await expect(first.locator('.catalog-record-link')).toBeVisible();
+    await expect(first.locator('.catalog-row-actions summary')).toBeVisible();
+    await expect(list.locator('[data-catalog-columns]')).toBeVisible();
+    await expect(list.locator('thead')).toBeHidden();
+    expect(await list.locator('.catalog-table-scroll').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+    const cells=first.locator('td[data-label]');
+    await expect(cells).toHaveCount(6);
+    expect(await cells.evaluateAll(els=>els.every((el,i)=>{
+      const r=el.getBoundingClientRect(),label=getComputedStyle(el,'::before').content;
+      return r.height>0&&r.left>=0&&r.right<=innerWidth&&el.scrollWidth<=el.clientWidth+1
+        &&(!i||label.includes(el.dataset.label));
+    }))).toBe(true);
+  }
   return {active,audit};
 }
 async function integrity(page,active,audit,testInfo) {
@@ -248,12 +264,30 @@ for(const role of ['admin','engineer'])for(const source of scenes.filter(scene=>
     }
     if(scene.name==='trip'){
       if(testInfo.project.use.viewport.width>1050){
-        // Макет v17: ситуация во всю ширину над маршрутом; маршрут и правая колонка начинаются на одной линии.
-        const bounds=await active.evaluate(root=>['.workflow-overview-state','.wb-route-card','.workflow-overview-side'].map(selector=>{const r=root.querySelector(selector).getBoundingClientRect();return {top:r.top,bottom:r.bottom,height:r.height,width:r.width};}));
-        expect(bounds[0].bottom,'Overview state sits above the route').toBeLessThanOrEqual(bounds[1].top);
-        expect(Math.abs(bounds[1].top-bounds[2].top),'Route and side column share a baseline').toBeLessThan(1);
-        expect(bounds[0].width,'Overview state spans both columns').toBeGreaterThan(bounds[1].width+bounds[2].width);
-        expect(bounds[1].width,'The route gets the primary workspace column').toBeGreaterThan(bounds[2].width);
+        // v17 Context places the description above the status, links and economy.
+        // The map and points share the next row. Comments follow the route.
+        await expect(active.locator('#tpOverviewPane .lf-grid')).toBeVisible();
+        const [info,state,links,economy,route,comments]=await active.evaluate(root=>
+          ['.lf-info','.workflow-overview-state','.lf-links','.lf-side','.wb-route-card','#tripActivitySection'].map(selector=>{
+            const r=root.querySelector(selector).getBoundingClientRect();
+            return {top:r.top,bottom:r.bottom,width:r.width,left:r.left,right:r.right};
+          }));
+        expect(info.bottom).toBeLessThanOrEqual(state.top);
+        expect(state.bottom).toBeLessThanOrEqual(links.top);
+        expect(Math.abs(links.top-economy.top),'Shared upper edge').toBeLessThan(1);
+        expect(Math.abs(links.bottom-economy.bottom),'Shared lower edge').toBeLessThan(1);
+        expect(links.width).toBeGreaterThan(economy.width);
+        expect(links.right).toBeLessThan(economy.left);
+        expect(state.width).toBeGreaterThan(links.width+economy.width);
+        expect(links.bottom).toBeLessThanOrEqual(route.top);
+        expect(route.width).toBeGreaterThan(links.width+economy.width);
+        expect(route.bottom).toBeLessThanOrEqual(comments.top+1);
+        if(await active.locator('#tpRoutePoints').isVisible()){
+          const map=await active.locator('.workflow-route-head').boundingBox();
+          const points=await active.locator('#tpRoutePoints').boundingBox();
+          expect(map.x+map.width).toBeLessThanOrEqual(points.x+1);
+          expect(map.width).toBeGreaterThan(points.width);
+        }
       }
       const modal=await active.locator('#tripEditData').isVisible();
       if(modal)await active.locator('#tripEditData').click();

@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {applySuggestion,buildFactDraft,draftPeopleTotals,sourceKey} from '../src/fin/task-fact.js';
+import {applySuggestion,buildFactDraft,canCloseFact,draftPeopleTotals,sourceKey} from '../src/fin/task-fact.js';
 
 const view={works:[
  {id:'w1',status:'planned',norm_hours:6,materials:[{id:'m1',qty_plan:2,unit:'шт'}]},
@@ -27,4 +27,40 @@ describe('task fact draft',()=>{
   expect(draftPeopleTotals(depot,d)[0].remainder).toBeNull();
   expect(sourceKey(depot)).toBe('depot');
  });
+ it('never erases the manual hours of a person without a matching suggestion',()=>{
+  const d=buildFactDraft(view,source);
+  d.works[1].hours.ivan=2;
+  applySuggestion(d,[{work_id:'w1',profile_id:'ivan',hours:7.79}]);
+  expect(d.works.map(w=>w.hours)).toEqual([{ivan:7.79},{anna:1}]);
+  applySuggestion(d,[]);
+  expect(draftPeopleTotals(source,d).map(p=>p.distributed)).toEqual([7.79,1]);
+ });
+ it('skips the whole suggestion for a person if any destination is outside the source',()=>{
+  const d=buildFactDraft(view,{...source,work_ids:['w2']});
+  applySuggestion(d,[{work_id:'w1',profile_id:'anna',hours:4.193},{work_id:'w2',profile_id:'anna',hours:2.097}]);
+  expect(d.works[0].hours).toEqual({anna:1});
+ });
+});
+
+it('only sends selected works, even when the selected list is empty',()=>{
+ const draft=buildFactDraft(view,{...source,work_ids:['w2']});
+ expect(draft.works.map(w=>w.work_id)).toEqual(['w2']);
+ expect(draft.materials).toEqual([]);
+ expect(buildFactDraft(view,{...source,work_ids:[]}).works).toEqual([]);
+});
+it('preserves an explicit zero and requires a saved depot decision',()=>{
+ const draft=buildFactDraft(view,{...source,facts:[{work_id:'w2',revenue_override:0}]});
+ expect(draft.works[1].revenue_override).toBe(0);
+ const depot={editable:true,is_depot:true};
+ expect(canCloseFact(depot,false)).toBe(false);
+ expect(canCloseFact({...depot,depot_accepted:true},true)).toBe(false);
+ expect(canCloseFact({...depot,depot_accepted:true},false)).toBe(true);
+});
+
+it('keeps quantities separate per destination and excludes unrelated works',()=>{
+ const materials=[{material_id:'m1',work_id:'w1',qty:1},{material_id:'m1',work_id:'w2',qty:2}];
+ const incoming={...source,materials:[...materials,{material_id:'m1',work_id:'w9',qty:99}]};
+ expect(buildFactDraft(view,incoming).materials).toEqual(materials);
+ expect(buildFactDraft(view,{...incoming,work_ids:['w1']}).materials).toEqual([materials[0]]);
+ expect(buildFactDraft(view,{...incoming,work_ids:['w2']}).materials).toEqual([]);
 });

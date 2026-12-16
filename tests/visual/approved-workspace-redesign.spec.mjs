@@ -13,8 +13,18 @@ test('catalogue columns combine checked values and numeric/date ranges, sort and
  await page.locator('#emList [data-column=warranty]').click();await popup(page).locator('[name=min]').fill('24');await popup(page).getByRole('button',{name:'Применить',exact:true}).click();await expect(page.locator('#emList tbody .catalog-record')).toHaveCount(1);await expect(page.locator('#emList tbody')).toContainText('5.72');await expect(page.locator('#emList .is-filtered')).toHaveCount(2);await capture(page,info,'equipment-filters');
  await page.locator('#emList [data-column=manufacturer]').click();await popup(page).getByRole('searchbox').fill('Hatz');await popup(page).getByLabel('Hatz',{exact:false}).check();await page.keyboard.press('Escape');await expect(popup(page)).toHaveCount(0);await expect(page.locator('#emList tbody .catalog-record')).toHaveCount(1);
  await page.locator('#emList [data-catalog-reset]').first().click();await page.locator('#emList [data-column=service]').click();await popup(page).getByRole('button',{name:/По убыванию/}).click();await expect(page.locator('#emList tbody tr').first()).toContainText('HIAB');await expect(page.locator('#emList tbody tr').last()).toContainText('Hatz');
- await page.locator('[data-csub=materials]').click();await page.locator('#stockShowInactive').check();await expect(page.locator('#stockList tbody .catalog-record')).toHaveCount(3);await page.locator('#stockList [data-column=price]').click();await popup(page).locator('[name=min]').fill('200');await popup(page).locator('[name=max]').fill('300');await popup(page).getByRole('button',{name:'Применить',exact:true}).click();await expect(page.locator('#stockList tbody .catalog-record')).toHaveCount(1);
+ await page.locator('[data-csub=materials]').click();await page.locator('#stockShowInactive').check();await expect(page.locator('#stockList tbody .catalog-record')).toHaveCount(3);
+ const narrow=page.viewportSize().width<=900;
+ const filters=page.locator('#stockList [data-catalog-columns]');
+ if(narrow){
+  await expect(page.locator('#stockList [data-column=price]')).toBeHidden();
+  await filters.click();
+  await expect(filters).toHaveAttribute('aria-expanded','true');
+ }else await expect(filters).toBeHidden();
+ await page.locator('#stockList [data-column=price]').click();await popup(page).locator('[name=min]').fill('200');await popup(page).locator('[name=max]').fill('300');await popup(page).getByRole('button',{name:'Применить',exact:true}).click();await expect(page.locator('#stockList tbody .catalog-record')).toHaveCount(1);
+ if(narrow)await expect(filters).toHaveAttribute('aria-expanded','true');
  await page.locator('#stockList [data-column=since]').click();await popup(page).locator('[name=min]').fill('2026-10-10');await popup(page).getByRole('button',{name:'Применить',exact:true}).click();await expect(page.locator('#stockList tbody .catalog-record')).toHaveCount(0);await expect(page.locator('#stockList [data-catalog-reset]').first()).toBeVisible();await page.locator('#stockList [data-catalog-reset]').first().click();await expect(page.locator('#stockList tbody .catalog-record')).toHaveCount(3);
+ await expect(page.locator('#stockList .is-filtered')).toHaveCount(0);
  await page.locator('#stockList [data-column=price]').click();await capture(page,info,'material-range');const box=await popup(page).boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(info.project.use.viewport.width);await page.keyboard.press('Escape');await clean(page,errors);
 });
 test('schedule discloses only one date in days and weeks, preserving boundaries and available empty weekends',async({page},info)=>{

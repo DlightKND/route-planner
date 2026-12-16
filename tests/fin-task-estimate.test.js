@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Window } from 'happy-dom';
-import { applyTaskSituation, fetchTaskSummaries, mountTaskEstimate } from '../src/fin/task-estimate.js';
+import { applySituation } from '../src/fin/situation.js';
+import { fetchTaskSummaries, mountTaskEstimate } from '../src/fin/task-estimate.js';
 
 function makeView(overrides = {}) {
   return {
@@ -103,13 +104,13 @@ function makeView(overrides = {}) {
 }
 
 describe('src/fin/task-estimate UI', () => {
-  it('loads estimate view, runs add/crew/raise-norm/material mutations, switches to actual mode, and updates situation', async () => {
+  it('loads estimate view, runs add/crew/raise-norm/material mutations, switches to actual mode, without overwriting the card situation', async () => {
     const win = new Window();
     try {
       win.document.body.innerHTML = `
         <section id="orderOverviewState"><div><span>Текущая ситуация</span><h2></h2><p></p></div><div class="workflow-overview-actions"></div></section>
         <div id="orderPane-scope"></div>
-        <div id="orderPane-travel"></div>
+        <div data-entity-panel="travel" id="orderPane-travel"></div>
         <div id="orderPane-plan-fact"></div>
       `;
       const host = win.document.createElement('section');
@@ -153,6 +154,12 @@ describe('src/fin/task-estimate UI', () => {
       const onViewChange = vi.fn();
       const onTermsChanged = vi.fn();
       const onNavigateTab = vi.fn();
+      const state = win.document.getElementById('orderOverviewState');
+      applySituation({
+        state, panes: win.document.body,
+        situation: { stage: 'gps', title: 'Сверьте данные GPS', action: { key: 'tab', tab: 'travel', label: 'Выезды' } },
+        onAction: ({ tab }) => onNavigateTab(tab)
+      });
       const est = mountTaskEstimate({
         root: host,
         db,
@@ -160,8 +167,7 @@ describe('src/fin/task-estimate UI', () => {
         stockCatalog: [{ id: 'stock-filter', name: 'Фильтр', unit: 'шт', price: 800, cost: 520, active: true }],
         workCatalog: [{ id: 'cat-seal', name: 'Замена уплотнения', labor_hours: 12, crew_size: 2, norm_hours: 6, active: true }],
         onViewChange,
-        onTermsChanged,
-        onNavigateTab
+        onTermsChanged
       });
 
       await est.load();
@@ -169,10 +175,10 @@ describe('src/fin/task-estimate UI', () => {
       expect(host.querySelector('[data-fin-metric="duration"]').textContent).toContain('9');
       expect(host.textContent).toContain('Иван Коваленко');
       expect(host.textContent).toContain('Непривязанный материал перенесён');
-      expect(win.document.querySelector('#orderOverviewState h2').textContent).toBe('Запланируйте выезд по заданию');
+      expect(win.document.querySelector('#orderOverviewState h2').textContent).toBe('Сверьте данные GPS');
       expect(win.document.querySelector('#orderPane-travel [data-fin-situation-strip]')).toBeTruthy();
 
-      win.document.querySelector('#orderOverviewState [data-fin-nav-tab="travel"]').click();
+      win.document.querySelector('#orderOverviewState [data-fin-situation-tab="travel"]').click();
       expect(onNavigateTab).toHaveBeenCalledWith('travel');
 
       // Expand work, save 1 engineer -> understaffed banner -> raise norm
@@ -234,7 +240,7 @@ describe('src/fin/task-estimate UI', () => {
       expect(host.querySelector('[data-fin-work-terms]')).toBeNull();
       expect(host.querySelectorAll('[data-fin-crew-check][disabled]').length).toBe(2);
 
-      applyTaskSituation({ root: host, view: engView });
+      expect(win.document.querySelector('[data-fin-situation-strip]')).toBeNull();
     } finally {
       await win.happyDOM.close();
     }

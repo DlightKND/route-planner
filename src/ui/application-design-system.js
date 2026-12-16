@@ -2,10 +2,10 @@ import {journalIcon} from '../journal-icons.js';
 // A single visual adapter for static, asynchronously mounted and top-layer UI.
 // Existing IDs, native form state, handlers and permission checks stay owned by screens.
 export const UI_SELECTORS = {
-  segment: '.seg:not(.chipseg):not(.unassigned-filter):not(.journal-trip-tabs),.fin-segmented,.fin-pf-switch,.summary-view-switch,.summary-period-presets,.notice-tabs,.rquick,.presence-kind',
+  segment: '.seg:not(.chipseg):not(.unassigned-filter):not(.journal-trip-tabs),.lf-switch,.fin-segmented,.fin-pf-switch,.summary-view-switch,.summary-period-presets,.notice-tabs,.rquick,.presence-kind',
   filters: '.chipseg,.chips,.echips,.activity-filters,.unassigned-filter,.journal-stop-chips,.design-filter-chips,#rVariants',
   count: '.chip-n,.cnt,.rchip .n,.unassigned-filter button b,[data-activity-count],.engineer-picker-count,.ui-count,.notice-badge,[data-decision-count]',
-  card: '.card,.kcard,.record-card,.notice-row,.staff-row,.stock-row,.emrow,.eqitem,.pt,.order-brief,.order-child,.trip-choice-card,.order-result-summary,.summary-quick-actions,.planwarn',
+  card: '.card,.kcard,.record-card,.notice-row,.staff-row,.stock-row,.emrow,.eqitem,.pt,.order-child,.trip-choice-card,.order-result-summary,.summary-quick-actions,.planwarn',
   popover: '#moreSheet,.pop,.map-pop,.gpop,.ctxmenu,.entity-actions-menu,.engineer-options,.planner-filter-panel,.dispatcher-menu,.info-hint-popover,.anchored-context-panel',
   badge: '.pill,.abadge,.design-status,.journal-recovery-badge,.journal-review-progress,.journal-result-badge,.journal-stop-state,.activity-type',
   geometry: '.vg-block,.vg-piece,.vg-group,.vg-cut-handle,.vg-win-line,.leaflet-marker-icon,.leaflet-interactive,.journal-time-part,.pw-plan,.pw-plan-hit,.pw-fact-hit,.pw-cut-line,.pw-crew,.pw-title-row h1>button,[data-swatch],.tv-block,.tv-handle,.ref-link',
@@ -26,9 +26,9 @@ export function controlKind(el) {
   if(el.matches('.chip,.echip,.rchip,.veh-btn,.son,#rVariants>button,[data-ut-mode],[data-activity-filter],.design-filter-chips>button') || el.parentElement?.matches(UI_SELECTORS.filters))return 'chip';
   if(el.parentElement?.matches(UI_SELECTORS.segment))return 'segment';
   if(el.matches('.entity-menu-item,.ctxmenu button,.gp-secondary>button,.anchored-context-panel>button,.anchored-context-panel>.q>.qm'))return 'menu';
-  if(el.matches('.order-child,.order-card-title,.trip-job-open,.trip-review-item,.workflow-route-point,.presence-stop,.gps-record-open,.wf-row,.wk-h,.depot-car,.notice-read,.journal-time-part,.journal-conflict,.pw-entity-link'))return 'row';
+  if(el.matches('.lf-row,.lf-record,.order-child,.order-card-title,.trip-job-open,.trip-review-item,.workflow-route-point,.presence-stop,.gps-record-open,.wf-row,.wk-h,.depot-car,.notice-read,.journal-time-part,.journal-conflict,.pw-entity-link'))return 'row';
   if(isIcon(el))return 'icon';
-  if(el.matches('a:not(.btn):not(.crumb)'))return 'link';
+  if(el.matches('a:not(.btn):not(.crumb),.lf-link'))return 'link';
   if(el.matches('summary,[role=button]:not(button)'))return 'disclosure';
   return 'button';
 }

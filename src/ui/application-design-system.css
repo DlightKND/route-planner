@@ -97,6 +97,10 @@ html#dlight-ui[data-ui-system] [data-ui=count][data-ui-tone=success]:not([data-u
 html#dlight-ui[data-ui-system] [data-ui-group=filters]{display:flex;flex-wrap:wrap;gap:8px!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;border-radius:0!important}
 html#dlight-ui[data-ui-system] [data-ui-group=segments]{gap:2px!important;padding:2px!important;border:1px solid var(--line)!important;border-radius:8px!important;background:var(--panel-2)!important;box-shadow:none!important;align-items:stretch}
 html#dlight-ui[data-ui-system] [data-ui=segment]{flex:1 1 0;min-width:0;padding:var(--ui-py) 12px!important;border:1px solid transparent!important;border-radius:6px!important;background:transparent!important;color:var(--ink-dim)!important;white-space:normal;box-shadow:none!important}
+/* Keep the three recovery choices legible in a narrow GPS timeline. */
+@container gps-recovery (max-width:319px){
+  html#dlight-ui[data-ui-system] .fin-stay-recovery-choice>[data-ui=segment]{padding-inline:3px!important;overflow-wrap:normal}
+}
 html#dlight-ui[data-ui-system] [data-ui=segment]:is(.on,[aria-pressed=true]){background:var(--ink)!important;color:var(--panel)!important;border-color:var(--ink)!important;font-weight:600!important}
 html#dlight-ui[data-ui-system] :is(.summary-period-presets,.rquick) [data-ui=segment]:is(.on,[aria-pressed=true],[data-rnow]){background:var(--panel-2)!important;color:var(--ink)!important;border-color:var(--input-line)!important}
 html#dlight-ui[data-ui-system] [data-ui=tab]{border:0!important;border-bottom:2px solid transparent!important;border-radius:0!important;background:transparent!important;color:var(--ink-dim)!important;white-space:nowrap}
@@ -128,7 +132,7 @@ html#dlight-ui[data-ui-system] :is([data-ui=button],[data-ui=icon],[data-ui=segm
 @media(max-width:760px){
   html#dlight-ui[data-ui-system] :is(.pane-head h2,.trip-head h2,.design-page-head h2){font-size:23px!important}
   html#dlight-ui[data-ui-system] :is(.entity-dialog-body,.modal){padding:20px 16px max(20px,env(safe-area-inset-bottom))}
-  html#dlight-ui[data-ui-system] dialog.entity-panel-dialog{max-height:85dvh!important;border-radius:16px 16px 0 0!important}
+  html#dlight-ui[data-ui-system] dialog.entity-panel-dialog:not(.entity-inline-editor){max-height:85dvh!important;border-radius:16px 16px 0 0!important}
   html#dlight-ui[data-ui-system] .view-planner .dispatcher-toolbar{grid-template-columns:minmax(0,1fr) 48px 48px}
   html#dlight-ui[data-ui-system] .view-planner .dispatcher-toolbar:not(:has(:is(#jobAdd,#orderAdd,#tripAdd):not([hidden]):not([style*="none"]))){grid-template-columns:minmax(0,1fr) 48px}
   html#dlight-ui[data-ui-system] .view-planner .dispatcher-toolbar:has(.dispatcher-period:not([style*="none"])){grid-template-columns:minmax(0,1fr) 48px}
@@ -168,13 +172,13 @@ html#dlight-ui[data-ui-system] [data-ui=tab]{margin-bottom:0!important;flex:0 0 
 html#dlight-ui[data-ui-system] .journal-periodbar .rangebar{display:grid!important;grid-template-columns:minmax(130px,1fr) auto minmax(130px,1fr);width:360px;max-width:calc(100vw - 32px);gap:8px;padding:16px}
 html#dlight-ui[data-ui-system] .journal-periodbar .rangebar input{width:100%!important;min-width:0!important}
 html#dlight-ui[data-ui-system] .journal-periodbar .rangebar .rquick{grid-column:1/-1}
-@media(max-width:760px){html#dlight-ui[data-ui-system] dialog.entity-panel-dialog{inset:auto 0 0!important;margin:0!important;width:100%!important;max-width:none!important;height:auto!important;max-height:85dvh!important}}
-html#dlight-ui[data-ui-system] [data-ui-group=segments]{width:100%;max-width:480px;flex-wrap:nowrap!important}
+@media(max-width:760px){html#dlight-ui[data-ui-system] dialog.entity-panel-dialog:not(.entity-inline-editor){inset:auto 0 0!important;margin:0!important;width:100%!important;max-width:none!important;height:auto!important;max-height:85dvh!important}}
+html#dlight-ui[data-ui-system] [data-ui-group=segments]{width:100%;max-width:var(--segment-width,480px);flex-wrap:nowrap!important}
 html#dlight-ui[data-ui-system] [data-ui=segment]{white-space:nowrap!important}
 html#dlight-ui[data-ui-system] [data-ui]:focus-visible{outline:2px solid var(--focus)!important;outline-offset:3px!important}
-html#dlight-ui[data-ui-system] :is(.view,dialog) table{font:400 var(--ui-font)/1.5 var(--sans)!important}
-html#dlight-ui[data-ui-system] :is(.view,dialog) table th{font-weight:500}
-html#dlight-ui[data-ui-system] :is(.view,dialog) table :is(th,td){padding:12px}
+html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact,.lf-values table,.linked-modal table)){font:400 var(--ui-font)/1.5 var(--sans)!important}
+html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact,.lf-values table,.linked-modal table)) th{font-weight:500}
+html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact,.lf-values table,.linked-modal table)) :is(th,td){padding:12px}
 html#dlight-ui[data-ui-system] :is(.card h3,.kcard h4,.order-card-title){font:600 16px/1.4 var(--sans)!important}
 html#dlight-ui[data-ui-system] [data-ui-table-frame]{min-width:0;max-width:100%;overflow:auto;overscroll-behavior-x:contain}
 html#dlight-ui[data-ui-system] [data-ui-table-frame]:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
@@ -243,9 +247,9 @@ html#dlight-ui[data-ui-system] #tripJournalPeriod [data-summary-dates]{flex:1;mi
 html#dlight-ui[data-ui-system] .anchored-context-panel{position:fixed;inset:auto;margin:0!important;width:300px;max-width:calc(100vw - 32px);box-sizing:border-box;overflow:auto;overscroll-behavior:contain;padding:8px!important;display:grid!important;grid-template-columns:minmax(0,1fr);gap:4px!important;z-index:auto}
 html#dlight-ui[data-ui-system] .anchored-context-panel:not(:popover-open){display:none!important}
 html#dlight-ui[data-ui-system] .anchored-context-panel>[data-ui=menu]{justify-content:flex-start}
-html#dlight-ui[data-ui-system] .unified-gps-journal .gps-journal-sidebar{padding-top:16px}
+html#dlight-ui[data-ui-system] .unified-gps-journal .gps-journal-sidebar{padding-top:4px}
 @media(max-width:760px){
- html#dlight-ui[data-ui-system] .unified-gps-journal .gps-journal-sidebar{padding-top:8px}
+ html#dlight-ui[data-ui-system] .unified-gps-journal .gps-journal-sidebar{padding-top:0}
  html#dlight-ui[data-ui-system] .unified-gps-journal .unassigned-filter[data-ui-group=filters]{flex-wrap:nowrap!important;overflow-x:auto;overscroll-behavior-x:contain;padding:8px!important;margin:0 -8px 8px;max-width:none;scrollbar-width:thin}
 }
 html#dlight-ui[data-ui-system] .journal-page-head>details>.anchored-context-panel{grid-template-columns:minmax(0,1fr)}
@@ -282,8 +286,8 @@ html#dlight-ui[data-ui-system] .presence-review-filter>[data-ui=segment]{width:1
 html#dlight-ui[data-ui-system] .journal-stop-filter-body input[type=search]{margin:0;width:100%}
 @media(max-width:1100px){
  html#dlight-ui[data-ui-system] .journal-page-head{grid-template-columns:var(--ui-icon) minmax(0,1fr) repeat(3,var(--ui-icon));gap:8px;padding-block:8px}
- html#dlight-ui[data-ui-system] .journal-page-head>h1{grid-column:1/-1;grid-row:2}
- html#dlight-ui[data-ui-system] .journal-page-head>[data-journal-period]{grid-column:1/-1;grid-row:3;margin:0;width:100%;min-width:0;max-width:none}
+ html#dlight-ui[data-ui-system] .journal-page-head>h1{grid-column:2/4;grid-row:1;min-width:0}
+ html#dlight-ui[data-ui-system] .journal-page-head>[data-journal-period]{grid-column:1/-1;grid-row:2;margin:0;width:100%;min-width:0;max-width:none}
  html#dlight-ui[data-ui-system] .journal-page-head>.journal-search-toggle{grid-column:3}
  html#dlight-ui[data-ui-system] .journal-page-head>.journal-filters{grid-column:4}
  html#dlight-ui[data-ui-system] .journal-page-head>.journal-actions{grid-column:5}
@@ -292,16 +296,16 @@ html#dlight-ui[data-ui-system] .journal-stop-filter-body input[type=search]{marg
 /* Phone: once the GPS register scrolls, its header folds into one row like the planner's compact rail:
    back · title · period (calendar button) · filters · actions. Set in unassigned-tracks.js. */
 @media(max-width:760px){
- html#dlight-ui[data-ui-system] .unified-gps-journal[data-collapsed=true]>.journal-page-head{grid-template-columns:var(--ui-icon) minmax(0,1fr) repeat(3,var(--ui-icon));row-gap:0}
- html#dlight-ui[data-ui-system] .unified-gps-journal[data-collapsed=true]>.journal-page-head>h1{grid-column:2;grid-row:1;align-self:center;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:var(--fs-section)}
- html#dlight-ui[data-ui-system] .unified-gps-journal[data-collapsed=true]>.journal-page-head>[data-journal-period]{grid-column:3;grid-row:1;width:var(--ui-icon);min-width:0;margin:0}
- html#dlight-ui[data-ui-system] .unified-gps-journal[data-collapsed=true]>.journal-page-head>.journal-filters{grid-column:4;grid-row:1}
- html#dlight-ui[data-ui-system] .unified-gps-journal[data-collapsed=true]>.journal-page-head>.journal-actions{grid-column:5;grid-row:1}
+ html#dlight-ui[data-ui-system] .unified-gps-journal[data-collapsed=true] .journal-page-head{grid-template-columns:var(--ui-icon) minmax(0,1fr) repeat(3,var(--ui-icon));row-gap:0}
+ html#dlight-ui[data-ui-system] .unified-gps-journal[data-collapsed=true] .journal-page-head>h1{grid-column:2;grid-row:1;align-self:center;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:var(--fs-section)}
+ html#dlight-ui[data-ui-system] .unified-gps-journal[data-collapsed=true] .journal-page-head>[data-journal-period]{grid-column:3;grid-row:1;width:var(--ui-icon);min-width:0;margin:0}
+ html#dlight-ui[data-ui-system] .unified-gps-journal[data-collapsed=true] .journal-page-head>.journal-filters{grid-column:4;grid-row:1}
+ html#dlight-ui[data-ui-system] .unified-gps-journal[data-collapsed=true] .journal-page-head>.journal-actions{grid-column:5;grid-row:1}
 }
 
 /* Keep nested mobile navigation scoped to the current screen. */
 @media(max-width:1100px){
- html#dlight-ui[data-ui-system] .unified-gps-journal.gps-show-detail>.journal-page-head{display:none}
+ html#dlight-ui[data-ui-system] .unified-gps-journal.gps-show-detail .journal-page-head{display:none}
  html#dlight-ui[data-ui-system] .journal-stop-open:not(.journal-route-open)>.journal-trip-head{display:none}
 }
 

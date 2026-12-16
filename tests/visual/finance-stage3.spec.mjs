@@ -25,10 +25,31 @@ async function assertClean(page, errors) {
 test('work catalog displays чел·ч / регламент / норма and saves via fin_catalog_save', async ({ page }, info) => {
   const errors = await boot(page, info, 'catalog/works');
   const list = page.locator('#catList');
-  await expect(list).toContainText('Чел·ч');
-  await expect(list).toContainText('Регламент');
-  await expect(list).toContainText('Норма, н/ч');
+  await expect(list).toContainText('Объём, чел·ч');
+  await expect(list).toContainText('По регламенту, чел.');
+  await expect(list).toContainText('Длительность, н/ч');
   await expect(list).toContainText('Диагностика гидросистемы');
+
+  const narrow = page.viewportSize().width <= 900;
+  const tools = list.locator('[data-catalog-columns]');
+  if (narrow) {
+    await expect(list.locator('thead')).toBeHidden();
+    await tools.click();
+    await expect(tools).toHaveAttribute('aria-expanded', 'true');
+  } else {
+    await expect(tools).toBeHidden();
+  }
+  const sort = list.locator('[data-column="norm_hours"]');
+  await sort.click();
+  await page.locator('.catalog-column-popup [data-sort="asc"]').click();
+  await expect(list.locator('th[aria-sort="ascending"] [data-column="norm_hours"]')).toBeVisible();
+  if (narrow) await tools.click();
+  await list.locator('[data-catalog-reset]:visible').first().click();
+  const actions=list.locator('.catalog-record .catalog-row-actions').first();
+  await actions.locator('summary').click();
+  await expect(actions.locator('[data-cwedit]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(actions.locator('[data-cwedit]')).toBeHidden();
 
   await page.locator('#catAdd').click();
   await expect(page.locator('#catOverlay.on')).toBeVisible();
@@ -93,10 +114,13 @@ test('settings tariffs mounts cost rates and profiles under data-fin-surface, va
 
 test('request payment terms inherit into linked task with override and reset', async ({ page }, info) => {
   const errors = await boot(page, info, 'job/' + fixtureIDs.job);
-  const jobTerms = page.locator('#jobPaymentTermsHost [data-fin-surface]');
+  const jobTerms = page.locator('dialog[open] [data-fin-terms^="job:"]');
+  const editJob = page.locator('#jobOverviewPane [data-price]');
+  await expect(editJob).toBeVisible();
+  await expect(page.locator('[data-fin-terms]')).toHaveCount(0);
+  await editJob.click();
   await expect(jobTerms.locator('[data-fin-terms-line]')).toContainText('грн/чел·ч');
   await expect(jobTerms.locator('[data-fin-terms-line]')).toContainText('Наследуются заданиями');
-  await jobTerms.locator('[data-fin-action="terms-edit"]').click();
   await expect(jobTerms.locator('[data-fin-field="warranty"]')).toBeVisible();
   await expect(jobTerms).toContainText('Платные работы');
   await expect(jobTerms).toContainText('Клиент');
@@ -104,17 +128,26 @@ test('request payment terms inherit into linked task with override and reset', a
 
   await jobTerms.locator('[data-fin-field="warranty"]').selectOption('true');
   await jobTerms.locator('[data-fin-action="terms-save"]').click();
-  await expect(jobTerms.locator('.fin-status-text')).toContainText('Сохранено');
+  const confirm=page.locator('dialog.linked-modal[open]');
+  await expect(confirm.locator('[value=planned]')).toBeChecked();
+  await confirm.getByRole('button',{name:'Применить тариф'}).click();
+  await expect(page.locator('dialog.entity-panel-dialog[open]')).toHaveCount(0);
+  await expect(page.locator('#jobOverviewPane .lf-rates')).toContainText('Гарантийный отдел');
+  await editJob.click();
+  await expect(jobTerms.locator('[data-fin-field="warranty"]')).toHaveValue('true');
   await expect(jobTerms).toContainText('Гарантийные работы');
   await expect(jobTerms).toContainText('Гарантийный отдел');
   await expect(jobTerms).toContainText('Задано в заявке');
+  await jobTerms.locator('[data-fin-action="terms-cancel"]').click();
+  await expect(page.locator('[data-fin-terms]')).toHaveCount(0);
 
   // Navigate inside the existing SPA session so mock backend state persists across request -> task.
   await page.evaluate(orderId => {
     window.location.hash = '#/order/' + orderId;
   }, fixtureIDs.order);
 
-  const taskTerms = page.locator('#orderPaymentTermsHost[data-fin-surface]');
+  const taskTerms = page.locator('dialog[open] [data-fin-terms^="task:"]');
+  await page.locator('#orderPane-overview [data-price]').click();
   await expect(taskTerms.locator('[data-fin-terms-line]')).toBeVisible();
   await expect(taskTerms).toContainText('Гарантийные работы');
   await expect(taskTerms).toContainText('Гарантийный отдел');
@@ -122,11 +155,12 @@ test('request payment terms inherit into linked task with override and reset', a
   await expect(taskTerms.locator('[data-fin-action="terms-reset"]')).toHaveCount(0);
   await expect(page.locator('#orderSaveState')).toHaveText('Сохранено');
 
-  await taskTerms.locator('[data-fin-action="terms-edit"]').click();
   await taskTerms.locator('[data-fin-field="warranty"]').selectOption('false');
   await expect(page.locator('#orderSaveState')).toHaveText('Сохранено');
   await taskTerms.locator('[data-fin-action="terms-save"]').click();
+  await expect(page.locator('dialog.entity-panel-dialog[open]')).toHaveCount(0);
 
+  await page.locator('#orderPane-overview [data-price]').click();
   await expect(taskTerms).toContainText('Платные работы');
   await expect(taskTerms).toContainText('Свои условия');
   const resetBtn = taskTerms.locator('[data-fin-action="terms-reset"]');
@@ -134,9 +168,14 @@ test('request payment terms inherit into linked task with override and reset', a
   await expect(resetBtn).toContainText('Вернуть условия заявки');
 
   await resetBtn.click();
+  await expect(page.locator('dialog.entity-panel-dialog[open]')).toHaveCount(0);
+  await page.locator('#orderPane-overview [data-price]').click();
+  await expect(taskTerms.locator('[data-fin-field="warranty"]')).toHaveValue('');
   await expect(taskTerms).toContainText('Гарантийные работы');
   await expect(taskTerms).toContainText('Из заявки №101');
   await expect(taskTerms.locator('[data-fin-action="terms-reset"]')).toHaveCount(0);
+  await taskTerms.locator('[data-fin-action="terms-cancel"]').click();
+  await expect(page.locator('[data-fin-terms]')).toHaveCount(0);
 
   await assertClean(page, errors);
 });

@@ -9,23 +9,31 @@ import { esc } from './plan-fact-ui.js';
 //   native: true — главное действие остаётся за существующей кнопкой записи
 //   (создать задание, закрыть заявку, начать или завершить выезд).
 
-const hoursText = v => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ч';
+const hoursText = v => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 3 }) + ' ч';
 const OPEN_TRIP = ['planned', 'assigned', 'in_progress'];
 
+// Historical lifecycle labels can disagree with the financial settlement.
+export function tripNeedsReview(trip, visit) {
+  if (!['finished','done'].includes(trip.status)) return false;
+  if (typeof visit?.accepted === 'boolean') return !visit.accepted;
+  return trip.status === 'finished' && !visit?.presence?.confirmed;
+}
+
 export function requestSituation({ status, planFact } = {}) {
-  if (status === 'done') return { stage: 'closed', title: 'Работы по заявке приняты', hint: 'Принятые результаты доступны в план/факте заявки.', action: { label: 'Открыть план/факт', key: 'tab', tab: 'estimate' } };
+  if (status === 'done' && !planFact?.tasks?.some(t => !t.closed) && !planFact?.trips?.some(t => t.accepted === false)) return { stage: 'closed', title: 'Работы по заявке приняты', hint: 'Принятые результаты доступны в план/факте заявки.', action: { label: 'Открыть план/факт', key: 'tab', tab: 'estimate' } };
   if (status === 'cancelled') return { stage: 'closed', title: 'Заявка отменена', hint: 'Сохранённые задания и результаты доступны для просмотра.' };
   const tasks = Array.isArray(planFact?.tasks) ? planFact.tasks : [];
   const trips = Array.isArray(planFact?.trips) ? planFact.trips : [];
   if (!tasks.length) return { stage: 'plan', title: 'Подготовьте первое задание', hint: 'В заявке ещё нет заданий.', native: true };
-  if (tasks.every(t => t.closed)) return { stage: 'close', title: 'Закройте заявку', hint: 'Все задания закрыты. Можно закрыть заявку.', native: true };
   const open = tasks.filter(t => !t.closed);
   const hasFacts = open.some(t => t.trip_fact || t.work_fact);
   const fact = { label: 'К приёмке работ', key: 'tab', tab: 'tasks' };
-  if (trips.some(t => t.status === 'finished' && !t.accepted)) {
+  const pending = trips.find(t => ['finished', 'done'].includes(t.status) && !t.accepted);
+  if (pending) {
     return { stage: 'gps', title: 'Сверьте GPS по выездам заявки', hint: 'Откройте выезды на проверке и подтвердите стоянки.',
-      action: { label: 'Сверить данные GPS', key: 'gps', tab: 'trips' }, secondary: hasFacts ? fact : null };
+      action: { label: 'Сверить данные GPS', key: 'gps', tab: 'trips', value: pending.trip_id }, secondary: hasFacts ? fact : null };
   }
+  if (tasks.every(t => t.closed)) return { stage: 'close', title: 'Закройте заявку', hint: 'Все задания закрыты. Можно закрыть заявку.', native: true };
   if (hasFacts) return { stage: 'fact', title: 'Проверьте результаты заданий', hint: 'Откройте работы, чтобы распределить часы и заполнить результат.', action: fact };
   return { stage: 'work', title: 'Посмотрите этапы выполнения заявки', hint: 'Текущие работы и итоги доступны по заданиям заявки.', action: { label: 'Открыть задания', key: 'tab', tab: 'tasks' } };
 }
@@ -45,7 +53,19 @@ function engineerTaskSituation({ status, trips = [] }) {
 
 // trips: [{id, number, status}] — выезды задания; economics: ответ fin_task_economics_view.
 export function taskSituation({ status, trips = [], economics = null, role = null } = {}) {
-  if (role === 'engineer') return engineerTaskSituation({ status, trips });
+  const activity = economics?.plan_fact?.trips || [];
+  const byTrip = new Map(activity.map(t => [t.trip_id, t]));
+  trips = trips.map(t => {
+    const accepted = byTrip.get(t?.id)?.accepted ?? t?.accepted;
+    if (t?.status === 'done' && accepted === false) return { ...t, status: 'finished' };
+    return accepted && t?.status === 'finished' ? { ...t, status: 'done' } : t;
+  });
+  if (economics?.closed === false && status === 'completed') status = 'in_progress';
+  if (economics?.closed === true) status = 'completed';
+  if (role === 'engineer') {
+    const situation = engineerTaskSituation({ status, trips });
+    return economics && situation.stage === 'fact' ? engineerFact() : situation;
+  }
   if (status === 'completed') return { stage: 'closed', title: 'Посмотрите принятый результат', hint: 'Принятые часы, материалы и расходы доступны в план/факте.', action: { label: 'Открыть план/факт', key: 'tab', tab: 'plan-fact' } };
   if (status === 'cancelled' || status === 'paused') return { stage: 'hold', title: 'Проверьте сохранённые результаты', hint: status === 'paused' ? 'Работы приостановлены.' : 'Принятые данные сохранены.' };
   const live = trips.filter(t => t && t.status !== 'cancelled');
@@ -54,7 +74,7 @@ export function taskSituation({ status, trips = [], economics = null, role = nul
   const noFact = Number(pf.works_without_fact || 0);
   const remainder = Number(economics?.economics?.hours?.remainder || 0);
   const accepted = live.some(t => t.status === 'done');
-  const pendingFact = accepted && (remainder > 0.001 || noFact > 0);
+  const pendingFact = (economics?.is_depot && !economics.depot_accepted) || (accepted && (remainder > 0 || noFact > 0));
   const fact = { label: 'К приёмке работ', key: 'fact', tab: 'scope' };
   const review = live.find(t => t.status === 'finished');
   if (review) {
@@ -62,7 +82,7 @@ export function taskSituation({ status, trips = [], economics = null, role = nul
       action: { label: 'Сверить данные GPS', key: 'gps', value: review.id }, secondary: pendingFact ? fact : null };
   }
   if (pendingFact) {
-    return { stage: 'fact', title: remainder > 0.001 ? `Распределите ${hoursText(remainder)} присутствия по работам` : 'Заполните факт работ',
+    return { stage: 'fact', title: remainder > 0 ? `Распределите ${hoursText(remainder)} присутствия по работам` : 'Заполните факт работ',
       hint: 'Откройте работы, чтобы распределить часы и заполнить результат.', action: fact };
   }
   if (economics && works > 0 && noFact === 0 && !live.some(t => OPEN_TRIP.includes(t.status))) {
@@ -74,8 +94,15 @@ export function taskSituation({ status, trips = [], economics = null, role = nul
   return { stage: 'plan', title: 'Проверьте смету задания', hint: 'Смета и результаты доступны во вкладке «Работы».', action: { label: 'Открыть смету', key: 'estimate', tab: 'scope' } };
 }
 
+function engineerFact(value) {
+  return { stage: 'fact', title: 'Проверьте выполненные работы', hint: 'Распределение часов и приёмка доступны диспетчеру.',
+    action: { label: 'Посмотреть факт', key: 'fact', value, tab: 'scope' } };
+}
+
 // openTasks: незакрытые задания выезда [{id, number}].
-export function tripSituation({ status, number, openTasks = [], role = null } = {}) {
+export function tripSituation({ status, number, openTasks = [], role = null, accepted } = {}) {
+  if (status === 'done' && accepted === false) status = 'finished';
+  if (role === 'engineer' && accepted === true && openTasks.length) return engineerFact(openTasks[0].id);
   const label = number != null ? '№' + number : '';
   if (role === 'engineer' && status === 'done') {
     return openTasks.length
@@ -112,21 +139,18 @@ export function applySituation({ state, panes, situation, onAction, native = [] 
   if (!situation) return;
   if (state) {
     state.dataset.finSituation = situation.stage;
+    state.querySelector('span').textContent = situation.caption || 'Текущая ситуация';
     state.querySelector('h2').textContent = situation.title;
     state.querySelector('p').textContent = situation.hint || '';
-    const box = state.querySelector('.workflow-overview-actions') || state;
-    let acts = box.querySelector(':scope > [data-fin-overview-actions]');
-    if (!acts) {
-      acts = state.ownerDocument.createElement('div');
-      acts.className = 'fin-overview-actions';
-      acts.dataset.finOverviewActions = '';
-      box.append(acts);
-    }
-    box.querySelectorAll(':scope > [data-overview-secondary]').forEach(b => b.remove());
+    const box = state.querySelector('.workflow-overview-actions');
+    const acts = state.ownerDocument.createElement('div');
+    acts.className = 'fin-overview-actions';
+    acts.dataset.finOverviewActions = '';
     for (const button of native) if (button) button.hidden = !situation.native;
     acts.innerHTML = (situation.native ? '' : actionButton(situation.action, 'btn amber workflow-overview-action')) +
       actionButton(situation.secondary, 'btn workflow-overview-secondary');
     bind(acts, onAction);
+    box.replaceChildren(...native, acts);
   }
   for (const pane of panes ? panes.querySelectorAll('[data-entity-panel]:not([data-entity-panel="overview"])') : []) {
     const key = pane.dataset.entityPanel;

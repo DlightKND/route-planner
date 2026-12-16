@@ -1,3 +1,4 @@
+import {tripNeedsReview} from './fin/situation.js';
 import {journalIcon} from './journal-icons.js';
 import {planningPeriod} from './core/planning-dates.js';
 
@@ -121,7 +122,8 @@ export function relatedWorkPreview(itemsOrSummary,{open,accepted,tripScoped=fals
 export function relatedTripRows(trips,{people,status,visits,linkedTasks,open,openGPS,report,sla}){
  return trips.map(trip=>{
   const visit=visits.get(trip.id),period=planningPeriod(trip.date_from,trip.date_to),crew=(trip.engineer_ids||[]).map(people);
-  const vehicle=trip.vehicle_label||visit?.label||'Автомобиль не выбран',review=trip.status==='finished'&&!visit?.presence?.confirmed;
+  const vehicle=trip.vehicle_label||visit?.label||'Автомобиль не выбран',review=tripNeedsReview(trip,visit);
+  const label=visit?.accepted===true?'Факт принят':review?'Ждёт сверки':trip.status==='finished'&&visit?.presence?.confirmed?'Посещения подтверждены':status(trip.status);
   const tasks=linkedTasks(trip.id),hours=visit?.presence?.confirmed?visit.presence.base:null;
   const reference=trip.number||String(trip.id).slice(0,8);
   const slaText=sla?sla(trip.id):'';
@@ -130,7 +132,7 @@ export function relatedTripRows(trips,{people,status,visits,linkedTasks,open,ope
    cells:[`${open(trip,'Выезд №'+reference)}<small>${esc(vehicle)}</small>`,
     crew.length?`<span class="related-crew">${crew.map(person=>`<span>${esc(person)}</span>`).join('')}</span>`:esc('Команда не назначена'),
     `<span class="order-child-period">${esc(period)}</span>${slaText?`<small>SLA ${esc(slaText)}</small>`:''}`,
-    `<span class="related-status${review?' is-review':''}">${esc(trip.status==='finished'&&visit?.presence?.confirmed?'Посещения подтверждены':status(trip.status))}</span>`],
+    `<span class="related-status${review?' is-review':''}">${esc(label)}</span>`],
    actions:report(trip,visit),
    detail:`<dl class="related-trip-facts"><div><dt>Часы по посещениям</dt><dd>${hours==null?'—':quantity(hours)+' чел·ч'}${visit?.presence?.confirmed&&visit.presence.available!=null?` · доступно заданию ${quantity(visit.presence.available)} чел·ч`:''}</dd></div>
     <div><dt>Журнал GPS</dt><dd>${openGPS(trip)}</dd></div></dl><div class="related-work-head"><h4>Задания выезда</h4>${open(trip,'Открыть выезд')}</div>

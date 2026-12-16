@@ -182,6 +182,10 @@ Dec 4, 2026 · @Nikita
 
 ### Запись
 
+В PR №313 для записи решения, распределения и приёмки передаётся `p_review_version` из последнего `fin_gps_review_view` или `fin_trip_accept_preview`. Версия охватывает данные выезда, состав, круги и решения по стоянкам. При конфликте `40001` нужно заново получить данные и сверить решение. При повторе операции после потери ответа передаются тот же `p_operation_id` и исходные параметры.
+
+В `fin.trip_circles` поле `route_km` хранит выставленный пробег, `router_km` хранит подсказку, `drive_hours` относится к одному плечу. `route_needs_review` помечает приближения и расхождения. Автоматический пересчёт сохраняет ручной пробег. Деньги и расстояния делятся по исходным весам, а проценты округляются для отображения.
+
 | RPC | Что делает | Проверки |
 | --- | --- | --- |
 | `fin_catalog_save`, `fin_tariff_save`, `fin_cost_rates_save` | справочники | только `admin`; ставки — новая строка с датой, без правки прошлых |
@@ -190,17 +194,17 @@ Dec 4, 2026 · @Nikita
 | `fin_work_crew_set(work_id, profile_ids)` | команда работы | люди — участники задания |
 | `fin_work_raise_norm(work_id)` | «Увеличить норму до X» | команда меньше регламента; пишет в журнал |
 | `fin_material_save(work_id, material)` | плановый материал | цены копируются из `stock_catalog` |
-| `fin_circle_save(trip_id, task_id, work_ids, billed_km, router_km, drive_hours)` | круг в черновике | выезд не запущен; работы из этого задания и не `done`; сервер считает раскладку и приход |
+| `fin_circle_save(trip_id, task_id, revision, data)` | изменение черновика круга | `reset_router_km` восстанавливает предложение из базы. Сохранение повышает версии круга и плана |
 | `fin_trip_plan_save(trip_id, route_km, route_hours)` | план реального маршрута | выезд не запущен |
-| `fin_trip_launch(trip_id)` | фиксирует план выезда и все круги | у выезда есть машина (или явное подтверждение), у каждого круга есть работы |
+| `fin_trip_launch(trip_id, revision, confirm_vehicle)` / `trip_start(trip)` | общий снимок для выезда с заданиями | права каждого пути, автомобиль, даты, команда, маршрут и работы с километрами в каждом круге. Выезд без связанных заданий сохраняет обычный старт |
 | `fin_circle_add_running(trip_id, task_id, …)` | задание в идущий выезд | снимок нового круга на момент добавления, остальные не меняются |
 | `fin_circle_cancel(circle_id, reason)` | задание убрано из выезда | нет стоянок, отнесённых к заданию |
 | `fin_replan(entity, id, changes, reason)` | перепланирование круга или выезда | причина обязательна; пишет `plan_history`; выезд не принят |
-| `fin_stay_decide(stay_id, decision, task_hours, recovery)` | решение по стоянке | стоянка принадлежит выезду на проверке; задания — из кругов выезда; сумма часов = присутствие; GPS-часть неизменна |
-| `fin_trip_accept(trip_id, fact_nights, zero_tasks_confirmed)` | приёмка выезда | все рабочие стоянки решены; `fact_nights` ≥ 0 (по умолчанию `fact_days - 1`); задания с 0 ч переданы в подтверждение; создаёт `trip_settlements` и `task_presence` |
-| `fin_trip_income_correct(trip_id, km, per_diem, lodging, reason)` | ручная правка прихода | хранится разница с планом; журнал |
-| `fin_work_fact_save(work_id, trip_id, hours_by_person, revenue_override, materials, done)` | факт работы | `hours_by_person` по каждому исполнителю ≤ лимита `task_presence` (кроме депо); материалы — из сметы задания (`usage.work_id` по умолчанию = `task_materials.work_id`, но допускает переотнесение) |
-| `fin_task_close(task_id, reason)` / `fin_task_reopen` | закрытие | все выезды приняты; при остатке часов или незавершённых работах `reason` обязательна; пишет снимок итогов |
+| `fin_stay_decide(stay_id, decision, task_hours, recovery, crew, review_version)` / `fin_stay_tasks_set(stay_id, task_hours, review_version)` | решение и часы стоянки | версия сверки, принадлежность заданий и состав. Допуск суммы 0,0005 ч |
+| `fin_trip_accept(trip_id, fact_nights, zero_tasks_confirmed, review_version)` | приёмка выезда | решены стоянки, проверены километры и ночи, положительные часы имеют получателя, нулевые задания подтверждены явно |
+| `fin_trip_income_correct(trip_id, revision, fact_income, reason)` | правка прихода | хранится разница с планом. После закрытия связанного задания приход блокируется |
+| `fin_work_fact_save(task_id, trip_id, works, materials, revision, zero_reason)` | замена факта одного источника | лимит присутствия по человеку. Для депо нужны часы или причина нуля. Изменение прихода и часы вне команды требуют `works[].reason`. Материал можно разделить по работам одного источника |
+| `fin_task_close(task_id, reason, revision)` / `fin_task_reopen(task_id, reason)` | снимок задания и переоткрытие | приняты выезды или факт депо. При остатке часов, незавершённых работах и переоткрытии нужна причина |
 | `fin_review_resolve(flag_id)` | снять флаг перепроверки | вызывается само при приёмке и закрытии |
 
 Редактор сметы, круга и факта работы сохраняет по одной строке за вызов. Массовых «сохранить всё» нет: они и порождали конфликты ревизий в старой версии.

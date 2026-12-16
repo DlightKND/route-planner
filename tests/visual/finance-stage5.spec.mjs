@@ -56,6 +56,13 @@ test('Trip #58 golden circles lifecycle: draft KPIs, confirm vehicle, launch, ad
   await host.locator('[data-fin-action="confirm-vehicle"]').click();
   await expect(host.locator('[data-fin-action="launch-trip"]')).toBeEnabled();
   await host.locator('[data-fin-action="launch-trip"]').click();
+  const composition=page.locator('dialog.linked-modal[open]');
+  await expect(composition).toContainText('Состав выезда №58');
+  for(const number of [202,204,205,206])await expect(composition).toContainText('№'+number);
+  await expect(host).toContainText('Готов к запуску');
+  await composition.locator('input[type=checkbox]').check();
+  await composition.locator('button[type=submit]').click();
+  await expect(composition).toHaveCount(0);
 
   await expect(host).toContainText('Выезд в работе');
   await expect(host).toContainText('Запуск выезда');
@@ -104,7 +111,7 @@ test('Trip #58 golden circles lifecycle: draft KPIs, confirm vehicle, launch, ad
   await expect(taskCircles).toBeVisible();
   await expect(taskCircles).toContainText('Круг задания');
   await expect(taskCircles).toContainText(/7[\s\u00a0]200/);
-  await expect(taskCircles).toContainText('77%');
+  await expect(taskCircles).toContainText('26,79 % км · 77,17 % длит.');
 
   await assertClean(page, errors);
 });
@@ -137,8 +144,46 @@ test('engineer views Trip #58 circles and Task #202 travel circles read-only wit
   await tripRow.locator('[data-related-toggle]').click();
   const taskCircles = page.locator(`#orderTravel [data-related-trip-circle="${fixtureIDs.trip58}"]`);
   await expect(taskCircles).toBeVisible();
-  await expect(taskCircles).toContainText('77%');
+  await expect(taskCircles).toContainText('26,79 % км · 77,17 % длит.');
   await expect(taskCircles).not.toContainText('грн');
 
   await assertClean(page, errors);
+});
+
+test('v17: edit a billed circle from its task row and reopen the saved value', async ({page},info)=>{
+  const errors=await boot(page,info,'trip/'+fixtureIDs.trip58);
+  await page.locator('#tpTabPlan').click();
+  const table=page.locator('#tpLinkedOrders');
+  await expect(table.getByRole('table',{name:'Задания и круги'})).toBeVisible();
+  const toggle=table.locator('[data-related-toggle="задание №202"]');
+  await toggle.click();
+  const editor=table.locator('[data-fin-circle-detail="circle-58-202"]');
+  await expect(editor).toContainText('Работы в круге');
+  const km=editor.locator('input[name="route_km"]');
+  await expect(km).toBeEnabled();
+  await km.fill('96.25');
+  await editor.locator('[data-fin-action="circle-save"]').click();
+  await expect(toggle.locator('xpath=ancestor::tr[1]')).toContainText('96,25 км');
+  await toggle.click();
+  await toggle.click();
+  await expect(km).toHaveValue('96.25');
+  await expect(editor.locator('[data-fin-circle-terms]')).toContainText('Платёжные условия');
+  if(page.viewportSize().width<=760){
+    const dims=await editor.evaluate(el=>{
+      const parent=el.closest('.related-table-scroll'),box=el.getBoundingClientRect();
+      return {left:box.left,right:box.right,overflow:parent.scrollWidth-parent.clientWidth};
+    });
+    expect(dims.left).toBeGreaterThanOrEqual(0);
+    expect(dims.right).toBeLessThanOrEqual(page.viewportSize().width);
+    expect(dims.overflow).toBeLessThanOrEqual(1);
+  }
+  await editor.locator('input[name="route_km"]').evaluate(el=>el.scrollIntoView({block:'center'}));
+  await page.screenshot({path:info.outputPath('stage5-circle-inline.png')});
+  await editor.locator('[data-fin-action="circle-reset"]').click();
+  await expect(km).toHaveValue('90');
+  await editor.locator('[data-fin-action="circle-save"]').click();
+  await expect(editor.locator('[data-fin-action="circle-reset"]')).toHaveCount(0);
+  await expect(toggle.locator('xpath=ancestor::tr[1]')).toContainText('26,79 % по пробегу');
+  await expect(toggle.locator('xpath=ancestor::tr[1]')).toContainText('77,17 % по длительности');
+  await assertClean(page,errors);
 });

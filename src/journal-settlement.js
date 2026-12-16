@@ -1,3 +1,5 @@
+import {editLegs,sameGap} from './core/gps-edit.js';
+import {openGpsEditor} from './fin/gps-editor.js';
 import {intervalText} from './core/journal-display.js';
 import {routeAmounts,stopTitle,kmText,presenceRoadConflicts} from './core/gps-journal.js';
 import {presenceBounds} from './core/trip-presence-recovery.js';
@@ -148,11 +150,13 @@ export function mountJournalSettlement(root,ctx){
  const drafts=ctx.drafts instanceof Map?ctx.drafts:new Map();
  const pendingJobChoice=new Map();
  const pendingCrewChoice=new Map();
+ let editor=null,feedItems=[];
  let activeEventId=state.selectedStopId||null;
  let editingResolvedId=null;
  let mapView=null,timelineView=null,phoneMapOpen=false,desktopMapCollapsed=false,saving=false,destroyed=false;
  const fin=ctx.fin||null;
- let review=null,reviewError='',finSaving=null;
+ let review=null,reviewError='',finSaving=null,reviewLoad=0;
+ let reviewBlock='',reviewNotice='',restoreDraft=fin?.restoreDraft;
  const finChoices=new Map(),finErrors=new Map();
 
  root.classList.add('settlement-view');
@@ -181,6 +185,7 @@ export function mountJournalSettlement(root,ctx){
      <details class="fin-stop-tools settlement-track-tools" data-settlement-track-tools><summary>Действия с треком</summary><div class="settlement-issue-actions">
       <button type="button" class="btn ghost" data-settlement-dissect="stops">Стоянки и ручные посещения</button>
       <button type="button" class="btn ghost" data-settlement-dissect="route">Участки дороги на маршруте</button>
+      <button type="button" class="btn ghost" data-gps-rebuild hidden>Повторить достройку</button>
      </div></details>
     </div>
    </section>
@@ -219,7 +224,7 @@ export function mountJournalSettlement(root,ctx){
 
  function peopleList(){
   const raw=typeof ctx.people==='function'?ctx.people():Array.isArray(ctx.people)?ctx.people:[];
-  return raw.filter(p=>p&&p.id&&(p.role==='engineer'||(state.trip?.engineer_ids||[]).includes(p.id)));
+  return raw.filter(p=>p&&p.id&&(p.role==='engineer'||p.id===state.trip?.lead_engineer||(state.trip?.engineer_ids||[]).includes(p.id)));
  }
 
  function ensureMap(){
@@ -233,6 +238,7 @@ export function mountJournalSettlement(root,ctx){
    makeBase:ctx.makeTrackBase,
    mini:true,
    selectedStopId:activeEventId||null,
+   onDrive:fin?segment=>{if(segment)segmentClick(segment);}:null,
    onExpand:()=>mapView?.openFullscreen?.(),
    onStop:stayId=>{
     activeEventId=stayId;
@@ -246,6 +252,7 @@ export function mountJournalSettlement(root,ctx){
  }
 
  function paintMapTimeline(){
+  const left=mapTimeline.scrollLeft;
   timelineView?.destroy();
   mapTimeline.innerHTML=timelineHTML(state.trip,state.track,state.stays);
   mapTimeline.querySelectorAll('[data-journal-stop]').forEach(btn=>{
@@ -259,6 +266,7 @@ export function mountJournalSettlement(root,ctx){
   });
   timelineView=wireJournalTimeline(mapTimeline);
   floatJournalTimeline(mapTimeline,true);
+  mapTimeline.scrollLeft=left;
   mapTimeline.querySelectorAll('[data-journal-stop]').forEach(b=>b.classList.toggle('is-selected',b.dataset.journalStop===activeEventId));
   timelineView?.syncSelected?.();
  }
@@ -451,19 +459,79 @@ export function mountJournalSettlement(root,ctx){
   timelineView?.syncSelected?.();
  }
 
- async function loadReview(){
+ // A rebuild can replace stays, change durations or invalidate a task/crew
+ // while the journal is open. Never pair a newer token with the old timeline.
+ function draftKey(row){
+  return JSON.stringify([state.trip.id,row,review.tasks?.map(t=>[t.task_id,t.job_id]),
+   state.trip.lead_engineer,state.trip.engineer_ids,peopleList().map(p=>p.id)]);
+ }
+ function reviewDraft(){
+  const row=reviewRow(activeEventId);
+  if(!row||!finChoices.has(row.id))return null;
+  return {id:row.id,key:draftKey(row),choice:finChoices.get(row.id),crew:pendingCrewChoice.get(row.id)};
+ }
+ async function loadReview({saved=null,nextId=null}={}){
   if(!fin||destroyed)return;
+  const seq=++reviewLoad;
+  const focusId=restoreDraft?.id;
   try{
-   const {data,error}=await fin.db.rpc('fin_gps_review_view',{p_trip_id:state.trip.id});
+   const [{data,error}]=await Promise.all([
+    fin.db.rpc('fin_gps_review_view',{p_trip_id:state.trip.id}),
+    saved?fin.onDecided?.(nextId,saved):null
+   ]);
+   if(destroyed||seq!==reviewLoad)return;
    if(error)throw error;
-   review=data;reviewError='';
-  }catch(error){review=null;reviewError=parseFinError(error).message;}
-  if(!destroyed)render();
+   if(!data||data.trip?.id!==state.trip.id)throw Error('Не удалось получить сверку этого выезда.');
+   const revision=data.trip.workbench_revision;
+   if(saved){
+    state.trip.workbench_revision=saved.trip_revision;
+    activeEventId=nextId;
+    mapView?.refreshPresence?.();
+    paintMapTimeline();
+   }
+   review=data;reviewError='';reviewNotice='';
+   reviewBlock=!data.review_version||(revision!=null&&state.trip.workbench_revision!=null&&revision!==state.trip.workbench_revision)
+    ?'Данные выезда изменились. Обновите сверку.':'';
+   if(saved){
+    const stays=new Set((data.stays||[]).map(r=>r.id));
+    if(reviewBlock||stays.size!==state.stays.length||state.stays.some(s=>!stays.has(s.id))){
+     reviewBlock='Решение сохранено. Выезд изменился. Обновите сверку.';
+    }
+   }
+   if(!reviewBlock&&restoreDraft){
+    const row=reviewRow(restoreDraft.id);
+    if(row&&review.editable&&!review.settled&&draftKey(row)===restoreDraft.key){
+     finChoices.set(row.id,restoreDraft.choice);
+     if(restoreDraft.crew)pendingCrewChoice.set(row.id,restoreDraft.crew);
+     reviewNotice='Сверка обновлена. Проверьте черновик перед сохранением.';
+    }else{
+     reviewNotice=row?'Данные изменились. Проверьте решение заново.':'Стоянки больше нет в записи. Проверьте список.';
+     if(!row)activeEventId=null;
+    }
+    restoreDraft=null;
+   }
+  }catch(error){
+   if(destroyed||seq!==reviewLoad)return;
+   if(saved)reviewBlock='Решение сохранено. Не удалось загрузить новые данные. Обновите сверку.';
+   else{review=null;reviewError=parseFinError(error).message;}
+  }
+  if(saved)finSaving=null;
+  render();
+  if(saved&&!reviewBlock){
+   const active=root.querySelector('[data-settlement-event].is-current .settlement-event-row');
+   active?.scrollIntoView?.({block:'nearest',inline:'nearest'});
+  }else if(focusId&&activeEventId===focusId){
+   root.querySelector('[data-fin-stay]')?.scrollIntoView?.({block:'center'});
+  }
  }
 
  function reviewRow(id){return review?.stays?.find(r=>r.id===id)||null;}
  function choiceFor(row){
-  if(!finChoices.has(row.id))finChoices.set(row.id,initialChoice(row,review?.tasks||[]));
+  if(!finChoices.has(row.id)){
+   const saved=row.status==='detected'&&review?.editor?.history?.find(h=>h.change.stay_id===row.id)?.change;
+   const previous=saved?.prior_split?.rows?.length?saved.prior_split:row.split;
+   finChoices.set(row.id,initialChoice({...row,split:previous},review?.tasks||[]));
+  }
   return finChoices.get(row.id);
  }
  function openRows(){
@@ -478,6 +546,7 @@ export function mountJournalSettlement(root,ctx){
  }
  function decisionLabel(row){
   if(!row)return 'Требует решения';
+  if(row.missing_crew)return 'Укажите исполнителей стоянки';
   if(row.status==='rejected')return 'Не учитывается';
   if(row.status!=='approved')return 'Требует решения';
   const rows=row.split?.rows||[];
@@ -486,26 +555,122 @@ export function mountJournalSettlement(root,ctx){
   return rows.map(r=>{const t=tasks.find(x=>x.task_id===r.task_id);return (t?'№'+t.number:'Задание')+' · '+hoursText(r.hours);}).join(', ');
  }
  function selectStop(id,{scroll=true}={}){
+  if(id!==activeEventId)reviewNotice='';
   activeEventId=id;ctx.onSelectStop?.(id);render();
   if(!scroll||!id)return;
   const node=root.querySelector(`[data-settlement-event="${cssEsc(id)}"]`);
   node?.scrollIntoView?.({block:'center',behavior:'smooth'});
  }
+ function selectedCrew(row){
+  if(pendingCrewChoice.has(row.id))return pendingCrewChoice.get(row.id);
+  if(row.missing_crew)return [];
+  const stay=state.stays.find(s=>s.id===row.id)||row;
+  if(row.crew_ids?.length)return row.crew_ids;
+  const available=new Set(peopleList().map(p=>p.id));
+  return [...new Set([state.trip?.lead_engineer,...stayCrew(stay,state.trip)])].filter(id=>id&&available.has(id));
+ }
  async function finDecide(row,override=null){
+  if(destroyed||finSaving||reviewBlock||!review?.editable||!review.review_version||row!==reviewRow(row.id))return;
+  reviewNotice='';
   const choice={...choiceFor(row),...(override||{})};
-  const error=choiceError(row,choice,review?.tasks||[]);
+  const crew=choice.decision==='ignore'?null:selectedCrew(row);
+  const error=choiceError(row,choice,review?.tasks||[])||
+    (crew&&!crew.length&&(row.missing_crew||pendingCrewChoice.has(row.id))?'Укажите исполнителей стоянки.':'');
   if(error){finErrors.set(row.id,error);render();return;}
   finErrors.delete(row.id);finSaving=row.id;render();
   try{
-   const crew=pendingCrewChoice.has(row.id)?pendingCrewChoice.get(row.id):null;
-   const {error:rpcError}=await fin.db.rpc('fin_stay_decide',{p_operation_id:finOperationId('stay'),...decidePayload(row,choice,crew)});
-   if(rpcError)throw rpcError;
+   const {data:saved,error:rpcError,status}=await fin.db.rpc('fin_stay_decide',{
+    p_operation_id:finOperationId('stay'),p_review_version:review.review_version,...decidePayload(row,choice,crew)
+   });
+   if(destroyed)return;
+   if(rpcError)throw Object.assign(new Error(rpcError.message),rpcError,{status});
    finChoices.delete(row.id);pendingCrewChoice.delete(row.id);
-   const next=nextOpenAfter(row.id);
-   finSaving=null;
-   await fin.onDecided?.(next?.id||null);
-   if(!destroyed){activeEventId=next?.id||null;await loadReview();}
-  }catch(e){finErrors.set(row.id,parseFinError(e).message);finSaving=null;if(!destroyed)render();}
+   if(!saved||saved.stay_id!==row.id||!Number.isInteger(saved.trip_revision)){
+    reviewBlock='Сервер не подтвердил сохранение. Обновите сверку и проверьте стоянку.';
+    finSaving=null;render();return;
+   }
+   await loadReview({saved,nextId:nextOpenAfter(row.id)?.id||null});
+  }catch(e){
+   if(destroyed)return;
+   const parsed=parseFinError(e);
+   if(parsed.code==='revision_conflict'||e?.code==='PT409'||e?.code==='40001'){
+    reviewBlock='Сверка изменилась. Решение не сохранено. Обновите сверку.';
+   }else if(e?.status===0||e?.status>=500||/timeout|timed out|failed to fetch|networkerror/i.test(parsed.message)){
+    // A disconnected client cannot know whether the write reached the server.
+    reviewBlock='Сервер не подтвердил сохранение. Обновите сверку и проверьте стоянку.';
+   }else finErrors.set(row.id,parsed.message);
+   finSaving=null;render();
+  }
+ }
+
+ function segmentClick(seg){
+  if(!fin||!review||destroyed)return;
+  const all=editLegs(state.track,review);
+  const leg=all.find(l=>l.s===seg)||all.find(l=>l.pending)||all[0];
+  if(!leg){reviewNotice='Участок подтверждён GPS. Дороги для правки нет.';render();return;}
+  const item=feedItems.find(x=>x.legs?.includes(leg.index));
+  openEditor({road:item,chosen:leg});
+ }
+ async function refreshEdited(saved){
+  const fresh=await fin.refreshTrack(saved);
+  if(destroyed)return fresh;
+  ++reviewLoad;
+  Object.assign(state.trip,fresh.trip);
+  state.track=fresh.track;state.stays=fresh.stays;review=fresh.review;
+  const summary=saved?.summary;
+  if(summary?.stay_id){
+   const row=reviewRow(summary.stay_id);
+   const oldChoice=finChoices.get(summary.stay_id);
+   if(row){
+    const next=initialChoice({...row,split:summary.prior_split||row.split},review.tasks);
+    const previous=oldChoice||next;
+    const touched=new Set(summary.parts.map(p=>p.key));
+    const choices=row.recovery_parts.map((p,i)=>touched.has(p.key)?{recovery:'full',partial:p.minutes}:previous.intervals?.[i]||next.intervals?.[i]);
+    if(choices.length===1)Object.assign(next,choices[0]);else next.intervals=choices;
+    if(oldChoice)Object.assign(next,{decision:oldChoice.decision,task:oldChoice.task,split:oldChoice.split});
+    finChoices.set(row.id,next);finErrors.delete(row.id);
+   }
+  }
+  reviewBlock='';
+  reviewNotice=saved?(summary?.stay_id?'Время исправлено. Подтвердите часы стоянки.':'Дорога обновлена. Решения по стоянкам сохранены.'):'Сверка обновлена. Проверьте черновик.';
+  mapView?.refreshTrack?.(state.track);paintMapTimeline();render();
+  return {...fresh,legs:editLegs(state.track,review)};
+ }
+ function openEditor({sid,road,chosen,origin}){
+  if(!review||editor||finSaving||reviewBlock||destroyed)return;
+  const all=editLegs(state.track,review);
+  const linked=(stay,leg)=>stay?.presence_evidence?.recovery_parts?.some(p=>sameGap(p,leg?.s));
+  const stop=state.stays.find(s=>s.id===sid);
+  const legs=sid?all.filter(l=>linked(stop,l)):road?all.filter(l=>road.legs.includes(l.index)):all;
+  const leg=legs.find(l=>l.index===chosen?.index)||legs.find(l=>l.pending)||legs[0];
+  if(!leg&&!stop){
+   if(road)mapView?.focusRoad?.({id:road.id,start_at:road.from,end_at:road.to});
+   reviewNotice='В этом интервале нет достройки. Измеренный GPS-путь защищён.';render();return;
+  }
+  const stay=stop||state.stays.find(s=>linked(s,leg));
+  const name=stay?stopTitle(stay,state.jobs,state.stays.indexOf(stay)):'';
+  const title=road?.title||name||'Участок дороги';
+  const oldTop=scrollBox.scrollTop;
+  const focusSelector=sid?'[data-settlement-pick-stop="'+cssEsc(sid)+'"]':
+    road?'[data-settlement-road="'+cssEsc(road.id)+'"] button':'[data-settlement-track-tools] summary';
+  if(leg)mapView?.focusRoad?.({id:road?.id||leg.id,start_at:leg.s.fromTs,end_at:leg.s.toTs,segment:leg.s,preserveViewport:true});
+  editor=openGpsEditor({root,trip:state.trip,track:state.track,stay:stay?globalThis.structuredClone(stay):null,
+   legs,leg,review,fin,title,stopName:name,pane:sid?'stop':'road',readonly:!review.editable||!ctx.editable||review.settled,
+   leaflet:ctx.leaflet,makeBase:ctx.makeTrackBase,
+   switchLeg:next=>openEditor({sid,road,chosen:next}),
+   onConflict:()=>refreshEdited(),
+   onSaved:async saved=>{
+    if(destroyed)return;
+    try{await refreshEdited(saved);}
+    catch{reviewBlock='Правка записана. Обновите сверку для просмотра.';render();}
+   },
+   onClose:()=>{
+    editor=null;
+    if(destroyed)return;
+    mapView?.clearRoad?.();scrollBox.scrollTop=oldTop;
+    const target=origin?.isConnected&&origin.getClientRects().length?origin:root.querySelector(focusSelector);
+    target?.focus({preventScroll:true});
+   }});
  }
 
  function renderFin(){
@@ -521,16 +686,41 @@ export function mountJournalSettlement(root,ctx){
    banner.classList.add('is-neutral');
    banner.innerHTML=reviewError?`<span>${esc(reviewError)}</span>`:'<span>Загружаем сверку…</span>';
    metricsEl.innerHTML='';listEl.innerHTML='';
-   root.querySelector('[data-settlement-cta-desk]').innerHTML=reviewError?'<button type="button" class="btn" data-fin-retry>Повторить</button>':'';
-   root.querySelector('[data-settlement-cta-phone]').innerHTML='';
-   root.querySelector('[data-fin-retry]')?.addEventListener('click',()=>{reviewError='';render();void loadReview();});
+   root.querySelectorAll('[data-settlement-cta-desk],[data-settlement-cta-phone]').forEach(el=>{
+    el.innerHTML=reviewError?'<button type="button" class="btn" data-fin-retry>Повторить загрузку</button>':'';
+    el.querySelector('[data-fin-retry]')?.addEventListener('click',()=>{reviewError='';render();void loadReview();});
+   });
    return;
   }
   const counts=review.counts||{total:0,decided:0,open:0};
   const feed=buildReviewFeed({trip:state.trip,track:state.track,stays:state.stays,name:(stay,index)=>stopTitle(stay,state.jobs,index)});
+  feedItems=feed;
+  const roads=editLegs(state.track,review);
+  const flagged=review.editor?.ready===false?null:roads.find(l=>l.pending);
+  const issue=review.editor?.issues?.[0];
+  const history=review.editor?.history||[];
+  root.querySelector('.gx-record-history')?.remove();
+  if(history.length){
+   const people=peopleList();
+   const details=root.ownerDocument.createElement('details');
+   details.className='gx-record-history';
+   details.innerHTML='<summary>История правок GPS</summary>'+history.map(h=>{
+    const actor=people.find(p=>p.id===h.actor);
+    const change=h.change;
+    return `<p>${esc(new Date(h.recorded_at).toLocaleString('ru-RU',{timeZone:'Europe/Kyiv'}))} · ${esc(actor?.full_name||actor?.name||'Менеджер')} · ${kmText(change.before_km)} → ${kmText(change.km)}${change.stay_id?' · '+finDuration(change.previous_minutes)+' → '+finDuration(change.minutes):''}</p>`;
+   }).join('');
+   scrollBox.append(details);
+  }
   const unmeasured=unmeasuredRoads(feed);
+  const line=Number((state.track?.data||state.track)?.lineKm)||0;
+  const odometer=review.trip?.fact_km_source==='odometer';
+  const pending=roads.some(l=>l.s.gps_mode==='defer');
   banner.classList.remove('is-warning','is-neutral');
-  if(review.settled){banner.innerHTML=`<span>Выезд принят</span><span class="settlement-decision-scope">Разобрано ${counts.decided} из ${counts.total}</span>`;}
+  if(reviewBlock||reviewNotice||issue){
+   banner.classList.add('is-neutral');
+   banner.innerHTML=`<span role="${reviewBlock?'alert':'status'}">${esc(reviewBlock||issue?.text||reviewNotice)}</span>`;
+  }
+  else if(review.settled){banner.innerHTML=`<span>Выезд принят</span><span class="settlement-decision-scope">Разобрано ${counts.decided} из ${counts.total}</span>`;}
   else if(counts.open>0){/* Макет v17: строка ситуации нейтральная, без жёлтой заливки. */banner.classList.add('is-neutral');banner.innerHTML=`<span>Сверьте стоянки выезда · Разобрано ${counts.decided} из ${counts.total}</span>`;}
   else if(review.can_accept){banner.innerHTML=`<span>Все стоянки разобраны · можно принять выезд</span>`;}
   else{banner.classList.add('is-neutral');banner.innerHTML=`<span>Выезд ещё не завершён · Разобрано ${counts.decided} из ${counts.total}</span>`;}
@@ -538,10 +728,13 @@ export function mountJournalSettlement(root,ctx){
   metricsEl.innerHTML=`
    <div class="settlement-metric"><dt>По GPS</dt><dd>${esc(fmtNum(amounts.gps))}<small>км</small></dd></div>
    <div class="settlement-metric"><dt>Достроено</dt><dd>${esc(fmtNum(amounts.restored))}<small>км</small></dd></div>
-   <div class="settlement-metric"><dt>Всего известно</dt><dd>${esc(fmtNum(amounts.total))}<small>км</small></dd></div>
+   <div class="settlement-metric"><dt>Всего известно</dt><dd>${esc(fmtNum(amounts.total))}<small>км${pending?' + ?':''}</small></dd>${line?'<span class="settlement-metric-note">По прямой '+kmText(line)+' · полный трек '+kmText(amounts.total+line)+'</span>':''}${odometer?'<span class="settlement-metric-note">Одометр · '+kmText(+review.trip.fact_km)+'</span>':''}</div>
    <div class="settlement-metric"><dt>Стоянки</dt><dd>${counts.total}</dd>${unmeasured?`<span class="settlement-metric-note">${unmeasured} ${plural(unmeasured,'участок','участка','участков')} без измеренного пробега</span>`:''}</div>`;
   let cta='';
-  if(counts.open>0)cta='<button type="button" class="btn amber" data-settlement-primary="next-issue">Следующая стоянка</button>';
+  if(reviewBlock)cta='<button type="button" class="btn amber" data-settlement-primary="refresh-review">Обновить сверку</button>';
+  else if(!review.settled&&flagged&&issue?.kind!=='gps_change'&&review.editable)cta='<button type="button" class="btn amber" data-settlement-primary="check-road">Проверить дорогу</button>';
+  else if(!review.settled&&issue&&review.editable)cta='<button type="button" class="btn amber" data-settlement-primary="review-edits">Проверить правки</button>';
+  else if(counts.open>0)cta='<button type="button" class="btn amber" data-settlement-primary="next-issue">Следующая стоянка</button>';
   else if(review.can_accept&&ctx.editable)cta='<button type="button" class="btn amber" data-settlement-primary="fin-accept">Принять выезд</button>';
   else cta='<button type="button" class="btn" data-settlement-primary="open-trip">Открыть выезд →</button>';
   root.querySelector('[data-settlement-cta-desk]').innerHTML=cta;
@@ -551,10 +744,17 @@ export function mountJournalSettlement(root,ctx){
   const editable=!!review.editable&&ctx.editable;
   if(!feed.length){listEl.innerHTML='<li class="settlement-empty hint">Остановок и участков трека в этой записи пока нет.</li>';}
   else listEl.innerHTML=feed.map(item=>{
-   if(item.kind==='road')return `<li class="settlement-event is-road" data-settlement-road="${esc(item.id)}">
-     <div class="settlement-event-row"><span class="settlement-time">${esc(clock(item.from))}</span><span class="settlement-node is-road" aria-hidden="true">⇢</span>
-     <span class="settlement-event-name"><strong>${esc(item.title)}</strong><small>${esc(intervalText(item.from,item.to))}</small></span>
-     <span class="settlement-event-val">${item.measured?esc(kmValue(item.km)):'—'}</span></div></li>`;
+   if(item.kind==='road'){
+    const pieces=roads.filter(l=>item.legs.includes(l.index));
+    const trouble=pieces.some(l=>l.pending)||item.conflict;
+    const source=pieces.some(l=>l.s.gps_mode==='manual')?'Вручную · без линии':pieces.some(l=>l.s.gps_mode==='reverse')?'Обратный путь':
+     pieces.some(l=>l.s.gps_mode==='route')?'Путь исправлен':pieces.length>1?'Участков · '+pieces.length:pieces.length?'Достройка':'';
+    const extra=item.lineKm?'По прямой · '+kmText(item.lineKm):source;
+    return `<li class="settlement-event is-road" data-settlement-road="${esc(item.id)}">
+     <button type="button" class="settlement-event-row" data-pick-road="${esc(item.id)}"><span class="settlement-time">${esc(clock(item.from))}</span><span class="settlement-node is-road" aria-hidden="true">${trouble?'!':'⇢'}</span>
+     <span class="settlement-event-name"><strong>${esc(item.title)}</strong><small>${esc(intervalText(item.from,item.to))}${extra?' · '+esc(extra):''}</small></span>
+     <span class="settlement-event-val">${item.measured?esc(kmValue(item.km)):'—'}${trouble?'<span class="gx-flag">Проверить</span>':''}</span></button></li>`;
+   }
    const stay=item.stay,row=reviewRow(stay.id),open=!row||(row.open??!['approved','rejected'].includes(row.status));
    const selected=activeEventId===stay.id;
    const nodeCls=open?'is-issue':row.status==='approved'?'is-stop':'is-rejected';
@@ -562,7 +762,7 @@ export function mountJournalSettlement(root,ctx){
    const parts=row?stayParts(row):{gps:0,recovery:0,parts:[]};
    const minutes=row?(row.status==='approved'||row.status==='rejected'?Number(row.minutes)||0:parts.gps+parts.recovery):0;
    const sub=[decisionLabel(row),intervalText(stay.stay_from,stay.stay_to)].filter(Boolean).join(' · ');
-   const body=selected&&row?(editable&&!review.settled?`<div class="settlement-issue-body fin-stay-decide" data-fin-stay="${esc(stay.id)}">${decisionHTML(row,choiceFor(row),{tasks:review.tasks||[],error:finErrors.get(stay.id)||'',saving:finSaving===stay.id})}
+   const body=selected&&row?(editable&&!review.settled?`<div class="settlement-issue-body fin-stay-decide" data-fin-stay="${esc(stay.id)}">${decisionHTML(row,choiceFor(row),{tasks:review.tasks||[],error:reviewBlock||finErrors.get(stay.id)||'',saving:finSaving===stay.id,blocked:!!reviewBlock||!!finSaving})}
      ${engineerPicker(stay)}</div>`:`<div class="settlement-issue-body"><div class="settlement-issue-actions">${stayTools(stay.id)}</div></div>`):'';
    return `<li class="settlement-event${open&&selected?' has-issue':''}${selected?' is-current':''}" data-settlement-event="${esc(stay.id)}" data-stop-status="${esc(row?.status||'detected')}">
      <button type="button" class="settlement-event-row" data-settlement-pick-stop="${esc(stay.id)}" aria-pressed="${selected}" aria-expanded="${selected}">
@@ -592,40 +792,95 @@ export function mountJournalSettlement(root,ctx){
    <button type="button" class="btn ghost" data-settlement-route-stop="${esc(stayId)}">Показать на маршруте</button></div></details>`;
  }
  function bindTools(){
-  root.querySelectorAll('[data-settlement-route-stop]').forEach(btn=>{btn.onclick=()=>ctx.onOpenDissection?.({pane:'route',stopId:btn.dataset.settlementRouteStop,reason:'Стоянка на маршруте'});});
-  root.querySelectorAll('[data-settlement-dissect]').forEach(btn=>{btn.onclick=()=>{btn.closest('details').open=false;ctx.onOpenDissection?.({pane:btn.dataset.settlementDissect,reason:btn.dataset.settlementDissect==='route'?'Участки дороги':'Стоянки и ручные посещения'});};});
+  root.querySelectorAll('[data-settlement-route-stop]').forEach(btn=>{btn.onclick=()=>{
+   const id=btn.dataset.settlementRouteStop;
+   if(!fin)return ctx.onOpenDissection?.({pane:'route',stopId:id,reason:'Стоянка на маршруте'});
+   btn.closest('details').open=false;
+   if(desktopMapCollapsed)root.querySelector('[data-settlement-map-collapse]').click();
+   if(root.ownerDocument.defaultView.innerWidth<=900&&!phoneMapOpen)root.querySelector('[data-settlement-map-toggle]').click();
+   ensureMap();mapView?.select(id);
+  };});
+  root.querySelectorAll('[data-settlement-dissect]').forEach(btn=>{btn.onclick=()=>{btn.closest('details').open=false;if(fin&&btn.dataset.settlementDissect==='route')return openEditor({});ctx.onOpenDissection?.({pane:btn.dataset.settlementDissect,reason:btn.dataset.settlementDissect==='route'?'Участки дороги':'Стоянки и ручные посещения'});};});
  }
  function engineerPicker(stay){
   const engineers=peopleList();
   if(!engineers.length)return '';
   const row=reviewRow(stay.id);
-  const crew=pendingCrewChoice.has(stay.id)?pendingCrewChoice.get(stay.id):(row?.crew_ids?.length?row.crew_ids:stayCrew(stay,state.trip));
+  const crew=selectedCrew(row);
   return `<fieldset class="settlement-crew-picker"><legend>Состав стоянки (${crew.length})</legend><div class="settlement-crew-list">${engineers.map(p=>`<label><input type="checkbox" data-settlement-crew="${esc(stay.id)}" value="${esc(p.id)}" ${crew.includes(p.id)?'checked':''}> ${esc(p.full_name||p.name||p.email||'Инженер')}</label>`).join('')}</div></fieldset>`;
  }
 
  function bindFin(){
   bindShared();
+  const rebuild=root.querySelector('[data-gps-rebuild]');
+  rebuild.hidden=!ctx.onRebuild||review.settled||!review.editable;
+  rebuild.onclick=()=>ctx.onRebuild?.();
+  root.querySelectorAll('[data-pick-road]').forEach(btn=>btn.onclick=()=>openEditor({
+    road:feedItems.find(v=>v.id===btn.dataset.pickRoad),origin:btn
+  }));
   root.querySelectorAll('[data-settlement-pick-stop]').forEach(btn=>{
    btn.onclick=()=>{const sid=btn.dataset.settlementPickStop;selectStop(activeEventId===sid?null:sid,{scroll:false});};
   });
   const box=root.querySelector('[data-fin-stay]');
   if(box){
    const row=reviewRow(box.dataset.finStay),choice=row&&choiceFor(row);
-   box.querySelectorAll('[data-fin-recovery]').forEach(b=>b.onclick=()=>{choice.recovery=b.dataset.finRecovery;if(choice.recovery==='partial'&&choice.partial==null)choice.partial=Math.round(stayParts(row).recovery);finErrors.delete(row.id);render();});
-   const partial=box.querySelector('[data-fin-partial]');if(partial)partial.onchange=()=>{choice.partial=Number(partial.value);finErrors.delete(row.id);render();};
-   const task=box.querySelector('[data-fin-task]');if(task)task.onchange=()=>{if(task.value==='__split'){choice.decision='split';}else{choice.decision=null;choice.task=task.value;}finErrors.delete(row.id);render();};
-   box.querySelectorAll('[data-fin-split]').forEach(input=>input.onchange=()=>{choice.split={...choice.split,[input.dataset.finSplit]:Number(input.value)||0};finErrors.delete(row.id);render();});
+   // Replacing the form on change removes the target of the next click
+   // between pointerdown and pointerup, including Save and the actions menu.
+   const updateMinutes=()=>{
+    if(finErrors.delete(row.id)&&!reviewBlock)box.querySelector('.fin-stay-hint.is-error')?.remove();
+    const minutes=acceptedMinutes(row,choice);
+    const hint=box.querySelector('[data-fin-accepted]');
+    hint.hidden=minutes==null;
+    hint.textContent=minutes==null?'':'В учёт: '+finDuration(minutes);
+    const total=box.querySelector('[data-fin-minute-total]');
+    if(total)total.textContent='Время стоянки: '+(minutes==null?'—':minutes+' мин');
+   };
+   box.querySelectorAll('[data-fin-interval]').forEach(group=>{
+    const index=Number(group.dataset.finInterval),selected=choice.intervals?.[index]||choice;
+    group.querySelectorAll('[data-fin-recovery]').forEach(b=>b.onclick=()=>{
+     selected.recovery=b.dataset.finRecovery;
+     if(selected.recovery==='partial'&&selected.partial==null)selected.partial=stayParts(row).parts[index].minutes;
+     finErrors.delete(row.id);render();
+    });
+    const partial=group.querySelector('[data-fin-partial]');
+    if(partial)partial.oninput=partial.onchange=()=>{selected.partial=partial.value===''?null:Number(partial.value);updateMinutes();};
+   });
+   const task=box.querySelector('[data-fin-task]');
+   if(task){
+    // Use the choice tied to the current review, even if the browser restores
+    // a previous form value when it rebuilds a select with the same options.
+    task.value=choice.decision==='split'?'__split':choice.task||'';
+    task.onchange=()=>{
+     if(task.value==='__split')choice.decision='split';
+     else{choice.decision=null;choice.task=task.value;}
+     finErrors.delete(row.id);render();
+    };
+   }
+   box.querySelectorAll('[data-fin-split]').forEach(input=>input.oninput=input.onchange=()=>{choice.split={...choice.split,[input.dataset.finSplit]:Number(input.value)/60};updateMinutes();});
    box.querySelector('[data-fin-save]')?.addEventListener('click',()=>finDecide(row));
    box.querySelector('[data-fin-ignore]')?.addEventListener('click',()=>finDecide(row,{decision:'ignore'}));
    box.querySelectorAll('[data-settlement-crew]').forEach(input=>input.onchange=()=>{const boxes=[...box.querySelectorAll('[data-settlement-crew]')];pendingCrewChoice.set(row.id,boxes.filter(b=>b.checked).map(b=>b.value));render();});
   }
   root.querySelectorAll('[data-settlement-dissect-stop]').forEach(btn=>{
-   btn.onclick=()=>ctx.onOpenDissection?.({pane:'stops',stopId:btn.dataset.settlementDissectStop,reason:'Точная настройка стоянки'});
+   btn.onclick=()=>openEditor({sid:btn.dataset.settlementDissectStop,origin:btn});
   });
   bindTools();
   root.querySelectorAll('[data-settlement-primary]').forEach(btn=>{
    btn.onclick=async()=>{
     const action=btn.dataset.settlementPrimary;
+    if(destroyed||finSaving)return;
+    if(action==='check-road'){segmentClick(null);return;}
+    if(action==='review-edits'){
+     const leg=editLegs(state.track,review).find(l=>l.s.gps_mode);
+     if(leg)return segmentClick(leg.s);
+     const stay=state.stays.find(x=>x.presence_evidence?.recovery_parts?.some(p=>p.gps_original));
+     if(stay)return openEditor({sid:stay.id});
+     await ctx.onRebuild?.();return;
+    }
+    if(action==='refresh-review'){
+     if(fin.onReload)await fin.onReload(activeEventId,reviewDraft());
+     return;
+    }
     if(action==='next-issue'){const first=activeEventId?nextOpenAfter(activeEventId)||openRows()[0]:openRows()[0];if(first)selectStop(first.id);return;}
     if(action==='fin-accept'){await fin.onAccept?.();return;}
     if(action==='open-trip')ctx.onOpenTrip?.(state.trip.id);
@@ -798,6 +1053,12 @@ export function mountJournalSettlement(root,ctx){
 
  return {
   sync(next={}){
+   if(fin){
+    // Sync also runs after a separate edit in the detailed stops pane.
+    restoreDraft=reviewDraft();
+    finChoices.clear();pendingCrewChoice.clear();finErrors.clear();
+    review=null;reviewError='';
+   }
    if(next.trip)state.trip=next.trip;
    if(next.track!==undefined)state.track=next.track;
    if(next.stays)state.stays=next.stays;
@@ -822,10 +1083,10 @@ export function mountJournalSettlement(root,ctx){
    ensureMap();
    mapView?.openFullscreen?.();
   },
-  isDirty(){return drafts.size>0;},
+  isDirty(){return drafts.size>0||!!editor?.isDirty();},
   discard(){drafts.clear();pendingJobChoice.clear();pendingCrewChoice.clear();editingResolvedId=null;render();},
   destroy(){
-   destroyed=true;
+   destroyed=true;editor?.destroy();
    timelineView?.destroy();
    mapView?.destroy();
    mapView=null;

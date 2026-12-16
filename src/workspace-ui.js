@@ -61,32 +61,19 @@ function framePane(view,headerNodes){
  head.append(inner);while(pane.firstChild)main.append(pane.firstChild);pane.append(head,main);view.classList.add('workspace-page');
 }
 
-function addOverviewState(panel, prefix, action){
- const state=element(panel.ownerDocument,'section','workflow-overview-state');
- state.setAttribute('aria-label','Текущее состояние');
- state.innerHTML='<div><span>Текущая ситуация</span><h2></h2><p></p></div><div class="workflow-overview-actions"></div>';
+function frameOverview(panel, prefix, action, context){
+ const doc=panel.ownerDocument;
+ const summary=element(doc,'div','lf-summary');
+ summary.hidden=true;
+ const info=context||element(doc,'section','lf-info');
+ info.dataset.type=prefix;
+ const state=element(doc,'section','workflow-overview-state');
  state.id=prefix+'OverviewState';
- if(action)state.lastElementChild.append(action);
- panel.prepend(state);
- return state;
-}
-
-// The mockup pairs the next step with one secondary action (report works or check GPS).
-export function overviewActions(root){return root?.querySelector('.workflow-overview-actions')||root;}
-export function setOverviewSecondary(root, action, {after=false}={}){
- if(!root)return null;
- const box=overviewActions(root);let button=box.querySelector('[data-overview-secondary]');
- if(!action){button?.remove();return null;}
- if(!button){button=root.ownerDocument.createElement('button');button.type='button';button.className='btn workflow-overview-secondary';button.dataset.overviewSecondary='';}
- button.textContent=action.label;button.onclick=action.onClick;button.disabled=!!action.disabled;
- if(after)box.append(button);else box.prepend(button);
- return button;
-}
-
-export function setOverviewState(root, title, detail){
- if(!root)return;
- root.querySelector('h2').textContent=title;
- root.querySelector('p').textContent=detail;
+ state.setAttribute('aria-label','Текущая ситуация');
+ state.innerHTML='<div><span>Текущая ситуация</span><h2></h2><p></p></div><div class="workflow-overview-actions"></div>';
+ if(action){action.classList.add('workflow-overview-action');state.lastElementChild.append(action);}
+ summary.append(info,state,element(doc,'div','lf-grid'));
+ panel.prepend(summary);
 }
 
 function frameRecordActions(view){
@@ -109,12 +96,11 @@ export function installWorkspaceStructure(root=document){
   // The request has no estimate of its own (mockup v65): works live in tasks, prices in tariffs.
   const cost=element(root,'section','workflow-request-cost');cost.id='jobTaskCosts';
   estimate.append(cost);
-  const context=element(root,'section','card request-context');context.id='requestContext';context.hidden=true;
+  const context=element(root,'section','lf-info');context.id='requestContext';context.hidden=true;
   const overview=root.getElementById('jobOverviewPane');
-  overview.append(context);
   if(root.getElementById('jobPendingDecisions'))overview.append(root.getElementById('jobPendingDecisions'));
   overview.append(root.getElementById('jobActivitySection'));
-  addOverviewState(overview,'job',root.getElementById('jobRecordResult')).hidden=true;
+  frameOverview(overview,'job',root.getElementById('jobRecordResult'),context);
   frameRecordActions(job);
   framePane(job,[job.querySelector('.crumbs'),job.querySelector('.trip-head'),job.querySelector('.request-toolbar')]);
   const form=job.querySelector('.job-ref');if(form)form.id='requestContextFields';
@@ -130,21 +116,8 @@ export function installWorkspaceStructure(root=document){
   }
   const crewTitle=trip.querySelector('.wb-plan-card h3');if(crewTitle)crewTitle.textContent='Состав поездки';
   const responsibility=root.getElementById('tripResponsibilityMeta');if(responsibility){responsibility.className='workspace-responsibility-caption';trip.querySelector('.wb-plan-card').append(responsibility);}
-  const state=addOverviewState(overview,'trip',root.getElementById('tripRecordResult'));
-  const description=element(root,'section','workflow-trip-description');description.innerHTML='<h2>Описание выезда</h2><p id="tripOverviewDescription"></p>';
-  const grid=element(root,'div','workflow-trip-overview');
-  const details=element(root,'div','workflow-trip-details');details.append(description,root.getElementById('tripActivitySection'));
-  // Route and the side column (state, payment terms, description, comments) scroll independently on wide screens.
-  // Макет v17: «Текущая ситуация» — во всю ширину над маршрутом; комментарии остаются в правой колонке.
-  const side=element(root,'div','workflow-overview-side');side.append(details);
-  overview.prepend(grid);overview.prepend(state);state.classList.add('workflow-trip-state');grid.append(route,side);
-  // The two columns fill the scroll pane below the header, so each keeps its own scroll.
-  const view=root.defaultView,fitOverview=()=>{
-   const pane=grid.closest('.scrollp');if(!pane||!grid.offsetParent)return;
-   grid.style.setProperty('--overview-top',Math.round(grid.getBoundingClientRect().top-pane.getBoundingClientRect().top+pane.scrollTop)+'px');
-  };
-  if(view?.ResizeObserver){const watch=new view.ResizeObserver(fitOverview);watch.observe(overview);const head=trip.querySelector('.workspace-masthead');if(head)watch.observe(head);}
-  view?.addEventListener('resize',fitOverview);
+  frameOverview(overview,'trip',root.getElementById('tripRecordResult'));
+  overview.querySelector('.lf-summary').after(route,root.getElementById('tripActivitySection'));
   const toolbar=trip.querySelector('.trip-toolbar');
   const economy=root.getElementById('tpEconomyPane');
   // Cost allocation opens as a dialog from «Распределить расходы» (mockup v65).
@@ -283,10 +256,8 @@ export function presentRequestWorkspace({saved,editable,client,customer,equipmen
  const context=root.getElementById('requestContext'),form=root.getElementById('requestContextFields');if(!context||!form)return;
  const view=context.closest('.view');view.classList.toggle('request-saved',saved);context.hidden=!saved;form.hidden=saved&&!form.closest('dialog[open]');
  const title=root.getElementById('jobTitle');let stage=view.querySelector('.request-workspace-stage');if(!stage&&title){stage=element(root,'span','design-status workflow-stage request-workspace-stage');title.after(stage);}if(stage){stage.textContent=status?status[0].toUpperCase()+status.slice(1):'';stage.hidden=!saved;}
- const actions=root.getElementById('jobActs');
  if(!context.querySelector('.request-context-data')){
-  context.innerHTML='<h2>Суть обращения</h2><p class="request-description"></p><dl class="request-context-data"></dl><div class="request-contact-actions"></div>';
-  context.querySelector('.request-contact-actions').append(actions);
+  context.innerHTML='<h2>Суть обращения</h2><p class="request-description"></p><dl class="request-context-data"></dl>';
   const edit=element(root,'button','btn workflow-edit');edit.id='requestEditContext';edit.type='button';edit.innerHTML=journalIcon('edit')+'<span>Изменить</span>';edit.setAttribute('aria-label','Изменить данные');
   view.querySelector('.entity-header-actions')?.prepend(edit);
   if(!edit.isConnected)context.prepend(edit);
@@ -328,7 +299,7 @@ export function frameOrderWorkspace({record,people},root=document){
    const link=(className,text)=>{const a=element(doc,'a',className);a.href=href;a.textContent=text;a.onclick=event=>{event.preventDefault();origin.click();};return a;};
    origin.hidden=true;
    breadcrumb.after(link('workflow-crumb-link',label));
-   const line=element(doc,'p','workflow-request-origin');line.append(link('workflow-request-link',label+(record.jobs?.clients?.name?' · '+record.jobs.clients.name:'')),origin);root.getElementById('orderBrief').append(line);
+   // The header link reuses the guarded action on the hidden original control.
   }
  }
  crumbs.append(controls);
@@ -336,24 +307,7 @@ export function frameOrderWorkspace({record,people},root=document){
  while(editor.firstChild)main.append(editor.firstChild);editor.append(head,main);editor.closest('.view')?.classList.add('workspace-page','workflow-card');
  if(record.id){
   const overview=root.getElementById('orderPane-overview');
-  const primary=controls.querySelector('#orderRecordResult,[data-order-next]');
-  if(primary){
-   primary.classList.add('workflow-overview-action');
-  }
-  const state=addOverviewState(overview,'order',primary);
-  const stage=editor.querySelector('.workflow-stage').textContent;
-  setOverviewState(state,stage,({
-   draft:'Проверьте состав работ и назначьте исполнителей.',
-   assigned:'Можно начать выполнение работ.',
-   in_progress:'Зафиксируйте объём, трудозатраты и использованные материалы.',
-   paused:'Работы можно возобновить после согласования.',
-   review:'Проверьте выполненные работы и остаток.',
-   completed:record.closed_with_remainder_at?'Выберите оставшиеся работы при создании следующего задания из заявки.':'Выполненные работы доступны в план/факте.',
-   cancelled:'Данные задания и история доступны для просмотра.'
-  })[record.status]||'Откройте работы, чтобы проверить состав задания.');
-  const brief=root.getElementById('orderBrief');brief.querySelector('.order-team-meta')?.remove();
-  brief.querySelector('.order-brief-head .hint')?.remove();
-  root.getElementById('orderBrief').querySelector('.order-brief-context')?.remove();
+  frameOverview(overview,'order',controls.querySelector('[data-order-next]'));
   const organization=root.getElementById('orderOrganization');organization.hidden=true;root.getElementById('orderAuxiliary').append(organization);
   editor.setAttribute('data-saved-task','');
   const composition=root.getElementById('orderComposition');if(composition){composition.hidden=true;root.getElementById('orderAuxiliary').append(composition);}

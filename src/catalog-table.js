@@ -9,11 +9,20 @@ export function renderCatalogTable(host,options){
 }
 class CatalogTable{
  constructor(host){this.host=host;this.filters={};this.sort=null;this.id='catalog-grid-'+(++serial);}
- update(options){if(this.options?.scope!==options.scope){this.filters={};this.sort=null;}this.options=options;this.paint();}
+ update(options){if(this.options?.scope!==options.scope){this.filters={};this.sort=null;this.columnsOpen=false;}this.options=options;this.paint();}
  close(){this.popupAbort?.abort();if(!this.popup)return;const trigger=this.trigger;this.popup.remove();this.popup=null;this.trigger=null;trigger?.setAttribute('aria-expanded','false');if(trigger?.isConnected)trigger.focus({preventScroll:true});}
  paint(){
   this.close();const {rows,columns,label,rowClass='',empty='Ничего не найдено.'}=this.options,visible=filterCatalogRows(rows,columns,this.filters,this.sort),count=Object.values(this.filters).filter(catalogFilterActive).length;
-  this.host.innerHTML=`<div class="catalog-table-status"><span role="status" aria-live="polite">Показано ${visible.length} из ${rows.length}</span><button type="button" class="btn ghost" data-catalog-reset ${!count&&!this.sort?'hidden':''}>Сбросить фильтры${count?' · '+count:''}</button></div><div class="catalog-table-scroll" tabindex="0" role="region" aria-label="${escape(label)}"><table class="catalog-table"><caption class="sr-only">${escape(label)}</caption><thead><tr>${columns.map(c=>{const active=catalogFilterActive(this.filters[c.key]),sorted=this.sort?.key===c.key;return `<th scope="col" ${sorted?`aria-sort="${this.sort.direction==='asc'?'ascending':'descending'}"`:''} class="${c.type==='number'?'catalog-numeric':''}"><button type="button" data-column="${escape(c.key)}" aria-haspopup="dialog" aria-expanded="false" aria-label="Фильтр столбца: ${escape(c.label)}${active?' · применён':''}"><span>${escape(c.label)}</span><span class="catalog-column-icon ${active?'is-filtered':''}">${sorted?`<span aria-hidden="true">${this.sort.direction==='asc'?'↑':'↓'}</span>`:''}${icon(active?'filter':'down')}</span></button></th>`;}).join('')}<th scope="col"><span class="sr-only">Действия</span></th></tr></thead><tbody>${visible.map(row=>`<tr class="catalog-record ${rowClass}" data-catalog-id="${escape(row.id)}">${columns.map(c=>`<td class="${c.type==='number'?'catalog-numeric':''}" data-label="${escape(c.label)}">${c.render?c.render(row):escape(c.value(row)??'—')}</td>`).join('')}<td class="catalog-record-actions">${this.actions(row)}</td></tr>`).join('')||`<tr><td colspan="${columns.length+1}" class="catalog-empty">${escape(empty)} ${count||this.sort?'<button type="button" class="btn ghost" data-catalog-reset>Сбросить фильтры</button>':''}</td></tr>`}</tbody></table></div>`;
+  // Keep a single set of sort/filter controls when rows stack on narrow screens.
+  const stack=!!this.options.stackRows;
+  const filterButton=stack?`<button type="button" class="btn ghost" data-catalog-columns aria-controls="${this.id}-columns" aria-expanded="${!!this.columnsOpen}">Фильтры и сортировка</button>`:'';
+  this.host.innerHTML=`<div class="catalog-table-status${stack?' catalog-stack-status':''}"><span role="status" aria-live="polite">Показано ${visible.length} из ${rows.length}</span>${filterButton}<button type="button" class="btn ghost" data-catalog-reset ${!count&&!this.sort?'hidden':''}>Сбросить фильтры${count?' · '+count:''}</button></div><div class="catalog-table-scroll" tabindex="0" role="region" aria-label="${escape(label)}"><table class="catalog-table${stack?' catalog-stack':''}"><caption class="sr-only">${escape(label)}</caption><thead id="${this.id}-columns" class="${this.columnsOpen?'is-open':''}"><tr>${columns.map(c=>{const active=catalogFilterActive(this.filters[c.key]),sorted=this.sort?.key===c.key;return `<th scope="col" ${sorted?`aria-sort="${this.sort.direction==='asc'?'ascending':'descending'}"`:''} class="${c.type==='number'?'catalog-numeric':''}"><button type="button" data-column="${escape(c.key)}" aria-haspopup="dialog" aria-expanded="false" aria-label="Фильтр столбца: ${escape(c.label)}${active?' · применён':''}"><span>${escape(c.label)}</span><span class="catalog-column-icon ${active?'is-filtered':''}">${sorted?`<span aria-hidden="true">${this.sort.direction==='asc'?'↑':'↓'}</span>`:''}${icon(active?'filter':'down')}</span></button></th>`;}).join('')}<th scope="col"><span class="sr-only">Действия</span></th></tr></thead><tbody>${visible.map(row=>`<tr class="catalog-record ${rowClass}" data-catalog-id="${escape(row.id)}">${columns.map(c=>`<td class="${c.type==='number'?'catalog-numeric':''}" data-label="${escape(c.label)}">${c.render?c.render(row):escape(c.value(row)??'—')}</td>`).join('')}<td class="catalog-record-actions">${this.actions(row)}</td></tr>`).join('')||`<tr><td colspan="${columns.length+1}" class="catalog-empty">${escape(empty)} ${count||this.sort?'<button type="button" class="btn ghost" data-catalog-reset>Сбросить фильтры</button>':''}</td></tr>`}</tbody></table></div>`;
+  const toggle=this.host.querySelector('[data-catalog-columns]');
+  if(toggle)toggle.onclick=()=>{
+   this.columnsOpen=!this.columnsOpen;
+   toggle.setAttribute('aria-expanded',String(this.columnsOpen));
+   this.host.querySelector('thead').classList.toggle('is-open',this.columnsOpen);
+  };
   for(const action of this.options.actions||[])this.host.querySelectorAll('['+action.attribute+']').forEach(button=>button.onclick=()=>action.run(button.getAttribute(action.attribute)));
   this.host.querySelectorAll('[data-column]').forEach(button=>button.onclick=()=>this.open(button.dataset.column,button));
   this.host.querySelectorAll('.catalog-row-actions').forEach(menu=>{menu.addEventListener('toggle',()=>{if(!menu.open)return;for(const other of document.querySelectorAll('.catalog-row-actions[open]'))if(other!==menu)other.open=false;placeRowMenu(menu);});});
@@ -50,14 +59,16 @@ class CatalogTable{
    const r=trigger.getBoundingClientRect(),width=Math.min(336,viewWidth-24),height=Math.max(0,viewHeight-24);
    popup.style.setProperty('--catalog-popup-max-height',height+'px');popup.style.width=width+'px';
    popup.style.left=Math.max(left+12,Math.min(r.left,left+viewWidth-width-12))+'px';
-   const h=popup.getBoundingClientRect().height;
-   popup.style.top=Math.max(top+12,Math.min(r.bottom+h+8>top+viewHeight?r.top-h-8:r.bottom+8,top+viewHeight-h-12))+'px';
+   const h=Math.ceil(popup.getBoundingClientRect().height);
+   const y=Math.max(top+12,Math.min(r.bottom+h+8>top+viewHeight?r.top-h-8:r.bottom+8,top+viewHeight-h-12));
+   // The keyboard can resize the viewport before the next animation frame.
+   popup.style.top='clamp('+Math.ceil(top+12)+'px, '+Math.floor(y)+'px, 100dvh - '+(h+12)+'px)';
   };
   let frame;const schedulePosition=()=>{window.cancelAnimationFrame(frame);frame=requestAnimationFrame(position);};
   abort.signal.addEventListener('abort',()=>window.cancelAnimationFrame(frame),{once:true});
   popup.addEventListener('toggle',event=>{if(event.newState==='closed'){abort.abort();popup.remove();if(this.popup===popup){trigger.setAttribute('aria-expanded','false');this.popup=null;this.trigger=null;}}});
-  window.addEventListener('resize',schedulePosition,{signal:abort.signal});
-  window.visualViewport?.addEventListener('resize',schedulePosition,{signal:abort.signal});
+  window.addEventListener('resize',position,{signal:abort.signal});
+  window.visualViewport?.addEventListener('resize',position,{signal:abort.signal});
   window.visualViewport?.addEventListener('scroll',schedulePosition,{signal:abort.signal});
   document.addEventListener('scroll',event=>{if(!popup.contains(event.target))schedulePosition();},{capture:true,signal:abort.signal});
   popup.showPopover();position();

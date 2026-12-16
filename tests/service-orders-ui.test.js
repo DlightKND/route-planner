@@ -365,6 +365,16 @@ function createMockDb(fixture) {
         error: null,
       };
     }
+    if (name === 'fin_flow_overview') {
+      const row = tables.service_orders.find(o => o.id === args.p_id) || fixture.order;
+      return { data: {
+        id: row.id, status: row.status, money: true, info: { description: row.title },
+        jobs: [fixture.job], works: [], trips: [], terms: {}
+      }, error: null };
+    }
+    if (name === 'fin_task_economics_view') {
+      return { data: { closed: false, plan_fact: { trips: [] } }, error: null };
+    }
     if (name === 'fin_task_view') {
       const target = tables.service_orders.find((o) => o.id === args.p_task_id) || fixture.order;
       const sum = summariesById[target.id] || fixture.summary;
@@ -672,7 +682,11 @@ describe('service-orders Stage 4 UI & pure helpers', () => {
 
     const editor = document.getElementById('orderEditor');
     expect(editor.querySelector('#orderTaskEstimateHost[data-fin-surface]')).toBeTruthy();
-    expect(editor.querySelector('#orderPaymentTermsHost[data-fin-surface]')).toBeTruthy();
+    expect(editor.querySelector('.lf-summary').hidden).toBe(false);
+    expect(editor.querySelectorAll('.workflow-overview-state')).toHaveLength(1);
+    expect(editor.querySelector('[data-fin-terms]')).toBeNull();
+    expect(rpcCalls.filter(call => call.name === 'fin_flow_overview')).toHaveLength(1);
+    expect(rpcCalls.filter(call => call.name === 'fin_task_economics_view')).toHaveLength(1);
     expect(editor.textContent).toContain('Замена уплотнений');
 
     await api.selectPane('scope');

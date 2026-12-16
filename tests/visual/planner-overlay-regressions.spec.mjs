@@ -66,7 +66,7 @@ test('planner overlays: compact rail keeps desktop dates and zoom while the phon
  const errors=await boot(page,info),isMobile=await mobile(page),period=page.locator('[data-pw=period]');
  const title=await period.getAttribute('title');expect(title).toContain('05.10 — 06.10.2026');
  for(const mode of ['graph','stats']){
-  if(mode==='stats'){const v=page.viewportSize();await page.mouse.move(v.width-4,v.height/2);await page.locator('#pw-tab-stats').click();
+  if(mode==='stats'){const v=page.viewportSize();await page.mouse.move(v.width-4,v.height/2);await page.locator('[data-pw=mode][data-mode=stats]:visible').click();
    // «02 Финансы» — серверные итоги периода (fin_period_finance), без заглушки.
    const finance=page.locator('[data-stat-finance]');
    await expect(finance).toContainText('Выручка');await expect(finance).toContainText('Маржа');
@@ -75,7 +75,7 @@ test('planner overlays: compact rail keeps desktop dates and zoom while the phon
   const scroller=page.locator(mode==='graph'?'.pw-calendar':'.pw-statistics');
   await expect(period.locator('.date-text')).toBeVisible();await scroller.evaluate(el=>el.scrollTop=200);
   await expect(page.locator('.pw-root')).toHaveAttribute('data-collapsed','true');
-  if(isMobile){await expect(period.locator('.date-text')).toBeHidden();const modeButton=page.locator('#pw-tab-'+mode);await expect(modeButton).toBeVisible();await expect(modeButton).toHaveAttribute('aria-selected','true');const left=await page.locator('.pw-tabs').boundingBox(),right=await period.boundingBox();expect(left.x+left.width).toBeLessThanOrEqual(right.x+1);expect(Math.abs((left.y+left.height/2)-(right.y+right.height/2))).toBeLessThan(5);}else{await expect(period.locator('.date-text')).toBeVisible();if(mode==='graph')await expect(page.locator('.desktop-scale')).toBeVisible();}await expect(period.locator('.di')).toBeVisible();
+  if(isMobile){await expect(period.locator('.date-text')).toBeHidden();const modeButton=page.locator('.pw-mobile-mode');await expect(modeButton).toBeVisible();await expect(modeButton).toHaveAttribute('data-mode',mode==='graph'?'stats':'graph');await expect(page.locator('[data-pw=mode]:visible')).toHaveCount(1);const left=await modeButton.boundingBox(),right=await period.boundingBox();expect(left.x+left.width).toBeLessThanOrEqual(right.x+1);expect(Math.abs((left.y+left.height/2)-(right.y+right.height/2))).toBeLessThan(5);}else{await expect(period.locator('.date-text')).toBeVisible();if(mode==='graph')await expect(page.locator('.desktop-scale')).toBeVisible();}await expect(period.locator('.di')).toBeVisible();
   const rect=await period.boundingBox();if(isMobile){expect(rect.width).toBe(44);expect(rect.height).toBe(rect.width);expect((await page.locator('.pw-period').boundingBox()).width).toBe(rect.width);}else expect(rect.width).toBeGreaterThan(100);
   await expect(period).toHaveAttribute('title',title);await capture(page,info,'compact-calendar-'+mode);
   await period.click();await expect(page.locator('.pw-dialog [name=from]')).toHaveValue('2026-10-05');await expect(page.locator('.pw-dialog [name=to]')).toHaveValue('2026-10-06');

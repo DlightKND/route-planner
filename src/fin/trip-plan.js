@@ -1,3 +1,4 @@
+import {planLaunch} from './linked-actions.js';
 import {
   finDate,
   finEsc,
@@ -30,6 +31,7 @@ const LAYOUT_KIND_LABELS = {
 };
 
 const ROUTE_SOURCE_LABELS = {
+  router: 'По маршруту',
   ors: 'ORS',
   haversine: 'По прямой',
   manual: 'Вручную'
@@ -133,6 +135,7 @@ export function renderTaskCirclesReadOnly({
       </td>
       <td>
         <div>${finEsc(finKm(c.route_km))} · ${finEsc(routeSourceLabel(c.route_source))}</div>
+        ${c.route_needs_review ? '<span class="fin-tag is-attention">Проверить маршрут</span>' : ''}
         <div class="fin-cell-sub">${finEsc(finHours(c.drive_hours, 'ч'))} в пути · ${finEsc(finHours(c.work_hours, 'ч'))} работа</div>
       </td>
       <td>
@@ -191,11 +194,13 @@ export function mountTripPlan({
   availableTasks = [],
   vehicles = [],
   onOpenTask = null,
-  onTripChanged = null
+  onTripChanged = null,
+  inlineTaskId = null,
+  initialView = null
 } = {}) {
   let destroyed = false;
   let busy = false;
-  let view = null;
+  let view = initialView;
   let statusNotice = '';
   let panelMode = null; // null | 'attach-draft' | 'add-running' | 'replan' | 'edit-trip-plan'
   const expandedCircles = new Set();
@@ -483,18 +488,22 @@ export function mountTripPlan({
             <p class="fin-field-error" data-fin-error="work_date" hidden></p>
           </div>
           <div class="fin-field">
-            <label>Км круга (туда-обратно)</label>
-            <input type="number" step="0.01" min="0" name="route_km" data-fin-field="route_km" value="${finEsc(circle.route_km ?? 0)}"${canEditCircle && !busy ? '' : ' disabled'}>
+            <label>К выставлению, км (туда и обратно)</label>
+            <span class="fin-cell-sub">По маршруту · ${circle.router_km == null ? 'нет расчёта' : finEsc(finKm(circle.router_km))}</span>
+            ${circle.route_needs_review ? '<span class="fin-tag is-attention">Проверить маршрут</span>' : ''}
+            <input type="number" step="0.01" min="0" required name="route_km" data-fin-field="route_km" value="${finEsc(circle.route_km ?? 0)}"${canEditCircle && !busy ? '' : ' disabled'}>
             <p class="fin-field-error" data-fin-error="route_km" hidden></p>
           </div>
           <div class="fin-field">
             <label>В пути в одну сторону, ч</label>
-            <input type="number" step="0.001" min="0" name="drive_hours" data-fin-field="drive_hours" value="${finEsc(circle.drive_hours ?? 0)}"${canEditCircle && !busy ? '' : ' disabled'}>
+            <input type="number" step="0.001" min="0" required name="drive_hours" data-fin-field="drive_hours" value="${finEsc(circle.drive_hours ?? 0)}"${canEditCircle && !busy ? '' : ' disabled'}>
             <p class="fin-field-error" data-fin-error="drive_hours" hidden></p>
           </div>
         </div>
         ${canEditCircle ? `<div class="fin-btn-row">
           <button type="button" class="fin-btn fin-btn-primary fin-btn-xs" data-fin-action="circle-save" data-fin-circle="${finEsc(circle.id)}"${busy ? ' disabled' : ''}>Сохранить круг</button>
+          ${circle.router_km > 0 && (circle.route_source === 'manual' || Math.abs(circle.route_km - circle.router_km) > 0.005)
+            ? `<button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-action="circle-reset" data-fin-circle="${finEsc(circle.id)}"${busy ? ' disabled' : ''}>Вернуть км маршрутизатора</button>` : ''}
           ${circleRouter ? `<button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-action="circle-route-ors" data-fin-circle="${finEsc(circle.id)}"${busy ? ' disabled' : ''}>Пересчитать ORS</button>` : ''}
         </div>` : ''}
       </section>
@@ -532,6 +541,17 @@ export function mountTripPlan({
     const activeCircles = circles.filter(c => c.state !== 'cancelled');
     const missingTasks = (view.attached_tasks || []).filter(t => !t.has_circle);
     const history = Array.isArray(view.history) ? view.history : [];
+
+    // Use the same editor, permissions, version and save handlers in the task row.
+    if (inlineTaskId) {
+      const circle = activeCircles.find(c => c.task_id === inlineTaskId);
+      root.innerHTML = circle ? renderCircleDetail(circle) : '';
+      if (!circle) return;
+      expandedCircles.add(String(circle.id));
+      bindHandlers();
+      if (!hideMoney) bindTerms([circle]);
+      return;
+    }
 
     const vehicleOptions = (vehicles || []).map(v => ({
       id: String(v.id ?? ''),
@@ -609,7 +629,7 @@ export function mountTripPlan({
     const toolbarHTML = canMutate
       ? `<div class="fin-trip-toolbar">
           <div class="fin-btn-row">
-            ${canEditDraft && view.state === 'draft' && circleRouter && activeCircles.length
+            ${canEditDraft && view.state === 'draft' && circleRouter && activeCircles.some(c => c.route_source !== 'manual' && !(c.route_source === 'router' && c.router_km != null && Math.abs(c.route_km - c.router_km) > 0.02))
               ? `<button type="button" class="fin-btn fin-btn-secondary fin-btn-sm" data-fin-action="recalc-all-ors"${busy ? ' disabled' : ''}>Пересчитать круги (ORS)</button>`
               : ''}
             ${canEditDraft && view.state === 'draft'
@@ -725,7 +745,10 @@ export function mountTripPlan({
 
     bindHandlers();
 
-    if (!hideMoney) {
+    if (!hideMoney) bindTerms(circles);
+  }
+
+  function bindTerms(circles) {
       circles.forEach(c => {
         if (!expandedCircles.has(String(c.id))) return;
         const host = root.querySelector(`[data-fin-circle-terms="${c.id}"]`);
@@ -737,13 +760,12 @@ export function mountTripPlan({
           scopeId: c.id,
           onSaved: () => {
             statusNotice = 'Условия оплаты круга обновлены';
-            void load();
+            void load().then(next => { if (next && !destroyed) onTripChanged?.(next); });
           }
         });
         mountedCircleTerms.set(String(c.id), inst);
         void inst.load?.();
       });
-    }
   }
 
   function resolveErrorHostSelector(host) {
@@ -777,6 +799,7 @@ export function mountTripPlan({
     try {
       const { data, error } = await db.rpc(rpcName, params);
       if (error) throw error;
+      if (destroyed) return false;
       if (data && typeof data === 'object' && 'trip_id' in data) {
         view = data;
       } else {
@@ -790,6 +813,7 @@ export function mountTripPlan({
     } catch (err) {
       busy = false;
       render();
+      if (destroyed) return false;
       const targetHost = (hostSelector && root.querySelector(hostSelector))
         || (errorHost && errorHost.isConnected ? errorHost : null)
         || (root.querySelector('[data-fin-trip-panel]') || root);
@@ -828,12 +852,16 @@ export function mountTripPlan({
     root.querySelector('[data-fin-action="launch-trip"]')?.addEventListener('click', async () => {
       const sel = root.querySelector('[data-fin-field="trip_vehicle_id"]');
       const hasVehicleSelected = !!(sel?.value || view.vehicle_id);
-      await runRpc(root, 'fin_trip_launch', {
+      let group;
+      try{group=await planLaunch(db,tripId,view.revision);}
+      catch(error){showFinError(root,error);return;}
+      if(!group||destroyed)return;
+      await runRpc(root, group.unlinked?'fin_trip_launch':'fin_launch_group', group.unlinked?{
         p_operation_id: finOperationId('trip-launch'),
         p_trip_id: tripId,
         p_revision: view.revision,
         p_confirm_vehicle: Boolean(view.vehicle_confirmed || hasVehicleSelected)
-      }, () => {
+      }:group, () => {
         panelMode = null;
         statusNotice = 'Выезд запущен';
       });
@@ -902,7 +930,7 @@ export function mountTripPlan({
         p_operation_id: finOperationId('circle-attach'),
         p_trip_id: tripId,
         p_task_id: taskId,
-        p_revision: view.revision,
+        p_revision: 0,
         p_data: dataPayload
       }, () => {
         panelMode = null;
@@ -999,7 +1027,7 @@ export function mountTripPlan({
             p_operation_id: finOperationId('circle-missing'),
             p_trip_id: tripId,
             p_task_id: tId,
-            p_revision: view.revision,
+            p_revision: 0,
             p_data: dataPayload
           }, () => {
             statusNotice = routed?.fallback_reason
@@ -1011,7 +1039,8 @@ export function mountTripPlan({
     });
 
     root.querySelector('[data-fin-action="recalc-all-ors"]')?.addEventListener('click', async () => {
-      const targets = (view.circles || []).filter(c => c.state !== 'cancelled');
+      const targets = (view.circles || []).filter(c => c.state === 'draft' && c.route_source !== 'manual'
+        && !(c.route_source === 'router' && c.router_km != null && Math.abs(c.route_km - c.router_km) > 0.02));
       if (!targets.length || !circleRouter) return;
       clearFinErrors(root);
       busy = true;
@@ -1020,13 +1049,15 @@ export function mountTripPlan({
         const fallbacks = [];
         for (const circle of targets) {
           const routed = await computeCircleRoute(circle.task_id, circle, { force: true });
-          if (!routed) continue;
-          if (routed.fallback_reason) fallbacks.push(`#${circle.task_number || circle.task_id}`);
+          if (!routed || routed.route_source !== 'ors') {
+            fallbacks.push(`№${circle.task_number || circle.task_id}`);
+            continue;
+          }
           const { data, error } = await db.rpc('fin_circle_save', {
             p_operation_id: finOperationId('circle-ors'),
             p_trip_id: tripId,
             p_task_id: circle.task_id,
-            p_revision: view.revision,
+            p_revision: circle.revision,
             p_data: {
               route_km: routed.route_km,
               drive_hours: routed.drive_hours,
@@ -1042,8 +1073,8 @@ export function mountTripPlan({
         }
         busy = false;
         statusNotice = fallbacks.length
-          ? `Пересчитано (по прямой для ${fallbacks.join(', ')})`
-          : 'Маршруты всех кругов пересчитаны через ORS';
+          ? `Нет ответа ORS для ${fallbacks.join(', ')}. Прежние маршруты сохранены.`
+          : 'Автоматические маршруты пересчитаны через ORS';
         render();
         onTripChanged?.(view);
       } catch (err) {
@@ -1072,22 +1103,25 @@ export function mountTripPlan({
       btn.addEventListener('click', async () => {
         const cId = String(btn.dataset.finCircle);
         const circle = (view.circles || []).find(c => String(c.id) === cId);
-        const detail = root.querySelector(`[data-fin-circle-detail="${cId}"]`);
         if (!circle) return;
         busy = true;
         render();
         const routed = await computeCircleRoute(circle.task_id, circle, { force: true });
-        if (!routed) {
+        if (!routed || routed.route_source !== 'ors') {
           busy = false;
           render();
-          showFinError(detail || root, new Error('Не заданы координаты базы или объекта задания.'));
+          showFinError(root, new Error('Нет данных ORS. Прежний маршрут сохранён.'));
           return;
         }
-        await runRpc(detail || root, 'fin_circle_save', {
+        if ((circle.route_source === 'manual' || circle.route_needs_review && circle.router_km != null && circle.route_source === 'router')
+          && !root.ownerDocument.defaultView.confirm(`Заменить пробег к выставлению ${finKm(circle.route_km)} на ${finKm(routed.route_km)} по ORS?`)) {
+          busy = false; render(); return;
+        }
+        await runRpc(root, 'fin_circle_save', {
           p_operation_id: finOperationId('circle-ors-one'),
           p_trip_id: tripId,
           p_task_id: circle.task_id,
-          p_revision: view.revision,
+          p_revision: circle.revision,
           p_data: {
             route_km: routed.route_km,
             drive_hours: routed.drive_hours,
@@ -1096,6 +1130,19 @@ export function mountTripPlan({
         }, () => {
           statusNotice = routed.fallback_reason || 'Маршрут круга обновлён через ORS';
         });
+      });
+    });
+
+    root.querySelectorAll('[data-fin-action="circle-reset"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const detail = btn.closest('[data-fin-circle-detail]');
+        const circle = (view.circles || []).find(c => String(c.id) === btn.dataset.finCircle);
+        if (!detail || !(circle?.router_km > 0)) return;
+        const km = detail.querySelector('[name="route_km"]');
+        km.value = String(circle.router_km);
+        km.dataset.reset = 'true';
+        km.addEventListener('input', () => { delete km.dataset.reset; }, { once: true });
+        km.focus();
       });
     });
 
@@ -1108,21 +1155,25 @@ export function mountTripPlan({
         const checkedWorkIds = Array.from(detail.querySelectorAll(`[data-fin-circle-work="${cId}"]:checked`))
           .map(el => el.value);
         const workDate = detail.querySelector('[name="work_date"]')?.value || null;
-        const routeKmVal = Number(detail.querySelector('[name="route_km"]')?.value);
+        const kmInput = detail.querySelector('[name="route_km"]');
+        const routeKmVal = Number(kmInput?.value);
         const driveHVal = Number(detail.querySelector('[name="drive_hours"]')?.value);
+        const invalid = detail.querySelector('input:invalid');
+        if (invalid) { invalid.reportValidity(); return; }
         const routeChanged = Math.abs(routeKmVal - Number(circle.route_km || 0)) > 0.005
           || Math.abs(driveHVal - Number(circle.drive_hours || 0)) > 0.0005;
         await runRpc(detail, 'fin_circle_save', {
           p_operation_id: finOperationId('circle-save'),
           p_trip_id: tripId,
           p_task_id: circle.task_id,
-          p_revision: view.revision,
+          p_revision: circle.revision,
           p_data: {
             work_ids: checkedWorkIds,
             work_date: workDate,
             route_km: Number.isFinite(routeKmVal) ? routeKmVal : circle.route_km,
             drive_hours: Number.isFinite(driveHVal) ? driveHVal : circle.drive_hours,
-            route_source: routeChanged ? 'manual' : (circle.route_source || 'manual')
+            route_source: routeChanged ? 'manual' : (circle.route_source || 'manual'),
+            reset_router_km: kmInput?.dataset.reset === 'true'
           }
         }, () => {
           statusNotice = 'Круг сохранён';
@@ -1171,6 +1222,7 @@ export function mountTripPlan({
     }
   }
 
+  if (view) render();
   return {
     load,
     getView: () => view,

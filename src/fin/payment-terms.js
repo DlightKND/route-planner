@@ -1,3 +1,5 @@
+import {openEntityPanel} from '../entity-actions.js';
+import {changePrice} from './linked-actions.js';
 import { finEsc, finMoneyTable } from './format.js';
 import { clearFinErrors, finOperationId, finOriginBadgeHTML, showFinError } from './errors.js';
 
@@ -8,12 +10,28 @@ function resetButtonLabel(scopeKind) {
   return 'Сбросить';
 }
 
-export function mountPaymentTerms({ root, db, scopeKind, scopeId, onSaved } = {}) {
+export function openPaymentTerms({db,scopeKind,scopeId,trigger,onSaved}) {
+  const panel = document.createElement('section');
+  panel.setAttribute('data-fin-surface', '');
+  const title = scopeKind === 'job' ? 'Тариф заявки' : 'Тариф задания';
+  const dialog = openEntityPanel({title, panel, trigger, dispose: true});
+  const terms = mountPaymentTerms({
+    root: panel, db, scopeKind, scopeId, startEditing: true,
+    onSaved(data) {
+      dialog.close();
+      onSaved?.(data);
+    }
+  });
+  dialog.addEventListener('close', () => terms.destroy(), {once: true});
+  void terms.load();
+}
+
+export function mountPaymentTerms({ root, db, scopeKind, scopeId, onSaved, startEditing = false } = {}) {
   let destroyed = false;
   let model = null;
   let busy = false;
   let statusNotice = '';
-  let editing = false;
+  let editing = startEditing;
 
   const surfaceHost = () => {
     if (!root) return null;
@@ -185,7 +203,7 @@ export function mountPaymentTerms({ root, db, scopeKind, scopeId, onSaved } = {}
       surfaceHost()?.querySelector('[data-fin-field="warranty"]')?.focus();
     });
     host.querySelector('[data-fin-action="terms-cancel"]')?.addEventListener('click', () => {
-      editing = false; render();
+      editing = false; render();root.closest('dialog.entity-panel-dialog')?.close();
     });
     host.querySelector('[data-fin-action="terms-save"]')?.addEventListener('click', () => {
       void save(false);
@@ -229,7 +247,7 @@ export function mountPaymentTerms({ root, db, scopeKind, scopeId, onSaved } = {}
     btns.forEach(b => { b.disabled = true; });
 
     try {
-      const { data, error } = await db.rpc('fin_terms_set', {
+      const args = {
         p_operation_id: finOperationId('terms'),
         p_scope_kind: scopeKind,
         p_scope_id: scopeId,
@@ -238,7 +256,10 @@ export function mountPaymentTerms({ root, db, scopeKind, scopeId, onSaved } = {}
         p_payer_profile_id: pPayer,
         p_special_rate: pRate,
         p_reason: pReason
-      });
+      };
+      const response=scopeKind==='job'?await changePrice(db,args):await db.rpc('fin_terms_set',args);
+      if(!response){btns.forEach(b=>{b.disabled=false;});return;}
+      const {data,error}=response;
       if (destroyed) return;
       if (error) {
         busy = false;

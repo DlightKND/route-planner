@@ -1,3 +1,4 @@
+import {segmentKey} from '../core/gps-edit.js';
 // Сверка GPS-записи (этап 6): решение по стоянке — задание, достройка, состав.
 // Чистые функции: лента «стоянки и дорога», расчёт присутствия, разметка решения.
 
@@ -14,7 +15,7 @@ export function durationText(minutes) {
 }
 
 export function hoursText(hours) {
-  return (Number(hours) || 0).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) + ' ч';
+  return (Number(hours) || 0).toLocaleString('ru-RU', { maximumFractionDigits: 3 }) + ' ч';
 }
 
 export function kmValue(v) {
@@ -29,14 +30,35 @@ export function stayParts(row) {
   return { gps: gps ?? num(row?.minutes) ?? 0, recovery: round3(recovery), parts, hasEvidence: gps != null };
 }
 
+// The RPC accepts a map of accepted minutes keyed by the original evidence.
+function recoveryValues(parts, choice) {
+  const values = [];
+  for (const [index, part] of parts.entries()) {
+    const selected = choice.intervals?.[index];
+    if (!selected?.recovery) return null;
+    const value = selected.recovery === 'full' ? Number(part.minutes)
+      : selected.recovery === 'reject' ? 0 : num(selected.partial);
+    if (value == null || value < 0 || value > Number(part.minutes)) return null;
+    values.push([part.key, round3(value)]);
+  }
+  return Object.fromEntries(values);
+}
+
 // Принятые минуты при выбранном решении по достройке.
 export function acceptedMinutes(row, choice = {}) {
   const { gps, recovery, parts } = stayParts(row);
   if (choice.decision === 'ignore') return round3(gps);
   if (!parts.length) return round3(num(row?.minutes) ?? gps);
+  if (parts.length > 1) {
+    const values = recoveryValues(parts, choice);
+    return values ? round3(gps + Object.values(values).reduce((a, b) => a + b, 0)) : null;
+  }
   const mode = choice.recovery;
   if (mode === 'full') return round3(gps + recovery);
-  if (mode === 'partial') return round3(gps + Math.min(recovery, Math.max(0, Number(choice.partial) || 0)));
+  if (mode === 'partial') {
+    const value = num(choice.partial);
+    return value == null || value < 0 || value > recovery ? null : round3(gps + value);
+  }
   if (mode === 'reject') return round3(gps);
   return null;
 }
@@ -50,6 +72,13 @@ export function initialChoice(row, tasks = []) {
   if (choice.recovery === 'partial') {
     const accepted = (row.recovery_parts || []).reduce((sum, p) => sum + (Number(p.accepted) || 0), 0);
     choice.partial = round3(accepted);
+  }
+  if (row?.recovery_parts?.length > 1) {
+    choice.intervals = row.recovery_parts.map(p => {
+      const minutes = num(p.accepted);
+      const recovery = minutes == null ? null : minutes === 0 ? 'reject' : minutes === Number(p.minutes) ? 'full' : 'partial';
+      return { recovery, partial: minutes };
+    });
   }
   if (decided === 'split' || rows.length > 1) {
     choice.decision = 'split';
@@ -69,19 +98,20 @@ export function initialChoice(row, tasks = []) {
 export function choiceError(row, choice, tasks = []) {
   if (choice.decision === 'ignore') return null;
   const { parts } = stayParts(row);
-  if (parts.length && !choice.recovery) return 'Выберите решение по достройке.';
-  if (choice.recovery === 'partial') {
+  if (parts.length > 1 && !recoveryValues(parts, choice)) return 'Проверьте решение и минуты по каждому участку достройки.';
+  if (parts.length === 1 && !choice.recovery) return 'Выберите решение по достройке.';
+  if (parts.length === 1 && choice.recovery === 'partial') {
     const max = stayParts(row).recovery;
-    const v = Number(choice.partial);
-    if (!Number.isFinite(v) || v < 0 || v > max + 0.001) return `Принятая часть достройки — от 0 до ${Math.round(max)} мин.`;
+    if (acceptedMinutes(row, choice) == null) return `Принятая часть достройки — от 0 до ${max} мин.`;
   }
   const minutes = acceptedMinutes(row, choice);
   if (choice.decision === 'split') {
+    if (Object.values(choice.split || {}).some(h => !Number.isFinite(h) || h < 0)) return 'Проверьте минуты по заданиям.';
     const entries = Object.entries(choice.split || {}).filter(([, h]) => Number(h) > 0);
     if (!entries.length) return 'Распределите часы по заданиям.';
     const sum = round3(entries.reduce((s, [, h]) => s + Number(h), 0));
     const need = round3((minutes || 0) / 60);
-    if (Math.abs(sum - need) > 0.001) return `Распределено ${hoursText(sum)} из ${hoursText(need)}.`;
+    if (Math.abs(sum - need) > 0.0005) return `Распределено ${hoursText(sum)} из ${hoursText(need)}. Разница ${round3(Math.abs(sum*60-minutes))} мин.`;
     return null;
   }
   if (!choice.task) return tasks.length ? 'Выберите задание.' : 'В выезде нет заданий — сначала добавьте задание в план выезда.';
@@ -96,58 +126,65 @@ export function decidePayload(row, choice, crew = null) {
       ? Object.entries(choice.split || {}).filter(([, h]) => Number(h) > 0).map(([task_id, h]) => ({ task_id, hours: round3(h) }))
       : [{ task_id: choice.task }];
   const recovery = decision === 'ignore' || !stayParts(row).parts.length ? null
+    : row.recovery_parts.length > 1 ? { mode: 'partial', parts: recoveryValues(row.recovery_parts, choice) }
     : choice.recovery === 'partial' ? { mode: 'partial', minutes: round3(choice.partial) } : { mode: choice.recovery };
   return { p_stay_id: row.id, p_decision: decision, p_task_hours: taskHours, p_recovery: recovery, p_crew: crew && crew.length ? crew : null };
 }
 
-function segmentsOf(track) {
-  const raw = track?.data?.segments || track?.segments || [];
-  return raw.map(s => ({ from: Date.parse(s.fromTs || s.from), to: Date.parse(s.toTs || s.to), km: Number(s.km) || 0, kind: s.kind }))
-    .filter(s => Number.isFinite(s.from) && Number.isFinite(s.to));
-}
-
-function kmBetween(segments, from, to) {
-  if (!Number.isFinite(from) || !Number.isFinite(to) || to <= from) return { km: 0, measured: false };
-  let km = 0, measured = false, gap = false;
-  for (const s of segments) {
-    const mid = (s.from + s.to) / 2;
-    if (mid < from || mid > to) continue;
-    if (s.kind === 'gap') { gap = true; continue; }
-    km += s.km; measured = true;
+// A leg belongs to exactly one row. A crossing is marked, never silently
+// dropped just because its midpoint is inside a stop. Keys survive sorting.
+export function buildReviewFeed({trip,track,stays=[],name=s=>s.id}){
+ const segments=track?.data?.segments||track?.segments||[];
+ const ordered=stays.slice().sort((a,b)=>Date.parse(a.stay_from)-Date.parse(b.stay_from));
+ const items=[],roads=[];
+ let prevName='Старт',prev='start',prevTo=Date.parse(trip?.started_at);
+ const road=(from,to,title,id)=>{
+  const item={kind:'road',id,title,from:new Date(from).toISOString(),to:new Date(to).toISOString(),
+   km:0,lineKm:0,measured:false,gap:false,legs:[],start:from,end:to};
+  items.push(item);roads.push(item);
+  return item;
+ };
+ const append=(end,label,id)=>{
+  if(Number.isFinite(prevTo)&&Number.isFinite(end)&&end>prevTo)
+    road(prevTo,end,prevName+' → '+label,'road-'+prev+'~'+id);
+ };
+ for(const [index,stay] of ordered.entries()){
+  const label=name(stay,index);
+  append(Date.parse(stay.stay_from),label,stay.id);
+  items.push({kind:'stay',id:stay.id,stay,title:label,index});
+  prev=stay.id;prevName=label;prevTo=Date.parse(stay.stay_to);
+ }
+ const end=Date.parse(trip?.finished_at||segments.at(-1)?.toTs);
+ if(ordered.length||segments.length)append(end,'Финиш','finish');
+ segments.forEach((s,index)=>{
+  const from=Date.parse(s.fromTs||s.from),to=Date.parse(s.toTs||s.to);
+  if(!Number.isFinite(from)||!Number.isFinite(to)||to<from)return;
+  let best=null,overlap=0;
+  for(const r of roads){
+   const dt=Math.min(r.end,to)-Math.max(r.start,from);
+   if(dt>overlap||(!best&&to===from&&r.start<=from&&r.end>=to)){overlap=dt;best=r;}
   }
-  return { km: Math.round(km * 100) / 100, measured, gap };
-}
-
-// Лента в порядке времени: дорога → стоянка → дорога → …
-export function buildReviewFeed({ trip, track, stays = [], name = s => s.id }) {
-  const segments = segmentsOf(track);
-  const ordered = [...stays].sort((a, b) => Date.parse(a.stay_from) - Date.parse(b.stay_from));
-  const items = [];
-  let prevName = 'Старт', prevTo = Date.parse(trip?.started_at);
-  ordered.forEach((stay, index) => {
-    const from = Date.parse(stay.stay_from);
-    const label = name(stay, index);
-    if (Number.isFinite(prevTo) && Number.isFinite(from) && from > prevTo) {
-      const road = kmBetween(segments, prevTo, from);
-      items.push({ kind: 'road', id: 'road-' + index, from: new Date(prevTo).toISOString(), to: stay.stay_from, title: `${prevName} → ${label}`, ...road });
-    }
-    items.push({ kind: 'stay', id: stay.id, stay, title: label, index });
-    prevName = label; prevTo = Date.parse(stay.stay_to);
-  });
-  const end = Date.parse(trip?.finished_at);
-  if (ordered.length && Number.isFinite(prevTo) && Number.isFinite(end) && end > prevTo) {
-    const road = kmBetween(segments, prevTo, end);
-    items.push({ kind: 'road', id: 'road-end', from: new Date(prevTo).toISOString(), to: trip.finished_at, title: `${prevName} → Финиш`, ...road });
+  if(!best){
+   if(s.kind==='track')return; // GPS jitter inside a visit is not a proposed road.
+   best=road(from,to,'Участок внутри стоянки','road-'+segmentKey(s));
+   best.conflict=true;
   }
-  return items;
+  if(s.kind!=='track'&&overlap<to-from)best.conflict=true;
+  if(['road','line'].includes(s.kind))best.legs.push(index);
+  if(s.kind==='line'){best.lineKm+=Number(s.km)||0;best.gap=true;}
+  else if(!['track','road'].includes(s.kind)||s.gps_mode==='defer')best.gap=true;
+  else{best.km+=Number(s.km)||0;best.measured=true;}
+ });
+ for(const r of roads)r.km=Math.round(r.km*100)/100;
+ return items.sort((a,b)=>(a.start??Date.parse(a.stay.stay_from))-(b.start??Date.parse(b.stay.stay_from)));
 }
 
-export function unmeasuredRoads(items) {
-  return items.filter(i => i.kind === 'road' && !i.measured).length;
+export function unmeasuredRoads(items){
+ return items.filter(i=>i.kind==='road'&&(!i.measured||i.gap)).length;
 }
 
 // Разметка панели решения по стоянке.
-export function decisionHTML(row, choice, { tasks = [], error = '', saving = false } = {}) {
+export function decisionHTML(row, choice, { tasks = [], error = '', saving = false, blocked = false } = {}) {
   const { gps, recovery, parts } = stayParts(row);
   const total = gps + recovery;
   const gpsPct = total > 0 ? Math.round((gps / total) * 100) : 100;
@@ -155,11 +192,18 @@ export function decisionHTML(row, choice, { tasks = [], error = '', saving = fal
   const recoveryChoice = parts.length ? `
     <div class="fin-stay-recovery">
       <p class="fin-stay-parts"><span>По GPS · ${esc(durationText(gps))}</span><span class="is-recovery">Достройка · ${esc(durationText(recovery))}</span></p>
-      <div class="seg fin-stay-recovery-choice" role="group" aria-label="Решение по достройке">
-        ${[['full', 'Целиком'], ['partial', 'Частично'], ['reject', 'Отклонить']].map(([key, label]) =>
-          `<button type="button" class="btn ghost sm" data-fin-recovery="${key}" aria-pressed="${choice.recovery === key}">${label}</button>`).join('')}
-      </div>
-      ${choice.recovery === 'partial' ? `<label class="fin-stay-partial">Принять из достройки, мин <input type="number" min="0" max="${Math.round(recovery)}" step="1" inputmode="numeric" data-fin-partial value="${esc(choice.partial ?? '')}"></label>` : ''}
+      ${parts.map((part, index) => {
+        const selected = parts.length > 1 ? choice.intervals?.[index] || {} : choice;
+        const label = parts.length > 1 ? `Участок ${index + 1} · ${durationText(part.minutes)}` : 'Решение по достройке';
+        return `<div class="fin-recovery-interval" data-fin-interval="${index}">
+          ${parts.length > 1 ? `<b>${esc(label)}</b>` : ''}
+          <div class="seg fin-stay-recovery-choice" role="group" aria-label="${esc(label)}">
+            ${[['full', 'Целиком'], ['partial', 'Частично'], ['reject', 'Отклонить']].map(([key, text]) =>
+              `<button type="button" class="btn ghost sm" data-fin-recovery="${key}" aria-pressed="${selected.recovery === key}">${text}</button>`).join('')}
+          </div>
+          ${selected.recovery === 'partial' ? `<label class="fin-stay-partial">Принять из достройки, мин <input type="number" min="0" max="${esc(part.minutes)}" step="0.001" inputmode="decimal" data-fin-partial value="${esc(selected.partial ?? '')}"></label>` : ''}
+        </div>`;
+      }).join('')}
     </div>` : '';
   const split = choice.decision === 'split';
   const taskSelect = `<label class="fin-stay-task">Задание
@@ -168,17 +212,17 @@ export function decisionHTML(row, choice, { tasks = [], error = '', saving = fal
         ${tasks.map(t => `<option value="${esc(t.task_id)}" ${!split && choice.task === t.task_id ? 'selected' : ''}>№${esc(t.number)} · ${esc(t.title || 'Задание')}</option>`).join('')}
         ${tasks.length > 1 ? `<option value="__split" ${split ? 'selected' : ''}>Несколько заданий…</option>` : ''}
       </select></label>`;
-  const splitRows = split ? `<div class="fin-stay-split">${tasks.map(t => `<label><span>№${esc(t.number)} · ${esc(t.title || 'Задание')}</span><input type="number" min="0" step="0.25" inputmode="decimal" data-fin-split="${esc(t.task_id)}" value="${esc(choice.split?.[t.task_id] ?? '')}" aria-label="Часы по заданию №${esc(t.number)}"></label>`).join('')}
-      <p class="fin-stay-hint">Время стоянки: ${minutes == null ? '—' : esc(hoursText(minutes / 60))}</p></div>` : '';
+  const splitRows = split ? `<div class="fin-stay-split">${tasks.map(t => `<label><span>№${esc(t.number)} · ${esc(t.title || 'Задание')} · мин</span><input type="number" min="0" step="0.001" inputmode="decimal" data-fin-split="${esc(t.task_id)}" value="${choice.split?.[t.task_id] == null ? '' : esc(round3(choice.split[t.task_id] * 60))}" aria-label="Минуты по заданию №${esc(t.number)}"></label>`).join('')}
+      <p class="fin-stay-hint" data-fin-minute-total>Время стоянки: ${minutes == null ? '—' : esc(round3(minutes)) + ' мин'}</p></div>` : '';
   return `
     <div class="fin-stay-bar" aria-hidden="true"><span class="is-recovery" style="width:${100 - gpsPct}%"></span><span class="is-gps" style="width:${gpsPct}%"></span></div>
     ${recoveryChoice}
     ${taskSelect}${splitRows}
-    ${minutes != null ? `<p class="fin-stay-hint">В учёт: ${esc(durationText(minutes))}</p>` : ''}
+    <p class="fin-stay-hint" data-fin-accepted aria-live="polite"${minutes == null ? ' hidden' : ''}>${minutes == null ? '' : 'В учёт: '+esc(durationText(minutes))}</p>
     ${error ? `<p class="fin-stay-hint is-error" role="alert">${esc(error)}</p>` : ''}
     <div class="settlement-issue-actions">
-      <button type="button" class="btn" data-fin-save ${saving ? 'disabled' : ''}>${saving ? 'Сохраняем…' : 'Сохранить решение'}</button>
-      <button type="button" class="btn ghost" data-fin-ignore ${saving ? 'disabled' : ''}>Не учитывать</button>
+      <button type="button" class="btn" data-fin-save ${saving || blocked ? 'disabled' : ''}>${saving ? 'Сохраняем…' : 'Сохранить решение'}</button>
+      <button type="button" class="btn ghost" data-fin-ignore ${saving || blocked ? 'disabled' : ''}>Не учитывать</button>
       <details class="journal-actions fin-stay-menu"><summary>Действия со стоянкой</summary><div class="fin-stay-menu-list">
         <button type="button" class="btn ghost sm" data-settlement-dissect-stop="${esc(row.id)}">Изменить границы и время</button>
         <button type="button" class="btn ghost sm" data-settlement-route-stop="${esc(row.id)}">Показать на маршруте</button>

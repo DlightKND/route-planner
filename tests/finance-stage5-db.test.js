@@ -1110,4 +1110,97 @@ describe('Stage 5 SQL migration (fin trip plans, circles, layout, shares, replan
       }),
     ).toEqual({ route_km: 123.46, drive_hours: 0.75 });
   });
+
+  it('applies the later finance migrations and restores a billed distance from its own routing source', async () => {
+    // Use a local Postgres database. No live accounts or historical trip numbers.
+    await db.exec('reset role');
+    for (const name of [
+      '20261209120000_fin_stage6_settlement',
+      '20261210090000_fin_stage7_task_fact',
+      '20261210110000_fin_stage8_review_queue',
+      '20261210130000_fin_stage6b_gps_review',
+      '20261211090000_fin_trip_link_sync',
+      '20261211120000_fin_request_plan_fact',
+      '20261211150000_fin_task_plan_fact',
+      '20261212090000_fin_period_finance',
+      '20261213192508_fin_audit_integrity',
+      '20261213192637_fin_acceptance_guards'
+    ]) {
+      try {
+        await db.exec(file('../supabase/migrations/' + name + '.sql'));
+      } catch (e) {
+        throw new Error([name, e.message, e.detail, e.where, e.position].filter(Boolean).join(' / '));
+      }
+    }
+    await as(1);
+    const trip = id(503);
+    const [{ view }] = await q('select public.fin_trip_view($1) as view', [trip]);
+    const saveCircle = async (circle, data) => {
+      const [{ result }] = await q('select public.fin_circle_save($1,$2,$3,$4,$5::jsonb) as result',
+        [op('bill'), trip, circle.task_id, circle.revision, JSON.stringify(data)]);
+      return result.circles.find(c => c.id === circle.id);
+    };
+    const route = await saveCircle(view.circles[0], {route_source:'ors', route_km:90, drive_hours:0.726});
+    const manual = await saveCircle(route, {route_source:'manual', route_km:96.25, drive_hours:0.726});
+    expect(manual).toMatchObject({route_km:96.25, router_km:90, route_source:'manual'});
+    const reset = await saveCircle(manual, {reset_router_km:true});
+    expect(reset).toMatchObject({route_km:90, router_km:90, route_source:'ors', drive_hours:0.726});
+    const err = await fails('select public.fin_trip_launch($1,$2,$3,true)', [op('stale-launch'),trip,view.revision]);
+    expect(err.code).toBe('40001');
+    await db.exec('reset role');
+    const [{ stats }] = await q(`select jsonb_build_object(
+      'can_freeze',has_function_privilege('authenticated','fin.freeze_trip_plan(uuid,integer,boolean)','execute'),
+      'can_accept_anonymously',has_function_privilege('anon','public.fin_trip_accept(text,uuid,integer,uuid[],text)','execute'),
+      'can_edit_rates',has_table_privilege('authenticated','fin.work_plan_rates','update'),
+      'can_change_facts',has_table_privilege('authenticated','fin.task_fact_state','update')
+    ) as stats`);
+    expect(Object.values(stats)).toEqual([false,false,false,false]);
+    await as(2);
+    const [{ view: engineer }] = await q('select public.fin_trip_view($1) as view', [trip]);
+    expect(engineer.hide_money).toBe(true);
+    expect(engineer.plan_margin).toBeNull();
+    await fails('select public.fin_circle_save($1,$2,$3,$4,$5::jsonb)',
+      [op('denied'),trip,reset.task_id,reset.revision,'{"reset_router_km":true}']);
+    await db.exec('reset role');
+  }, 60000);
+
+  it('splits the verified cost, distance and income correction of trip 58 per task after all migrations', async () => {
+    // Use the four frozen circles created above. Rounding their percentages
+    // first would still give the correct grand total but change every cost row.
+    const trip = JSON.parse(file('./fixtures/finance-golden.json')).demo_v17.trip_58;
+    const fact = trip.fact_verified;
+    const correction = trip.income_correction;
+    await db.exec('reset role; begin');
+    try {
+      await q(`insert into fin.trip_settlements
+        (trip_id,accepted_by,fact_km,fact_days,fact_nights,people_count,fact_cost)
+        values ($1,$2,$3,$4,$5,$6,$7::jsonb)`,
+        [id(58), id(1), fact.km, fact.days, fact.nights, trip.people, JSON.stringify(fact.cost)]);
+      const distribution = async () => (await q('select fin.trip_split($1) as rows', [id(58)]))[0].rows;
+      const rows = await distribution();
+      expect(rows).toHaveLength(trip.tasks.length);
+      for (const task of trip.tasks) {
+        const taskId = id(58000 + task);
+        const row = rows.find(r => r.task_id === taskId);
+        expect(row).toBeDefined();
+        expect(row.fact_income).toBe(row.plan_income);
+        for (const [key, amounts] of Object.entries(fact.cost_split)) {
+          expect(row['cost_' + key]).toBe(amounts[task]);
+        }
+        const [{ km }] = await q('select fin.distance_share($1,$2,$3) as km', [id(58), taskId, fact.km]);
+        expect(Number(km)).toBe(fact.km_split[task]);
+      }
+      await q(`update fin.trip_settlements set income_delta=$2::jsonb, income_delta_reason='Контрольная правка'
+        where trip_id=$1`, [id(58), JSON.stringify(correction.delta)]);
+      const adjusted = await distribution();
+      for (const task of trip.tasks) {
+        const row = adjusted.find(r => r.task_id === id(58000 + task));
+        for (const [key, amounts] of Object.entries(correction.split)) {
+          expect(row['income_delta_' + key]).toBe(amounts[task]);
+        }
+      }
+    } finally {
+      await db.exec('rollback');
+    }
+  });
 });

@@ -10,6 +10,7 @@ const clockFormat=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Kyiv',hour:'
 const clock=t=>t?clockFormat.format(new Date(t)):'—';
 const pointKm=([lat,lng],[otherLat,otherLng])=>haversineKm({lat,lng},{lat:otherLat,lng:otherLng});
 const routePoints=segment=>{
+ if(['manual','defer'].includes(segment.gps_mode))return [];
  const coords=(segment.line||[]).filter(p=>Array.isArray(p)&&p.length>=2).map(p=>[p[1],p[0]]);
  return coords.length>=2?coords:segment.fromPt&&segment.toPt?[[segment.fromPt.lat,segment.fromPt.lng],[segment.toPt.lat,segment.toPt.lng]]:[];
 };
@@ -61,7 +62,7 @@ export function wireJournalTimeline(root){
  return {fit,syncSelected(){const selected=root.querySelector('.journal-time-part.is-selected'),caption=root.querySelector('.map-current-stop');if(caption)caption.textContent=selected?selected.title:caption.dataset.idle||'';moveCursor(selected||null);},destroy(){observer?.disconnect();root.removeEventListener('click',close);root.removeEventListener('toggle',toggle,true);for(const type of ['pointerover','focusin','pointerleave','focusout'])root.removeEventListener(type,describe);}};
 }
 export function mountJournalRoute(root,{trip,track,stays,leaflet:L,makeBase,onStop,onDrive,onRebuild,onExpand,canEdit,mini=false,selectedStopId=null,jobs=[],allowFullscreen=true}){
- const data=track?.data||track||{},amounts=routeAmounts(track),segments=data.segments||[],issues=segments.map((s,i)=>({...s,index:i})).filter(s=>s.kind!=='track'),conflicts=stays.flatMap(s=>presenceRoadConflicts(s,track).map(m=>({stay:s,...m})));
+ const data=track?.data||track||{},amounts=routeAmounts(track),segments=[...(data.segments||[])],issues=segments.map((s,i)=>({...s,index:i})).filter(s=>s.kind!=='track'),conflicts=stays.flatMap(s=>presenceRoadConflicts(s,track).map(m=>({stay:s,...m})));
  const percent=v=>amounts.total>0&&v!=null?' · '+Number(v/amounts.total*100).toLocaleString('ru-RU',{maximumFractionDigits:1})+'%':'';
  const problemCount=amounts.unknown.length+conflicts.length+(amounts.gps==null?1:0);const problemLabel=count=>count?'Требуют внимания: '+count:'Посмотреть восстановленные участки: '+issues.length;
  const mapControls='<div class="journal-map-controls" role="group" aria-label="Управление картой"><button type="button" class="btn ghost" data-map-zoom="in" aria-label="Приблизить">+</button><button type="button" class="btn ghost" data-map-zoom="out" aria-label="Отдалить">−</button><button type="button" class="btn ghost" data-map-fit aria-label="Показать весь маршрут">⌖</button>'+(mini&&allowFullscreen?'<button type="button" class="btn ghost" data-map-fullscreen aria-label="Развернуть карту на весь экран">⛶</button>':'')+'</div>';
@@ -132,8 +133,8 @@ export function mountJournalRoute(root,{trip,track,stays,leaflet:L,makeBase,onSt
   clearRoad();if(!map||!section)return;
   const parts=sectionGeometry(segments,section);if(!parts.length)return;
   roadLayer=L.polyline(parts.map(part=>part.coords),{color:'#266fe0',weight:7,opacity:.9}).addTo(map);
-  roadLayer.on('click',event=>pickRoad?.(event.latlng,parts));
-  map.fitBounds(roadLayer.getBounds(),{padding:[40,40],maxZoom:15});
+  roadLayer.on('click',event=>pickRoad?pickRoad(event.latlng,parts):onDrive?.(section.segment||null));
+  if(!section.preserveViewport)map.fitBounds(roadLayer.getBounds(),{padding:[40,40],maxZoom:15});
  }
  function markRoadCut(section,time,onSelect){
   roadMarker?.remove();roadMarker=null;pickRoad=null;
@@ -159,6 +160,43 @@ export function mountJournalRoute(root,{trip,track,stays,leaflet:L,makeBase,onSt
  }
  root.querySelectorAll('[data-route-issue]').forEach(b=>b.onclick=()=>focus(Number(b.dataset.routeIssue)));root.querySelectorAll('[data-route-conflict]').forEach(b=>b.onclick=()=>onStop?.(conflicts[Number(b.dataset.routeConflict)].stay.id));root.querySelector('[data-expand-map]')?.addEventListener('click',()=>onExpand?onExpand():openFullscreen());
  const observer=map&&typeof ResizeObserver!=='undefined'?new ResizeObserver(()=>map.invalidateSize({pan:false})):null;observer?.observe(box);
+ function refreshTrack(next){
+  clearRoad();
+  const nextSegments=next?.data?.segments||next?.segments||[];
+  Object.assign(amounts,routeAmounts(next));
+  const metrics=root.querySelectorAll('.journal-route-metrics dd');
+  if(metrics.length===3){
+   metrics[0].textContent=num(amounts.gps)+percent(amounts.gps);
+   metrics[1].textContent=num(amounts.restored)+percent(amounts.restored);
+   metrics[2].textContent=num(amounts.total);
+  }
+  for(const el of root.querySelectorAll('[data-route-issue]')){
+   const s=nextSegments[Number(el.dataset.routeIssue)];
+   if(!s)continue;
+   el.querySelector('strong').textContent=s.gps_mode==='defer'?'Пробег не уточнён':
+     s.kind==='road'?'Восстановленная дорога · '+num(s.km):'Разрыв GPS · не измерено';
+   el.querySelector('span').textContent=intervalText(s.fromTs,s.toTs);
+   el.querySelector('small').textContent=s.why||'Расчётный маршрут при потере GPS';
+  }
+  segments.splice(0,segments.length,...nextSegments);
+  if(!map)return;
+  for(const layer of lines.values())layer.remove();
+  lines.clear();
+  const bounds=L.latLngBounds([]);
+  segments.forEach((s,i)=>{
+   const coords=routePoints(s);
+   if(!coords.length)return;
+   bounds.extend(L.latLngBounds(coords));
+   if(s.kind==='track')return;
+   const line=L.polyline(coords,trackLineStyle(s.kind)).addTo(map);
+   if(onDrive)line.on('click',()=>onDrive(s));
+   lines.set(i,line);
+  });
+  for(const m of new Set(markers.values()))bounds.extend(m.getLatLng());
+  if(bounds.isValid())routeBounds=bounds;
+  fullscreenView?.refreshTrack?.(next);
+  refreshPresence();
+ }
  function refreshPresence(){
   drawStops();
   const current=stays.flatMap(s=>presenceRoadConflicts(s,track).map(m=>({stay:s,...m}))),quality=root.querySelector('.journal-route-quality');if(!quality)return;
@@ -166,7 +204,7 @@ export function mountJournalRoute(root,{trip,track,stays,leaflet:L,makeBase,onSt
   const problems=root.querySelector('[data-route-problems]');if(problems)problems.textContent=problemLabel(amounts.unknown.length+current.length+(amounts.gps==null?1:0));
   const legend=root.querySelector('.journal-route-explainer');for(const conflict of current){const button=root.ownerDocument.createElement('button');button.className='journal-conflict';button.dataset.routeConflict='';button.textContent='Конфликт времени · Остановка '+(stays.indexOf(conflict.stay)+1)+' · '+clock(conflict.from)+'–'+clock(conflict.to);button.onclick=()=>onStop?.(conflict.stay.id);legend.before(button);}
  }
- return {fitRoute(){map?.invalidateSize();fitRoute();},select(id){activeStopId=id;const target=markers.get(id);for(const marker of new Set(markers.values()))marker.getElement()?.classList.toggle('selected',target===marker);if(map&&target&&!map.getBounds().pad(-0.15).contains(target.getLatLng()))map.panTo(target.getLatLng(),{animate:true});},refreshPresence,focus,focusRoad,clearRoad,openFullscreen,markRoadCut,destroy(){fullscreenView?.destroy();fullscreenDialog?.remove();box.removeEventListener('mousedown',keepPointerFocus,true);observer?.disconnect();map?.off('zoomend',drawStops);map?.remove();}};
+ return {fitRoute(){map?.invalidateSize();fitRoute();},select(id){activeStopId=id;const target=markers.get(id);for(const marker of new Set(markers.values()))marker.getElement()?.classList.toggle('selected',target===marker);if(map&&target&&!map.getBounds().pad(-0.15).contains(target.getLatLng()))map.panTo(target.getLatLng(),{animate:true});},refreshPresence,refreshTrack,focus,focusRoad,clearRoad,openFullscreen,markRoadCut,destroy(){fullscreenView?.destroy();fullscreenDialog?.remove();box.removeEventListener('mousedown',keepPointerFocus,true);observer?.disconnect();map?.off('zoomend',drawStops);map?.remove();}};
 }
 
 // Overview placement (mockup v65): the timeline floats over the bottom of the map, always expanded,

@@ -40,7 +40,7 @@
 #plOrders .pane-head>input[type=search]{flex:1 1 220px;width:auto}
 #plOrders .pane-head>select{flex:0 1 200px;width:auto}
 
-.order-brief{padding:12px 0;border-bottom:1px solid var(--line)}.order-brief p{white-space:pre-wrap;margin:8px 0}.order-item-read{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}.order-item-read p{width:100%;margin:0}.order-item-fields[hidden],#orderOrganization[hidden],#orderTripPicker[hidden]{display:none!important}.order-grid:has(#orderOrganization[hidden]){grid-template-columns:1fr}#orderEditor .order-items{max-height:none}#orderTripPicker{margin-top:10px}.klist .kcard{max-width:900px;width:100%}
+.order-item-read{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}.order-item-read p{width:100%;margin:0}.order-item-fields[hidden],#orderOrganization[hidden],#orderTripPicker[hidden]{display:none!important}.order-grid:has(#orderOrganization[hidden]){grid-template-columns:1fr}#orderEditor .order-items{max-height:none}#orderTripPicker{margin-top:10px}.klist .kcard{max-width:900px;width:100%}
 
 button.wf-row{width:100%;text-align:left;color:inherit;font:inherit;}
 button.subtab{background:transparent;border-top:0;border-left:0;border-right:0;}
@@ -330,3 +330,44 @@ html#dlight-ui[data-ui-system] .order-extra-part-dialog .entity-dialog-foot { pa
 .stock-pick-meta{font:12px/16px var(--mono);color:var(--ink-dim)}
 .stock-pick-empty{padding:10px 12px;color:var(--ink-dim);font:13px/18px var(--sans)}
 @media (max-width:760px){ .stock-pick{min-width:min(320px,calc(100vw - 48px))} }
+
+/* Keep dates and the team editor in the task. Only the picker needs a popover. */
+#orderEditor:has(> .entity-inline-editor[open]) > .workspace-main,
+#orderEditor:has(> .entity-inline-editor[open]) > .workspace-masthead :is(.entity-header-actions,.entity-toolbar,.workflow-head-facts) { display: none; }
+#orderEditor > dialog.entity-inline-editor[open] {
+  display: flex;
+  position: static;
+  flex: 1 0 auto;
+  align-self: center;
+  box-sizing: border-box;
+  width: min(840px, calc(100% - 32px));
+  max-width: none;
+  height: auto;
+  max-height: none;
+  margin: 16px auto;
+  overflow: visible;
+  box-shadow: none;
+}
+#orderEditor > .entity-inline-editor .entity-dialog-body { overflow: visible; flex: 1 0 auto; }
+#orderEditor > .entity-inline-editor .entity-dialog-foot { position: sticky; bottom: 0; z-index: 3; border-radius: 0 0 var(--r-lg) var(--r-lg); background: var(--panel); }
+#orderEditor .order-organization-editor textarea { scroll-margin-bottom: 144px; }
+@media (max-width: 760px) {
+  #orderEditor > dialog.entity-inline-editor[open] {
+    width: 100%;
+    margin: 0 0 calc(136px + var(--rail-h, 0px));
+  }
+  #orderEditor > .entity-inline-editor .entity-dialog-foot {
+    position: fixed;
+    z-index: 14;
+    inset-inline: 0;
+    bottom: var(--rail-h, 0px);
+    border-radius: 0;
+    border-top: 1px solid var(--line);
+    padding: 10px 12px;
+    box-sizing: border-box;
+    align-items: stretch;
+  }
+  #orderEditor > .entity-inline-editor .entity-dialog-foot .row { display: flex; flex-wrap: nowrap; gap: 8px; }
+  #orderEditor > .entity-inline-editor .entity-dialog-foot .row > button { flex: 1 1 auto; min-width: 0; width: auto; white-space: normal; }
+  #orderEditor > .entity-inline-editor .entity-dialog-foot .entity-editor-state { font-size: 12px; }
+}
