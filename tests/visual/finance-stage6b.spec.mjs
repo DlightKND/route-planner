@@ -147,7 +147,7 @@ test('GPS editor keeps the page and separates time, road and task credit',async(
  await expect(journal.locator('[data-settlement-road]').first()).toBeVisible();
  const head=await journal.locator('.journal-trip-head').elementHandle();
  const map=await journal.locator('[data-settlement-map-canvas]').elementHandle();
- const row=journal.locator('[data-settlement-road]').filter({hasText:'219,00'}).locator('button');
+ const row=journal.locator('[data-settlement-road]').filter({hasText:'219 км'}).locator('button');
  await row.focus();await row.press('Enter');
  const editor=page.locator('#gx-editor');
  const press=key=>editor.locator('[data-gx="'+key+'"]').click();
@@ -232,11 +232,11 @@ test('GPS routing retries, ignores late replies and checks a timed-out write by 
  await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,unifiedJournalJourney:'gps-edit'});
  await page.goto('/#/journal/trip/'+fixtureIDs.trip);
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
- const row=page.locator('[data-settlement-road]').filter({hasText:'219,00'}).locator('button');
+ const row=page.locator('[data-settlement-road]').filter({hasText:'219 км'}).locator('button');
  await row.click();
  const editor=page.locator('#gx-editor'),action=k=>editor.locator('[data-gx="'+k+'"]');
  await action('via').click();
- await editor.locator('#gx-canvas').click({position:{x:130,y:125}});
+ await page.locator('#gx-canvas').click({position:{x:130,y:125}});
  await expect(action('retry')).toBeVisible();
  await expect(action('save')).toBeDisabled();
  await action('retry').click();

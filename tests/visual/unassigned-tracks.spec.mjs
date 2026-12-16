@@ -197,7 +197,7 @@ test('GPS journal is a dispatcher section, uses the full register and scrolls to
  await scroll.evaluate(el=>el.scrollTop=el.scrollHeight);await expect(page.locator('[data-ut-card]').last()).toBeInViewport();
  await scroll.evaluate(el=>el.scrollTop=0);
  await page.locator('[data-journal-exit]').click();await expect(page.locator('#tripBoard')).toBeVisible();await expect(page.locator('#plUnassigned')).toBeHidden();
- await clickDispatcherControl(page,'[data-trip-section=tracking]');await expect(page).toHaveURL(/#\/journal$/);await expect(page.locator('#plUnassigned')).toBeVisible();
+ await page.locator('.subtab[data-sub=tracking]:visible').first().click();await expect(page).toHaveURL(/#\/journal$/);await expect(page.locator('#plUnassigned')).toBeVisible();
  await page.reload();if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('#plTrips .subtab[data-sub=tracking]')).toHaveAttribute('aria-pressed','true');await expect(page.locator('[data-ut-card]')).toHaveCount(14);
  await page.screenshot({path:'test-results/surface-fixes/'+info.project.name+'-journal.png'});await clean(page);
 });
@@ -218,13 +218,14 @@ test('manager orders selected tracks and reviews separate GPS pieces before merg
 });
 
 
+// Журнал GPS открывается из верхних разделов (рядом с «Выездами»), а не кнопкой панели.
 test('trips actions keep aligned slots and a reachable journal switch',async({page},info)=>{
  await open(page,info);await page.locator('[data-journal-exit]').click();
- if(page.viewportSize().width<=760){await expect(page.locator('#tripTrash')).toBeHidden();await expect(page.locator('[data-trip-section=tracking]')).toBeHidden();await expect(page.locator('#tripAdd')).toBeVisible();}
+ if(page.viewportSize().width<=760){await expect(page.locator('#tripTrash')).toBeHidden();await expect(page.locator('#tripAdd')).toBeVisible();}
  await revealDispatcherActions(page);
- for(const selector of ['.trip-list-actions .planner-filter-menu>summary','[data-trip-section=tracking]','#tripTrash']){const box=await page.locator(selector).boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(page.viewportSize().width);expect(box.height).toBeGreaterThanOrEqual(36);}
+ for(const selector of ['.trip-list-actions .planner-filter-menu>summary','#tripTrash']){const box=await page.locator(selector).boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(page.viewportSize().width);expect(box.height).toBeGreaterThanOrEqual(36);}
  await clickDispatcherControl(page,'.trip-list-actions .planner-filter-menu>summary');await expect(page.locator('#tripLayout')).toBeVisible();await page.keyboard.press('Escape');
- await clickDispatcherControl(page,'[data-trip-section=tracking]');await expect(page.locator('[data-ut-card]')).toBeVisible();await expect(page.locator('#tripAdd')).toBeHidden();
+ await page.locator('.subtab[data-sub=tracking]:visible').first().click();await expect(page.locator('[data-ut-card]')).toBeVisible();await expect(page.locator('#tripAdd')).toBeHidden();
  await page.locator('[data-journal-exit]').click();await clickDispatcherControl(page,'#tripTrash');await expect(page.locator('#trashOverlay')).toBeVisible();await page.locator('#trashClose').click();
  await expect(page.locator('#tripAdd')).toBeVisible();
  await page.screenshot({path:'test-results/gps-map-header/'+info.project.name+'-trips.png'});await clean(page);

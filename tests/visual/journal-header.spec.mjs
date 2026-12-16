@@ -28,7 +28,7 @@ test('journal header uses the shared dates, spaced pills and unclipped native pa
 test('journal header enters its full layout before a delayed data response',async({page},info)=>{
  const errors=await boot(page,info,'planner/trips');await expect(page.locator('#tripList .kcard').first()).toBeVisible();
  await page.evaluate(()=>{const db=window.supabase.createClient(),from=db.from.bind(db);const gate=new Promise(resolve=>window.__releaseJournalRead=resolve);db.from=name=>{const query=from(name);if(name==='unassigned_tracks'){const range=query.range.bind(query);query.range=(...args)=>{window.__journalReadPending=true;const value=range(...args);return gate.then(()=>value);};}return query;};});
- await clickDispatcherControl(page,'[data-trip-section=tracking]');await expect.poll(()=>page.evaluate(()=>!!window.__journalReadPending)).toBe(true);
+ await page.locator('.subtab[data-sub=tracking]:visible').first().click();await expect.poll(()=>page.evaluate(()=>!!window.__journalReadPending)).toBe(true);
  let initial;
  try{await expect(page.locator('.view-planner')).toHaveClass(/journal-open/);await expect(page.locator('.journal-page-head')).toBeVisible();await expect(page.locator('#plTrips>.workspace-dispatcher-head')).toBeHidden();initial=await page.locator('#unassignedHost').boundingBox();await shot(page,info,'04-pending-shell');}
  finally{await page.evaluate(()=>window.__releaseJournalRead?.());}

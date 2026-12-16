@@ -2196,7 +2196,8 @@ function flatList(pool,visible,dateOf,card,empty){
   const arr=pool.filter(x=>visible[x.status]).sort((a,b)=>key(a)<key(b)?-1:(key(a)>key(b)?1:0));
   return arr.length?arr.map(card).join(''):'<div class="hint">'+esc(empty)+'</div>';
 }
-function renderJobChips(){ const box=$('jobStatusChips'); if(!box) return; box.innerHTML=JOB_STATUS_ORDER.map(s=>'<button type="button" aria-pressed="'+jobVisible[s]+'" class="chip'+(jobVisible[s]?' on':'')+'" data-js="'+s+'">'+esc(ST[s])+'</button>').join('');
+const capLabel=t=>t?String(t).charAt(0).toUpperCase()+String(t).slice(1):t;
+function renderJobChips(){ const box=$('jobStatusChips'); if(!box) return; box.innerHTML=JOB_STATUS_ORDER.map(s=>'<button type="button" aria-pressed="'+jobVisible[s]+'" class="chip'+(jobVisible[s]?' on':'')+'" data-js="'+s+'">'+esc(capLabel(ST[s]))+'</button>').join('');
   box.querySelectorAll('[data-js]').forEach(c=>c.onclick=()=>{ jobVisible[c.dataset.js]=!jobVisible[c.dataset.js]; renderJobChips(); renderJobs(); }); }
 function jobCard(j){ const mayManage=canWriteJob(j); const w=j.job_works||[]; const hours=w.reduce((a,x)=>a+(+x.hours||0),0);
   const warr=w.some(x=>!x.billable), paid=w.some(x=>x.billable); const engs=engineerNames(jobEngineerIds(j));
@@ -2252,7 +2253,7 @@ async function renderJobs(){ await ensureRefs(); renderJobChips();
       in_progress:'Никто не в работе',done:'Закрытых пока нет',cancelled:'Отменённых нет'};
     const cards=items.map(j=>jobCard(j)).join('')
       ||'<div class="kempty">'+esc(EMPTY[s]||'Пусто')+'</div>';
-    return '<div class="kcol" data-kst="'+s+'"><div class="kcol-h"><span>'+esc(ST[s])+'</span><span class="cnt">'+items.length+'</span></div><div class="kcol-b">'+cards+'</div></div>'; }).join('');
+    return '<div class="kcol" data-kst="'+s+'"><div class="kcol-h"><span>'+esc(capLabel(ST[s]))+'</span><span class="cnt">'+items.length+'</span></div><div class="kcol-b">'+cards+'</div></div>'; }).join('');
   wireJobCards(box); wireKanbanDrag(box,dropJob,id=>{const j=jobs.find(j=>j.id===id);return !!j&&canWriteJob(j);},JOB_STATUS_ORDER.map(s=>[s,ST[s]])); await serviceOrders.attachJobs(box); }
 $('jobSearch').oninput=renderJobs; if($('jobEngFilter')) $('jobEngFilter').onchange=renderJobs; if($('mineDone')) $('mineDone').onchange=renderMine; $('jobAdd').onclick=()=>{ if(canWrite()) openJob(null); };
 
@@ -5371,7 +5372,7 @@ async function dropTrip(id,st){ const t=trips.find(x=>x.id==id); if(!t||t.status
 const TRIP_STATUS_ORDER=['planned','assigned','in_progress','finished','done','cancelled'];
 let tripLayout='kanban';
 let tripVisible={planned:true,assigned:true,in_progress:true,finished:true,done:false,cancelled:false};
-function renderTripChips(){ const box=$('tripStatusChips'); if(!box) return; box.innerHTML=TRIP_STATUS_ORDER.map(s=>'<button type="button" aria-pressed="'+tripVisible[s]+'" class="chip'+(tripVisible[s]?' on':'')+'" data-ts="'+s+'">'+esc(ST_TRIP[s])+'</button>').join('');
+function renderTripChips(){ const box=$('tripStatusChips'); if(!box) return; box.innerHTML=TRIP_STATUS_ORDER.map(s=>'<button type="button" aria-pressed="'+tripVisible[s]+'" class="chip'+(tripVisible[s]?' on':'')+'" data-ts="'+s+'">'+esc(capLabel(ST_TRIP[s]))+'</button>').join('');
   box.querySelectorAll('[data-ts]').forEach(c=>c.onclick=()=>{ tripVisible[c.dataset.ts]=!tripVisible[c.dataset.ts]; renderTripChips(); renderTrips(); }); }
 // Имя выезда — это КУДА он едет, а не КОГДА. Человек опознаёт выезд по
 // клиенту; диапазон дат в ISO не опознаётся вообще, а на телефоне он ещё
@@ -5440,7 +5441,7 @@ async function renderTrips(){ await ensureRefs(); renderTripChips();
       cancelled:'Отменённых нет'};
     const cards=items.map(t=>tripCard(t)).join('')
       ||'<div class="kempty">'+esc(TEMPTY[s]||'Пусто')+'</div>';
-    return '<div class="kcol" data-kst="'+s+'"><div class="kcol-h"><span>'+esc(ST_TRIP[s])+'</span><span class="cnt">'+items.length+'</span></div><div class="kcol-b">'+cards+'</div></div>'; }).join('');
+    return '<div class="kcol" data-kst="'+s+'"><div class="kcol-h"><span>'+esc(capLabel(ST_TRIP[s]))+'</span><span class="cnt">'+items.length+'</span></div><div class="kcol-b">'+cards+'</div></div>'; }).join('');
   wireTripCards(box); wireKanbanDrag(box,dropTrip,id=>canWriteTrip(getTrip(id)||tripCache[id]||null),TRIP_STATUS_ORDER.map(s=>[s,ST_TRIP[s]])); }
 $('jobLayout').onchange=e=>{jobLayout=e.target.value;renderJobs();};$('tripLayout').onchange=e=>{tripLayout=e.target.value;renderTrips();};
 $('tripSearch').oninput=renderTrips; $('tripAdd').onclick=()=>{ if(canWrite()) openTrip(null); };
