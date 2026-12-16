@@ -77,6 +77,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
     owner_id: manager,
     curator_id: manager,
     at_depot: false,
+    title: "Ремонт насосной станции",
     notes: "Согласовать доступ к оборудованию.",
     job_works: [
       {
