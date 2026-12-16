@@ -1,3 +1,4 @@
+import {machineIds} from '../fin/equipment.js';
 // Client equipment modal: CRUD, hour-meter readings, maintenance visits & TO job creation.
 // Extracted from src/app.js during Phase 5 Wave 3 modularization.
 
@@ -56,7 +57,7 @@ export function createEquipmentModal(ctx) {
   }
 
   function eqOpenJobs(e) {
-    return eqClientJobs.filter(j => j.equipment_id === e.id && ACTIVE_JOB(j));
+    return eqClientJobs.filter(j => machineIds(j).includes(e.id) && ACTIVE_JOB(j));
   }
 
   function eqHistory(e) {
@@ -72,7 +73,7 @@ export function createEquipmentModal(ctx) {
       w: who(r.created_by)
     }));
     eqClientJobs
-      .filter(j => j.equipment_id === e.id && j.status === 'done')
+      .filter(j => machineIds(j).includes(e.id) && j.status === 'done')
       .forEach(j => ev.push({
         d: j.scheduled_date || String(j.created_at || '').slice(0, 10),
         t: 'Визит · ' + ctx.requestLabel(j, j.id),
@@ -87,7 +88,7 @@ export function createEquipmentModal(ctx) {
   async function loadEqClientJobs(cid) {
     const { data, error } = await ctx.db()
       .from('jobs')
-      .select('id,number,status,equipment_id,scheduled_date,created_at,client_id,deleted_at')
+      .select('id,number,status,equipment_id,equipment_ids,scheduled_date,created_at,client_id,deleted_at')
       .eq('client_id', cid)
       .is('deleted_at', null)
       .not('equipment_id', 'is', null);
@@ -234,10 +235,8 @@ export function createEquipmentModal(ctx) {
       const works = o?.fin_summary?.works || [];
       const catalog = ctx.catalog();
       const maint = !!o?.fin_summary?.has_service || works.some(w => !!w.is_service || !!(catalog.find(cw => cw.id === w.catalog_id)?.is_service) || /(^|\s)ТО(\b|-|\s|$)/.test(String(w.title || '')));
-      if (!maint || !o.job_id) return;
-      const { data, error } = await ctx.db().from('jobs').select('equipment_id').eq('id', o.job_id).maybeSingle();
-      if (error) throw error;
-      const e = Object.values(ctx.eqByClient()).flat().find(x => x.id === data?.equipment_id);
+      if (!maint || !o.equipment_id) return;
+      const e = Object.values(ctx.eqByClient()).flat().find(x => x.id === o.equipment_id);
       if (!e) return;
       await recordServiceDialog(e, { jobId: o.job_id, title: 'ТО выполнено — отметьте моточасы' });
     } catch (err) {

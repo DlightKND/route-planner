@@ -383,7 +383,7 @@ export function mountTaskEstimate({
 
     const removeFooter = editable && !work.has_fact
       ? `<div class="fin-btn-row fin-work-remove-row">
-          <button type="button" class="fin-btn fin-btn-ghost fin-btn-xs" data-fin-action="work-remove" data-fin-work="${finEsc(work.id)}" data-fin-rev="${finEsc(String(work.revision))}">Удалить работу из сметы</button>
+          <button type="button" class="fin-btn fin-btn-ghost fin-btn-xs" data-fin-action="work-remove" data-carried="${!!work.carry_from}" data-fin-work="${finEsc(work.id)}" data-fin-rev="${finEsc(String(work.revision))}">${work.carry_from?'Вернуть в остаток':'Удалить работу из сметы'}</button>
         </div>`
       : '';
 
@@ -499,7 +499,7 @@ export function mountTaskEstimate({
                 ${w.terms?.is_overridden ? '<span class="fin-tag">свои условия</span>' : ''}
               </div>`;
               return `<tr data-fin-work-row="${finEsc(w.id)}" class="${isOpen ? 'is-expanded' : ''}">
-                <td data-label="Работа"><strong>${finEsc(w.title)}</strong>${termTag}</td>
+                <td data-label="Работа"><strong>${finEsc(w.title)}</strong>${w.carry_from?`<small>Остаток из задания №${finEsc(w.carry_from)}</small>`:''}${termTag}</td>
                 <td data-label="Исполнители">${crewChips}</td>
                 <td data-label="Норма / регламент">
                   <strong>${finEsc(finHours(w.norm_hours, 'н/ч'))}</strong>
@@ -729,7 +729,7 @@ export function mountTaskEstimate({
           p_revision: rev
         }, () => {
           expandedWorks.delete(wId);
-          statusNotice = 'Работа удалена из сметы';
+          statusNotice = btn.dataset.carried==='true' ? 'Работа возвращена в остаток заявки' : 'Работа удалена из сметы';
         });
       });
     });

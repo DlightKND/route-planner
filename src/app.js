@@ -1,3 +1,4 @@
+import {bindJobPicker,machineIds,confirmBalances} from './fin/equipment.js';
 import {showFlow,prepareFlow,checkFlowAlerts} from './fin/linked-overview.js';
 import {planLaunch,when as departureTime} from './fin/linked-actions.js';
 import './styles.css';
@@ -98,7 +99,7 @@ import {createPlannerWorkspace} from './planner-workspace.js';
 
 installEngineerPickers();
 
-const serviceOrders=createServiceOrders({onReviewChanged:()=>role==='admin'?refreshReviewIds(sb):null,reviewBadge:(kind,id)=>role==='admin'?reviewBadgeHTML(kind,id):'',db:()=>sb,canWrite,role:()=>role,profiles:()=>profilesList,userId:()=>session?.user?.id,ensureRefs,isPhone,wireDrag:wireKanbanDrag,notify,preparePhoto:shrinkImage,
+const serviceOrders=createServiceOrders({equipment:()=>Object.values(eqByClient).flat(),onReviewChanged:()=>role==='admin'?refreshReviewIds(sb):null,reviewBadge:(kind,id)=>role==='admin'?reviewBadgeHTML(kind,id):'',db:()=>sb,canWrite,role:()=>role,profiles:()=>profilesList,userId:()=>session?.user?.id,ensureRefs,isPhone,wireDrag:wireKanbanDrag,notify,preparePhoto:shrinkImage,
  showBoard:()=>switchTab('planner','orders'),showOrder:()=>switchTab('order'),afterOrderResult:o=>afterOrderResult(o),onAfterTransition:()=>notifications.refreshBadge(),onOrderViewChange:()=>routeSet(routeForView('order')),openJob,openTrip,openJournalTrip,cardOrigin,returnToCard,recordTripResult:(trip,job)=>recordEntityResult('trip',trip,job),canManageTrip:canWriteTrip,tripStatus:s=>ST_TRIP[s]||s,
  confirm:(message,options)=>confirmDialog(message,options),beforeOpen:async()=>await plannerWorkspace.leave()&&await customerPage.leave()&&await unassignedTracks.leave()&&await leaveSettingsEditor()&&await leaveTripEditor()&&await leaveJobEditor(),confirmLeave:async()=>{const ok=await confirmDialog('Выйти без сохранения изменений задания?',{title:'Несохранённое задание',okText:'Отменить изменения',cancelText:'Продолжить работу',danger:true});if(!ok)restoreCardRoute();return ok;},reason:async title=>(await promptDialog(title,[{key:'reason',label:'Причина',type:'textarea',required:!title.includes('можно оставить пустым')}],{okText:'Продолжить'}))?.reason??null});
 serviceOrders.init();
@@ -1319,7 +1320,7 @@ async function loadClientStats(){ clientStats={}; if(!canWrite()) return;
   // срочность клиента для раскраски точек на карте. Отдельного похода
   // в базу это не стоит, а карта из справочника координат превращается
   // в картину дня.
-  try{ const {data,error}=await sb.from('jobs').select('id,number,client_id,equipment_id,status,due_date,created_at,at_depot,clients(name),equipment(model),'+JOB_FINANCE_SELECT).is('deleted_at',null);
+  try{ const {data,error}=await sb.from('jobs').select('id,number,client_id,equipment_id,equipment_ids,status,due_date,created_at,at_depot,clients(name),equipment(model),'+JOB_FINANCE_SELECT).is('deleted_at',null);
     if(error) throw error;
     const rows=await attachJobOrderSummaries(data||[]);
     const now=new Date();
@@ -1436,7 +1437,7 @@ syncMapStyleSeg();
 // вся работа которого уже в выездах, рисуется пунктиром без цифры. В
 // справочнике цифра — техника клиента, как и была.
 // Техника, которой пора на ТО и на которую ещё нет открытой заявки.
-function eqOpenRequest(e){ return Object.values(mapJobsById||{}).find(j=>j.equipment_id===e.id&&!j.deleted_at&&!['done','cancelled'].includes(j.status))||null; }
+function eqOpenRequest(e){ return Object.values(mapJobsById||{}).find(j=>machineIds(j).includes(e.id)&&!j.deleted_at&&!['done','cancelled'].includes(j.status))||null; }
 function serviceDue(){ const out=[]; clients.forEach(c=>{ if(c.is_base) return; (eqByClient[c.id]||[]).forEach(e=>{ const st=eqStatus(e); if(st&&st.tone!=='good'&&!eqOpenRequest(e)) out.push({c,e,st}); }); });
   return out.sort((a,b)=>(a.st.tone==='bad'?0:1)-(b.st.tone==='bad'?0:1)); }
 function clientSvcTone(cid){ let t=null; (eqByClient[cid]||[]).forEach(e=>{ const st=eqStatus(e); if(st?.tone==='bad') t='bad'; else if(st?.tone==='warn'&&!t) t='warn'; }); return t; }
@@ -1571,7 +1572,7 @@ function eqService(e){ const m=e.model_id?eqModels.find(x=>x.id==e.model_id):nul
 // заявкой по технике, если она уже есть.
 function maintenancePlan(){
   if(!canWrite()) return [];
-  const open=new Map(); (jobsLite||[]).forEach(j=>{ if(j.equipment_id&&!open.has(j.equipment_id)) open.set(j.equipment_id,j); });
+  const open=new Map(); (jobsLite||[]).forEach(j=>{ for(const id of machineIds(j))if(!open.has(id))open.set(id,j); });
   const customers=refDir.customers();
   return clients.filter(c=>!c.is_base&&!c.deleted_at).flatMap(c=>(eqByClient[c.id]||[]).filter(e=>!e.deleted_at).map(e=>{
     const f=eqService(e); if(!f||!['overdue','soon'].includes(f.state)) return null;
@@ -3934,6 +3935,17 @@ async function askInterventionReason(){
   return reason.trim();
 }
 async function changeEntityStatus(kind,row,status){
+  if(kind==='job'&&status==='done'){
+    const answer=await confirmBalances(sb,row.id);
+    if(!answer)return false;
+    if(answer.writeoff_ids){
+      const reason=delegatedOwnerIntervenes(row)?await askInterventionReason():'';
+      if(reason===null)return false;
+      const {error}=await sb.rpc('fin_job_finish',{p_job:row.id,p_sources:answer.writeoff_ids,p_reason:answer.writeoff_reason,p_intervention:reason});
+      if(error)throw error;
+      return true;
+    }
+  }
   if(delegatedOwnerIntervenes(row)){
     const reason=await askInterventionReason();if(reason===null)return false;
     const {error}=await sb.rpc('entity_status_intervene',{p_kind:kind,p_id:row.id,p_status:status,p_reason:reason});
@@ -3947,8 +3959,11 @@ async function changeEntityStatus(kind,row,status){
 async function jobSetStatus(id,st){ const j=jobs.find(x=>x.id==id);
   try{if(!await changeEntityStatus('job',j,st)){renderJobs();return;}}catch(e){notify('Ошибка: '+e.message,'err');renderJobs();return;}
   if(st==='done') await jobClosed(id,{equipmentId:j&&j.equipment_id,works:(j&&j.job_works)||[]}); showToast('Статус: '+(ST[st]||st)); renderJobs(); }
-function populateEquip(){ const list=eqByClient[$('jbClient').value]||[]; $('jbEquip').innerHTML='<option value="">— без привязки —</option>'+list.map(e=>'<option value="'+e.id+'">'+esc(e.model+(e.serial?' · '+e.serial:''))+'</option>').join(''); }
-$('jbClient').onchange=()=>{ populateEquip(); jobHead(); };
+let savedMachines=[];
+const syncMachines=bindJobPicker($('jbEquip'),$('jbMachines'));
+const machineNames=()=>Array.from($('jbEquip').selectedOptions,o=>o.text).join(', ');
+function populateEquip(){ const list=eqByClient[$('jbClient').value]||[]; $('jbEquip').innerHTML=list.map(e=>'<option value="'+e.id+'">'+esc(e.model+(e.serial?' · '+e.serial:''))+'</option>').join(''); }
+$('jbClient').onchange=()=>{ populateEquip();syncMachines();jobHead(); };
 // Под выбором точки — её клиент; у точки без клиента подсказки нет.
 function paintJobCustomer(){ const el=$('jbCustomer'); if(!el) return; const c=clients.find(x=>x.id==$('jbClient').value), cu=c&&c.customer_id?refDir.customers().find(x=>x.id===c.customer_id):null; el.hidden=!cu; el.textContent=cu?'Клиент: '+cu.name+(cu.phone&&cu.phone!==c.phone?' · '+cu.phone:''):''; }
 ['jbEquip','jbStatus','jbEng','jbDue'].forEach(id=>{ const el=$(id); if(el) el.addEventListener('change',jobHead); });
@@ -4025,7 +4040,7 @@ async function openRequestEditor(panel,title,trigger,focusId){
  const dialog=openEntityPanel({title,panel,trigger,confirmDiscard:()=>confirmDialog('Отменить введённые изменения?',{okText:'Отменить изменения',cancelText:'Продолжить ввод'}),
   onSave:async()=>{if(!valid()||!canWriteJob())throw Error('Карточка или права изменились. Откройте заявку заново.');jobEditorDirty=true;jobEditGeneration++;if(id){await saveJobNow();if(jobEditorDirty||saveState?.classList.contains('bad'))throw Error(saveState?.textContent||'Не удалось сохранить заявку');}return true;},
   onSaved:()=>{if(valid()){jobHead();refocus();}},
-   onCancel:()=>{if(!valid())return;clearTimeout(jobSaveT);jobSaveT=null;jobAtDepot=before.depot;for(const [w,flag] of before.workFlags)w._dirty=flag;jobEditorDirty=before.dirty;jobEditGeneration++;if(saveState){saveState.textContent=before.text;saveState.className=before.cls;}renderDepotUi();requestWorksChanged();refocus();}
+   onCancel:()=>{if(!valid())return;syncMachines();clearTimeout(jobSaveT);jobSaveT=null;jobAtDepot=before.depot;for(const [w,flag] of before.workFlags)w._dirty=flag;jobEditorDirty=before.dirty;jobEditGeneration++;if(saveState){saveState.textContent=before.text;saveState.className=before.cls;}renderDepotUi();requestWorksChanged();refocus();}
  });
  if(focusId)(panel.querySelector('#'+focusId+' + .engineer-picker')||panel.querySelector('#'+focusId))?.focus({preventScroll:true});return dialog;
 }
@@ -4104,7 +4119,7 @@ function jobFlow(id){
  if(!id||jobEditId!==id)return;
  const finance=jobFinance,viewer=role;
  void showFlow({
-   panel:$('jobOverviewPane'),db:sb,id,kind:'job',open:flowOpen,
+   panel:$('jobOverviewPane'),db:sb,id,kind:'job',open:(key,ref)=>key==='newTask'?serviceOrders.open(null,id,{equipmentId:ref}):flowOpen(key,ref),refresh:()=>jobFlow(id),
    isCurrent:()=>jobEditId===id&&role===viewer&&finance===jobFinance,
    load:async()=>{
      const facts=finance?.load();
@@ -4125,8 +4140,9 @@ function jobOverview(id,view,{tasks,remaining,pendingGPS,planFact}){
  const status=$('jbStatus').value,finished=['done','cancelled'].includes(status);
  const create=$('jobOrders').querySelector('[data-order-new]');
  const completed=tasks.length&&tasks.every(task=>task.financial?.closed??['completed','cancelled'].includes(task.status));
- const canClose=!finished&&completed&&!remaining&&canWriteJob();
- const shouldCreate=create&&(!tasks.length||remaining);
+ const balances=view.machine_works?.filter(w=>['pool','extra'].includes(w.status))||[];
+ const canClose=!finished&&completed&&(!remaining||balances.length>0)&&canWriteJob();
+ const shouldCreate=create&&(!tasks.length||(remaining&&!canClose));
  const openWork=!finished&&tasks.some(task=>!['completed','cancelled','draft'].includes(task.status));
  const paused=status==='in_progress'&&view.tasks?.find(task=>task.status==='paused');
  let situation;
@@ -4147,6 +4163,10 @@ function jobOverview(id,view,{tasks,remaining,pendingGPS,planFact}){
      title:finished?'Заявка '+ST[status]:remaining?'Есть остаток работ':completed?'Работы завершены':tasks.length?'Можно продолжить работы':'Нужно подготовить задания',
      hint:finished||completed?'Результаты доступны в план/факте.':shouldCreate?'Опишите работы и назначьте исполнителей.':'Откройте задания, чтобы отчитаться о работах или проверить результат.'};
  }
+ if(canClose&&balances.length&&!pendingGPS){
+   situation={stage:'close',native:true,title:'Остались незавершённые работы',
+     hint:'Откройте остаток в разделе «Работы», чтобы создать задание. При закрытии заявки потребуется причина списания.'};
+ }
  if(situation.native){
    const button=$('jobRecordResult');
    button.textContent=shouldCreate?'Создать задание':canClose?'Закрыть заявку':completed?'Посмотреть результат':openWork?'Отчитаться о работах':'Открыть задания';
@@ -4155,8 +4175,8 @@ function jobOverview(id,view,{tasks,remaining,pendingGPS,planFact}){
      if(shouldCreate)return create.click();
      if(canClose){
        if(pendingGPS){notify('Сначала сверьте данные GPS по связанным выездам.','warn');requestTabs.select('trips');return;}
-       if(!await confirmDialog('Закрыть заявку? Все задания выполнены.',{title:'Закрыть заявку',okText:'Закрыть заявку'})||jobEditId!==id)return;
-       $('jbStatus').value='done';jobHead();jobFootUpdate();await saveJobNow();if(jobEditId===id)await openJob(id);
+       if(jobEditId!==id||(!balances.length&&!await confirmDialog('Закрыть заявку? Все задания выполнены.',{title:'Закрыть заявку',okText:'Закрыть заявку'}))||jobEditId!==id)return;
+       $('jbStatus').value='done';jobHead();jobFootUpdate();await saveJobNow();if(jobEditId===id&&jobSavedStatus==="done")await openJob(id);
      }else if(openWork)recordEntityResult('job',id);
      else requestTabs.select(completed?'estimate':'tasks');
    };
@@ -4204,7 +4224,8 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   $('jobTitle').textContent=id?requestLabel(jobs.find(x=>x.id===id),id):'Новая заявка';placeReviewBadge($('jobTitle'),'job',id);
   $('jbClient').value=j?j.client_id:(presetClient||(clients[0]?clients[0].id:'')); populateEquip();
   $('jbStatus').value=j?j.status:'open'; setEngineerSelect('jbEng',j?jobEngineerIds(j):[]); $('jbDate').value=j?(j.scheduled_date||''):''; $('jbWindow').value=j?(j.time_window||''):''; $('jbDue').value=j?(j.due_date||''):''; $('jbNotes').value=j?(j.notes||''):'';if($('jbTitle'))$('jbTitle').value=j?(j.title||''):''; if($('jbWarrDays')) $('jbWarrDays').value=(appSettings.repair_warranty_days==null?90:appSettings.repair_warranty_days);
-  if(presetEquip) $('jbEquip').value=presetEquip; else if(j) $('jbEquip').value=j.equipment_id||'';
+  savedMachines=machineIds(j);
+  for(const option of $('jbEquip').options)option.selected=presetEquip?option.value===presetEquip:savedMachines.includes(option.value);
   jobAtDepot=!!(j&&j.at_depot);
   const dl=depotList();
   $('jbDepotSel').innerHTML=dl.length?dl.map(d=>'<option value="'+d.id+'">'+esc(d.name)+'</option>').join('')
@@ -4220,7 +4241,7 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   // Инженеру — вид «задание»: работы наверх, справочные поля свёрнуты и
   // на чтение. Он их не заполняет — их заполняет диспетчер, когда принимает
   // заявку; а случайно сменить у заявки клиента или исполнителя он мог.
-  setJobMode(!canWriteJob());
+  setJobMode(!canWriteJob());syncMachines();
   // Кнопка — только для новой заявки; у существующей на её месте
   // состояние автосохранения.
   clearTimeout(jobSaveT); jobSaveT=null; jobSaving=false; jobSaveAgain=false;jobEditorDirty=false;jobEditGeneration=0;jobSaveFlight=null;
@@ -4328,7 +4349,7 @@ function buildJobRead(){
   const rows=[
       ['Точка',clients.find(c=>c.id==$('jbClient').value)?.name||'—'],
       ['Клиент',(()=>{ const c=clients.find(x=>x.id==$('jbClient').value); return (c&&c.customer_id&&refDir.customers().find(x=>x.id===c.customer_id)?.name)||'без клиента'; })()],
-      ['Техника',($('jbEquip')&&$('jbEquip').selectedIndex>0)?selText('jbEquip'):'без привязки'],
+      ['Техника',machineNames()||'Укажите технику'],
       ['Статус',selText('jbStatus')],
       ['Инженер',selectedEngineerIds('jbEng').length?engineerNames(selectedEngineerIds('jbEng')).join(', '):'не назначены'],
       ['Прежняя дата визита',dateHuman($('jbDate').value)],
@@ -4395,7 +4416,7 @@ if($('jobPrimary')) $('jobPrimary').onclick=async ()=>{
 // Шапка страницы заявки: кто, что за техника, сколько это стоит и когда срок.
 function jobHead(){
   const cl=clients.find(c=>c.id==$('jbClient').value); paintJobCustomer();
-  const eqName=(()=>{ const sel=$('jbEquip'); return (sel&&sel.selectedIndex>0)?sel.options[sel.selectedIndex].text:''; })();
+  const eqName=machineNames()||'Укажите технику';
   const nm=cl?cl.name:'Новая заявка';
   // Макет v17: под номером — название заявки; без него — клиент и техника.
   const subject=($('jbTitle')?.value||'').trim()||jobs.find(x=>x.id===jobEditId)?.title?.trim()||curWorks[0]?.title||curWorks[0]?.name||[nm,eqName].filter(Boolean).join(' · ');
@@ -4807,7 +4828,9 @@ window.addEventListener('beforeunload',e=>{
 });
 function jobRec(){
   return {client_id:entityFieldValue($('jbClient')),
-    equipment_id:entityFieldValue($('jbEquip'))||null,
+    equipment_id:entityFieldValue($('jbEquip'))[0]||null,
+    equipment_ids:entityFieldValue($('jbEquip')),
+    previous_equipment_ids:savedMachines,
     status:entityFieldValue($('jbStatus')),
     ...(jobInterventionReason&&jobReasonTarget===entityFieldValue($('jbStatus'))?{intervention_reason:jobInterventionReason}:{}),
     scheduled_date:entityFieldValue($('jbDate'))||null,
@@ -4824,15 +4847,16 @@ function jobDraftIssue(){
 }
 function jobProblem(){
   if(!$('jbClient').value) return 'не выбран клиент';
+  if(!$('jbEquip').selectedOptions.length)return 'укажите технику заявки';
   if(curWorks.some(w=>w.custom&&!w.name.trim())) return 'у своей работы нет названия';
   return !jobEditId?jobDraftIssue():'';
 }
 // Ошибки состава работ и материалов здесь уже не показать полем: смета
 // заявки ушла в задания. Сообщение остаётся в строке ошибки заявки.
 function revealRequestProblem(){
-  if($('jbClient').value) return;
+  if($('jbClient').value&&$('jbEquip').selectedOptions.length) return;
   requestTabs.select('overview');
-  const field=$('jbClient');
+  const field=$('jbClient').value?$('jbMachines'):$('jbClient');
   if(field&&!field.disabled){const details=field.closest('details');if(details)details.open=true;field.focus({preventScroll:true});field.scrollIntoView({block:'center',behavior:'auto'});}
 }
 function jobSaveState(txt,cls){ const el=$('jobSaveState'); if(!el) return;
@@ -4877,7 +4901,16 @@ async function persistJob(rec){
   const works=canEditWorks()?editableWorks.map(({row,index})=>({...jobWorkRow(row),index})):null;
   const editableParts=jobParts.map((row,index)=>({row,index})).filter(x=>!x.row.legacy_task_item_id);
   const parts=canEditParts()&&jobPartsComplete?editableParts.map(({row,index})=>({...jobPartRow(row,index),index})):null;
+  if(jobId&&rec.status==='done'&&jobSavedStatus!=='done'){
+    const answer=await confirmBalances(sb,jobId);
+    if(jobId!==jobEditId||!answer){
+      if(jobId===jobEditId){$('jbStatus').value=jobSavedStatus;jobHead();}
+      throw Error('Закрытие отменено. Сохраните остальные изменения.');
+    }
+    Object.assign(rec,answer);
+  }
   const data=await saveCanonicalRequest(sb,{id:jobEditId,record:rec,works,parts});
+  if(jobId===jobEditId)savedMachines=rec.equipment_ids;
   jobId=data?.job_id||jobId;
   for(const saved of data?.works||[]){
     const row=curWorks[Number(saved.index)];if(!row)continue;

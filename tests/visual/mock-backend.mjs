@@ -2457,6 +2457,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
         audit.blockedWrites.push({name,args:structuredClone(args)});
         return {data:null,error:{code:'PGRST202',message:'Dropped in Stage 2/4: '+name}};
       }
+      if(name==="fin_carry_list")return {data:{items:[]},error:null};
       if(name==='fin_task_view'){
         const view=buildMockTaskView(args.p_task_id);
         if(!view)return finError('not_found','Задание не найдено.','task_id','P0002');

@@ -1,3 +1,4 @@
+import {settlementFields,wireSettlement} from './equipment.js';
 import { finDate, finEsc, finHours, finMoneyTable } from './format.js';
 import { finOperationId, parseFinError } from './errors.js';
 
@@ -208,11 +209,11 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
       !dirty && Number(view.unfinished_works || 0) > 0 ? `Не завершено работ: ${view.unfinished_works}.` : '',
       dirty ? 'Сохраните изменения, чтобы обновить итог задания.' : ''
     ].filter(Boolean);
-    const needsReason = Number(view.remainder_hours || 0) > 0 || Number(view.unfinished_works || 0) > 0;
+    const needsReason = Number(view.remainder_hours || 0) > 0 || (!view.works?.some(w=>w.settlement) && Number(view.unfinished_works || 0) > 0);
     const blocked = busy || !canCloseFact(view, dirty);
     return `<div class="fin-fact-close" data-fact-close-panel>
       ${issues.length ? `<ul class="fin-flag-list">${issues.map(i => `<li>${finEsc(i)}</li>`).join('')}</ul>` : '<p>Всё распределено и завершено — задание готово к закрытию.</p>'}
-      ${closeOpen && !dirty ? `<form class="fin-inline-form" data-fact-close-form>
+      ${closeOpen && !dirty ? `<form class="fin-inline-form" data-fact-close-form>${settlementFields(view)}
           ${needsReason ? '<label class="fin-field"><span>Причина закрытия</span><input type="text" name="reason" maxlength="500"></label>' : ''}
           <div class="fin-btn-row"><button type="button" class="fin-btn fin-btn-secondary" data-fact-close-cancel>Отмена</button>
           <button type="submit" class="fin-btn fin-btn-primary" ${busy ? 'disabled' : ''}>${busy ? 'Закрываем…' : 'Подтвердить закрытие'}</button></div></form>`
@@ -370,7 +371,10 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
     const closeCancel = root.querySelector('[data-fact-close-cancel]');
     if (closeCancel) closeCancel.onclick = () => { closeOpen = false; render(); };
     const closeForm = root.querySelector('[data-fact-close-form]');
-    if (closeForm) closeForm.onsubmit = event => submitStatus(event, closeForm, 'fin_task_close', 'task-close', 'Задание закрыто');
+    if (closeForm) {
+      const read = wireSettlement(closeForm, view);
+      closeForm.onsubmit = event => submitStatus(event, closeForm, 'fin_task_close', 'task-close', 'Задание закрыто',read());
+    }
     const reopen = root.querySelector('[data-fact-reopen]');
     if (reopen) reopen.onclick = () => { reopenOpen = true; render(); root.querySelector('[data-fact-reopen-form] input')?.focus(); };
     const reopenCancel = root.querySelector('[data-fact-reopen-cancel]');
@@ -379,14 +383,14 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
     if (reopenForm) reopenForm.onsubmit = event => submitStatus(event, reopenForm, 'fin_task_reopen', 'task-reopen', 'Задание переоткрыто');
   }
 
-  async function submitStatus(event, form, rpcName, tag, okText) {
+  async function submitStatus(event, form, rpcName, tag, okText, carry) {
     event.preventDefault();
     if (busy || (rpcName === 'fin_task_close' && !canCloseFact(view, dirty))) return;
     const reason = String(form.querySelector('input[name=reason]')?.value || '').trim();
     busy = true; errorText = ''; render();
     try {
       const { error } = await db.rpc(rpcName, { p_operation_id: finOperationId(tag), p_task_id: taskId,
-        ...(rpcName === 'fin_task_close' ? { p_revision: view.fact_revision } : {}), p_reason: reason || null });
+        ...(rpcName === 'fin_task_close' ? { p_revision: view.fact_revision,...(carry&&Object.keys(carry).length?{p_carry:carry}:{}) } : {}), p_reason: reason || null });
       if (error) throw error;
       closeOpen = false; reopenOpen = false; notice = okText;
       await load();

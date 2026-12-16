@@ -136,6 +136,9 @@ it('reveals the actual invalid field when saving from a different request sectio
   expect(get('jobOverviewPane').hidden).toBe(false);expect(win.document.activeElement).toBe(get('jbClient'));
   expect(get('jobErr').textContent).toContain('не выбран клиент');
   get('jbClient').innerHTML='<option value="c1">Клиент</option>';
+  await get('jobSave').onclick();expect(get('jobErr').textContent).toContain('укажите технику заявки');
+  expect(win.document.activeElement).toBe(get('jbMachines'));
+  get('jbEquip').innerHTML='<option value="a" selected>Станция</option>';
   context.curWorks=[{custom:true,name:'  '}];get('jobTabTrips').click();
   await get('jobSave').onclick();
   // Works are edited in tasks now: the message stays in the request error line.

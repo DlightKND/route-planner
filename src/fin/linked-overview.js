@@ -1,3 +1,4 @@
+import {assignMissing,workTracker,inspectWorks} from './equipment.js';
 import {applySituation,clearSituation} from './situation.js';
 import {esc} from './plan-fact-ui.js';
 import {amount,versionLog,workflowDialog,when} from './linked-actions.js';
@@ -18,7 +19,7 @@ const date=s=>s?.slice(0,10).split('-').reverse().join('.');
 const detail=(key,r)=>key==='trips'?date(r.detail):r.detail;
 
 function description(kind,x){
- const rows=kind==='order'?[['Ответственный',x.lead],['Объект',x.client],['Плановый объём',amount(x.hours)+' чел·ч'],['Дата',x.from===x.to?date(x.from):[date(x.from),date(x.to)].filter(Boolean).join(' — ')]]:
+ const rows=kind==='order'?[['Ответственный',x.lead],['Объект',[x.client,x.machine].filter(Boolean).join(' · ')],['Плановый объём',amount(x.hours)+' чел·ч'],['Дата',x.from===x.to?date(x.from):[date(x.from),date(x.to)].filter(Boolean).join(' — ')]]:
  [['Транспорт',x.vehicle],['Команда',x.team],['Маршрут',x.km==null?'—':amount(x.km)+' км'],['Точки маршрута',x.points]];
  return `<div><h3>${kind==='order'?'Описание задания':'Описание выезда'}</h3><p>${esc(x.description||'Описание не указано')}</p></div>
  <dl>${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v==null||v===''?'—':v)}</dd></div>`).join('')}</dl>`;
@@ -122,7 +123,8 @@ export async function showFlow(options){
  }
 }
 
-function drawGrid(grid,v,{kind,open,plan,edit,replan}){
+function drawGrid(grid,v,options){
+ const {kind,open,plan,edit,replan}=options;
  const listMode=grid.querySelector('[data-list="1"]')?.getAttribute('aria-pressed')==='true';
  grid.innerHTML=`<div class="lf-links"><header><h2>Связи</h2><div class="lf-switch"><button type="button" data-list="0">По статусам</button><button type="button" data-list="1">Списком</button></div></header><div class="lf-groups"></div></div>
  <div class="lf-side"><div class="lf-finance">${finance(kind,v)}</div><div class="lf-peek" hidden></div></div>`;
@@ -134,7 +136,8 @@ function drawGrid(grid,v,{kind,open,plan,edit,replan}){
  }
  function draw(list){
   close();grid.querySelectorAll('[data-list]').forEach(b=>b.setAttribute('aria-pressed',String(Boolean(+b.dataset.list)===list)));
-  groups.innerHTML=layout[kind].map(k=>group(k,v,list)).join('');
+  groups.innerHTML=layout[kind].map(k=>group(k,v,list)+
+    (kind==='job'&&k==='tasks'&&v.machine_works?.length?workTracker(v.machine_works,list):'')).join('');
  }
  draw(listMode);
  function inspect(btn){
@@ -152,6 +155,7 @@ function drawGrid(grid,v,{kind,open,plan,edit,replan}){
  }
  grid.onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.matches('[data-machine-work]'))return void inspectWorks(b,v,options);
   if(b.matches('[data-list]'))draw(!!+b.dataset.list);
   if(b.matches('[data-state],[data-index]'))inspect(b);
   if(b.matches('[data-back]')){close();last?.focus();}
@@ -162,9 +166,10 @@ function drawGrid(grid,v,{kind,open,plan,edit,replan}){
  };
 }
 
-async function reviewLinks(db,button,open,notify){
+async function reviewLinks(db,button,open,notify,root){
  if(button.disabled)return;
  button.disabled=true;
+ let linked=false;
  try{
   const {data,error}=await db.rpc('fin_flow_review');
   if(error||!data)throw error||Error('Не удалось сверить документы');
@@ -175,9 +180,16 @@ async function reviewLinks(db,button,open,notify){
    ['unfinished','Задания закрытых и отменённых заявок','Здесь могут повторяться черновики из предыдущей группы. Проверьте работы и фактическое выполнение.'],
    ['unsigned','Закрытые выезды без приёмки','В системе нет отдельной записи о финансовой приёмке. Проверьте архивные документы перед изменениями.']
   ];
-  let expanded=false;
+  const machines=data.machines||[];
+  let expanded=machines.length>0;
+  const pending=machines.length?`<details open class="lf-checks"><summary>Укажите технику · ${machines.length}</summary>
+    <p>До привязки нельзя сменить стадию или закрыть запись. Сначала укажите технику заявки, затем каждого задания.</p>
+    ${machines.map((m,i)=>`<div class="lf-line"><span>${m.kind==='job'?'Заявка':'Задание'} №${esc(m.number)} · ${esc(m.title)}
+    ${m.parent?' · заявка №'+esc(m.parent_number):m.kind==='order'?' · без заявки':''}</span>
+    <button type="button" class="btn" data-machine-index="${i}" ${m.parent&&!m.choices?.length?'disabled':''}>${m.parent&&!m.choices?.length?'Сначала заявка':'Указать технику'}</button></div>`).join('')}</details>`:'';
+
   const link=(key,id,label)=>id?`<button type="button" class="btn" data-ref="${key}" data-id="${esc(id)}">${esc(label)}</button>`:'';
-  const groups=sections.map(([key,title,hint])=>{
+  const groups=pending+sections.map(([key,title,hint])=>{
    const rows=data[key]||[];
    if(!rows.length)return '';
    const first=!expanded;expanded=true;
@@ -189,10 +201,23 @@ async function reviewLinks(db,button,open,notify){
      </div>`).join('')}</details>`;
   }).join('');
   await workflowDialog('Проверка связей',groups||'<p>Расхождений по статусам и приёмке не найдено.</p>','',d=>{
+   d.querySelectorAll('[data-machine-index]').forEach(el=>el.onclick=async()=>{
+    try{
+     if(await assignMissing(db,machines[+el.dataset.machineIndex])){
+       linked=true;
+       d.close();
+     }
+    }catch(e){notify(e.message,'err');}
+   });
    d.querySelectorAll('[data-ref]').forEach(el=>el.onclick=()=>{d.close();open(el.dataset.ref,el.dataset.id);});
   });
  }catch(e){notify(e.message||'Не удалось проверить связи','err');}
  finally{button.disabled=false;}
+ if(linked&&root.isConnected){
+   await checkFlowAlerts(db,root,open,notify);
+   const launcher=root.querySelector('[data-flow-review]')||button;
+   if(launcher.isConnected)void reviewLinks(db,launcher,open,notify,root);
+ }
 }
 export async function checkFlowAlerts(db,root,open,notify){
  if(!root)return;
@@ -200,7 +225,7 @@ export async function checkFlowAlerts(db,root,open,notify){
  if(menu&&!menu.querySelector('[data-flow-review]')){
   const b=document.createElement('button');
   b.type='button';b.className='btn sm ghost';b.dataset.flowReview='';b.textContent='Проверить связи';
-  b.onclick=()=>reviewLinks(db,b,open,notify);
+  b.onclick=()=>reviewLinks(db,b,open,notify,root);
   menu.querySelector('#tripTrash')?.before(b);
  }
  const {data}=await Promise.resolve(db.rpc('fin_flow_alerts')).catch(()=>({}));
@@ -215,9 +240,13 @@ export async function checkFlowAlerts(db,root,open,notify){
   const b=document.createElement('button');b.type='button';b.className='btn';b.textContent='GPS · №'+x.number+' · Согласовать старт '+when(x.departed);b.onclick=()=>open('trips',x.id);host.append(b);
   if(!seen.has(x.id)){seen.add(x.id);notify(b.textContent,'warn');}
  }
+ if(data.machines){
+  const b=document.createElement('button');b.type='button';b.className='btn';b.textContent='Укажите технику · '+data.machines;
+  b.onclick=()=>reviewLinks(db,b,open,notify,root);host.append(b);
+ }
  if(data.review?.length){
   const b=document.createElement('button');b.type='button';b.className='btn';b.textContent='Черновики после выезда · '+data.review.length;host.append(b);
-  b.onclick=()=>reviewLinks(db,b,open,notify);
+  b.onclick=()=>reviewLinks(db,b,open,notify,root);
  }
 }
 const seen=new Set();
