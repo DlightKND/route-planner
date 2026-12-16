@@ -744,9 +744,9 @@ html#dlight-ui[data-ui-system] .map-workspace #sideTabs>button { flex:1 1 0!impo
 .view .workspace-section-rail :is(h1,#catalogTitle){margin:0;font:600 var(--fs-page)/1.25 var(--sans);letter-spacing:-.025em}
 .view .workspace-section-rail :is(.workspace-subtitle,.design-description){margin:6px 0 0}
 .view .workspace-section-rail .workspace-page-tabs{display:flex;align-items:stretch;flex-wrap:nowrap;gap:28px;min-height:48px;margin:16px 0 -1px;padding:0;border:0;overflow-x:auto;scrollbar-width:none}
-.view .workspace-section-rail .workspace-page-tabs>.subtab{display:inline-flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;min-height:48px;margin:0;padding:12px 16px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--ink-dim);font:500 14px/20px var(--sans);white-space:nowrap;box-shadow:none}
-.view .workspace-section-rail .workspace-page-tabs>.subtab:is(.active,.on,[aria-pressed=true]){border-bottom-color:var(--accent-line);background:transparent;color:var(--ink);font-weight:600}
-.view .workspace-section-rail .workspace-page-tabs>.subtab:focus-visible{outline:2px solid var(--focus);outline-offset:-4px}
+.view .workspace-section-rail .workspace-page-tabs .subtab{display:inline-flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;min-height:48px;margin:0;padding:12px 16px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;color:var(--ink-dim);font:500 14px/20px var(--sans);white-space:nowrap;box-shadow:none}
+.view .workspace-section-rail .workspace-page-tabs .subtab:is(.active,.on,[aria-pressed=true]){border-bottom-color:var(--accent-line);background:transparent;color:var(--ink);font-weight:600}
+.view .workspace-section-rail .workspace-page-tabs .subtab:focus-visible{outline:2px solid var(--focus);outline-offset:-4px}
 @media(max-width:760px){
  .view .workspace-section-rail{--workspace-rail-gutter:16px;padding-top:16px}
  .view .workspace-section-rail .workspace-heading-row{align-items:flex-start;gap:12px}
@@ -762,9 +762,9 @@ html#dlight-ui[data-ui-system] .map-workspace #sideTabs>button { flex:1 1 0!impo
 .view .workspace-section-rail .workspace-header-inner{display:flex;align-items:stretch;gap:24px;max-width:none;padding:0}
 .view .workspace-dispatcher-head{display:flex;align-items:stretch;gap:24px}
 .view .workspace-section-rail .workspace-page-tabs{order:0;flex:1;min-width:0;min-height:64px;margin:0 0 -1px;padding:0}
-.view .workspace-section-rail .workspace-page-tabs>.subtab{min-height:64px}
+.view .workspace-section-rail .workspace-page-tabs .subtab{min-height:64px}
 .view .workspace-section-rail .workspace-page-tabs{box-sizing:border-box;height:64px;max-height:64px}
-.view .workspace-section-rail .workspace-page-tabs>.subtab{box-sizing:border-box;height:64px;max-height:64px}
+.view .workspace-section-rail .workspace-page-tabs .subtab{box-sizing:border-box;height:64px;max-height:64px}
 .view .workspace-section-rail .workspace-heading-row>.btn,.view .workspace-section-rail .catalog-page-actions{order:1;align-self:center;flex:none;margin:0}
 .view .workspace-section-rail .catalog-page-actions{display:flex}
 .view-settings .workspace-masthead{padding:24px 32px 16px}
@@ -790,8 +790,8 @@ html#dlight-ui[data-ui-system] .map-workspace #sideTabs>button { flex:1 1 0!impo
  .view .workspace-section-rail .workspace-header-inner,.view .workspace-dispatcher-head{gap:12px;flex-wrap:wrap}
  .view .workspace-section-rail .workspace-page-tabs{flex-basis:100%;order:1;gap:8px}
  .view .workspace-section-rail .workspace-page-tabs{height:48px;min-height:48px;max-height:48px}
- .view .workspace-section-rail .workspace-page-tabs>.subtab{min-height:48px;padding:12px 8px}
- .view .workspace-section-rail .workspace-page-tabs>.subtab{height:48px;max-height:48px}
+ .view .workspace-section-rail .workspace-page-tabs .subtab{min-height:48px;padding:12px 8px}
+ .view .workspace-section-rail .workspace-page-tabs .subtab{height:48px;max-height:48px}
  .view .workspace-section-rail .workspace-heading-row>.btn,.view .workspace-section-rail .catalog-page-actions{order:0;margin:8px 0 0 auto}
  .view-settings .workspace-masthead{padding:16px}
  .view-settings .settings-layout{grid-template-columns:minmax(0,1fr);gap:16px}
@@ -1446,7 +1446,7 @@ html#dlight-ui[data-ui-system] label>.q { height:1lh!important;vertical-align:to
    sits ON the divider under the tabs — no air between them. */
 html#dlight-ui[data-ui-system]:not(#_) :is(
   .entity-tabs :is([aria-selected=true],.on,.active),
-  .subtabs>.subtab:is(.active,.on),
+  .subtabs .subtab:is(.active,.on),
   .side-tabs2>button.on,
   .view .journal-trip-tabs>button.on,
   .view .journal-trip-head>.journal-trip-tabs.workflow-gps-tabs>button.on

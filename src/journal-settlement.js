@@ -792,6 +792,9 @@ export function mountJournalSettlement(root,ctx){
    <button type="button" class="btn ghost" data-settlement-route-stop="${esc(stayId)}">Показать на маршруте</button></div></details>`;
  }
  function bindTools(){
+  // Меню «Действия с треком» и «Действия со стоянкой» раскрываются внутри прокручиваемого
+  // списка: показываем раскрытый список целиком, а не за нижним краем.
+  root.querySelectorAll('.fin-stop-tools,.fin-stay-menu').forEach(menu=>{menu.ontoggle=()=>{if(menu.open)menu.querySelector('.settlement-issue-actions,.fin-stay-menu-list')?.scrollIntoView?.({block:'nearest'});};});
   root.querySelectorAll('[data-settlement-route-stop]').forEach(btn=>{btn.onclick=()=>{
    const id=btn.dataset.settlementRouteStop;
    if(!fin)return ctx.onOpenDissection?.({pane:'route',stopId:id,reason:'Стоянка на маршруте'});

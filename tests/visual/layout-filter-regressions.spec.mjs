@@ -89,7 +89,7 @@ test('dispatcher actions keep stable mobile slots and task status chips control 
   await page.screenshot({path:'test-results/mobile-dispatcher/'+info.project.name+'-'+route+'.png'});
  }
  for(const dots of layouts.slice(1)){expect(dots.x).toBeCloseTo(layouts[0].x,0);expect(dots.y).toBeCloseTo(layouts[0].y,0);}
- await clickDispatcherControl(page,'[data-trip-section=tracking]');await expect(page.locator('.unassigned-list')).toBeVisible();
+ await page.locator('.subtab[data-sub=tracking]:visible').first().click();await expect(page.locator('.unassigned-list')).toBeVisible();
  await page.locator('.journal-actions>summary').click();await expect(page.locator('[data-journal-refresh]')).toBeVisible();await page.locator('[data-journal-refresh]').click();await expect(page.locator('[data-ut-card]')).toBeVisible();
  await page.screenshot({path:'test-results/mobile-dispatcher/'+info.project.name+'-journal.png'});
  await page.goto('/#/planner/orders');await expect(page.locator('#orderStatusChips [data-os]')).toHaveCount(7);

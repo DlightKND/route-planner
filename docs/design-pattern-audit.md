@@ -38,14 +38,14 @@
 | multi-select-popover | Выбор инженеров: popover с checkbox, без поиска | Частично | Есть | P1 | [src/engineer-picker.js:26](../src/engineer-picker.js#L26) | [Контракт](design-system.md#pattern-selection) |
 | search-field | Поиск списка: debounce / clear / пусто / ошибка | Пропуск | Есть | P1 | [src/notifications.js:73](../src/notifications.js#L73) | [Контракт](design-system.md#pattern-selection) |
 | search-result-picker | Адресный поиск и выбор результата | Частично | Есть | P1 | [src/app.js:2145](../src/app.js#L2145) | [Контракт](design-system.md#pattern-selection) |
-| text-field | Текст / email / телефон / textarea | Описан | Есть | P1 | [index.html:817](../index.html#L817) | [Контракт](design-system.md#field--textarea--number--date) |
+| text-field | Текст / email / телефон / textarea | Описан | Есть | P1 | [index.html:816](../index.html#L816) | [Контракт](design-system.md#field--textarea--number--date) |
 | number-unit | Количество / деньги / длительность / доля | Частично | Есть | P1 | [src/service-orders.js:567](../src/service-orders.js#L567) | [Контракт](design-system.md#pattern-inputs) |
 | date-field | Дата, время, дата со временем, месяц | Описан | Есть | P1 | [src/app.js:359](../src/app.js#L359) | [Контракт](design-system.md#семейство-datecontrol-не-один-универсальный-календарь) |
 | date-range | Диапазон дат в черновике | Описан | Есть | P1 | [src/app.js:3602](../src/app.js#L3602) | [Контракт](design-system.md#семейство-datecontrol-не-один-универсальный-календарь) |
 | period-navigator | Пресеты, стрелки и календарный период | Описан | Есть | P1 | [src/app.js:3600](../src/app.js#L3600) | [Контракт](design-system.md#семейство-datecontrol-не-один-универсальный-календарь) |
 | month-navigator | Месяц журнала и выбор произвольных дат | Описан | Есть | P1 | [src/app.js:3627](../src/app.js#L3627) | [Контракт](design-system.md#семейство-datecontrol-не-один-универсальный-календарь) |
 | range-slider | Слайдер расстояния / времени / разрыва | Пропуск | Есть | P0 | [index.html:194](../index.html#L194) | [Контракт](design-system.md#pattern-inputs) |
-| color-picker | Цвет объекта карты с подписью | Пропуск | Есть | P1 | [index.html:828](../index.html#L828) | [Контракт](design-system.md#pattern-inputs) |
+| color-picker | Цвет объекта карты с подписью | Пропуск | Есть | P1 | [index.html:827](../index.html#L827) | [Контракт](design-system.md#pattern-inputs) |
 | photo-upload | Файлы / фото: выбор, очередь, повтор | Пропуск | Есть | P0 | [src/app/job-photos.js:140](../src/app/job-photos.js#L140) | [Контракт](design-system.md#pattern-media) |
 | image-viewer | Просмотр фото и выход из него | Пропуск | Есть | P1 | [src/app.js:4001](../src/app.js#L4001) | [Контракт](design-system.md#pattern-media) |
 | application-navigation | Rail / нижняя навигация / Ещё | Частично | Есть | P1 | [index.html:52](../index.html#L52) | [Контракт](design-system.md#pattern-navigation) |
@@ -139,4 +139,4 @@
 
 Связь type/role с ID классифицирует сигнал, а не автоматически распознаёт смысл каждого его вхождения.
 
-Хеш проверенных production-исходников: `5f2ebaaea1494cda012e5ad26eaa0398e2369b9779647944ff74d09cc28cfe95`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.
+Хеш проверенных production-исходников: `bb632fc9b20f237f2733abbd92f3c9b797f53e7f7a0b3e7301e210100b54c99e`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.

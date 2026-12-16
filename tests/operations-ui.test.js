@@ -27,6 +27,6 @@ it('keeps the moved trip controls in the board-only scope so they cannot leak in
   expect(doc.getElementById('tripLayout').closest('[data-trip-board-only]')).not.toBeNull();
   expect(doc.getElementById('tripEngFilter').closest('[data-trip-board-only]')).not.toBeNull();
   expect(doc.querySelector('#plTrips .design-filter-chips').hasAttribute('data-trip-board-only')).toBe(true);
-  expect(doc.querySelector('[data-trip-section=tracking]')).not.toBeNull();expect(doc.getElementById('tripAdd')).not.toBeNull();
+  expect(doc.querySelector('.subtab-group .subtab[data-sub=tracking]')).not.toBeNull();expect(doc.querySelector('.trip-list-actions [data-trip-section=tracking]')).toBeNull();expect(doc.getElementById('tripAdd')).not.toBeNull();
  }finally{await win.happyDOM.close();}
 });

@@ -158,7 +158,8 @@ html#dlight-ui[data-ui-system] .fin-gps-review .fin-stay-decide [data-fin-ignore
   border: 1px solid var(--line-strong, var(--line)) !important;
   background: var(--panel) !important;
 }
-html#dlight-ui[data-ui-system] .fin-gps-review .fin-stop-tools:not(.settlement-track-tools)>summary {
+html#dlight-ui[data-ui-system] .fin-gps-review .fin-stop-tools:not(.settlement-track-tools)>summary,
+html#dlight-ui[data-ui-system] .fin-gps-review .fin-stay-menu>summary {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -170,6 +171,8 @@ html#dlight-ui[data-ui-system] .fin-gps-review .fin-stop-tools:not(.settlement-t
   list-style: none;
 }
 .fin-gps-review .fin-stop-tools:not(.settlement-track-tools)>summary::-webkit-details-marker { display: none; }
+.fin-gps-review .fin-stay-menu>summary::-webkit-details-marker { display: none; }
+.fin-gps-review .fin-stay-menu>summary::after,
 .fin-gps-review .fin-stop-tools:not(.settlement-track-tools)>summary::after {
   content: "";
   width: 6px;
@@ -178,7 +181,7 @@ html#dlight-ui[data-ui-system] .fin-gps-review .fin-stop-tools:not(.settlement-t
   border-bottom: 1.6px solid currentColor;
   transform: rotate(45deg) translateY(-2px);
 }
-.fin-gps-review .fin-stop-tools:not(.settlement-track-tools)[open]>summary::after { transform: rotate(-135deg) translateY(-1px); }
+.fin-gps-review :is(.fin-stop-tools:not(.settlement-track-tools), .fin-stay-menu)[open]>summary::after { transform: rotate(-135deg) translateY(-1px); }
 /* «Действия с треком» — внутри списка, по его отступу. */
 .fin-gps-review .settlement-track-tools { margin: 8px 12px 12px; }
 
@@ -248,3 +251,55 @@ html#dlight-ui[data-ui-system] .fin-gps-review .fin-stop-tools:not(.settlement-t
     overflow: hidden;
   }
 }
+
+/* ---------- Диспетчер · «Выезды» и «Журнал GPS» — связанные разделы ---------- */
+/* Журнал GPS открывается только из верхних разделов; пара стоит общей группой
+   с мягкой подложкой и тонким разделителем, чтобы было видно, что это одно целое. */
+.view .workspace-section-rail .workspace-page-tabs .subtab-group { gap: 0; }
+.view-planner .subtabs .subtab-group {
+  display: inline-flex;
+  align-items: stretch;
+  flex: none;
+  margin-inline: 4px;
+  padding-inline: 4px;
+  border-radius: var(--r-md, 12px) var(--r-md, 12px) 0 0;
+  background: var(--panel-2, var(--surface, rgba(0,0,0,.04)));
+}
+.view-planner .subtabs .subtab-group>.subtab-linked { position: relative; }
+.view-planner .subtabs .subtab-group>.subtab-linked::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 30%;
+  bottom: 30%;
+  border-left: 1px solid var(--line-strong, var(--line));
+}
+
+/* ---------- GPS-запись · меню действий ---------- */
+/* «Действия со стоянкой» — отдельной строкой под кнопками решения, а не в их ряду. */
+.fin-gps-review .fin-stay-decide :is(.fin-stop-tools, .fin-stay-menu) { flex-basis: 100%; }
+/* Пункты меню — вертикальный список в карточке, как у остальных меню приложения. */
+html#dlight-ui[data-ui-system] .fin-gps-review .fin-stop-tools[open]>.settlement-issue-actions,
+html#dlight-ui[data-ui-system] .fin-gps-review .fin-stay-menu[open]>.fin-stay-menu-list {
+  display: grid;
+  gap: 2px;
+  width: min(100%, 360px);
+  margin-top: 6px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md, 12px);
+  background: var(--panel);
+  box-shadow: var(--shadow-2, 0 8px 24px rgba(0,0,0,.08));
+}
+html#dlight-ui[data-ui-system] .fin-gps-review :is(.fin-stop-tools>.settlement-issue-actions, .fin-stay-menu>.fin-stay-menu-list)>.btn {
+  justify-content: flex-start;
+  width: 100%;
+  text-align: left;
+  border: 0 !important;
+  background: transparent !important;
+  font-weight: 500;
+}
+@media (hover: hover) and (pointer: fine) {
+  html#dlight-ui[data-ui-system] .fin-gps-review :is(.fin-stop-tools>.settlement-issue-actions, .fin-stay-menu>.fin-stay-menu-list)>.btn:hover { background: var(--panel-2, rgba(0,0,0,.04)) !important; }
+}
+html#dlight-ui[data-ui-system] .fin-gps-review :is(.fin-stop-tools, .fin-stay-menu) .btn[hidden] { display: none !important; }

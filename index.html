@@ -551,7 +551,7 @@
     </div><div id="orderList"></div></div>
     <div id="plTrips" style="display:none">
       <div class="stickyhead">
-        <div class="subtabs"><button class="subtab" data-sub="jobs">Заявки</button><button class="subtab" data-sub="orders">Задания</button><button class="subtab" data-sub="trips" data-trip-section="board">Выезды</button><button class="subtab" data-sub="tracking">Журнал GPS</button><button class="subtab" data-disp-catalog data-disp-admin hidden>Каталог</button><button class="subtab" data-sub="queue" data-disp-admin hidden>Очередь</button></div>
+        <div class="subtabs"><button class="subtab" data-sub="jobs">Заявки</button><button class="subtab" data-sub="orders">Задания</button><span class="subtab-group" role="group" aria-label="Выезды и их GPS-записи"><button class="subtab" data-sub="trips" data-trip-section="board">Выезды</button><button class="subtab subtab-linked" data-sub="tracking">Журнал GPS</button></span><button class="subtab" data-disp-catalog data-disp-admin hidden>Каталог</button><button class="subtab" data-sub="queue" data-disp-admin hidden>Очередь</button></div>
         <div class="pane-head planner-toolbar trip-list-toolbar dispatcher-toolbar">
           <div class="searchbox" data-trip-board-only><input type="search" id="tripSearch" aria-label="Поиск выезда" placeholder="поиск по авто/датам…"></div>
           <div id="tripJournalPeriod" class="dispatcher-period" data-trip-journal-only style="display:none"></div>
@@ -560,7 +560,6 @@
               <label>Инженер<select id="tripEngFilter"><option value="">все инженеры</option></select></label>
               <label>Представление<select id="tripLayout" aria-label="Представление выездов"><option value="kanban">Канбан</option><option value="list">Список</option></select></label>
             </div></details>
-            <button type="button" class="btn sm ghost" data-trip-section="tracking">Журнал GPS</button>
             <button class="btn sm ghost" id="tripTrash" title="Удалённые выезды">Корзина</button>
             </div></details><button class="btn sm amber" id="tripAdd" data-trip-board-only aria-label="Создать выезд"><span aria-hidden="true">+</span><span class="dispatcher-add-label">Выезд</span></button>
             <button type="button" class="btn sm ghost" id="tripJournalRefresh" data-trip-journal-only style="display:none">Обновить</button>
