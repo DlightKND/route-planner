@@ -249,6 +249,11 @@ export function createServiceOrders(ctx){
  wireChildren(box);box.querySelectorAll('[data-order-status]').forEach(el=>el.onchange=()=>transition(orders.find(o=>o.id===el.dataset.orderStatus),el.value,true));ctx.wireDrag(box,(id,status)=>{const o=orders.find(o=>o.id===id);if(o)return transition(o,status,true);},id=>manager(orders.find(o=>o.id===id)||null),id=>{const o=orders.find(o=>o.id===id);if(!o)return [];const next=new Set([o.status,...nextOrderStates(o.status,manager(o))]);return Object.keys(ORDER_STATUS).filter(s=>next.has(s)).map(s=>[s,ORDER_STATUS[s]]);});
  $('orderAdd').hidden=!manager();
  }catch(e){box.innerHTML=`<p class="err">${esc(e.message)}</p><button class="btn" id="orderRetry">Повторить загрузку</button>`;$('orderRetry').onclick=board;}}
+ // Корзина: задание без выездов и факта можно удалить, отменённое — тоже. Сервер проверяет связи.
+ async function trashOrder(o){
+  if(!await ctx.confirm('Переместить задание №'+o.number+' в корзину? Оно удалится автоматически через 7 дней. Вернуть его можно из корзины на вкладке «Задания».',{danger:true,okText:'В корзину'}))return;
+  try{await rpc('service_order_trash',{p_id:o.id});dirty=false;ctx.notify('Задание №'+o.number+' перемещено в корзину');ctx.showBoard?.();await board();}catch(e){fail(e);}
+ }
  async function transition(o,status,onBoard=false){if(status===o.status)return;
  if(status==='completed'){if(onBoard)await open(o.id,scope,{pane:'scope'});else entityTabs?.select('scope');taskEstimate?.setMode('actual');ctx.notify('Задание закрывается в «Приёмке факта»: распределите часы и нажмите «Закрыть задание».','info');return;}if(!nextOrderStates(o.status,manager(o)).includes(status)){ctx.notify('Этот переход недоступен. Используй следующий этап задания.','warn');if(onBoard)await board();return;}
  const blocker=orderTransitionBlocker(o,status);if(blocker){ctx.notify(blocker,'warn');if(onBoard)await board();return;}
@@ -327,7 +332,8 @@ export function createServiceOrders(ctx){
    {label:'Ответственность',onSelect:trigger=>openEntityPanel({title:'Ответственность',panel:$('orderResponsibility'),trigger,confirmDiscard:()=>ctx.confirmLeave()})},
    ...($('orderTripExisting')?[{label:'Добавить в существующий выезд',onSelect:trigger=>chooseExistingTrip(o,trigger),disabled:dirty}]:[]),
    ...(manager(o)&&selectedJob?[{label:'Дополнительное задание',onSelect:()=>open(null,selectedJob),disabled:dirty}]:[]),
-   ...(selectedJob?[{label:'Открыть заявку',onSelect:async()=>{if(await leave())ctx.openJob(selectedJob);}}]:[])
+   ...(selectedJob?[{label:'Открыть заявку',onSelect:async()=>{if(await leave())ctx.openJob(selectedJob);}}]:[]),
+   {label:'Удалить в корзину',hidden:!(ctx.canWrite()&&['draft','assigned','cancelled'].includes(o.status)),disabled:dirty,danger:true,onSelect:()=>trashOrder(o)}
   ]});
  }updateSaveState();frameOrderWorkspace({record:o,editable:edit,people:ctx.profiles()});renderPlanning(o);if(o.id)placeActivity($('orderHistory'),editor.querySelector('[data-entity-panel="'+entityTabs.value+'"]'));
  if(o.id){

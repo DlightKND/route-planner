@@ -2260,7 +2260,7 @@ $('jobSearch').oninput=renderJobs; if($('jobEngFilter')) $('jobEngFilter').oncha
 // ── Корзина заявок и выездов (delegated to ./app/trash-modal.js) ───────
 const trashModal=createTrashModal({
   db:()=>sb,$,esc,canWrite,tripPeriod,trashDaysLeft,plural,
-  confirmDialog,showToast,renderJobs,renderTrips
+  confirmDialog,showToast,renderJobs,renderTrips,renderOrders:()=>serviceOrders.board()
 });
 trashModal.bind();
 const openTrash=kind=>trashModal.open(kind);
