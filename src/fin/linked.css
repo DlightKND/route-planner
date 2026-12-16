@@ -5,13 +5,7 @@
 }
 html[data-theme=light] :is(.linked-overview,.linked-modal,.lf-issues){--lf-good:#05754f;--lf-warn:#935608;--lf-blue:#125fa0}
 
-html[data-theme=dark] :is(.linked-overview,.linked-modal,.entity-panel-dialog:has(.fin-terms)){
- --bg:#10151d;--panel:#1b232e;--panel-2:#283342;--line:#354152;--ink:#f1f5fa;--ink-faint:#a2b2c7;--input-line:#62758c;
- background:var(--bg)
-}
-html[data-theme=dark] .view:has(.linked-overview){background:#10151d}
-html[data-theme=dark] .view:has(.linked-overview) .workspace-masthead{background:#1b232e}
-html[data-theme=dark] .linked-overview :is(.lf-grid,.lf-info){--ink-dim:#aab8ca}
+/* Тёмная тема — общая тёплая палитра приложения, без отдельных холодных токенов. */
 .workflow-card:has(.linked-overview) .workspace-main{padding-top:15px}
 @media(min-width:1020px){
  .workflow-card:has(.linked-overview) .workspace-masthead{padding-top:8px}
