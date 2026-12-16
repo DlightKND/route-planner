@@ -2440,6 +2440,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
     },
     async rpc(name,args={}) {
       audit.reads.push("rpc:" + name);
+      if(name==='trash_orders')return {data:trashJourney?[{id:'90000000-0000-4000-8000-000000000003',number:103,title:'Замена уплотнения насоса',deleted_at:'2026-10-05T11:15:00Z',deleted_status:'draft',job_number:101,client_name:'Коммунальное предприятие'}]:[],error:null};
       if([
         'entity_finance_read','entity_finance_adjust',
         'journal_road_read','journal_road_exceptions','journal_road_split_preview','journal_road_save',

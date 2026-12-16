@@ -1203,4 +1203,29 @@ describe('Stage 5 SQL migration (fin trip plans, circles, layout, shares, replan
       await db.exec('rollback');
     }
   });
+
+  it('moves an unstarted task to the trash, hides it, restores its stage and deletes it forever', async () => {
+    await db.exec('reset role');
+    await db.exec(file('../supabase/migrations/20261216160000_task_trash.sql'));
+    const linked = id(58000 + JSON.parse(file('./fixtures/finance-golden.json')).demo_v17.trip_58.tasks[0]);
+    const [{ job_id }] = await q('select job_id from public.service_orders where id=$1', [linked]);
+    const [{ id: task }] = await q(`insert into public.service_orders(title,status,work_mode,job_id)
+      values ('Черновик для корзины','draft','onsite',$1) returning id`, [job_id]);
+    await as(1);
+    const linkedErr = await fails('select public.service_order_trash($1)', [linked]);
+    expect(linkedErr.message).toMatch(/выезд|только отменить|начатое/i);
+    await q('select public.service_order_trash($1)', [task]);
+    expect(await q('select id from public.service_orders where id=$1', [task])).toHaveLength(0);
+    const bin = await q('select id, deleted_status from public.trash_orders()');
+    expect(bin).toEqual([{ id: task, deleted_status: 'draft' }]);
+    await q("select public.trash_restore('orders',$1)", [task]);
+    expect(await q('select status, deleted_at from public.service_orders where id=$1', [task])).toEqual([{ status: 'draft', deleted_at: null }]);
+    await q('select public.service_order_trash($1)', [task]);
+    await q("select public.trash_delete_forever('orders',$1)", [task]);
+    await db.exec('reset role');
+    expect(await q('select id from public.service_orders where id=$1', [task])).toHaveLength(0);
+    await as(2);
+    await fails('select public.trash_orders()');
+    await db.exec('reset role');
+  });
 });

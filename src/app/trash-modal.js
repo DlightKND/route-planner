@@ -3,9 +3,10 @@
 
 // Корзина открывается для той вкладки диспетчера, из которой её вызвали.
 // Пилюли — множественный выбор: можно смотреть одну вкладку или несколько сразу.
-export const TRASH_KINDS = [['jobs', 'Заявки'], ['trips', 'Выезды']];
-const SINGLE = { jobs: 'Корзина заявок', trips: 'Корзина выездов' };
-const ITEM = { jobs: 'Заявка', trips: 'Выезд' };
+export const TRASH_KINDS = [['jobs', 'Заявки'], ['orders', 'Задания'], ['trips', 'Выезды']];
+const SINGLE = { jobs: 'Корзина заявок', orders: 'Корзина заданий', trips: 'Корзина выездов' };
+const ITEM = { jobs: 'Заявка', orders: 'Задание', trips: 'Выезд' };
+const RESTORED = { jobs: 'Заявка восстановлена', orders: 'Задание восстановлено', trips: 'Выезд восстановлен' };
 
 export function createTrashModal(ctx) {
   let kinds = new Set(['jobs']);
@@ -14,6 +15,7 @@ export function createTrashModal(ctx) {
   const esc = ctx.esc;
 
   function label(row) {
+    if (row._kind === 'orders') return row.title || 'Задание без названия';
     if (row._kind === 'jobs') return (row.clients && row.clients.name) || 'Заявка без клиента';
     const pts = (row.route_stops || []).filter(s => s && s.name && !['start', 'place', 'wp'].includes(s.type));
     return pts.length
@@ -28,11 +30,14 @@ export function createTrashModal(ctx) {
     const ttl = left === 0
       ? 'будет удалено при ближайшей очистке'
       : 'осталось ' + left + ' ' + ctx.plural(left, 'день', 'дня', 'дней');
+    if (row._kind === 'orders') return [row.job_number != null ? 'Заявка №' + row.job_number : '', row.client_name, when, ttl].filter(Boolean).join(' · ');
     if (row._kind === 'jobs') return [row.equipment && row.equipment.model, when, ttl].filter(Boolean).join(' · ');
     return [ctx.tripPeriod(row.date_from, row.date_to), row.vehicle_label, when, ttl].filter(Boolean).join(' · ');
   }
 
   function query(kind) {
+    // Удалённые задания скрыты от обычного чтения — их отдаёт только корзина.
+    if (kind === 'orders') return ctx.db().rpc('trash_orders');
     const q = kind === 'jobs'
       ? ctx.db().from('jobs').select('id,number,deleted_at,status,clients(name),equipment(model)')
       : ctx.db().from('trips').select('id,number,deleted_at,date_from,date_to,vehicle_label,route_stops');
@@ -102,9 +107,10 @@ export function createTrashModal(ctx) {
       $('trashErr').textContent = error.message;
       return;
     }
-    ctx.showToast(kind === 'jobs' ? 'Заявка восстановлена' : 'Выезд восстановлен');
+    ctx.showToast(RESTORED[kind]);
     await render();
     if (kind === 'jobs') await ctx.renderJobs();
+    else if (kind === 'orders') await ctx.renderOrders?.();
     else await ctx.renderTrips();
   }
 
@@ -137,8 +143,7 @@ export function createTrashModal(ctx) {
 
   function bind() {
     if ($('jobTrash')) $('jobTrash').onclick = () => open('jobs');
-    // У заданий своей корзины пока нет: задание нельзя удалить, только отменить.
-    if ($('orderTrash')) $('orderTrash').onclick = () => open(['jobs', 'trips']);
+    if ($('orderTrash')) $('orderTrash').onclick = () => open('orders');
     if ($('tripTrash')) $('tripTrash').onclick = () => open('trips');
     if ($('trashClose')) $('trashClose').onclick = () => $('trashOverlay').classList.remove('on');
   }
