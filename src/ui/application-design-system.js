@@ -172,7 +172,10 @@ export function installApplicationDesignSystem(root=document) {
   const observer=new view.MutationObserver(records=>{
     for(const record of records){
       const el=record.target;
-      if(record.type==='attributes')schedule(el);
+      if(record.attributeName==='data-map-panel'){
+        // The map command lives outside the panel whose mode changed.
+        schedule(root.getElementById('pointToolsFab'));
+      }else if(record.type==='attributes')schedule(el);
       else{
         record.addedNodes.forEach(schedule);
         // Text replacements can turn a button into an icon or change a counter.
@@ -180,7 +183,7 @@ export function installApplicationDesignSystem(root=document) {
       }
     }
   });
-  observer.observe(root.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','role','type','disabled','aria-busy']});
+  observer.observe(root.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','role','type','disabled','aria-busy','data-map-panel']});
   const onClick=event=>{
     schedule(event.target.closest('button,summary,[role=button]'));
     // Catalogue visibility changes via inline display on a sibling form.

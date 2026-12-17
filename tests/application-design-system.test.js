@@ -92,3 +92,15 @@ it('updates a changed control without rescanning the document',async()=>{
  expect(button.getAttribute('aria-pressed')).toBe('true');
  expect(scans).not.toHaveBeenCalled();
 });
+
+it('tracks the floating map command across panel switches without a click',async()=>{
+ const w=new Window();windows.push(w);const d=w.document;
+ d.body.innerHTML='<aside class="map-workspace" data-map-panel="points"></aside><div id="pointToolsFab"><button class="fab-add">+</button></div>';
+ controllers.push(installApplicationDesignSystem(d));
+ const side=d.querySelector('aside'),fab=d.querySelector('button');
+ expect(fab.dataset.uiVariant).toBe('primary');
+ for(const panel of ['route','points','track']){
+  side.dataset.mapPanel=panel;
+  await vi.waitFor(()=>expect(fab.dataset.uiVariant).toBe(panel==='points'?'primary':'secondary'));
+ }
+});
