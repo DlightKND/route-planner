@@ -1228,4 +1228,46 @@ describe('Stage 5 SQL migration (fin trip plans, circles, layout, shares, replan
     await fails('select public.trash_orders()');
     await db.exec('reset role');
   });
+  it('reuses plan and acceptance data without exposing economics to operational roles', async () => {
+    const linked = file('../supabase/migrations/20261215155409_linked_plan.sql');
+    // Only the overview's read dependencies. This fixture predates the equipment UI.
+    await db.exec(linked.slice(linked.indexOf('create table fin.flow_versions'),linked.indexOf('alter table fin.work_plan_rates')));
+    await db.exec(linked.slice(linked.indexOf('create function fin.flow_members'),linked.indexOf('-- Lock the same parent rows')));
+    await db.exec(`
+      alter table public.equipment add column if not exists model text, add column if not exists serial text;
+      alter table public.service_orders add column if not exists equipment_id uuid;
+      alter table public.clients add column if not exists contact_person text, add column if not exists phone text;
+      alter table public.jobs add column if not exists notes text;
+      create function fin.machine_works(uuid,uuid[],boolean) returns jsonb language sql as $$select '[]'::jsonb$$;
+    `);
+    await db.exec(file('../supabase/migrations/20261217060139_flow_workflow.sql'));
+    const order=id(58000+JSON.parse(file('./fixtures/finance-golden.json')).demo_v17.trip_58.tasks[0]);
+    const [{job_id:job}]=await q('select job_id from public.service_orders where id=$1',[order]);
+    const read=async(kind,key)=>(await q('select public.fin_flow_overview($1,$2) as v',[kind,key]))[0].v;
+    await as(1);
+    const task=await read('order',order);
+    const request=await read('job',job);
+    const [{econ,totals}]=await q('select public.fin_task_economics_view($1) as econ,public.fin_request_view($2) as totals',[order,job]);
+    expect(task.plan).toEqual(econ.economics.plan);
+    expect(task.workflow.closed).toBe(econ.closed);
+    expect(task.workflow.plan_fact.work_count).toBe(econ.plan_fact.works.length);
+    expect(task.workflow.plan_fact.works_without_fact).toBe(econ.plan_fact.works_without_fact);
+    expect(task.workflow.plan_fact.trips).toEqual(econ.plan_fact.trips.map(({trip_id,status,accepted})=>({trip_id,status,accepted})));
+    expect(request.plan).toEqual(totals.plan_fact.plan);
+    expect(task.tasks.find(row=>row.id===order).amount).toEqual(econ.economics.plan.income);
+    for(const row of totals.plan_fact.tasks){
+      expect(request.tasks.find(t=>t.id===row.task_id).amount).toEqual(row.plan.income);
+    }
+    expect(request.workflow.plan_fact.tasks).toEqual(totals.plan_fact.tasks.map(({task_id,closed,work_fact,trip_fact})=>({task_id,closed,work_fact,trip_fact})));
+    await db.exec('reset role');
+    await db.exec('begin');
+    await q("update public.profiles set role='logist' where id=$1",[id(1)]);
+    await as(1);
+    for(const [kind,key] of [['order',order],['job',job]]){
+      const v=await read(kind,key);
+      expect(v).toMatchObject({workflow:null,money:false,plan:null,fact:null,terms:null});
+      expect(v.tasks.every(row=>row.amount===null)).toBe(true);
+    }
+    await db.exec('rollback');
+  });
 });
