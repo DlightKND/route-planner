@@ -231,15 +231,22 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  });
  expect(gap.length).toBeGreaterThan(3);
  expect(Math.min(...gap)).toBeGreaterThanOrEqual(8);
- await totals.locator('.u-summary').scrollIntoViewIfNeeded();
+ // Догрузка задания перерисовывает строки. Ищем раздел и прокручиваем
+ // к нему за один вызов в браузере, затем проверяем уже видимую секцию.
+ const centerSection=async selector=>{
+  await totals.evaluate((host,query)=>host.querySelector(query).scrollIntoView({block:'center',behavior:'instant'}),selector);
+  await expect(totals.locator(selector)).toBeInViewport();
+ };
+ await centerSection('.u-summary');
  await page.screenshot({path:info.outputPath('stage7-request-amounts.png')});
  await totals.screenshot({path:info.outputPath('stage7-request-totals.png')});
- await totals.locator('#pf-request-rides').scrollIntoViewIfNeeded();
- for(const list of await totals.locator('.pf-box').all()){
-  expect(await list.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
- }
+ await centerSection('#pf-request-rides');
+ await expect(totals.locator('[data-tree="more:rides"]')).toHaveAttribute('aria-expanded','true');
+ const overflow=await totals.locator('.pf-box').evaluateAll(boxes=>boxes.map(el=>el.scrollWidth-el.clientWidth));
+ expect(overflow.length).toBeGreaterThan(0);
+ expect(Math.max(...overflow)).toBeLessThanOrEqual(1);
  await page.screenshot({path:info.outputPath('stage7-request-lists.png')});
  await totals.locator('[data-fin-open-task]').first().click();
- await expect(page.locator('.view-order.active, .view.active [data-fin-task-economics], .view.active').first()).toBeVisible();
+ await expect(page.locator('.view-order.active [data-fin-task-economics] .u-summary')).toBeVisible();
  expect(errors).toEqual([]);
 });
