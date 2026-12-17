@@ -65,3 +65,10 @@ it('supports cancellation copy when writing off balances on cancelled status',as
  await d.querySelector('form').onsubmit(new win.Event('submit'));
  expect(await answer).toEqual({writeoff_reason:'Заказчик отменил заявку',writeoff_ids:['one','two']});
 });
+it('clamps remaining carry-over revenue to zero when manual fact income exceeds plan price',()=>{
+ const form=setup(),view={works:[{id:'w',title:'Over',settlement:{plan:4,fact:2,remaining:2,price:4000,income:6500,rate:1000,cost:800}}]};
+ form.innerHTML=settlementFields(view);
+ wireSettlement(form,view);
+ expect(form.querySelector('[data-next]').textContent).toContain('0');
+ expect(form.querySelector('[data-next]').textContent).not.toContain('-');
+});
