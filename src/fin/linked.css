@@ -39,7 +39,7 @@ html[data-theme=light] :is(.linked-overview,.linked-modal,.lf-issues){--lf-good:
 .lf-feedback div::before,.lf-feedback div::after{
  content:"";display:block;border-radius:6px;height:14px;background:var(--panel-2);width:34%
 }
-.lf-feedback div::after{width:82%;height:10px;margin-top:26px;box-shadow:0 28px var(--panel-2),0 56px var(--panel-2)}
+.lf-feedback div::after{width:82%;height:66px;margin-top:26px;background:repeating-linear-gradient(var(--panel-2) 0 10px,transparent 10px 28px)}
 .lf-summary>.workflow-overview-state{
  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;
  padding:13px var(--lf-pad);border:1px solid color-mix(in srgb,#ffdd00 24%,var(--line));
@@ -78,6 +78,10 @@ html[data-theme=light] .workflow-overview-state>div:first-child>span{color:#8154
 .lf-grid section,.lf-values{padding:14px var(--lf-pad);min-width:0}
 .lf-grid section+section,.lf-finance section{border-top:1px solid var(--line)}
 .lf-line{flex-wrap:wrap}
+.lf-progress{margin:0;padding:0 var(--fin-inset)}
+.lf-progress .lf-line{padding:12px 0;overflow-wrap:anywhere}
+.lf-progress .lf-line+.lf-line{border-top:1px solid var(--line)}
+.lf-progress dd{margin:0;color:var(--ink-dim)}
 .lf-line h3 span{font-size:12px;background:var(--panel-2);margin-left:4px;border-radius:6px;padding:1px 6px}
 .lf-line b{color:var(--ink)}
 
@@ -141,7 +145,7 @@ html[data-theme=light] .workflow-overview-state>div:first-child>span{color:#8154
 .lf-checks p{color:var(--ink-dim)}
 .lf-checks .lf-line{justify-content:flex-start;padding:10px 0;border-top:1px solid var(--line)}
 .lf-checks .lf-line .btn{white-space:normal;height:auto;max-width:100%}
-dialog.linked-modal{width:min(660px,94vw);max-width:94vw;border:1px solid var(--line);border-radius:16px;padding:0;background:var(--panel);color:var(--ink);margin:auto;box-shadow:0 12px 60px #0005}
+dialog.linked-modal{width:min(660px,94vw);max-width:94vw;border:1px solid var(--line);border-radius:16px;padding:0;background:var(--panel);color:var(--ink);margin:auto}
 dialog.linked-modal:not([open]){display:none}
 dialog.linked-modal::backdrop{background:#050a14ae}
 .linked-modal form{display:flex;flex-direction:column;max-height:88dvh}

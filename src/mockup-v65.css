@@ -113,7 +113,7 @@ html#dlight-ui[data-ui-system] .view .journal-trip-overview:has(>.journal-timeli
 @media(max-width:760px){ html#dlight-ui[data-ui-system] .view .journal-trip-detail:not([data-journal-map-mode=list])>.journal-trip-overview:not([hidden]):has(>.journal-timeline-floating) { display:grid!important; } }
 html#dlight-ui[data-ui-system] .view .journal-trip-overview:has(>.journal-timeline-floating)>.journal-overview-map { grid-area:1/1; }
 html#dlight-ui[data-ui-system] .view .journal-trip-overview>.journal-timeline-host.journal-timeline-floating {
- grid-area:1/1;align-self:end;position:relative;z-index:700;margin:0 12px 22px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-sm,8px);background:var(--panel);color:var(--ink);box-shadow:var(--shadow-md,none);
+ grid-area:1/1;align-self:end;position:relative;z-index:700;margin:0 12px 22px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-sm,8px);background:var(--panel);color:var(--ink);
 }
 .journal-timeline-floating .journal-timeline-disclosure>summary,
 .journal-timeline-floating .journal-timeline-stops,
@@ -156,7 +156,7 @@ html#dlight-ui[data-ui-system] .view .journal-stop-tools .journal-stop-chips>[da
 .journal-stop-table tbody tr:last-child { border-bottom:0; }
 .journal-stop-table tbody :is(th,td) { padding:8px 12px;vertical-align:middle;font-weight:400;text-align:start;overflow:hidden; }
 .journal-stop-table .journal-stop-day { padding:10px 12px 4px!important;font:500 12px/18px var(--sans)!important;color:var(--ink-dim); }
-.journal-stop-table .presence-stop-entry.is-selected { box-shadow:inset 3px 0 0 var(--accent); }
+.journal-stop-table .presence-stop-entry.is-selected { border-left:3px solid var(--accent); }
 .journal-stop-table .presence-stop-entry.is-included { background:color-mix(in srgb,var(--accent) 8%,transparent); }
 .journal-stop-table .journal-stop-heading { display:flex;align-items:center;gap:10px;min-width:0; }
 .journal-stop-table .journal-stop-heading>input[type=checkbox],.journal-stop-table .journal-stop-check-gap { flex:none;width:20px;height:20px;margin:0; }
@@ -212,7 +212,7 @@ html#dlight-ui[data-ui-system] .view :is(.journal-trip-head .workflow-crumb-link
 /* GPS record · Road (mockup v65): the road list sits left of the map, the timeline floats over the map,
    filters are pill chips and section names read as links — the same composition as Stops. */
 html#dlight-ui[data-ui-system] .view .journal-trip-route>.journal-timeline-host.journal-timeline-floating {
- grid-area:1/2;align-self:end;position:relative;z-index:700;margin:0 12px 22px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-sm,8px);background:var(--panel);color:var(--ink);box-shadow:var(--shadow-md,none);
+ grid-area:1/2;align-self:end;position:relative;z-index:700;margin:0 12px 22px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-sm,8px);background:var(--panel);color:var(--ink);
 }
 html#dlight-ui[data-ui-system] .view .journal-route-metrics { display:grid;gap:8px;padding:16px!important;border:1px solid var(--line)!important;border-radius:var(--r-md,12px);background:var(--panel); }
 html#dlight-ui[data-ui-system] .view .journal-route-metrics>h2 { margin:0!important;font:600 16px/24px var(--sans)!important; }
@@ -331,7 +331,7 @@ html#dlight-ui[data-ui-system] .view .card-sections-button { flex:none;width:44p
  html#dlight-ui[data-ui-system] .view .card-sections-button { width:48px!important;min-width:48px;min-height:48px!important; }
 }
 html#dlight-ui[data-ui-system] .view .card-sections-button[hidden] { display:none!important; }
-.card-sections-menu { position:absolute;right:0;top:100%;z-index:40;display:grid;min-width:180px;margin-top:4px;padding:6px;border:1px solid var(--line);border-radius:var(--r-md,12px);background:var(--panel);box-shadow:var(--shadow-md,0 8px 24px rgba(0,0,0,.18)); }
+.card-sections-menu { position:absolute;right:0;top:100%;z-index:40;display:grid;min-width:180px;margin-top:4px;padding:6px;border:1px solid var(--line);border-radius:var(--r-md,12px);background:var(--panel); }
 .card-sections-menu[hidden] { display:none!important; }
 .card-sections-menu button { display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:8px 12px;border:0;border-radius:var(--r-sm,8px);background:transparent;color:var(--ink);font:500 14px/20px var(--sans);text-align:start;cursor:pointer; }
 .card-sections-menu button:hover,.card-sections-menu button[aria-pressed="true"] { background:var(--panel-2);color:var(--accent); }
@@ -377,7 +377,7 @@ html#dlight-ui[data-ui-system] .view .journal-map-controls>button,
 .journal-data-summary dt { font-size:12px;color:var(--ink-dim); }
 .journal-data-summary dd { margin:0;font-weight:500;overflow-wrap:anywhere; }
 .journal-stop-summary-select { flex:1 1 220px;max-width:100%; }
-.gps-source-stop.is-selected { box-shadow:inset 3px 0 0 var(--accent);background:color-mix(in srgb,var(--accent) 6%,transparent); }
+.gps-source-stop.is-selected { border-left:3px solid var(--accent);background:color-mix(in srgb,var(--accent) 6%,transparent); }
 
 /* Mobile List/Map toggle for unlinked GPS records. */
 @media (max-width:760px) {
@@ -409,6 +409,16 @@ html#dlight-ui[data-ui-system] .view .journal-trip-detail>.journal-gps-activity 
     max-width: none;
     min-height: 48px;
     margin: 0;
-    box-shadow: 0 0 0 10px var(--panel);
+  }
+  .view.active.workflow-card [data-entity-panel="overview"]:not([hidden]) [data-fin-situation] .workflow-overview-actions:has(.workflow-overview-action:not([hidden]))::before {
+    content: "";
+    position: fixed;
+    z-index: 13;
+    inset-inline: 0;
+    bottom: var(--rail-h, 0px);
+    height: 68px;
+    pointer-events: none;
+    background: var(--panel);
+    border-top: 1px solid var(--line);
   }
 }

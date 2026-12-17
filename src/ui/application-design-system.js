@@ -23,7 +23,7 @@ export function controlKind(el) {
   if(el.matches('[role=tab],.subtab,.entity-tabs>button,.journal-trip-tabs>button,.side-tabs2>button,.pw-tabs>button'))return 'tab';
   if(el.matches('.nav-i,.rail button,.rail a'))return 'navigation';
   if(el.matches('#layersBtn'))return 'button';
-  if(el.matches('.chip,.echip,.rchip,.veh-btn,.son,#rVariants>button,[data-ut-mode],[data-activity-filter],.design-filter-chips>button') || el.parentElement?.matches(UI_SELECTORS.filters))return 'chip';
+  if(el.matches('.fin-pf-chip,.chip,.echip,.rchip,.veh-btn,.son,#rVariants>button,[data-ut-mode],[data-activity-filter],.design-filter-chips>button') || el.parentElement?.matches(UI_SELECTORS.filters))return 'chip';
   if(el.parentElement?.matches(UI_SELECTORS.segment))return 'segment';
   if(el.matches('.entity-menu-item,.ctxmenu button,.gp-secondary>button,.anchored-context-panel>button,.anchored-context-panel>.q>.qm'))return 'menu';
   if(el.matches('.settlement-event-row,.lane-row,.lane-link,.kcard h4>.crumb,.lf-row,.lf-record,.order-child,.order-card-title,.trip-job-open,.trip-review-item,.workflow-route-point,.presence-stop,.gps-record-open,.wf-row,.wk-h,.depot-car,.notice-read,.journal-time-part,.journal-conflict,.pw-entity-link'))return 'row';
@@ -55,8 +55,12 @@ export function installApplicationDesignSystem(root=document) {
   const isExempt=el=>!!el?.closest?.('.ds-kit,[data-fin-surface]');
   // Finance surfaces keep their own layout, but every control follows the shared contract.
   const isControlExempt=el=>!!el?.closest?.('.ds-kit');
-  const scan=()=>{
-    root.querySelectorAll('button,a,input,select,textarea,summary,[role=button]').forEach(el=>{
+  const each=(scope,selector,visit)=>{
+    if(scope.matches?.(selector))visit(scope);
+    scope.querySelectorAll(selector).forEach(visit);
+  };
+  const scan=(scope=root)=>{
+    each(scope,'button,a,input,select,textarea,summary,[role=button]',el=>{
       if(isControlExempt(el))return;
       if(el.matches('[data-journal-exit],.gps-back,.presence-review-back')){
         if(!el.classList.contains('journal-back'))el.classList.add('journal-back');
@@ -89,34 +93,37 @@ export function installApplicationDesignSystem(root=document) {
       if(kind==='chip'||kind==='segment'){
         // Legacy class-driven filters keep their handlers; expose the same state to AT.
         if(!el.hasAttribute('aria-pressed')&&!el.matches('[aria-haspopup],[data-epop],.design-filter-chips>button'))el.dataset.uiPressedOwner='adapter';
-        if(el.dataset.uiPressedOwner==='adapter')el.setAttribute('aria-pressed',String(el.matches('.on,[data-rnow],#rVariants>.amber')||el.matches('.echip:not(.off):not(.all)')));
+        if(el.dataset.uiPressedOwner==='adapter'){
+          const pressed=String(el.matches('.on,[data-rnow],#rVariants>.amber')||el.matches('.echip:not(.off):not(.all)'));
+          if(el.getAttribute('aria-pressed')!==pressed)el.setAttribute('aria-pressed',pressed);
+        }
       }
     });
-    root.querySelectorAll(UI_SELECTORS.segment).forEach(el=>{if(!isExempt(el))assign(el,'uiGroup','segments');});
-    root.querySelectorAll(UI_SELECTORS.filters).forEach(el=>{if(!isExempt(el))assign(el,'uiGroup','filters');});
-    root.querySelectorAll(UI_SELECTORS.card).forEach(el=>{if(!isExempt(el))assign(el,'uiSurface','card');});
-    root.querySelectorAll(UI_SELECTORS.popover).forEach(el=>{if(!isExempt(el))assign(el,'uiSurface','popover');});
-    root.querySelectorAll('dialog,.modal,.presence-editor').forEach(el=>{if(!isExempt(el))assign(el,'uiSurface',el.matches('.overlay,#moreSheet,#phView')?'overlay':el.matches(UI_SELECTORS.popover)?'popover':'dialog');});
-    root.querySelectorAll(UI_SELECTORS.count).forEach(el=>{
+    each(scope,UI_SELECTORS.segment,el=>{if(!isExempt(el))assign(el,'uiGroup','segments');});
+    each(scope,UI_SELECTORS.filters,el=>{if(!isExempt(el))assign(el,'uiGroup','filters');});
+    each(scope,UI_SELECTORS.card,el=>{if(!isExempt(el))assign(el,'uiSurface','card');});
+    each(scope,UI_SELECTORS.popover,el=>{if(!isExempt(el))assign(el,'uiSurface','popover');});
+    each(scope,'dialog,.modal,.presence-editor',el=>{if(!isExempt(el))assign(el,'uiSurface',el.matches('.overlay,#moreSheet,#phView')?'overlay':el.matches(UI_SELECTORS.popover)?'popover':'dialog');});
+    each(scope,UI_SELECTORS.count,el=>{
       if(isExempt(el))return;
       assign(el,'ui','count');
       const parent=el.closest('button'),key=parent?.dataset.js||parent?.dataset.ts||parent?.dataset.os||parent?.dataset.utMode||parent?.dataset.reviewMode||'';
       const tone=el.dataset.uiTone||(el.matches('.notice-badge')?'warning':el.matches('[data-decision-count]')?'danger':['pending','review'].includes(key)?'danger':['completed','approved','accepted'].includes(key)?'success':['paused','recovery','gps'].includes(key)?'warning':'neutral');
       assign(el,'uiTone',tone);assign(el,'uiEmpty',String(/^0$/.test(el.textContent.trim())));
     });
-    root.querySelectorAll(UI_SELECTORS.badge).forEach(el=>{if(isExempt(el))return;assign(el,'ui','badge');if(el.matches('.pill,.abadge'))assign(el,'uiTone',el.matches('.warn,.amber')?'warning':el.matches('.good,.green')?'success':el.matches('.red')?'danger':el.matches('.noeng')?'info':'neutral');});
-    root.querySelectorAll('table').forEach(table=>{
+    each(scope,UI_SELECTORS.badge,el=>{if(isExempt(el))return;assign(el,'ui','badge');if(el.matches('.pill,.abadge'))assign(el,'uiTone',el.matches('.warn,.amber')?'warning':el.matches('.good,.green')?'success':el.matches('.red')?'danger':el.matches('.noeng')?'info':'neutral');});
+    each(scope,'table',table=>{
       if(isExempt(table)||table.parentElement.matches('[data-ui-table-frame],[class*=scroll]'))return;
       const frame=root.createElement('div');frame.dataset.uiTableFrame='';frame.tabIndex=0;frame.setAttribute('role','region');frame.setAttribute('aria-label',table.getAttribute('aria-label')||'Таблица с горизонтальной прокруткой');table.before(frame);frame.append(table);
     });
-    root.querySelectorAll('label').forEach(el=>{if(!isExempt(el)&&el.querySelector(':scope>input[type=checkbox],:scope>input[type=radio]'))assign(el,'ui','option');});
+    each(scope,'label',el=>{if(!isExempt(el)&&el.querySelector(':scope>input[type=checkbox],:scope>input[type=radio]'))assign(el,'ui','option');});
   };
   // Action rows (dialog/card footers): every command gets the width of the longest label. On a phone the
   // commands share the row in equal parts when all labels fit, otherwise they stack one per line.
   const ACTION_ROWS='.modal-actions,.entity-dialog-foot,.entity-dialog-footer,.entity-editor-footer>.row,.wb-route-actions';
   const actionRows=new WeakSet();
   const layoutActions=row=>{
-    if(!row.isConnected||isExempt(row))return;
+    if(!row.isConnected||isExempt(row)||!row.getClientRects().length)return;
     const buttons=[...row.children].filter(el=>el.matches('[data-ui=button]')&&el.getClientRects().length);
     if(buttons.length<2){if(row.dataset.uiActions){delete row.dataset.uiActions;row.style.removeProperty('--ui-action-w');}return;}
     const view=root.defaultView,px=v=>parseFloat(v)||0;
@@ -135,17 +142,50 @@ export function installApplicationDesignSystem(root=document) {
   const dirty=new Set();let frame=0;
   const relayout=()=>{frame=0;const rows=[...dirty];dirty.clear();rows.forEach(layoutActions);};
   const changes=view.MutationObserver?new view.MutationObserver(records=>{records.forEach(record=>{const row=record.target.nodeType===1&&record.target.matches(ACTION_ROWS)?record.target:record.target.parentElement?.closest(ACTION_ROWS);if(row&&!isExempt(row))dirty.add(row);});if(dirty.size&&!frame)frame=view.requestAnimationFrame(relayout);}):null;
-  const scanActions=()=>root.querySelectorAll(ACTION_ROWS).forEach(row=>{if(actionRows.has(row)||isExempt(row))return;actionRows.add(row);resize?.observe(row);changes?.observe(row,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','class','disabled']});});
+  const scanActions=(scope=root)=>each(scope,ACTION_ROWS,row=>{if(actionRows.has(row)||isExempt(row))return;actionRows.add(row);resize?.observe(row);changes?.observe(row,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['hidden','class','disabled']});});
   const syncRange=el=>{
     const min=Number(el.min||0),max=Number(el.max||100),value=Number(el.value),fill=max>min?Math.max(0,Math.min(100,(value-min)/(max-min)*100)):0;
     el.style.setProperty('--ui-range-fill',fill+'%');
     const controls=el.uiExactControls;
     if(controls)for(const [control,disabled] of [[controls.input,el.disabled],[controls.decrease,el.disabled||value<=min],[controls.increase,el.disabled||value>=max]])if(control.disabled!==disabled)control.disabled=disabled;
   };
-  let queued=false,disposed=false;
-  const schedule=()=>{if(queued||disposed)return;queued=true;root.defaultView.queueMicrotask(()=>{queued=false;if(!disposed){scan();scanActions();}});};
-  const observer=new root.defaultView.MutationObserver(schedule);
-  observer.observe(root.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','role','disabled','aria-busy']});
+  const pending=new Set();
+  let disposed=false;
+  const flush=()=>{
+    if(disposed)return;
+    const batch=new Set(pending);
+    pending.clear();
+    for(const node of batch){
+      if(!node.isConnected)continue;
+      let parent=node.parentElement;
+      while(parent&&!batch.has(parent))parent=parent.parentElement;
+      if(parent)continue;
+      scan(node);
+      scanActions(node);
+    }
+  };
+  const schedule=node=>{
+    if(!node||node.nodeType!==1)return;
+    if(!pending.size)view.queueMicrotask(flush);
+    pending.add(node);
+  };
+  const observer=new view.MutationObserver(records=>{
+    for(const record of records){
+      const el=record.target;
+      if(record.type==='attributes')schedule(el);
+      else{
+        record.addedNodes.forEach(schedule);
+        // Text replacements can turn a button into an icon or change a counter.
+        schedule(el.closest('button,a,summary,label,[role=button],[data-ui=count]'));
+      }
+    }
+  });
+  observer.observe(root.body,{subtree:true,childList:true,attributes:true,attributeFilter:['class','role','type','disabled','aria-busy']});
+  const onClick=event=>{
+    schedule(event.target.closest('button,summary,[role=button]'));
+    // Catalogue visibility changes via inline display on a sibling form.
+    if(event.target.closest('#emForm,#emShowAdd'))schedule(root.getElementById('emShowAdd'));
+  };
   const onInput=event=>{
     const target=event.target;
     if(target?.nodeType===1&&!isExempt(target)&&target.matches('input[type=range]'))syncRange(target);
@@ -154,9 +194,9 @@ export function installApplicationDesignSystem(root=document) {
     const target=event.target;
     if(target?.nodeType===1&&isExempt(target))return;
     if(target?.nodeType===1&&target.matches('input[type=range]')){syncRange(target);return;}
-    if(target?.nodeType===1&&target.matches('input[type=checkbox],input[type=radio],select'))schedule();
+    if(target?.nodeType===1&&target.matches('input[type=checkbox],input[type=radio],select'))schedule(target);
   };
-  root.addEventListener('click',schedule);
+  root.addEventListener('click',onClick);
   root.addEventListener('change',onChange);
   root.addEventListener('input',onInput);
   const keydown=event=>{
@@ -179,5 +219,5 @@ export function installApplicationDesignSystem(root=document) {
   };
   root.addEventListener('focusin',revealTab);
   scan();scanActions();
-  return {refresh(){scan();scanActions();},destroy(){disposed=true;observer.disconnect();resize?.disconnect();changes?.disconnect();if(frame)view.cancelAnimationFrame(frame);root.removeEventListener('click',schedule);root.removeEventListener('change',onChange);root.removeEventListener('input',onInput);root.removeEventListener('keydown',keydown);root.removeEventListener('focusin',revealTab);}};
+  return {refresh(){scan();scanActions();},destroy(){disposed=true;observer.disconnect();resize?.disconnect();changes?.disconnect();if(frame)view.cancelAnimationFrame(frame);root.removeEventListener('click',onClick);root.removeEventListener('change',onChange);root.removeEventListener('input',onInput);root.removeEventListener('keydown',keydown);root.removeEventListener('focusin',revealTab);}};
 }

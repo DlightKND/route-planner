@@ -4,8 +4,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node tests/preview-service-orders.mjs && node tests/preview-visual-system.mjs && node tests/preview-design-system.mjs",
+    "build": "vite build && node tests/preview-design-system.mjs",
     "preview": "vite preview",
+    "preview:legacy": "node tests/preview-service-orders.mjs && node tests/preview-visual-system.mjs",
     "test": "vitest run",
     "test:tz": "TZ=America/Los_Angeles vitest run",
     "smoke": "npm run build && node tests/smoke.cjs dist/index.html",
@@ -25,6 +26,7 @@
     "eslint": "^9.0.0",
     "happy-dom": "20.14.5",
     "leaflet": "^1.9.4",
+    "postcss": "^8.5.26",
     "vite": "^5.4.0",
     "vitest": "^2.1.0"
   }

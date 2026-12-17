@@ -138,7 +138,7 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-dialog .pw-work
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-mode label{position:relative;flex:1;min-width:0;margin:0}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-mode input{position:absolute!important;opacity:0;width:1px!important;min-height:1px!important;padding:0!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-mode label span{display:flex;align-items:center;justify-content:center;min-height:44px;padding:8px 12px;box-sizing:border-box;border-radius:6px;color:var(--ink-dim);font-weight:500}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-mode input:checked+span{background:var(--ink);color:var(--panel);box-shadow:0 1px 3px #0002}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-mode input:checked+span{background:var(--ink);color:var(--panel)}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-mode input:focus-visible+span{outline:2px solid var(--focus);outline-offset:-3px}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-hours{display:flex;flex-direction:column;gap:12px}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-times{display:flex;gap:12px}
@@ -149,7 +149,7 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-ceiling{font-si
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .mobile .pw-workday-dialog[data-mobile=true]{height:auto;max-height:calc(100% - 12px);width:100%;max-width:100%}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-dialog .dialog-foot{display:flex;gap:10px;justify-content:flex-end}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-dialog .dialog-foot [type=submit]{flex:1}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-notice{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:55;display:flex;gap:12px;align-items:center;max-width:calc(100% - 24px);padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);box-shadow:0 6px 20px #0005;font-size:13px;box-sizing:border-box}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-notice{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);z-index:55;display:flex;gap:12px;align-items:center;max-width:calc(100% - 24px);padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:13px;box-sizing:border-box}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-notice span{min-width:0}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-notice button{flex:none;min-height:44px!important;padding:4px 8px!important;border:0!important;background:none!important;color:var(--accent)!important;font:inherit!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-day-actions{display:flex;gap:6px;flex-wrap:wrap;padding:8px 5px}
@@ -338,7 +338,7 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-body>.pw-workday-d
 
 /* Day-type radio uses the common inset segmented-control geometry. */
 @media(hover:hover) and (pointer:fine){html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-workday-mode label:hover input:not(:checked):not(:disabled)+span{background:var(--panel);color:var(--ink)}}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-workday-mode label:active input:not(:disabled)+span{box-shadow:inset 0 0 0 1px var(--focus)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-workday-mode label:active input:not(:disabled)+span{outline:1px solid var(--focus);outline-offset:-1px}
 @media(forced-colors:active){html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-workday-mode input:checked+span{outline:2px solid Highlight;outline-offset:-2px}}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-week-day-lane{--pw-week-fact-width:112px}
 
@@ -346,7 +346,7 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-week-day-la
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .calendar[data-boundary-dragging],
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .calendar .pw-day-boundary.is-dragging{cursor:grabbing!important;user-select:none}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .calendar .pw-day-boundary.is-dragging::before{border-top:3px solid var(--focus)!important}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .calendar .pw-day-boundary.is-dragging small{top:auto!important;bottom:calc(100% + 12px)!important;padding:6px 10px!important;border-radius:8px;background:var(--focus)!important;color:var(--on-accent,#211d12)!important;box-shadow:0 3px 12px #0003;white-space:nowrap;pointer-events:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .calendar .pw-day-boundary.is-dragging small{top:auto!important;bottom:calc(100% + 12px)!important;padding:6px 10px!important;border-radius:8px;background:var(--focus)!important;color:var(--on-accent,#211d12)!important;white-space:nowrap;pointer-events:none}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost[data-theme=light] .calendar .pw-day-boundary.is-dragging small{color:var(--panel)!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .calendar .pw-day-boundary.is-dragging small::after{content:' · Перенос'}
 
@@ -589,3 +589,6 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-tp-days[data-state
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-tp-action:not(#_){grid-column:1/-1;justify-self:start;min-height:36px!important;padding:6px 12px!important;font:500 13px/18px var(--sans)!important}
 /* Quick actions stay at the bottom of the open work overview: no scrolling down to reach them. */
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-context-body>.pw-quick{position:sticky;bottom:calc(-1 * var(--pw-quick-pad,16px));z-index:2;margin:16px calc(-1 * var(--pw-quick-pad,16px)) calc(-1 * var(--pw-quick-pad,16px));padding:12px var(--pw-quick-pad,16px) var(--pw-quick-pad,16px)!important;border-top:1px solid var(--line);background:var(--panel)}
+
+/* Statistics follow the full width of the period controls, including wide screens. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen { max-width:none; margin:0; }

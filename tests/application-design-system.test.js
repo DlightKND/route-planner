@@ -1,5 +1,5 @@
 import {Window} from 'happy-dom';
-import {it,expect,afterEach} from 'vitest';
+import {it,expect,afterEach,vi} from 'vitest';
 import {installApplicationDesignSystem,controlKind,controlVariant} from '../src/ui/application-design-system.js';
 const windows=[],controllers=[];
 afterEach(async()=>{for(const c of controllers.splice(0))c.destroy();for(const w of windows.splice(0))await w.happyDOM.close();});
@@ -78,4 +78,17 @@ it('classifies controls inside [data-fin-surface] but leaves its layout containe
   expect(el.dataset.uiGroup).toBeUndefined();
  }
  expect(surface.querySelector('[data-ui-table-frame]')).toBeNull();
+});
+
+it('updates a changed control without rescanning the document',async()=>{
+ const w=new Window();windows.push(w);const d=w.document;
+ d.body.innerHTML='<section><button>Все</button></section><aside><input></aside>';
+ controllers.push(installApplicationDesignSystem(d));
+ const button=d.querySelector('button');
+ const scans=vi.spyOn(d,'querySelectorAll');
+ button.classList.add('chip','on');
+ button.click();
+ await vi.waitFor(()=>expect(button.dataset.ui).toBe('chip'));
+ expect(button.getAttribute('aria-pressed')).toBe('true');
+ expect(scans).not.toHaveBeenCalled();
 });

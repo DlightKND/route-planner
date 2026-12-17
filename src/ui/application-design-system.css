@@ -101,7 +101,7 @@ html#dlight-ui[data-ui-system] [data-ui=segment]{flex:1 1 0;min-width:0;padding:
 @container gps-recovery (max-width:319px){
   html#dlight-ui[data-ui-system] .fin-stay-recovery-choice>[data-ui=segment]{padding-inline:3px!important;overflow-wrap:normal}
 }
-html#dlight-ui[data-ui-system] [data-ui=segment]:is(.on,[aria-pressed=true]){background:var(--ink)!important;color:var(--panel)!important;border-color:var(--ink)!important;font-weight:600!important}
+html#dlight-ui[data-ui-system] [data-ui=segment]:is(.on,[aria-pressed=true]){background:var(--segment-active-bg,var(--ink))!important;color:var(--segment-active-text,var(--panel))!important;border-color:var(--segment-active-line,var(--ink))!important;font-weight:600!important}
 html#dlight-ui[data-ui-system] :is(.summary-period-presets,.rquick) [data-ui=segment]:is(.on,[aria-pressed=true],[data-rnow]){background:var(--panel-2)!important;color:var(--ink)!important;border-color:var(--input-line)!important}
 html#dlight-ui[data-ui-system] [data-ui=tab]{border:0!important;border-bottom:2px solid transparent!important;border-radius:0!important;background:transparent!important;color:var(--ink-dim)!important;white-space:nowrap}
 html#dlight-ui[data-ui-system] [data-ui=tab]:is(.on,.active,[aria-selected=true]){border-bottom-color:var(--focus)!important;color:var(--ink)!important;font-weight:600!important;box-shadow:none!important}

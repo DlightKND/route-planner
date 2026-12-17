@@ -13,49 +13,6 @@
   box-sizing: inherit;
 }
 
-[data-fin-surface] .fin-placeholder,
-[data-fin-surface].fin-placeholder {
-  display: grid;
-  gap: 8px;
-  padding: 20px;
-  border: 1px dashed var(--line, rgba(0, 0, 0, .14));
-  border-radius: var(--r-md, 10px);
-  background: var(--panel-2, rgba(0, 0, 0, .02));
-}
-
-[data-fin-surface].fin-placeholder.is-compact {
-  padding: 12px 16px;
-  gap: 4px;
-}
-
-.fin-placeholder-badge {
-  justify-self: start;
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-  background: rgba(217, 119, 6, .12);
-  color: var(--amber, #b45309);
-}
-
-.fin-placeholder-title {
-  margin: 0;
-  font-size: 16px;
-  line-height: 1.35;
-  font-weight: 600;
-}
-
-.fin-placeholder-note {
-  margin: 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--ink-dim, #6b7280);
-}
-
 /* Stage 3 shared cards, badges, forms & tables */
 [data-fin-surface].fin-card,
 [data-fin-surface] .fin-card {
@@ -461,7 +418,6 @@
   background: var(--panel, #fff);
   color: var(--ink, #171717);
   font-weight: 600;
-  box-shadow: inset 0 0 0 1px var(--line-strong, var(--ink-dim)), 0 1px 2px rgba(0, 0, 0, .08);
 }
 [data-fin-surface] .fin-work-toolbar .fin-catalog-link { margin-inline-start: auto; }
 
@@ -1081,7 +1037,7 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
   position: sticky; bottom: 0; z-index: 1;
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
   padding: 12px 16px; border: 1px solid var(--line, rgba(0, 0, 0, .12)); border-radius: var(--r-md, 10px);
-  background: var(--panel, #fff); box-shadow: 0 -6px 16px rgba(0, 0, 0, .05);
+  background: var(--panel, #fff);
 }
 .fin-fact-close > p, .fin-fact-close > ul { margin: 0; }
 .fin-fact-close .fin-inline-form { flex: 1 1 100%; display: grid; gap: 8px; }
@@ -1148,7 +1104,7 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
 .fin-pf-money dt { font-size: 12px; color: var(--ink-dim); }
 .fin-pf-money dd { margin: 0; font-size: clamp(16px, 2.1vw, 25px); font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .fin-pf-toolbar { display: flex; justify-content: flex-end; }
-.fin-pf-switch { display: inline-flex; gap: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2, var(--panel)); padding: 2px; }
+.fin-pf-switch { --segment-active-bg:var(--panel); --segment-active-text:var(--ink); --segment-active-line:var(--line); display: inline-flex; gap: 2px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2, var(--panel)); padding: 2px; }
 .fin-pf-switch > button { min-height: 40px; padding: 5px 12px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--ink-dim); font: inherit; font-size: 13px; cursor: pointer; }
 .fin-pf-switch > button[aria-pressed="true"] { background: var(--panel); border-color: var(--line); color: var(--ink); font-weight: 600; }
 .fin-pf-warning { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 10px var(--fin-inset); padding: 10px 12px; border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-radius: 8px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
@@ -1190,7 +1146,7 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
 .fin-pf-detail-side { color: var(--ink-dim); font-size: 13px; }
 .fin-pf-detail-body { min-width: 0; padding-bottom: 4px; }
 .fin-pf-chip { min-height: 40px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; }
-.fin-pf-chip[aria-pressed="true"] { border-color: var(--accent-line, var(--accent)); box-shadow: inset 0 0 0 1px var(--accent-line, var(--accent)); }
+.fin-pf-chip[aria-pressed="true"] { border-color: var(--accent-line, var(--accent)); background: var(--panel-2); }
 .fin-pf-compact-scroll { overflow-x: auto; max-width: 100%; margin: 12px var(--fin-inset); border: 1px solid var(--line); border-radius: 8px; }
 .fin-pf-compact { width: 100%; min-width: 650px; table-layout: fixed; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
 .fin-pf-compact :is(th, td) { text-align: end; padding: 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
@@ -1272,12 +1228,16 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
 
 
 /* v17. Keep the work name visible while comparing amounts across columns. */
+:is(.fin-pf-labor, .fin-pf-allocation) > .fin-pf-compact-scroll > .fin-pf-compact {
+  border-collapse: separate;
+  border-spacing: 0;
+}
 :is(.fin-pf-labor, .fin-pf-allocation) > .fin-pf-compact-scroll > .fin-pf-compact > :is(thead,tbody) > tr > th:first-child {
   position: sticky;
   left: 0;
   z-index: 1;
   background: var(--panel);
-  box-shadow: 1px 0 var(--line);
+  border-right: 1px solid var(--line);
 }
 .fin-pf-labor .fin-pf-expanded > td { padding: 0; text-align: start; }
 .fin-pf-work-details { padding: 12px; background: var(--panel-2, var(--panel)); }

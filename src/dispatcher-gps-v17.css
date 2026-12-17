@@ -289,7 +289,6 @@ html#dlight-ui[data-ui-system] .fin-gps-review .fin-stay-menu[open]>.fin-stay-me
   border: 1px solid var(--line);
   border-radius: var(--r-md, 12px);
   background: var(--panel);
-  box-shadow: var(--shadow-2, 0 8px 24px rgba(0,0,0,.08));
 }
 html#dlight-ui[data-ui-system] .fin-gps-review :is(.fin-stop-tools>.settlement-issue-actions, .fin-stay-menu>.fin-stay-menu-list)>.btn {
   justify-content: flex-start;

@@ -227,7 +227,7 @@
 .journal-map-stop.selected{border:3px solid var(--ink);background:var(--accent);color:var(--ink)}
 .journal-map-stop.grouped{border-radius:var(--r-sm)}
 .journal-map-stop.hypothesis::before{content:'';position:absolute;inset:-5px;border:2px dashed #ad8000;border-radius:50%;background:#f6ce3015;pointer-events:none}
-.journal-map-group-panel{position:absolute;z-index:700;left:12px;right:12px;bottom:24px;max-height:calc(100% - 36px);display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--panel);padding:var(--sp-3);box-shadow:var(--shadow-md)}
+.journal-map-group-panel{position:absolute;z-index:700;left:12px;right:12px;bottom:24px;max-height:calc(100% - 36px);display:flex;flex-direction:column;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--panel);padding:var(--sp-3)}
 .journal-map-group-panel>header{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-4);flex:none}
 .journal-map-group-panel header strong{font-size:var(--fs-body)}
 .journal-map-group-panel header button{width:44px;min-height:var(--control-h);padding:var(--sp-2);font-size:var(--fs-8)}
@@ -364,7 +364,7 @@
 .journal-page-head>.journal-search{grid-column:1/-1;grid-row:3;margin-top:var(--sp-2)}
 .view .journal-page-head>.journal-search-toggle,.journal-page-head>details>summary{border:0;background:var(--panel-2);border-radius:var(--r-sm);width:44px;height:44px;min-height:var(--control-h);display:flex;align-items:center;justify-content:center;padding:0;color:var(--ink);margin:0;cursor:pointer;list-style:none}
 .journal-page-head summary::-webkit-details-marker,.journal-trip-menu summary::-webkit-details-marker,.journal-choice-field>summary::-webkit-details-marker,.journal-location-preview>summary::-webkit-details-marker{display:none}
-.journal-page-head .gps-journal-search,.journal-page-head .gps-journal-selection{position:absolute;right:20px;top:72px;z-index:80;max-width:calc(100vw - 32px);width:300px;background:var(--panel);padding:var(--sp-5);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-md);display:grid;gap:var(--sp-4)}
+.journal-page-head .gps-journal-search,.journal-page-head .gps-journal-selection{position:absolute;right:20px;top:72px;z-index:80;max-width:calc(100vw - 32px);width:300px;background:var(--panel);padding:var(--sp-5);border:1px solid var(--line);border-radius:var(--r-md);display:grid;gap:var(--sp-4)}
 .journal-page-head .gps-journal-search label{font-size:var(--fs-4);letter-spacing:normal;text-transform:none}
 .journal-page-head .gps-journal-search select{width:100%;margin-top:var(--sp-3)}
 .journal-page-head .gps-journal-search>button{min-height:var(--control-h);background:var(--panel-2);border:0;border-radius:var(--r-md);color:var(--ink)}
@@ -411,7 +411,7 @@
 .view .journal-trip-head>.gps-back{border:0;background:none;box-shadow:none;padding:var(--sp-2) 0;text-align:left;margin:0 0 var(--sp-3);min-height:36px;width:100%;color:var(--ink-dim);justify-content:start}
 .journal-trip-menu{position:absolute;right:16px;top:12px;z-index:50}
 .journal-trip-menu>summary{list-style:none;cursor:pointer;min-width:36px;min-height:36px;font-size:var(--fs-8);text-align:center}
-.journal-trip-menu .journal-trip-tabs{position:absolute;right:0;top:40px;width:220px;display:grid!important;background:var(--panel)!important;box-shadow:var(--shadow-md);border:1px solid var(--line)!important;border-radius:var(--r-md);padding:var(--sp-3)!important}
+.journal-trip-menu .journal-trip-tabs{position:absolute;right:0;top:40px;width:220px;display:grid!important;background:var(--panel)!important;border:1px solid var(--line)!important;border-radius:var(--r-md);padding:var(--sp-3)!important}
 .view .journal-trip-menu .journal-trip-tabs>button{border:0;text-align:left;border-radius:var(--r-md);background:none;padding:var(--sp-3) var(--sp-4)}
 .view .journal-trip-menu .journal-trip-tabs>button.on{background:var(--panel-2)}
 .journal-trip-overview:not([hidden]){padding:0 var(--sp-5) var(--sp-4)}
@@ -442,7 +442,7 @@
 .presence-stop-filters{position:absolute;right:12px;top:3px;z-index:30;padding:0;border:0}
 .presence-stop-filters>summary{display:flex;width:36px;min-height:36px;align-items:center;justify-content:center;list-style:none}
 .presence-stop-filters .journal-icon{width:18px;height:18px}
-.journal-stop-filter-body{position:absolute;right:0;top:40px;width:300px;max-width:calc(100vw - 32px);padding:var(--sp-4);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow-md)}
+.journal-stop-filter-body{position:absolute;right:0;top:40px;width:300px;max-width:calc(100vw - 32px);padding:var(--sp-4);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-md)}
 .presence-review-sidebar>header{padding-right:44px}
 .presence-review-redesign .presence-review-list{padding:0 var(--sp-5) var(--sp-2);display:block}
 .journal-stop-day{background:none;padding:var(--sp-2) 0;font-size:var(--fs-3)}
@@ -638,7 +638,7 @@
 .view .unified-gps-journal .unassigned-filter.seg>button{min-height:var(--control-h);font-size:var(--fs-caption)}
 .view .unified-gps-journal .unassigned-filter.seg>button.on,.view .presence-review-workspace .presence-kind>button.on{color:var(--on-accent)}
 .unassigned-filter>button[data-ut-mode=pending] b{background:var(--danger-bg);color:var(--red)}
-.journal-page-head .gps-journal-search,.journal-page-head .gps-journal-selection{right:var(--journal-gutter);box-shadow:var(--shadow-md)}
+.journal-page-head .gps-journal-search,.journal-page-head .gps-journal-selection{right:var(--journal-gutter)}
 .journal-page-head>details>summary,.view .journal-page-head>.journal-search-toggle{width:var(--control-h);height:var(--control-h);min-height:var(--control-h);border-radius:var(--r-sm)}
 .journal-trip-menu>summary,.journal-stop-actions>summary{width:var(--control-h);min-height:var(--control-h)}
 .journal-page-head .journal-search input,.presence-field input,.presence-field select,.journal-review-note{border-radius:var(--r-sm);border-color:var(--input-line)}
@@ -872,7 +872,6 @@
  .journal-orphan-overview.journal-orphan-split{grid-template-columns:1fr;grid-template-areas:"map" "list" "pinned"}
  .journal-orphan-split .orphan-map .journal-overview-map{height:220px}
 }
-html#dlight-ui[data-ui-system] .journal-expand-map:not(#_){box-shadow:0 2px 8px rgb(0 0 0 / .14)}
 /* Трек под строкой журнала */
 .journal-register .ut-row-actions{display:inline-flex;gap:var(--sp-2);flex-wrap:wrap;justify-content:flex-end}
 .journal-register .ut-peek-row>td{padding:0 var(--sp-4) var(--sp-4);text-align:left}
@@ -881,7 +880,6 @@ html#dlight-ui[data-ui-system] .journal-expand-map:not(#_){box-shadow:0 2px 8px 
 .ut-peek-map>.unassigned-map{width:100%;height:100%}
 .ut-peek-map>svg.unassigned-preview{display:none}
 .ut-peek-open{position:absolute;right:var(--sp-3);bottom:var(--sp-3);z-index:500}
-html#dlight-ui[data-ui-system] .ut-peek-open:not(#_){box-shadow:0 2px 8px rgb(0 0 0 / .14)}
 .journal-register tr:has(+.ut-peek-row)>:is(th,td){border-bottom:0}
 @media (max-width:600px){
  .journal-register .ut-row-actions{display:flex;width:100%}
