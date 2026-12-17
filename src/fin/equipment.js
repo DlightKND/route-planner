@@ -47,13 +47,14 @@ function line(w){
  ${w.income!=null?`<div><b>${amount(w.income)} грн</b><small>${amount(w.rate)} грн/чел·ч</small></div>`:''}</div>`;
 }
 const list=rows=>groupBy(rows,'equipment_id').map(items=>`<section><h3>${esc(items[0].machine||'Укажите технику')}</h3>${items.map(line).join('')}</section>`).join('');
-export async function confirmBalances(db,id){
+export async function confirmBalances(db,id,status='done'){
  const {data,error}=await db.rpc('fin_carry_list',{p_job_id:id});
  if(error)throw error;
  const rows=data?.items||[];
  if(!rows.length)return {};
- return workflowDialog('Закрыть заявку и списать остатки?',list(rows)+
-  '<label>Общая причина списания<input name="reason" required maxlength="1000"></label>','Закрыть и списать',undefined,d=>{
+ const cancel=status==='cancelled';
+ return workflowDialog(cancel?'Отменить заявку и списать остатки?':'Закрыть заявку и списать остатки?',list(rows)+
+  '<label>Общая причина списания<input name="reason" required maxlength="1000"></label>',cancel?'Отменить и списать':'Закрыть и списать',undefined,d=>{
    const reason=d.querySelector('[name=reason]').value.trim();
    if(!reason)throw Error('Укажите причину списания');
    return {writeoff_reason:reason,writeoff_ids:rows.map(w=>w.source)};
