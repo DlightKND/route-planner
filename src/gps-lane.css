@@ -37,7 +37,7 @@ html#dlight-ui[data-ui-system] .fin-gps-review button.lane-link { min-height: va
 /* Стоянка */
 .fin-gps-review .lane-stop { margin: 4px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); scroll-margin-top: 12px; }
 .fin-gps-review .lane-stop.is-off { background: var(--panel-2); }
-.fin-gps-review .lane-stop.is-current { border-color: var(--ink); box-shadow: 0 2px 0 var(--ink); }
+.fin-gps-review .lane-stop.is-current { border-color: var(--ink); outline: 1px solid var(--ink); outline-offset: -2px; }
 html#dlight-ui[data-ui-system] .fin-gps-review .lane-row { display: grid !important; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: start !important; gap: 12px; width: 100%; padding: 12px 14px !important; border: 0 !important; border-radius: 12px !important; background: transparent !important; color: var(--ink) !important; text-align: left; font: 400 14px/20px var(--sans) !important; cursor: pointer; white-space: normal !important; }
 .fin-gps-review .lane-row .settlement-node { width: 28px; height: 28px; font-size: 13px; font-weight: 600; border: 0; }
 .fin-gps-review .lane-row .settlement-node.is-issue { background: var(--accent); color: var(--on-accent); }
@@ -56,7 +56,7 @@ html#dlight-ui[data-ui-system] .fin-gps-review .lane-row { display: grid !import
 .fin-gps-review .lane-stop.has-issue { background: var(--panel); }
 
 /* Правка отрезка в ленте */
-html body #gx-editor.gx-inline[open] { --gx-pad: 14px; display: flex; flex-direction: column; width: auto; height: auto; max-width: none; max-height: none !important; margin: 8px 0 4px; border: 2px solid var(--ink); border-radius: 12px; box-shadow: 0 2px 0 var(--ink); overflow: visible; position: static; }
+html body #gx-editor.gx-inline[open] { --gx-pad: 14px; display: flex; flex-direction: column; width: auto; height: auto; max-width: none; max-height: none !important; margin: 8px 0 4px; border: 2px solid var(--ink); border-radius: 12px; outline: 1px solid var(--ink); outline-offset: -2px; overflow: visible; position: static; }
 .lane-stop > #gx-editor.gx-inline[open] { margin: 0 12px 12px !important; }
 #gx-editor.gx-inline .gx-head { padding: 12px var(--gx-pad); }
 #gx-editor.gx-inline .gx-head h2 { font-size: 16px; line-height: 22px; }
@@ -80,7 +80,7 @@ html body #gx-editor.gx-inline .gx-route { min-height: 52px !important; padding:
 .gx-map-docked [hidden] { display: none !important; }
 .gx-map-docked #gx-old { display: flex; align-items: center; gap: 5px; min-height: 35px; cursor: pointer; font: 500 12px/18px var(--sans); color: var(--ink-dim); }
 .gx-map-docked #gx-compare { width: 16px; height: 16px; margin: 0; }
-html#dlight-ui[data-ui-system] .gx-map-docked button.gx-link { min-height: 32px !important; padding: 3px 0 !important; border: 0 !important; background: none !important; font-size: 13px !important; font-weight: 500; color: var(--ink-dim) !important; text-decoration: underline; text-underline-offset: 3px; margin-left: auto; }
+html#dlight-ui[data-ui-system] .gx-map-docked button.gx-link { min-height: var(--ui-h) !important; padding: 3px 0 !important; border: 0 !important; background: none !important; font-size: 13px !important; font-weight: 500; color: var(--ink-dim) !important; text-decoration: underline; text-underline-offset: 3px; margin-left: auto; }
 .gx-map-docked #gx-canvas .gx-pin { border: 2px solid #fff; border-radius: 50%; background: #292a26; color: #fff; font: 600 14px/24px var(--sans); text-align: center; }
 .gx-map-docked #gx-canvas .gx-via-pin { background: #faad50; color: #161614; cursor: grab; }
 
@@ -94,7 +94,7 @@ html#dlight-ui[data-ui-system] .gx-map-docked button.gx-link { min-height: 32px 
 html#dlight-ui[data-ui-system] .gx-map-docked #gx-compare { width: 16px !important; height: 16px !important; min-width: 16px !important; min-height: 16px !important; margin: 0 !important; }
 html#dlight-ui[data-ui-system] .gx-map-docked #gx-old { min-height: 35px !important; padding: 0 !important; font: 500 12px/18px var(--sans) !important; color: var(--ink-dim) !important; }
 /* Итоги и «Сохранить» видны, пока правку прокручивают в ленте. */
-#gx-editor.gx-inline .gx-foot { position: sticky; bottom: 0; z-index: 2; box-shadow: 0 -1px 0 var(--line); }
+#gx-editor.gx-inline .gx-foot { position: sticky; bottom: 0; z-index: 2; border-top: 1px solid var(--line); }
 .fin-gps-review .lane-chip-inline { display: none; }
 @media (max-width: 760px) {
   .fin-gps-review .lane-side .lane-chip { display: none; }

@@ -24,3 +24,23 @@ it('shows the saved result from the top without a second workbench, track read o
 it('loads deferred history only on demand, once, without replacing the stop draft',async()=>{const s=setup();s.data.history_deferred=true;const original=s.db.rpc;s.db.rpc=vi.fn(async(name,args)=>{const result=await original(name,args);if(name==='trip_workbench_read')result.data.history=[{revision:1,recorded_at:'2026-10-21T08:00Z',reason:'Проверка истории',snapshot:{stays:[]}}];return result;});await s.controller.mount(s.root,{id:'trip'},{});expect(journalReads(s.db.rpc)).toEqual(['trip_journal_read']);const input=s.root.querySelector('[data-presence=minutes_mgr]');input.value='55';s.controller.navigate({pane:'documents'});await vi.waitFor(()=>expect(s.root.querySelector('.journal-history').textContent).toContain('Проверка истории'));s.controller.navigate({stopId:'s'});expect(s.root.querySelector('[data-presence=minutes_mgr]')).toBe(input);expect(input.value).toBe('55');s.controller.navigate({pane:'documents'});expect(journalReads(s.db.rpc)).toHaveLength(2);});
 it('falls back to the previous RPC only when the lightweight endpoint is not yet deployed',async()=>{const s=setup(),original=s.db.rpc;s.db.rpc=vi.fn((name,args)=>name==='trip_journal_read'?Promise.resolve({error:{code:'PGRST202'}}):original(name,args));await s.controller.mount(s.root,{id:'trip'},{});expect(journalReads(s.db.rpc)).toEqual(['trip_journal_read','trip_workbench_read']);expect(s.root.querySelector('.presence-review-workspace')).not.toBeNull();});
 it('loads the shared GPS preview before rendering an absent saved route without any writes',async()=>{const s=setup();s.ctx.readTrack=vi.fn(async()=>({preview:true,trackKm:12,roadKm:0,segments:[]}));await s.controller.mount(s.root,{id:'trip'},{pane:'route'});expect(s.ctx.readTrack).toHaveBeenCalledWith(expect.objectContaining({id:'trip'}),null);expect(s.root.querySelector('.journal-route-quality').textContent).toContain('Показан GPS');expect(s.root.querySelector('.journal-mileage').textContent).toContain('12');expect(s.save).not.toHaveBeenCalled();});
+
+it('confirms visits as a batch without replacing the journal or repeating the write',async()=>{
+ const s=setup();
+ s.save.mockImplementationOnce(async(trip,stays)=>{
+  expect(trip.workbench_revision).toBe(7);
+  expect(stays.map(row=>row.id)).toEqual(['s']);
+  Object.assign(s.data.stays[0],stays[0],{status:'approved'});
+  return ++s.data.trip.workbench_revision;
+ });
+ await s.controller.mount(s.root,{id:'trip'},{pane:'stops'});
+ const head=s.root.querySelector('.journal-trip-head');
+ s.root.querySelector('[data-batch-stay]').click();
+ await s.root.querySelector('.presence-batch button').onclick();
+ expect(s.root.querySelector('.journal-trip-message').textContent).toContain('Подтверждено посещений: 1');
+ expect(s.save).toHaveBeenCalledOnce();
+ expect(head.isConnected).toBe(true);
+ expect(s.root.querySelector('[data-batch-stay]')).toBeNull();
+ expect(s.root.querySelector('.presence-batch button').disabled).toBe(true);
+ s.controller.destroy();
+});

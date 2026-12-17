@@ -120,7 +120,7 @@ export function openGpsEditor({root,host=null,mapDock=null,trip,track,stay,legs,
   <footer class="gx-foot">
    <div id="gx-warning" role="status"></div>
    <div id="gx-buttons"><div id="gx-values" aria-live="polite"></div>
-    <div class="gx-actions">${btn('cancel',readonly?'Закрыть':'Отмена')}${!readonly?btn('save','Сохранить','primary'):''}</div></div>
+    <div class="gx-actions">${btn('cancel',readonly?'Закрыть':'Отмена')}${!readonly?btn('save','Сохранить','primary amber'):''}</div></div>
    <div id="gx-discard" hidden><b>Выйти без сохранения?</b><div class="gx-actions">${btn('drop','Выйти')}${btn('keep','Продолжить правку','primary')}</div></div>
   </footer>`;
  if(inline){

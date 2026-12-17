@@ -59,10 +59,18 @@ test('GPS record review page passes DLIGHT DS audit, aligns 50/50 split with Р�
  await page.locator('[data-fin-stay] .fin-stay-menu > summary').click();
  await page.locator('[data-fin-stay] [data-settlement-dissect-stop]').click();
  await expect(page.locator('#gx-editor')).toBeVisible();
+ await auditApplicationDesign(page);
  await expect(page.locator('[data-journal-return-bar]')).toBeHidden();
  await page.locator('[data-gx="cancel"]').click();
  await page.locator('[data-settlement-track-tools] > summary').click();
- await page.locator('[data-settlement-dissect="stops"]').click();
+ const scroll=()=>page.evaluate(()=>['.gps-journal-detail','.journal-trip-settlement','[data-settlement-scroll]'].map(q=>document.querySelector(q).scrollTop));
+ await page.evaluate(()=>{
+  document.querySelector('.gps-journal-detail').scrollTop=900;
+  document.querySelector('[data-settlement-scroll]').scrollTop=450;
+ });
+ const before=await scroll();
+ expect(Math.max(...before)).toBeGreaterThan(0);
+ await page.locator('[data-settlement-dissect="stops"]').evaluate(b=>b.click());
  await expect(page.locator('[data-journal-return-bar]')).toBeVisible();
  await expect(page.locator('.journal-gps-activity')).toBeVisible();
  // Also switch to Стоянки inside Разбор трека to verify non-overlapping 50/50 grid
@@ -88,6 +96,7 @@ test('GPS record review page passes DLIGHT DS audit, aligns 50/50 split with Р�
  await expect(page.locator('.journal-trip-settlement')).toBeVisible();
  await expect(page.locator('[data-journal-return-bar]')).toBeHidden();
 
+ await expect.poll(async()=>Math.max(...(await scroll()).map((v,i)=>Math.abs(v-before[i])))).toBeLessThanOrEqual(4);
  expect(errors).toEqual([]);
  expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
 });

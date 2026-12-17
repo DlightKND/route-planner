@@ -86,11 +86,12 @@ export function createJournalTrips(ctx){
   root.querySelector('.journal-gps-activity').before(actions);
   // Макет v17: «Данные GPS» стоят перед комментариями.
   root.querySelector('.journal-gps-activity').before(root.querySelector('.journal-gps-data'));
+  const actionReads=[],preparedActions=root.ownerDocument.createDocumentFragment();
   const noWorkDone=['finished','done'].includes(data.trip.status);
   if(noWorkDone&&ctx.prompt){
    const noWork=root.ownerDocument.createElement('section');noWork.className='journal-no-work';
-   actions.append(noWork);
-   void (async()=>{
+   preparedActions.append(noWork);
+   actionReads.push((async()=>{
     try{
      const response=await ctx.db().from('trip_gps_no_work').select('reason,trip_revision')
       .eq('trip_id',id).eq('trip_revision',data.trip.workbench_revision).maybeSingle();
@@ -121,13 +122,13 @@ export function createJournalTrips(ctx){
       finally{if(button.isConnected)button.disabled=false;}
      };
     }catch(error){if(current())noWork.textContent='Отметка о работах недоступна: '+error.message;}
-   })();
+   })());
   }
   const candidateJobs=jobs.filter(job=>data.jobIds.includes(job.id));
   const canConfirmManual=editable&&ctx.prompt&&candidateJobs.length&&['in_progress','finished','done'].includes(data.trip.status);
-  const manualDrafts=root.ownerDocument.createElement('section');actions.prepend(manualDrafts);
+  const manualDrafts=root.ownerDocument.createElement('section');preparedActions.prepend(manualDrafts);
   if(editable||ctx.role()==='admin'){
-   void (async()=>{
+   actionReads.push((async()=>{
     try{
      const drafts=result(await ctx.db().from('gps_manual_visit_drafts').select(manualDraftFields)
       .eq('trip_id',id).is('confirmed_at',null).order('stay_from'))||[];
@@ -140,7 +141,7 @@ export function createJournalTrips(ctx){
       hint.textContent='Для подтверждения в выезде нужна связанная заявка.';manualDrafts.append(hint);
      }
     }catch(error){if(current())manualDrafts.textContent='Не удалось загрузить ручные посещения: '+error.message;}
-   })();
+   })());
   }
   let manualInput={},manualOperation=null,manualBusy=false;
   async function confirmManual(button,prepared){
@@ -182,19 +183,22 @@ export function createJournalTrips(ctx){
   if(canConfirmManual){
    const button=root.ownerDocument.createElement('button');button.type='button';button.className='btn ghost';
    button.textContent='Добавить посещение без GPS';button.onclick=()=>confirmManual(button);
-   actions.append(button);
+   preparedActions.append(button);
   }
   const notify=()=>ctx.onNavigate?.({tripId:id,pane,stopId:pane==='stops'?selected:null,...(pane==='route'&&selected?{returnStopId:selected}:{})});
   review=mountPresenceReview(host,data,{jobs,profiles:ctx.people(),readonly:!editable,leaflet:ctx.leaflet,makeBase:ctx.makeTrackBase,owner:uid,initialMode:'all',track,onRoute:()=>switchPane('route'),onSelect:stayId=>{selected=stayId;if(pane==='settlement')switchPane('stops',false);if(pane==='settlement')settlementView?.select(selected);updateSelection();notify();},onBack:()=>{selected=null;if(pane==='settlement')settlementView?.select(null);updateSelection();notify();},onConfirmVisits:editable?confirmVisits:null,onPin:stay=>readerAction('pin',stay),onReaderAction:ctx.role()==='engineer'?readerAction:null});
   if(ctx.role()==='admin'){
-   const prelinked=root.ownerDocument.createElement('section');actions.prepend(prelinked);
-   void (async()=>{
+   const prelinked=root.ownerDocument.createElement('section');preparedActions.prepend(prelinked);
+   actionReads.push((async()=>{
     try{
      const drafts=result(await ctx.db().from('gps_record_stop_drafts').select('stops,source_current').eq('trip_id',id))||[];
      if(current())mountLinkedStopDrafts(prelinked,drafts,data.stays,(stayId,decision)=>review?.openSourceDecision(stayId,decision));
     }catch(error){if(current())prelinked.textContent='Выбор до привязки недоступен: '+error.message;}
-   })();
+   })());
   }
+  void Promise.all(actionReads).then(()=>{
+   if(current())actions.append(preparedActions);
+  });
   async function confirmVisits(stays){
    if(!current()||saving||pendingSave||!stays.length)return;
    saving=true;host.inert=true;
@@ -207,7 +211,19 @@ export function createJournalTrips(ctx){
     const nextStays=data.stays.map(stay=>savedIds.has(stay.id)?{...stay,status:'approved'}:stay);
     changed?.(id,{__review:reviewFor(nextStays,track,{gaps:entry.review?.gaps,missingTrack:entry.review?.missingTrack})});
     data.trip.workbench_revision=revision;
-    await remount('Подтверждено посещений: '+stays.length+'.');
+    const notice='Подтверждено посещений: '+stays.length+'.';
+    // Refresh the saved rows once. Never replay a successful batch on a read error.
+    const fresh=await read(id).catch(()=>null);
+    if(!current())return;
+    const confirmed=fresh?.stays?.filter(row=>savedIds.has(row.id)&&row.status==='approved')||[];
+    if(fresh?.trip?.id!==id||fresh.trip.workbench_revision!==revision||fresh.trip.status!==data.trip.status||
+       fresh.reader||!ctx.canEdit(fresh.trip)||confirmed.length!==savedIds.size){
+     await remount(notice);
+     return;
+    }
+    for(const row of confirmed)review.markSaved(row);
+    refreshStayViews();
+    message.textContent=notice;
    }finally{saving=false;host.inert=false;}
   }
   function updateSelection(fitMap=false){
@@ -322,9 +338,23 @@ export function createJournalTrips(ctx){
      },
      restoreDraft:reviewDraft,
      onReload:async(stayId,draft)=>{
-      if(!current())return;
-      selected=stayId;
-      await remount('Проверьте обновлённые данные выезда.',draft);
+      if(!current()||saving)return;
+      saving=true;
+      try{
+       const fresh=await read(id);
+       if(!current())return;
+       selected=stayId;
+       const rows=new Map(fresh.stays.map(row=>[row.id,row]));
+       // A rebuilt track can change map geometry and editing rights.
+       if(fresh.trip.id!==id||fresh.trip.status!==data.trip.status||fresh.trip.workbench_revision!==data.trip.workbench_revision||
+          (!fresh.reader&&ctx.canEdit(fresh.trip))!==editable||rows.size!==data.stays.length||data.stays.some(row=>!rows.has(row.id))){
+        await remount('Проверьте обновлённые данные выезда.',draft);
+        return;
+       }
+       for(const row of data.stays)Object.assign(row,rows.get(row.id));
+       await settlementView.sync({stays:data.stays,selectedStopId:selected});
+      }catch(e){if(current())message.textContent='Не удалось обновить сверку. '+e.message;}
+      finally{saving=false;}
      },
      onAccept:async()=>{const result=await ctx.acceptTrip?.(id);if(result?.ok&&current())await remount('Выезд принят.');},
      onDecided:async(nextStayId,decision)=>{
@@ -377,8 +407,14 @@ export function createJournalTrips(ctx){
    if(floatingTimeline)root.querySelector('.journal-trip-head').after(floatingTimeline);
    routeMap=mountJournalRoute(section,{trip:data.trip,track,stays:data.stays,jobs,leaflet:ctx.leaflet?.(),makeBase:ctx.makeTrackBase,canEdit:editable,onRebuild:rebuild,selectedStopId:selected,onStop:stayId=>{selected=stayId;switchPane('stops',false);review?.select(stayId);}});
   }
+  const detail=root.closest('.gps-journal-detail')||root;
+  let scrollPosition=null;
   function switchPane(next,updateUrl=true){
    if(!current())return;
+   if(pane==='settlement'&&next!=='settlement'&&settlementView){
+    scrollPosition={detail:detail.scrollTop,section:root.querySelector('.journal-trip-settlement').scrollTop,
+      list:root.querySelector('[data-settlement-scroll]')?.scrollTop||0};
+   }
    pane=next;root.dataset.journalSection=next;
    if(next==='settlement')fromSettlementReason='';
    root.classList.toggle('journal-route-open',next==='route');
@@ -393,6 +429,13 @@ export function createJournalTrips(ctx){
    if(next==='settlement'){if(!settlementView)mountSettlement();else settlementView.select(selected);}
    if(next==='route'&&!routeMap)mountRoute();
    updateSelection(true);if(updateUrl)notify();
+   if(next==='settlement'&&scrollPosition){
+    const list=root.querySelector('[data-settlement-scroll]');
+    if(list)list.scrollTop=scrollPosition.list;
+    root.querySelector('.journal-trip-settlement').scrollTop=scrollPosition.section;
+    detail.scrollTop=scrollPosition.detail;
+    scrollPosition=null;
+   }
   }
   const listModes=root.ownerDocument.createElement('div');listModes.className='journal-list-modes seg';listModes.setAttribute('role','group');listModes.setAttribute('aria-label','Состав GPS-записи');
   listModes.innerHTML='<button type="button" data-journal-list-mode="stops">Стоянки</button><button type="button" data-journal-list-mode="route">Дорога</button>';
@@ -425,13 +468,16 @@ export function createJournalTrips(ctx){
    // panel fetches its own review in parallel; never start a second read.
    data.trip.workbench_revision=revision;
    review.markSaved(canonical);
+   refreshStayViews(fromSettlement);
+   changed?.(id,{...canonical,__previousStatus:previous,__review:reviewFor(data.stays,track)});
+  }
+  function refreshStayViews(fromSettlement=false){
    historyLoaded=false;data.history_deferred=true;
    const confirmed=root.querySelector('[data-journal-confirmed]');
    if(confirmed)confirmed.textContent='Подтверждено '+data.stays.filter(s=>s.status==='approved').length+' из '+data.stays.length;
    routeMap?.refreshPresence();overviewMap?.refreshPresence();
    if(!fromSettlement)settlementView?.sync({trip:{...data.trip,job_ids:data.jobIds},stays:data.stays,selectedStopId:selected});
    refreshTimeline();updateSelection();
-   changed?.(id,{...canonical,__previousStatus:previous,__review:reviewFor(data.stays,track)});
   }
   async function refreshSaved(){
    const pending=pendingSave;if(!pending||!current())return;

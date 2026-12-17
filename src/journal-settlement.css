@@ -504,7 +504,6 @@ html#dlight-ui[data-ui-system] .view .journal-trip-route [data-road-split-editor
   border-radius: var(--r-sm, 8px);
   background: var(--panel);
   color: var(--ink);
-  box-shadow: var(--shadow-md, none);
   pointer-events: none;
 }
 .settlement-map-host > .journal-timeline-host.journal-timeline-floating :is(button, a, summary, input) {
@@ -747,7 +746,8 @@ html#dlight-ui[data-ui-system] .view .journal-trip-route [data-road-split-editor
 .fin-stay-recovery-choice { display: flex; flex-wrap: wrap; gap: 8px; }
 .fin-stay-recovery-choice [aria-pressed="true"] {
   border-color: var(--accent, #f5d000);
-  box-shadow: inset 0 0 0 1px var(--accent, #f5d000);
+  outline: 1px solid var(--accent, #f5d000);
+  outline-offset: -2px;
 }
 .fin-stay-task, .fin-stay-partial { display: grid; gap: 4px; font-size: 12px; color: var(--ink-dim, var(--muted)); }
 .fin-stay-task select, .fin-stay-partial input { width: 100%; min-height: 40px; }

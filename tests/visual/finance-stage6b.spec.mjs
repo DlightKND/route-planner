@@ -104,6 +104,8 @@ test('stage 6b: GPS record is one review page with per-stay decisions',async({pa
  await page.screenshot({path:info.outputPath('stage6b-conflict.png')});
  await refresh.click();
  await expect(banner).toContainText('Проверьте черновик');
+ expect(await canvas.evaluate(el=>el.isConnected)).toBe(true);
+ expect(await heading.evaluate(el=>el.isConnected)).toBe(true);
  await expect(panel).toHaveAttribute('data-fin-stay','journal-stay-3');
  await expect(panel.locator('[data-fin-task]')).toHaveValue(firstTask);
  await expect(panel.locator('[data-fin-recovery="full"]')).toHaveAttribute('aria-pressed','true');
@@ -162,6 +164,11 @@ test('GPS editor keeps the page and separates time, road and task credit',async(
  await editor.locator('#gx-verify').check();
  if(page.viewportSize().width<=760)await press('stop');
  const bound=editor.locator('#gx-bound');
+ await auditApplicationDesign(page);
+ await expect(page.locator('[data-gx=save]')).toHaveAttribute('data-ui-variant','primary');
+ await expect(page.locator('#gx-range')).toHaveCSS('height','48px');
+ await expect(page.locator('.gx-clock button').first()).toHaveCSS('padding-left','4px');
+ await expect(page.locator('.gx-inputs input').first()).toHaveCSS('font-size',await page.evaluate(()=>matchMedia('(pointer:coarse),(max-width:760px)').matches)?'16px':'20px');
  await bound.fill('17:00');
  await expect(editor.locator('[data-gx=save]')).toBeDisabled();
  await snap('conflict');

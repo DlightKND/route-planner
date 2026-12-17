@@ -1123,8 +1123,8 @@ export function mountJournalSettlement(root,ctx){
    if(next.selectedStopId!==undefined)activeEventId=next.selectedStopId;
    mapView?.refreshPresence?.();
    paintMapTimeline();
+   if(fin)return loadReview();
    render();
-   if(fin)void loadReview();
   },
   select(stopId){
    if(activeEventId===stopId)return;
