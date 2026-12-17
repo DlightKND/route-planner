@@ -2,7 +2,7 @@ import {journalIcon} from '../journal-icons.js';
 // A single visual adapter for static, asynchronously mounted and top-layer UI.
 // Existing IDs, native form state, handlers and permission checks stay owned by screens.
 export const UI_SELECTORS = {
-  segment: '.seg:not(.chipseg):not(.unassigned-filter):not(.journal-trip-tabs),.lf-switch,.fin-segmented,.fin-pf-switch,.summary-view-switch,.summary-period-presets,.notice-tabs,.rquick,.presence-kind',
+  segment: '.seg:not(.chipseg):not(.unassigned-filter):not(.journal-trip-tabs),.lf-switch,.fin-segmented,.summary-view-switch,.summary-period-presets,.notice-tabs,.rquick,.presence-kind',
   filters: '.chipseg,.chips,.echips,.activity-filters,.unassigned-filter,.journal-stop-chips,.design-filter-chips,#rVariants',
   count: '.chip-n,.cnt,.rchip .n,.unassigned-filter button b,[data-activity-count],.engineer-picker-count,.ui-count,.notice-badge,[data-decision-count]',
   card: '.card,.kcard,.record-card,.notice-row,.staff-row,.stock-row,.emrow,.eqitem,.pt,.order-child,.trip-choice-card,.order-result-summary,.summary-quick-actions,.planwarn',
@@ -15,6 +15,7 @@ const isIcon = el => el.matches('.vg-plan-tools,.vg-divide,.qm,.ph-close,.ph-del
 export function controlKind(el) {
   if(el.matches('.anchored-context-panel>button,#moreList>.sheet-row'))return 'menu';
   if(el.matches('.journal-back,.presence-stop-filters>summary'))return 'icon';
+  if(el.matches('.pf-tree button[data-tree],.pf-options button[data-choice]'))return 'row';
   if(el.matches(UI_SELECTORS.geometry))return 'geometry';
   if(el.matches('input'))return ['checkbox','radio','range','color','file','hidden'].includes(el.type)?el.type:'field';
   if(el.matches('select,textarea'))return 'field';
@@ -23,7 +24,7 @@ export function controlKind(el) {
   if(el.matches('[role=tab],.subtab,.entity-tabs>button,.journal-trip-tabs>button,.side-tabs2>button,.pw-tabs>button'))return 'tab';
   if(el.matches('.nav-i,.rail button,.rail a'))return 'navigation';
   if(el.matches('#layersBtn'))return 'button';
-  if(el.matches('.fin-pf-chip,.chip,.echip,.rchip,.veh-btn,.son,#rVariants>button,[data-ut-mode],[data-activity-filter],.design-filter-chips>button') || el.parentElement?.matches(UI_SELECTORS.filters))return 'chip';
+  if(el.matches('.chip,.echip,.rchip,.veh-btn,.son,#rVariants>button,[data-ut-mode],[data-activity-filter],.design-filter-chips>button') || el.parentElement?.matches(UI_SELECTORS.filters))return 'chip';
   if(el.parentElement?.matches(UI_SELECTORS.segment))return 'segment';
   if(el.matches('.entity-menu-item,.ctxmenu button,.gp-secondary>button,.anchored-context-panel>button,.anchored-context-panel>.q>.qm'))return 'menu';
   if(el.matches('.settlement-event-row,.lane-row,.lane-link,.kcard h4>.crumb,.lf-row,.lf-record,.order-child,.order-card-title,.trip-job-open,.trip-review-item,.workflow-route-point,.presence-stop,.gps-record-open,.wf-row,.wk-h,.depot-car,.notice-read,.journal-time-part,.journal-conflict,.pw-entity-link'))return 'row';

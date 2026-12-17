@@ -164,6 +164,7 @@ export function applySituation({ state, panes, situation, onAction, native = [] 
       pane.prepend(strip);
     }
     const action = [situation.action, situation.secondary].find(a => a && a.tab !== key && !(situation.native && a === situation.action));
+    strip.dataset.finStripStage = situation.stage;
     strip.innerHTML = `<span class="fin-situation-text">${esc(situation.title)}</span>` +
       (action ? `<div class="fin-situation-actions">${actionButton(action, 'fin-btn fin-btn-secondary fin-btn-xs')}</div>` : '');
     bind(strip, onAction);

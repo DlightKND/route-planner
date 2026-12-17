@@ -1,16 +1,9 @@
-import {
-  esc, stat, compareMode, setCompareMode, moneyOverview, compareToolbar, statSummary, statTable,
-  detail, card, compactTable, compactPair, note, empty, badge, tableValue
-} from './plan-fact-ui.js';
-import { parseFinError } from './errors.js';
-
-// «План/факт» заявки по макету v17: сводка План / Факт, «Итоги заявки»
-// (трудозатраты, доля пробега, результат и разбивка по статьям), списки
-// заданий и выездов. Данные — fin_request_view.plan_fact; план берётся по всем
-// заданиям, факт — там, где он уже есть, поэтому сводка может быть неполной.
-
-const num = v => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
-const minus = (a, b) => (num(a) == null || num(b) == null ? null : num(a) - num(b));
+import {buildTaskPlanFact} from './task-plan-fact.js';
+import {buildTripPlanFact} from './trip-plan-fact.js';
+import {esc,stat} from './plan-fact-ui.js';
+import {num,minus,requestTree} from './plan-fact-data.js';
+import {mountTree} from './plan-fact-controller.js';
+import {renderTree} from './plan-fact-tree.js';
 
 const TASK_STATUS = {
   draft: 'Черновик', assigned: 'Назначено', in_progress: 'В работе', paused: 'На паузе',
@@ -35,7 +28,6 @@ export function tripStatusLabel(trip) {
   return { label: TRIP_STATUS[trip.status] || 'Выезд', tone: '' };
 }
 
-// Модель экрана из ответа fin_request_view.
 export function buildRequestPlanFact(view) {
   const pf = view?.plan_fact || {};
   const plan = pf.plan || {};
@@ -75,74 +67,13 @@ export function buildRequestPlanFact(view) {
     income: [num(t.plan?.income), t.fact ? num(t.fact.income) : null],
     cost: [num(t.plan?.cost), t.fact ? num(t.fact.cost) : null]
   }));
-  return { totals, partial, rows, breakdown, tasks: taskRows, trips: tripRows };
+  return requestTree({ totals, partial, rows, breakdown, tasks: taskRows, trips: tripRows },view||{});
 }
 
-function recordHead(kind, id, label, sub, status) {
-  return `<a class="fin-pf-link" href="#/${kind === 'task' ? 'order' : 'trip'}/${encodeURIComponent(id)}" data-fin-open-${kind}="${esc(id)}">${esc(label)}</a>` +
-    (sub ? `<small class="fin-pf-record-sub">${esc(sub)}</small>` : '') + badge(status.label, status.tone);
+export function renderRequestPlanFact(model,options={}) {
+  return renderTree(model,undefined,options);
 }
 
-export function renderRequestPlanFact(model, { currency = 'грн', mode = compareMode('request') } = {}) {
-  if (!model.tasks.length) return card('Итоги заявки', empty('План и факт появятся после добавления заданий.'), { cls: 'fin-pf-request-result' });
-  const taskList = card('Задания', compactTable('План и факт · задания', ['Задание', 'Трудозатраты', 'Приход', 'Расход'],
-    model.tasks.map(t => ({
-      over: t.cost[1] != null && t.cost[0] != null && t.cost[1] > t.cost[0] + 0.005,
-      values: [recordHead('task', t.id, 'Задание №' + t.number, t.title, t.status),
-        compactPair(...t.hours, 'чел·ч'), compactPair(...t.income, currency), compactPair(...t.cost, currency)]
-    }))), { cls: 'fin-pf-request-tasks' });
-  const tripList = card('Выезды', model.trips.length
-    ? compactTable('План и факт · выезды', ['Выезд', 'Доля пробега', 'Приход', 'Расход'],
-      model.trips.map(t => ({
-        values: [recordHead('trip', t.id, 'Выезд №' + (t.number ?? ''), t.vehicle, t.status),
-          compactPair(...t.km, 'км'), compactPair(...t.income, currency), compactPair(...t.cost, currency)]
-      }))) + note('Показаны доли заданий этой заявки в каждом выезде.')
-    : empty('К заданиям заявки пока не привязаны выезды.'), { cls: 'fin-pf-request-trips' });
-  return moneyOverview(
-    { revenue: model.totals.planIncome, cost: model.totals.planCost },
-    { revenue: model.totals.factIncome, cost: model.totals.factCost },
-    { partial: model.partial, currency }) +
-    compareToolbar(mode) +
-    card('Итоги заявки', statSummary('План и факт заявки', model.rows, mode) +
-      detail('Приход и расход по статьям', statTable('План и факт по статьям заявки', model.breakdown), { key: 'request-breakdown' }),
-    { cls: 'fin-pf-request-result' }) +
-    `<div class="fin-pf-lists">${taskList}${tripList}</div>`;
-}
-
-export function mountRequestPlanFact({ root, db, jobId, currency = 'грн', onOpenTask = null, onOpenTrip = null } = {}) {
-  let view = null, error = '', destroyed = false, loaded = false, loading = false;
-
-  function render() {
-    if (!root || destroyed) return;
-    if (error) { root.innerHTML = `<p class="fin-pf-error" role="alert">${esc(error)}</p>`; return; }
-    if (!view) {
-      root.innerHTML = loaded ? empty('План-факт заявки пока не рассчитан.')
-        : loading ? '<div class="shim" role="status" aria-label="Загрузка план-факта"></div>' : '';
-      return;
-    }
-    root.innerHTML = renderRequestPlanFact(buildRequestPlanFact(view), { currency });
-    root.querySelectorAll('[data-fin-compare]').forEach(b => { b.onclick = () => { setCompareMode(b.dataset.finCompare, 'request'); render(); }; });
-    root.querySelectorAll('[data-fin-open-task]').forEach(a => { a.onclick = e => { if (!onOpenTask) return; e.preventDefault(); onOpenTask(a.dataset.finOpenTask); }; });
-    root.querySelectorAll('[data-fin-open-trip]').forEach(a => { a.onclick = e => { if (!onOpenTrip) return; e.preventDefault(); onOpenTrip(a.dataset.finOpenTrip); }; });
-  }
-
-  async function load() {
-    if (!root || destroyed) return;
-    loading = true;
-    if (!loaded) render();
-    try {
-      const { data, error: rpcError } = await db.rpc('fin_request_view', { p_job_id: jobId });
-      if (rpcError) throw rpcError;
-      if (destroyed) return;
-      view = data; error = '';
-    } catch (e) {
-      error = 'Не удалось загрузить план-факт заявки: ' + parseFinError(e).message;
-    }
-    loaded = true; loading = false;
-    render();
-    return error || destroyed ? null : view;
-  }
-
-  render();
-  return { load, destroy() { destroyed = true; if (root) root.innerHTML = ''; } };
+export function mountRequestPlanFact(options) {
+  return mountTree(options,'request',buildRequestPlanFact,{trip:buildTripPlanFact,task:buildTaskPlanFact});
 }

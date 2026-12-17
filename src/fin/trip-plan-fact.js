@@ -1,21 +1,13 @@
-import {
-  esc, stat, compareMode, setCompareMode, moneyOverview, compareToolbar, statSummary, statTable,
-  detail, card, situation, compactTable, compactPair, compactDelta, attentionToggle, note, empty, tableValue
-} from './plan-fact-ui.js';
-import { finOperationId, parseFinError } from './errors.js';
-
-// «План/факт» выезда по макету v17: сводка План / Факт, «Транспорт и
-// командировки» с разбивкой по статьям и правкой прихода, «Распределение по
-// заданиям». План — fin_trip_view (круги), факт — fin_trip_fact_view (приёмка).
+import {esc,stat} from './plan-fact-ui.js';
+import {amount} from './plan-fact-tree.js';
+import {num,minus,tripTree,travel} from './plan-fact-data.js';
+import {mountTree} from './plan-fact-controller.js';
+import {finOperationId,parseFinError} from './errors.js';
 
 export const ARTICLES = [['km', 'Дорога'], ['per_diem', 'Командировочные'], ['lodging', 'Проживание']];
-const num = v => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
-const sum = (...values) => values.every(v => num(v) == null) ? null : values.reduce((a, v) => a + (num(v) || 0), 0);
-
-// Собирает модель экрана из двух ответов сервера.
 export function buildTripPlanFact(planView, factView) {
   const accepted = !!factView?.accepted;
-  const hideMoney = !!(planView?.hide_money || factView?.money_hidden);
+  const hideMoney = !!(planView?.hide_money || planView?.role==='engineer' || factView?.money_hidden);
   const planIncome = accepted && factView.plan_income ? factView.plan_income : planView?.plan_income || {};
   const planCost = accepted && factView.plan_cost ? factView.plan_cost : planView?.plan_cost || {};
   const factIncome = accepted ? factView.fact_income || {} : {};
@@ -53,13 +45,13 @@ export function buildTripPlanFact(planView, factView) {
       costPlan, costFact, over: costFact != null && costPlan != null && costFact > costPlan + 0.005
     };
   });
-  return {
+  return tripTree({
     accepted, hideMoney, totals, rows, breakdown, allocation,
-    costExceeds: accepted && !!factView.cost_exceeds_income,
-    incomeLocked: !!factView?.income_locked,
+    costExceeds: accepted && (totals.factCost!=null && totals.factIncome!=null ? totals.factCost>totals.factIncome : !!factView.cost_exceeds_income),
+    incomeLocked: !!factView?.income_locked || !!factView?.tasks?.some(t=>t.closed),
     incomeDelta: factView?.income_delta || {}, incomeDeltaReason: factView?.income_delta_reason || '',
     factIncome, revision: factView?.revision, status: planView?.status || factView?.status
-  };
+  },planView,factView);
 }
 
 export function tripIncomeForm(model, { draft, formError, busy } = {}) {
@@ -77,13 +69,18 @@ export function tripIncomeDraft(form) {
   return Object.fromEntries([...ARTICLES.map(([key]) => [key, String(data.get(key) ?? '')]), ['reason', String(data.get('reason') ?? '')]]);
 }
 
+function readAmount(input){
+  const value=String(input??'').trim().replace(/[ \u00a0\u202f]/g,'').replace(',','.');
+  return /^\d+(?:\.\d{1,2})?$/.test(value)&&Number.isSafeInteger(Math.round(Number(value)*100))?Number(value):null;
+}
+
 export async function saveTripIncome(db, tripId, model, draft) {
   const reason = draft.reason.trim();
   if (!reason) throw new Error('Укажите причину правки прихода.');
   const amounts = {};
   for (const [key] of ARTICLES) {
-    const value = String(draft[key] ?? '').trim().replace(',', '.');
-    if (!/^\d+(?:\.\d{1,2})?$/.test(value) || !Number.isFinite(Number(value))) throw new Error('Укажите все суммы с точностью до копеек.');
+    const value = readAmount(draft[key]);
+    if(value==null)throw new Error('Укажите неотрицательные суммы с точностью до копеек.');
     amounts[key] = Number(value);
   }
   const { data, error } = await db.rpc('fin_trip_income_correct', {
@@ -94,109 +91,83 @@ export async function saveTripIncome(db, tripId, model, draft) {
   return data;
 }
 
-export function mountTripPlanFact({ root, db, tripId, tripLabel = 'выезда', currency = 'грн', onOpenTask = null, onOpenGps = null } = {}) {
-  let planView = null, factView = null, error = '', destroyed = false;
-  let attention = false, editing = false, busy = false, formError = '', draft = null, loaded = false, loading = false;
 
-  function situationHTML(model) {
-    if (model.accepted) return '';
-    if (['finished', 'done'].includes(model.status)) {
-      return situation(`Сверьте стоянки ${tripLabel}`, onOpenGps ? '<button type="button" class="btn" data-fin-open-gps>Сверить данные GPS</button>' : '');
-    }
-    if (model.status === 'in_progress') return situation('Выезд в пути — факт появится после сверки GPS');
-    return '';
+export function mountTripPlanFact(options) {
+  return mountTree(options,'trip',buildTripPlanFact,{income:openIncome});
+}
+
+// Journal acceptance also uses saveTripIncome. Keep the correction tied to
+// the revision shown when the editor opened, even if the card refreshes.
+function openIncome({root,db,tripId,tripLabel,currency='грн'},model,refresh){
+  if(!model.accepted||model.hideMoney||model.incomeLocked||root.querySelector('dialog[open]'))return;
+  const dialog=root.ownerDocument.createElement('dialog');
+  const unit=esc(currency);
+  const inputs=travel.map(([key,label],i)=>`<label class="pf-value">
+    <span>${label}</span><span>${amount(model.articles[i][0])}</span>
+    <input type="text" inputmode="decimal" autocomplete="off" required name="${key}"
+      aria-label="${label}, факт" value="${amount(model.articles[i][1]).replaceAll(' ','')}" maxlength="14"></label>`).join('');
+  dialog.className='pf-dialog pf-income';
+  dialog.setAttribute('aria-labelledby','pf-income-title');
+  dialog.innerHTML=`<form novalidate data-fin-income-form>
+    <header><small>${esc([tripLabel,model.vehicle].filter(Boolean).join(' · '))}</small>
+      <h2 id="pf-income-title">Изменить приход</h2></header>
+    <div class="pf-scroll">
+      ${model.costExceeds?'<p class="pf-warning">Расход превышает приход на '+amount(model.values[3]-model.values[1])+' '+unit+'.</p>':''}
+      <div class="pf-value"><span>Статья, ${unit}</span><span>План</span><span>Факт</span></div>${inputs}
+      <div class="pf-forecast" aria-live="polite">
+        <div>Новый приход <b data-new-income></b></div><div>Результат после правки <b data-new-result></b></div>
+      </div>
+      <label class="pf-reason">Причина правки<textarea name="reason" required maxlength="500" rows="2" placeholder="Например, согласована доплата за подъезд"></textarea></label>
+      <small>${model.links.length>1?'Поправку за дорогу делим по километрам кругов, за суточные и проживание — по времени.':'Изменится фактический приход. План и расход сохранятся.'}</small>
+    </div>
+    <footer><p class="fin-pf-form-error" role="alert" hidden></p>
+     <div class="fin-pf-actions"><button type="button" class="btn ghost" data-fin-income-cancel>Отмена</button>
+      <button type="submit" class="btn amber">Сохранить приход</button></div>
+    </footer></form>`;
+  const form=dialog.querySelector('form');
+  const msg=form.querySelector('[role=alert]');
+  const submit=form.querySelector('[type=submit]');
+  const fields=travel.map(([key])=>form.elements[key]);
+  let busy=false;
+  const money=n=>n==null?'—':amount(n)+' '+currency;
+  function update(){
+    msg.hidden=true;
+    const parts=fields.map(f=>readAmount(f.value));
+    const total=parts.includes(null)?null:parts.reduce((s,n)=>s+Math.round(n*100),0);
+    const net=minus(total,model.values[3]);
+    form.querySelector('[data-new-income]').textContent=money(total);
+    const result=form.querySelector('[data-new-result]');
+    result.textContent=money(net);
+    result.classList.toggle('pf-warning',net<0);
   }
-
-  function render() {
-    if (!root || destroyed) return;
-    if (error) { root.innerHTML = `<p class="fin-pf-error" role="alert">${esc(error)}</p>`; return; }
-    if (!planView && !factView) {
-      root.innerHTML = loaded ? empty('План-факт выезда пока не рассчитан.')
-        : loading ? '<div class="shim" role="status" aria-label="Загрузка план-факта"></div>' : '';
-      return;
+  form.oninput=update;
+  dialog.oncancel=e=>{if(busy)e.preventDefault()};
+  dialog.onclose=()=>dialog.remove();
+  form.querySelector('[data-fin-income-cancel]').onclick=()=>{if(!busy)dialog.close()};
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if(busy)return;
+    const draft=tripIncomeDraft(form);
+    busy=true;
+    for(const field of form.elements)field.disabled=true;
+    msg.hidden=true;
+    submit.textContent='Сохраняем…';
+    try{
+      await saveTripIncome(db,tripId,model,draft);
+      dialog.close();
+      await refresh();
+    }catch(error){
+      msg.hidden=false;
+      msg.textContent=parseFinError(error).message;
+      for(const field of form.elements)field.disabled=false;
+      submit.textContent='Сохранить приход';
+      busy=false;
+      if(!draft.reason.trim())form.elements.reason.focus();
+      else fields.find(f=>readAmount(f.value)==null)?.focus();
     }
-    const model = buildTripPlanFact(planView, factView);
-    const mode = compareMode('trip');
-    const canEditIncome = model.accepted && !model.hideMoney && !model.incomeLocked;
-    const incomeButton = canEditIncome && !editing ? '<button type="button" class="btn ghost sm" data-fin-income-edit>Изменить приход</button>' : '';
-    const warning = model.costExceeds ? `<div class="fin-pf-warning"><strong>Расход превысил плановый приход</strong>${incomeButton}</div>` : '';
-    const manual = Object.values(model.incomeDelta).some(v => Number(v || 0))
-      ? `<p class="fin-pf-note">Приход изменён вручную${model.incomeDeltaReason ? ': ' + esc(model.incomeDeltaReason) : ''}</p>` : '';
-    const transport = card('Транспорт и командировки',
-      warning + (editing && canEditIncome ? tripIncomeForm(model, { draft, formError, busy }) : '') + statSummary('План и факт выезда', model.rows, mode) +
-      detail('Из чего сложились суммы', statTable('Статьи выезда', model.breakdown), { key: 'trip-breakdown' }) + manual,
-      { actions: model.costExceeds ? '' : incomeButton, cls: 'fin-pf-trip-result' });
-    let allocation = '';
-    if (!model.hideMoney) {
-      const rows = model.allocation.map(r => ({
-        over: r.over,
-        values: [
-          `<a class="fin-pf-link" href="#/order/${encodeURIComponent(r.taskId)}" data-fin-open-task="${esc(r.taskId)}">Задание №${esc(r.number)}${r.title ? ' · ' + esc(r.title) : ''}</a>`,
-          esc(tableValue(r.shareKm, '%')), esc(tableValue(r.shareDuration, '%')),
-          compactPair(r.incomePlan, r.incomeFact, currency), compactPair(r.costPlan, r.costFact, currency), compactDelta(r.costPlan, r.costFact, currency)
-        ]
-      }));
-      const visible = attention ? rows.filter(r => r.over) : rows;
-      const overCount = rows.filter(r => r.over).length;
-      allocation = card('Распределение по заданиям',
-        visible.length
-          ? compactTable('Распределение стоимости выезда', ['Задание', 'Доля км', 'Доля длительности', 'Приход · план / факт', 'Себестоимость · план / факт', 'Δ расхода'], visible) +
-            note('Плановый приход берётся из круга. Себестоимость и ручная корректировка прихода распределяются по долям пробега и длительности.')
-          : empty(attention ? 'Перерасхода по заданиям нет.' : 'В выезде ещё нет заданий.'),
-        { actions: rows.length ? attentionToggle(attention, overCount) : '', cls: 'fin-pf-allocation' });
-    }
-    root.innerHTML = situationHTML(model) +
-      (model.hideMoney ? '' : moneyOverview(
-        { revenue: model.totals.planIncome, cost: model.totals.planCost },
-        { revenue: model.totals.factIncome, cost: model.totals.factCost },
-        { partial: !model.accepted, currency })) +
-      compareToolbar(mode) + transport + allocation;
-    bind(model);
-  }
-
-  function bind(model) {
-    root.querySelectorAll('[data-fin-compare]').forEach(b => { b.onclick = () => { setCompareMode(b.dataset.finCompare, 'trip'); render(); }; });
-    root.querySelector('[data-fin-attention]')?.addEventListener('click', () => { attention = !attention; render(); });
-    root.querySelector('[data-fin-open-gps]')?.addEventListener('click', () => onOpenGps?.());
-    root.querySelectorAll('[data-fin-open-task]').forEach(a => { a.onclick = e => { if (!onOpenTask) return; e.preventDefault(); onOpenTask(a.dataset.finOpenTask); }; });
-    root.querySelector('[data-fin-income-edit]')?.addEventListener('click', () => { editing = true; formError = ''; draft = null; render(); root.querySelector('[data-fin-income-form] input')?.focus(); });
-    root.querySelector('[data-fin-income-cancel]')?.addEventListener('click', () => { editing = false; formError = ''; draft = null; render(); });
-    const form = root.querySelector('[data-fin-income-form]');
-    if (form) form.oninput = () => { draft = tripIncomeDraft(form); };
-    if (form) form.onsubmit = async event => {
-      event.preventDefault();
-      if (busy) return;
-      draft = tripIncomeDraft(form);
-      const reason = draft.reason.trim();
-      if (!reason) { formError = 'Укажите причину правки прихода.'; render(); root.querySelector('[data-fin-income-form] input[name=reason]')?.focus(); return; }
-      busy = true; formError = ''; render();
-      try {
-        await saveTripIncome(db, tripId, model, draft);
-        editing = false; draft = null;
-        await load();
-      } catch (e) { formError = parseFinError(e).message; }
-      finally { busy = false; render(); }
-    };
-  }
-
-  async function load() {
-    loading = true;
-    if (!loaded) render();
-    try {
-      const [plan, fact] = await Promise.all([
-        db.rpc('fin_trip_view', { p_trip_id: tripId }),
-        db.rpc('fin_trip_fact_view', { p_trip_id: tripId })
-      ]);
-      if (plan.error) throw plan.error;
-      if (fact.error) throw fact.error;
-      planView = plan.data; factView = fact.data; error = '';
-    } catch (e) {
-      error = 'Не удалось загрузить план-факт выезда: ' + parseFinError(e).message;
-    }
-    loaded = true; loading = false;
-    render();
-  }
-
-  render();
-  return { load, destroy() { destroyed = true; if (root) root.innerHTML = ''; } };
+  };
+  update();
+  root.append(dialog);
+  dialog.showModal();
+  fields[0].select();
 }

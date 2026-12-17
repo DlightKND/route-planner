@@ -1,0 +1,92 @@
+import {describe,expect,it} from 'vitest';
+import {buildTaskPlanFact} from '../src/fin/task-plan-fact.js';
+import {buildTripPlanFact} from '../src/fin/trip-plan-fact.js';
+import {buildRequestPlanFact} from '../src/fin/request-plan-fact.js';
+import {initialTree,renderTree} from '../src/fin/plan-fact-tree.js';
+import {measure,requestTask,sum} from '../src/fin/plan-fact-data.js';
+
+const parts=(km,per_diem,lodging)=>({km,per_diem,lodging,total:km+per_diem+lodging});
+function shared(){
+ const plan={trip_id:'r-8',vehicle_label:'Авто',route_km:40,days:1,nights:0,
+  plan_income:parts(1000,0,0),plan_cost:parts(400,140,0),
+  circles:[{task_id:'t-12',job_number:7,task_number:12,route_km:30,ordinal:1,share_km_pct:60,share_duration_pct:66.67,
+   income:parts(600,0,0),plan_cost_split:parts(240,93.33,0),route_source:'manual',router_km:28,duration_hours:3},
+  {task_id:'t-13',job_number:8,task_number:13,route_km:20,ordinal:2,share_km_pct:40,share_duration_pct:33.33,
+   income:parts(400,0,0),plan_cost_split:parts(160,46.67,0),duration_hours:1.5},
+  {task_id:'t-other',state:'cancelled',route_km:200}]};
+ const fact={accepted:true,revision:4,fact_km:45,fact_days:1,fact_nights:0,
+  fact_income:parts(950.01,120.02,40.03),fact_cost:parts(450,140,0),
+  income_delta:parts(-49.99,120.02,40.03),income_delta_reason:'Доплата <b>клиент</b>',
+  tasks:[{task_id:'t-12',number:12},{task_id:'t-13',number:13}],
+  split:[{task_id:'t-12',fact_income:676.71,cost_total:363.33,income_delta_km:-29.99,income_delta_per_diem:80.01,income_delta_lodging:26.69,cost_km:270,cost_per_diem:93.33,cost_lodging:0},
+   {task_id:'t-13',fact_income:433.35,cost_total:226.67,income_delta_km:-20,income_delta_per_diem:40.01,income_delta_lodging:13.34,cost_km:180,cost_per_diem:46.67,cost_lodging:0}]};
+ return {plan,fact};
+}
+describe('plan/fact tree · server snapshots',()=>{
+ it('uses server allocations for all three articles, including negative corrections and rounding',()=>{
+  const {plan,fact}=shared();
+  const v=buildTripPlanFact(plan,fact);
+  expect(v.circleKm).toBe(50);
+  expect(v.links.map(l=>l.km)).toEqual([[24,27],[16,18]]);
+  expect(v.links.map(l=>sum(l.articles))).toEqual(v.links.map(l=>l.values));
+  expect(sum(v.links.map(l=>l.values))).toEqual(v.values);
+  expect(measure(v.values,2)).toEqual([46000,52006]);
+  const html=renderTree(v,initialTree(v,{fromTask:'t-12'}));
+  for(const s of ['Ручная правка','28 км','Выбранная доля','Доплата &lt;b&gt;клиент&lt;/b&gt;','data-fin-income-edit'])expect(html).toContain(s);
+  expect(html).not.toContain('t-other');
+ });
+ it('locks the entire trip if any linked task closes and preserves the other acceptance route',()=>{
+  const {plan,fact}=shared();
+  fact.tasks[1].closed=true;
+  const html=renderTree(buildTripPlanFact(plan,fact),undefined,{onOpenFact:()=>{}});
+  expect(html).not.toContain('data-fin-income-edit');
+  expect(html).toContain('зафиксирован после закрытия задания №13');
+  expect(html).toContain('accept:t-12');
+ });
+ it('does not render monetary details for an engineer even on expanded circles',()=>{
+  const {plan,fact}=shared();
+  for(const model of [buildTripPlanFact({...plan,hide_money:true},fact),buildTripPlanFact(plan,{...fact,money_hidden:true})]){
+   const html=renderTree(model,{...initialTree(model,{fromTask:'t-13'}),expanded:['articles','volume']});
+   expect(html).toContain('Пробег по GPS');
+   expect(html).not.toMatch(/грн|Доход|Приход|Расход|income-edit|Доплата|26,69/);
+  }
+ });
+ it('keeps a request share separate from the entire trip and does not count a transfer twice',()=>{
+  const {plan,fact}=shared();
+  const p={income:600,cost:333.33,man_hours:0},f={income:1576.71,cost:783.33,man_hours:2};
+  const view={job_id:'j-7',plan_fact:{plan:p,fact:f,work_fact:true,trip_fact:true,
+   tasks:[{task_id:'t-12',number:12,plan:p,fact:f,closed:true}],
+   trips:[{trip_id:'r-8',number:8,accepted:true,plan:{km:24,income:600,cost:333.33},fact:{km:27,income:676.71,cost:363.33}}]}};
+  const m=buildRequestPlanFact(view);
+  const task=buildTaskPlanFact({task_id:'t-12',closed:true,economics:{plan:{...p,income:1500,cost:773.33,man_hours:2,labor_revenue:900,labor_cost:440,transport_cost:333.33,transport_income:600},fact:f}});
+  const detail=requestTask(m.tasks[0],task);
+  expect(detail.values).toEqual([60000,157671,33333,78333]);
+  expect(detail.adjustment).toEqual([-90000,null,-44000,null]);
+  const html=renderTree(m,{...initialTree(m),expanded:['rides']},{details:new Map([['t-12',detail]]),routes:new Map([['r-8',buildTripPlanFact(plan,fact)]])});
+  expect(html).toContain('Доля пробега · 60%');
+  expect(html).toContain('676,71');
+  expect(html).not.toContain('1 110,06');
+ });
+ it('uses the approved manual amount and separates materials, missing facts and a confirmed zero',()=>{
+  const p={man_hours:2,labor_revenue:500,materials_sale:100,labor_cost:150,materials_cost:45,income:600,cost:195};
+  const f={...p,man_hours:1,labor_revenue:700,materials_sale:0,income:700,materials_cost:0,cost:150};
+  const w={work_id:'a',status:'done',title:'<img src=x>',plan:p,fact:f,materials:[
+   {title:'<масло>',plan:{qty:2,sale:100,cost:45},fact:{qty:0,sale:0,cost:0}},
+   {title:'Без факта',plan:{qty:0,sale:0,cost:0},fact:null}]};
+  const m=buildTaskPlanFact({task_id:'t-1',economics:{plan:p,fact:f},plan_fact:{works:[w]}});
+  expect(m.jobs[0].values).toEqual([50000,70000,15000,15000]);
+  expect(m.goods.map(g=>g.values[1])).toEqual([0,null]);
+  const html=renderTree(m,{...initialTree(m),group:'mat',entry:0});
+  expect(html).toContain('&lt;масло&gt;');
+  expect(html).not.toContain('<img');
+ });
+ it('keeps GPS actions on completed journeys and excludes those still on the road',()=>{
+  const {plan}=shared();
+  const opts={onOpenGps:()=>{}};
+  for(const status of ['in_progress','planned','done','finished']){
+   const html=renderTree(buildTripPlanFact({...plan,status},{accepted:false}),undefined,opts);
+   expect(html.includes('data-fin-open-gps')).toBe(['finished','done'].includes(status));
+   expect(html).not.toContain('data-fin-income-edit');
+  }
+ });
+});

@@ -14,9 +14,10 @@ describe('request plan/fact model',()=>{
     expect(m.rows.map(r=>[r.label,r.plan,r.fact])).toEqual([['Трудозатраты',10,null],['Доля пробега',80,null],['Результат',680,null]]);
     expect(m.breakdown[0].rows.map(r=>r.fact)).toEqual([null,null,null]);
     const html=renderRequestPlanFact(m);
-    expect(html).toContain('Данные неполные');
-    expect(html).toContain('Итоги заявки');
-    expect(html).toContain('data-fin-open-trip="r1"');
+    expect(html).toContain('Нет факта');
+    expect(html).toContain('Вся заявка');
+    expect(html).toContain('data-fin-open-task="t1"');
+    expect(html).toContain('data-tree="more:rides"');
   });
   it('keeps work and transport facts apart',()=>{
     const fact={...plan,man_hours:0,labor_revenue:0,labor_cost:0,materials_sale:0,materials_cost:0,transport_income:550,transport_cost:280,income:550,cost:280};
@@ -26,7 +27,7 @@ describe('request plan/fact model',()=>{
     expect(m.rows[0].fact).toBeNull();
     expect(m.rows[1].fact).toBe(75);
     expect(m.breakdown[0].rows.map(r=>r.fact)).toEqual([null,null,550]);
-    expect(m.trips[0].status.label).toBe('Факт принят');
+    expect(m.trips[0].stage.label).toBe('Факт принят');
   });
   it('has an empty state without tasks',()=>{
     expect(renderRequestPlanFact(buildRequestPlanFact({plan_fact:{...base,tasks:[],trips:[]}}))).toContain('План и факт появятся после добавления заданий.');
