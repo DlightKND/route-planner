@@ -1,6 +1,5 @@
 import { infoHint } from './info-hints.js';
 import { comparisonChartHTML } from './dashboard-visuals.js';
-import { financePlaceholderHTML } from './fin/placeholder.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = (v, digits = 1) => v == null ? '—' : Number(v).toLocaleString('ru-RU', {maximumFractionDigits: digits});
 function row(name, plan, fact, unit = '', emphasis = false) {
@@ -28,10 +27,8 @@ export function dashboardSummaryHTML(metrics, load, {mode = 'charts', canonicalP
     <p class="summary-note">Принято ${m.accepted} из ${m.tasks} заданий · подтверждено ${m.completed} из ${m.trips} выездов. Присутствие — ${m.hoursKnown}/${m.completed}, пробег — ${m.kmKnown}/${m.completed}. Разложение времени — ${m.durationKnown??0}/${m.completed}.</p>
 
     </section>
-    <section class="card summary-section" data-dcard="fin"><header><span class="summary-step">02</span><h3>Финансы</h3></header>
-    ${finReview ? '<div id="finReviewHost"></div>' : financePlaceholderHTML({ title: 'Финансы перестраиваются', note: 'Выручка, себестоимость, прибыль и маржа вернутся после перехода на серверную финансовую схему.' })}
-    </section>
-    <section class="card summary-section" data-dcard="load"><header><span class="summary-step">03</span><h3>Выездная работа</h3>${infoHint('Показатели рассчитываются по подтверждённым выездам и принятым заданиям выбранного периода. Факт загрузки включает проверенное присутствие и измеренную дорогу. По дням план раскладывается по сохранённому началу и рабочим окнам команды.', 'О выездной работе')}</header>
+    ${finReview ? '<section class="card summary-section" data-dcard="fin"><header><span class="summary-step">02</span><h3>Финансы</h3></header><div id="finReviewHost" data-fin-surface role="status">Загружаем очередь перепроверки…</div></section>' : ''}
+    <section class="card summary-section" data-dcard="load"><header><span class="summary-step">${finReview?'03':'02'}</span><h3>Выездная работа</h3>${infoHint('Показатели рассчитываются по подтверждённым выездам и принятым заданиям выбранного периода. Факт загрузки включает проверенное присутствие и измеренную дорогу. По дням план раскладывается по сохранённому началу и рабочим окнам команды.', 'О выездной работе')}</header>
     <dl class="summary-kpis">${kpi('Км на нормочас',m.distancePerNorm,'км/нормо-ч','Пробег подтверждённых выездов / принятый объём работ')}${kpi('Средний выезд',m.averageTripKm,'км','Суммарный факт-пробег / подтверждённые выезды')}${kpi('Средняя скорость GPS',m.speed,'км/ч',`Измеренные участки ${m.motionTrips} выездов; без достроек`)}${kpi('Гарантийность',m.warrantyPct,'%','Гарантийные нормочасы / принятые нормочасы')}</dl>
     <details class="summary-details summary-load-details"><summary>Загрузка по инженерам и дням</summary><p class="summary-note">Фонд: ${fmt(load.fund)} чел.-ч. План с дорогой: ${fmt(load.totalPlan)} чел.-ч (${fmt(load.totalPlanPercent)}%). Полная дорога: ${load.roadKnown} выездов, неполная: ${load.roadUnknown}. Отсутствует полное время присутствия: ${load.presenceUnknown || 0} выездов; нет источника времени для ${load.nonFieldUnknown || 0} невыездных заданий; неполных снимков плана: ${load.planUnknown || 0}.</p>${load.body}${load.chart}</details>
     </section>`;

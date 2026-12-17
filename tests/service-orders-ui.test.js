@@ -368,7 +368,7 @@ function createMockDb(fixture) {
     if (name === 'fin_flow_overview') {
       const row = tables.service_orders.find(o => o.id === args.p_id) || fixture.order;
       return { data: {
-        id: row.id, status: row.status, money: true, info: { description: row.title },
+        id: row.id, status: row.status, money: true, workflow: { closed: false, plan_fact: { trips: [] } }, info: { description: row.title },
         jobs: [fixture.job], works: [], trips: [], terms: {}
       }, error: null };
     }
@@ -686,7 +686,7 @@ describe('service-orders Stage 4 UI & pure helpers', () => {
     expect(editor.querySelectorAll('.workflow-overview-state')).toHaveLength(1);
     expect(editor.querySelector('[data-fin-terms]')).toBeNull();
     expect(rpcCalls.filter(call => call.name === 'fin_flow_overview')).toHaveLength(1);
-    expect(rpcCalls.filter(call => call.name === 'fin_task_economics_view')).toHaveLength(1);
+    expect(rpcCalls.filter(call => ['fin_task_economics_view','fin_task_view','fin_terms_read'].includes(call.name))).toHaveLength(0);
     expect(editor.textContent).toContain('Замена уплотнений');
 
     await api.selectPane('scope');

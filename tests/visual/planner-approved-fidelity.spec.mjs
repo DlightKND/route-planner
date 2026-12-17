@@ -50,3 +50,27 @@ test('approved planner: cancelling a changed filter preserves the draft until di
 for(const role of ['admin','engineer'])test('approved planner: linked entity detail panels for '+role,async({page},info)=>{
  const errors=await boot(page,info,role);await stats(page);await page.locator('.stat-source-row[data-kind=order]').first().click();await expect(page.locator('.pw-context .entity-title-row')).toContainText('Задание №101');await expect(page.locator('.pw-context .entity-avatar').first()).toBeVisible();await expect(page.locator('.pw-context [data-pw=order-transition]')).toHaveCSS('background-color','rgb(255, 225, 0)');await capture(page,info,role+'-task-details');if(await page.locator('.pw-root').evaluate(e=>e.classList.contains('pw-mobile'))){expect(await page.locator('.pw-context .sheet-handle').evaluate(e=>getComputedStyle(e,'::before').content)).not.toBe('none');const panel=page.locator('.pw-context'),before=await panel.boundingBox(),handle=await panel.locator('.sheet-handle').boundingBox();await page.mouse.move(handle.x+handle.width/2,handle.y+handle.height/2);await page.mouse.down();await page.mouse.move(handle.x+handle.width/2,Math.max(10,handle.y-320),{steps:8});await page.mouse.up();expect((await panel.boundingBox()).height).toBeGreaterThan(before.height);}await page.locator('.pw-context [data-kind=request]').first().click();await expect(page.locator('.pw-context .entity-title-row')).toContainText('Заявка');await expect(page.locator('.pw-context .entity-card')).toHaveCount(3);await capture(page,info,role+'-request-details');await page.locator('.pw-context [data-kind=trip]').first().click();await expect(page.locator('.pw-context .entity-title-row')).toContainText('Выезд');await expect(page.locator('.pw-context .entity-card')).toHaveCount(1);await capture(page,info,role+'-trip-details');if(role==='engineer')await expect(page.locator('.pw-context')).not.toContainText('Прибыль');expect(await page.evaluate(()=>window.__visualQA.plannerWrites)).toEqual([]);expect(errors).toEqual([]);
 });
+
+test('statistics fill the available width at 1920px',async({page},info)=>{
+ test.skip(page.viewportSize().width!==1440);
+ await page.setViewportSize({width:1920,height:1080});
+ await boot(page,info);
+ await stats(page);
+ const screen=page.locator('.stat-screen');
+ await expect(screen).toHaveCSS('max-width','none');
+ await expect(screen).toHaveCSS('margin-left','0px');
+ expect(await screen.evaluate(el=>{
+  const parent=el.parentElement,style=getComputedStyle(parent);
+  return parent.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)-el.offsetWidth;
+ })).toBeLessThanOrEqual(1);
+ expect((await screen.boundingBox()).width).toBeGreaterThan(1600);
+});
+
+test('logist sees team statistics without financial requests or placeholders',async({page},info)=>{
+ const errors=await boot(page,info,'logist');
+ await stats(page);
+ await expect(page.locator('.stat-work')).toBeVisible();
+ await expect(page.locator('[data-stat-finance]')).toHaveCount(0);
+ expect(await page.evaluate(()=>window.__visualQA.denied||[])).toEqual([]);
+ expect(errors).toEqual([]);
+});

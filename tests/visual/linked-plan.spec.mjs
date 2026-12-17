@@ -1,6 +1,10 @@
 import {test,expect} from '@playwright/test';
 import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
 
+test.beforeEach(async({page})=>{
+ await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
+});
+
 async function visit(page,testInfo,key,role='admin'){
  await page.clock.setFixedTime(new Date('2026-10-01T08:00:00Z'));
  await page.addInitScript(installMockBackend,{role,theme:testInfo.project.metadata.theme,financeJourney:true});
@@ -11,6 +15,7 @@ const visible=(page,s)=>page.locator('.view.active .linked-overview:visible '+s)
 test('shared context layout and links on all three cards',async({page},testInfo)=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await visit(page,testInfo,'job');
+ expect(await page.evaluate(()=>window.__visualQA.reads.filter(r=>r==='rpc:fin_task_summaries'))).toHaveLength(1);
  for(const [kind,group,next] of [['job','tasks','order'],['order','trips','trip'],['trip','jobs','job']]){
    await expect(page.locator('.view-'+kind+'.active .linked-overview .lf-grid')).toBeVisible();
    await expect(visible(page,kind==='job'?'#requestContext':'.lf-info')).toBeVisible();
@@ -121,6 +126,11 @@ for(const kind of ['trip','job','order']){
    const overview=page.locator('.view.active .linked-overview');
    await expect(overview.locator('#orderBrief,#tripPlanSummary,#jobRequestTotals,.workflow-trip-description,.lf-alert')).toHaveCount(0);
    await expect(overview.locator('.workflow-overview-state')).toBeHidden();
+   const bars=await overview.locator('.lf-feedback div').evaluateAll(nodes=>nodes.map(n=>{
+     const s=getComputedStyle(n,'::after');
+     return s.height==='66px'&&s.backgroundImage.includes('repeating-linear-gradient');
+   }));
+   expect(bars).toEqual([true,true]);
    await page.evaluate(()=>window.overviewTrace.release());
    const title=overview.locator('.workflow-overview-state h2');
    await expect(title).toBeVisible();
@@ -160,4 +170,55 @@ test('late overview cannot replace another assignment',async({page},info)=>{
  });
  expect(await summary.innerText()).toBe(snapshot);
  expect(await page.evaluate(()=>window.overviewTrace.requests)).toBe(2);
+});
+
+test('logist opens operational tabs without restricted reads',async({page},info)=>{
+ await page.clock.setFixedTime(new Date('2026-10-05T10:00Z'));
+ await page.addInitScript(installMockBackend,{role:'logist',theme:info.project.metadata.theme,financeJourney:true,legacyCrewMissing:true});
+ for(const kind of ['job','order','trip']){
+  await page.goto('/#/'+kind+'/'+fixtureIDs[kind]);
+  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
+  const active=page.locator('.view-'+kind+'.active');
+  await expect(active.locator('.lf-links')).toBeVisible();
+  await expect(active.locator('[data-price],.lf-values')).toHaveCount(0);
+  await active.locator('[data-pf]').click();
+  await expect(active.locator('.fin-pf-card:visible').first()).toBeVisible();
+  if(kind==='order'){
+   await page.locator('#orderTab-scope').click();
+   await expect(page.locator('#orderTaskEstimateHost')).toContainText('Работы');
+  }
+  await expect(active).not.toContainText(/грн|₴|42501/);
+  expect(await page.evaluate(()=>window.__visualQA.denied||[])).toEqual([]);
+ }
+});
+
+test('detailed economics load only on demand and filter has a visible state',async({page},info)=>{
+ await visit(page,info,'order');
+ const reads=()=>page.evaluate(()=>window.__visualQA.reads.filter(r=>/^rpc:fin_(task_view|terms_read|task_economics_view|request_view|flow_overview)$/.test(r)));
+ expect(await reads()).toEqual(['rpc:fin_flow_overview']);
+ const panel=page.locator('.view-order.active');
+ const theme=()=>panel.evaluate(el=>[el,el.querySelector('.workspace-masthead')].map(n=>getComputedStyle(n).backgroundColor));
+ const before=await theme();
+ await visible(page,'[data-pf]').click();
+ const chip=panel.locator('[data-fin-attention]').first();
+ await expect(chip).toHaveAttribute('data-ui','chip');
+ expect(await reads()).toEqual(['rpc:fin_flow_overview','rpc:fin_task_economics_view']);
+ expect(await theme()).toEqual(before);
+ if(info.project.metadata.theme==='dark'){
+  expect(before).not.toContain('rgb(16, 21, 29)');
+  expect(before).not.toContain('rgb(27, 35, 46)');
+ }
+ const selected=panel.locator('.fin-pf-switch [aria-pressed=true]').first();
+ await expect(selected).toHaveCSS('background-color',await panel.evaluate(el=>{
+  const probe=document.createElement('span');
+  probe.style.color='var(--panel)';el.append(probe);
+  const color=getComputedStyle(probe).color;probe.remove();return color;
+ }));
+ const colors=()=>chip.evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el).borderColor]);
+ const off=await colors();
+ await chip.click();
+ await expect(chip).toHaveAttribute('aria-pressed','true');
+ await expect.poll(colors).not.toEqual(off);
+ await chip.click();
+ await expect(panel.locator('.fin-pf-labor th').first()).toHaveCSS('border-right-width','1px');
 });

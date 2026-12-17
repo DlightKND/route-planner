@@ -147,7 +147,7 @@ export function createReferenceDirectory(ctx){
   ]);
   for(const r of [orders,visits,readings])if(r.error)throw r.error;
   const orderRows=orders.data||[];
-  if(orderRows.length){
+  if(orderRows.length&&ctx.role?.()!=='logist'){
    try{
     const summaries=await fetchTaskSummaries(ctx.db(),orderRows.map(o=>o.id));
     for(const o of orderRows)o.fin_summary=summaries.get(o.id)||null;

@@ -70,7 +70,7 @@ export function taskSituation({ status, trips = [], economics = null, role = nul
   if (status === 'cancelled' || status === 'paused') return { stage: 'hold', title: 'Проверьте сохранённые результаты', hint: status === 'paused' ? 'Работы приостановлены.' : 'Принятые данные сохранены.' };
   const live = trips.filter(t => t && t.status !== 'cancelled');
   const pf = economics?.plan_fact || {};
-  const works = Array.isArray(pf.works) ? pf.works.length : 0;
+  const works = pf.work_count ?? pf.works?.length ?? 0;
   const noFact = Number(pf.works_without_fact || 0);
   const remainder = Number(economics?.economics?.hours?.remainder || 0);
   const accepted = live.some(t => t.status === 'done');

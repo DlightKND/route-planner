@@ -43,7 +43,7 @@ export function createPlannerStore(ctx){
     readPlannerRows(db(),'trip_service_orders','trip_id,order_id,ordinal',{order:'trip_id'}),
     readPlannerRows(db(),'trip_stays','id,trip_id,job_id,service_order_id,stay_from,stay_to,status,minutes_raw,minutes_mgr,crew_ids,crew_source,presence_evidence,recovery_acceptance,accepted_intervals',{tripIds}),
     readPlannerRows(db(),'trip_tracks','trip_id,presence:data->presence,segments:data->segments',{tripIds,order:'trip_id'}),
-    orders.length?fetchTaskSummaries(db(),orders.map(o=>o.id)):Promise.resolve(new Map())
+    orders.length&&person.role!=='logist'?fetchTaskSummaries(db(),orders.map(o=>o.id)):Promise.resolve(new Map())
    ]);
    if(reads[0].status==='rejected')throw reads[0].reason;
    const notices=[];if(reads[1].status==='rejected')notices.push('Не удалось загрузить стоянки. Факт присутствия временно недоступен.');if(reads[2].status==='rejected')notices.push('Не удалось загрузить GPS. Измеренная дорога временно недоступна.');
@@ -54,7 +54,7 @@ export function createPlannerStore(ctx){
    data=overlayPending(source);state={status:'ready',offline:false,error:'',savedAt:Date.now()};try{cache();}catch{state.error='Данные загружены. Сохранить копию для работы без связи не удалось.';}emit();return data;
   }catch(error){if(ticket!==version||identity!==key())return data;
    if(plannerNetworkError(error))try{const cached=JSON.parse(storage().getItem(key()+':snapshot')||'null');if(cached?.data?.period?.from===period.from&&cached.data.period.to===period.to){data=overlayPending(normalizePlannerData(cached.data));state={status:'ready',offline:true,error:'',savedAt:cached.at};emit();return data;}}catch{ /* A broken cache never becomes empty successful data. */ }
-   state.status='error';state.error=/planner_snapshot|PGRST202/.test(error.message||error.code||'')?'Для нового графика требуется обновление серверной схемы. Данные не изменялись.':error.message||'Не удалось загрузить график';emit();throw error;
+   state.status='error';state.error=/planner_snapshot|PGRST202/.test(error.message||error.code||'')?'Для графика требуется обновление серверной схемы.':error.message||'Не удалось загрузить график';emit();throw error;
   }
  }
  function validate(changes){

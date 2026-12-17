@@ -1,5 +1,5 @@
 import {bindJobPicker,machineIds,confirmBalances} from './fin/equipment.js';
-import {showFlow,prepareFlow,checkFlowAlerts} from './fin/linked-overview.js';
+import {showFlow,renderProgress,prepareFlow,checkFlowAlerts} from './fin/linked-overview.js';
 import {planLaunch,when as departureTime} from './fin/linked-actions.js';
 import './styles.css';
 import { telHref, navHref, geoSearch, geoReverse } from './app/geocoder.js';
@@ -79,7 +79,6 @@ import { dashboardSummaryHTML } from './dashboard-summary.js';
 import { mountReviewQueue, refreshReviewIds, placeReviewBadge, reviewBadgeHTML, reviewSummaryHTML } from './fin/review-queue.js';
 import { createNotifications, loadNotificationDecisions } from './notifications.js';
 import { installEngineerPickers } from './engineer-picker.js';
-import { mountFinancePlaceholder } from './fin/placeholder.js';
 import { createCircleRouter, parseCircleOrsGeojson } from './fin/circle-router.js';
 import { mountTripPlan } from './fin/trip-plan.js';
 import { openTripAcceptance } from './fin/trip-accept.js';
@@ -87,7 +86,7 @@ import { mountTripPlanFact } from './fin/trip-plan-fact.js';
 import { mountRequestPlanFact } from './fin/request-plan-fact.js';
 import { requestSituation, tripSituation } from './fin/situation.js';
 import { openPaymentTerms } from './fin/payment-terms.js';
-import { fetchTaskSummaries } from './fin/task-estimate.js';
+import { enrichTaskSummaries } from './fin/task-estimate.js';
 import { createCostRatesAdmin } from './fin/cost-rates-admin.js';
 import { hasStableJobWorkIds } from './core/job-work-diff.js';
 import { requestRouteProxy } from './core/route-proxy.js';
@@ -224,17 +223,11 @@ function requestPartRows(job){
  return rows;
 }
 function withRequestRows(job){return job?{...job,job_works:requestWorkRows(job),job_parts:requestPartRows(job)}:null;}
-async function attachOrderSummaries(orders=[]){
- const ids=(orders||[]).map(o=>o?.id).filter(Boolean);
- if(!ids.length)return orders||[];
- try{
-  const summaries=await fetchTaskSummaries(sb,ids);
-  for(const order of orders)if(order?.id&&summaries.has(order.id))order.fin_summary=summaries.get(order.id);
- }catch(e){console.warn('fin_task_summaries:',e);}
- return orders;
+function attachOrderSummaries(rows,known){
+ return enrichTaskSummaries(sb,role,rows,known);
 }
-async function attachJobOrderSummaries(jobs=[]){
- await attachOrderSummaries((jobs||[]).flatMap(j=>j?.service_orders||[]));
+async function attachJobOrderSummaries(jobs=[],known){
+ await attachOrderSummaries((jobs||[]).flatMap(j=>j?.service_orders||[]),known);
  return (jobs||[]).map(withRequestRows);
 }
 function mergeLocalRows(existing=[],next=[]){
@@ -961,7 +954,7 @@ async function leaveMapRouteEditor(){
   if(!await confirmDialog('На карте есть несохранённый маршрут. Выйти без сохранения?',{title:'Несохранённый маршрут',okText:'Отменить изменения',cancelText:'Продолжить работу',danger:true})){restoreCardRoute();return false;}
   plannerRouteDirty=false;return true;
 }
-async function applyRoute(ev){
+async function applyRoute(ev,initialJobs){
   if(!routeReady||routeApplying) return;
   if(ev&&lastRouteHash!==null&&location.hash===lastRouteHash) return;
   routeApplying=true;
@@ -980,10 +973,10 @@ async function applyRoute(ev){
     if(p[0]==='order'&&p[1]){await serviceOrders.open(p[1],null,{pane:p[2],trip:p[3]});lastRouteHash=location.hash;return;}
     if(p[0]==='customer'&&p[1]){ if(!canWrite()){ notify('Страница клиента доступна диспетчеру.','warn'); await switchTab('schedule'); lastRouteHash=location.hash; return; } await customerPage.open(p[1],{pane:p[2]}); lastRouteHash=location.hash; return; }
     if(p[0]==='job'&&p[1]){
-      const j=await fetchJobFull(p[1]);
+      const j=await fetchJobFull(p[1],initialJobs?.[p[1]]?.service_orders);
       if(!j){ notify('Заявка по ссылке не найдена.','warn'); await switchTab('planner','jobs'); lastRouteHash=location.hash; return; }
       if(!jobs.some(x=>x.id===j.id)) jobs.push(j);
-      await openJob(p[1],null,null,{pane:p[2]}); lastRouteHash=location.hash; return;
+      await openJob(p[1],null,null,{pane:p[2],snapshot:j}); lastRouteHash=location.hash; return;
     }
     if(p[0]==='trip'&&p[1]){
       const t=await routeTrip(p[1]);
@@ -1087,7 +1080,7 @@ document.querySelectorAll('.nav-i[data-tab]').forEach(el=>{
 
 // Справочник клиентов, точек и техники — отдельным модулем; отсюда ему
 // отдаются данные карты и переходы в окна, которые живут здесь.
-const refDir=createReferenceDirectory({db:()=>sb,esc,$,renderCatalogTable,
+const refDir=createReferenceDirectory({db:()=>sb,role:()=>role,esc,$,renderCatalogTable,
   points:()=>clients, eqByPoint:()=>eqByClient, models:()=>eqModels,
   canWrite:()=>canWrite(), notify, showToast, undoToast, confirmDialog, plural, listLoadError,
   markClean:id=>modalUI.markClean(id),
@@ -1098,7 +1091,7 @@ const refDir=createReferenceDirectory({db:()=>sb,esc,$,renderCatalogTable,
   forecast:e=>eqService(e), stats:id=>clientStats[id]||null, openCustomerPage:id=>customerPage.open(id),
   recordService:e=>recordServiceDialog(e), levelName:id=>Object.values(maintLevels).flat().find(l=>l.id===id)?.name||null, newMaintenanceJob:(pointId,eqId)=>newMaintenanceJob(pointId,eqId)});
 // Страница клиента: вкладки обзора, точек, техники, заявок и реквизитов.
-const customerPage=createCustomerPage({db:()=>sb,esc,$,renderCatalogTable,
+const customerPage=createCustomerPage({db:()=>sb,role:()=>role,esc,$,renderCatalogTable,
   points:()=>clients, eqByPoint:()=>eqByClient, customers:()=>refDir.customers(),
   ensureCustomers:()=>refDir.ensureCustomers(), reloadCustomers:async()=>{await refDir.loadCustomers();refDir.renderCustomers();},
   deleteCustomer:id=>refDir.deleteCustomer(id),
@@ -1291,7 +1284,7 @@ async function onSignedIn(){ const { data:{ session:s } }=await sb.auth.getSessi
   checkTodayTrip(); initPush(); notifications.start();
   // Сначала поднимаем все формы, справочники и права, и только потом
   // открываем deep link: /trip/:id без этого выглядел бы пустым выездом.
-  routeReady=true; await applyRoute(); }
+  routeReady=true; await applyRoute(null,mapJobsById); }
 
 // ---------- data load ----------
 async function loadAll(){ $('dataStatus').textContent='Загрузка…';
@@ -1351,7 +1344,7 @@ async function loadMapTasks(rawJobs){
     const clientsById={};clients.forEach(c=>{clientsById[c.id]=c;});
     const {data,error}=await sb.from('service_orders').select('id,number,title,status,work_mode,job_id,lead_engineer,date_from,date_to,trip_service_orders(trip_id,trips(id,number,date_from,date_to,status,deleted_at))').eq('work_mode','onsite').not('status','in','(review,completed,cancelled)');
     if(error)throw error;
-    await attachOrderSummaries(data||[]);
+    await attachOrderSummaries(data||[],rawJobs.flatMap(j=>j.service_orders||[]));
     const now=new Date();
     mapTasks=mapTaskRows(data||[],jobsById,clientsById,now);
     const coverage=rawJobs.flatMap(j=>(j.service_orders||[]).map(o=>({job_id:j.id,status:o.status}))).concat((data||[]).map(o=>({job_id:o.job_id,status:o.status})));
@@ -3844,7 +3837,16 @@ async function renderDashboard(){ const version=++dashboardRenderVersion,box=$('
       +dashboardSummaryHTML(metrics,dashboardLoad(trips,tasks,tracks,taskLinks),{currency:appSettings.currency||'грн',mode:summaryMode,finReview:role==='admin'})
       +(trackUnavailable?'<p class="summary-note" role="status">Не удалось загрузить GPS-участки; средняя скорость недоступна.</p>':'');
     const paintSummaryMode=()=>{box.querySelectorAll('[data-summary-mode]').forEach(p=>p.hidden=p.dataset.summaryMode!==summaryMode);box.querySelectorAll('[data-summary-view]').forEach(b=>{b.classList.toggle('on',b.dataset.summaryView===summaryMode);b.setAttribute('aria-pressed',String(b.dataset.summaryView===summaryMode));});};
-    if(role==='admin'&&$('finReviewHost')){const host=$('finReviewHost');sb.rpc('fin_review_queue').then(({data,error})=>{if(error||!host.isConnected)return;host.innerHTML=reviewSummaryHTML(data);host.querySelector('[data-review-open-queue]')?.addEventListener('click',()=>switchTab('planner','queue'));}).catch(()=>{});}
+    if(role==='admin'&&$('finReviewHost')){
+      const host=$('finReviewHost');
+      const failed=()=>{if(host.isConnected)host.textContent='Не удалось загрузить очередь перепроверки.';};
+      Promise.resolve(sb.rpc('fin_review_queue')).then(({data,error})=>{
+        if(!host.isConnected)return;
+        if(error)return failed();
+        host.innerHTML=reviewSummaryHTML(data);
+        host.querySelector('[data-review-open-queue]')?.addEventListener('click',()=>switchTab('planner','queue'));
+      }).catch(failed);
+    }
     paintSummaryMode();box.querySelectorAll('[data-summary-view]').forEach(b=>b.onclick=()=>{summaryMode=b.dataset.summaryView;localStorage.setItem('dlight-summary-mode',summaryMode);paintSummaryMode();});
     paintFirstMotion(box);
     wireRangeBar(box);box.querySelectorAll('[data-review-trips]').forEach(b=>b.onclick=()=>{for(const status of TRIP_STATUS_ORDER)tripVisible[status]=status!=='cancelled';$('tripSearch').value='';$('tripEngFilter').value='';switchTab('planner','trips');});
@@ -3983,13 +3985,13 @@ async function snapFindJob(id){
 // а список клиентов, которому нечего было выбрать, вставал на первый пункт —
 // то есть показывал ЧУЖОГО клиента. Поэтому при открытии заявку всегда
 // дочитываем целиком, если в руках оказалась тонкая или её нет вовсе.
-async function fetchJobFull(id){
+async function fetchJobFull(id,known){
   try{
     const {data,error}=await sb.from('jobs')
       .select('*, clients(name), equipment(model,kind),'+JOB_FINANCE_SELECT)
       .eq('id',id).is('deleted_at',null).maybeSingle();
     if(error) throw error;
-    const [full]=data?(await attachJobOrderSummaries([data])):[null];
+    const [full]=data?(await attachJobOrderSummaries([data],known)):[null];
     if(full)rememberNumbers([full]);
     if(full) await snapSet('job:'+session?.user?.id+':'+id,full);
     return full;
@@ -4096,36 +4098,22 @@ function configureRequestTabs(saved,requestedPane,{writeRoute=true}={}){
   requestTabs.select(({execution:'tasks',history:'overview','plan-fact':'estimate'})[requestedPane]||requestedPane||'overview',{notify:writeRoute});
   updateRequestReadPane();
 }
-function mountCardFinancePlaceholder(scope,id,pane){
-  const hostId=scope+'ScopedFinance';$(hostId)?.remove();
-  const tripReview=scope==='trip'?[$('tpReviewSummary'),$('tpPresence')?.closest('.card')]:[];
-  if(pane&&tripReview.length)pane.prepend(...tripReview.filter(Boolean));
-  if(!id||!pane)return null;
-  const host=document.createElement('section');
-  host.id=hostId;
-  mountFinancePlaceholder(host,{
-    title:'Финансы перестраиваются',
-    note:scope==='trip'?'Смета, факт и расчёты по выезду появятся на этапах 5–7.':'Смета, план-факт и итоги по заявке появятся на этапах 4–7.'
-  });
-  pane.prepend(host);
-  return {load:()=>Promise.resolve(),destroy:()=>host.remove()};
-}
 function flowOpen(key,id){
   if(key==='tasks')return serviceOrders.open(id);
   if(key==='jobs')return openJob(id);
   return openTrip(id);
 }
-function jobFlow(id){
+function jobFlow(id,initialOrders){
  if(!id||jobEditId!==id)return;
  const finance=jobFinance,viewer=role;
  void showFlow({
    panel:$('jobOverviewPane'),db:sb,id,kind:'job',open:(key,ref)=>key==='newTask'?serviceOrders.open(null,id,{equipmentId:ref}):flowOpen(key,ref),refresh:()=>jobFlow(id),
    isCurrent:()=>jobEditId===id&&role===viewer&&finance===jobFinance,
-   load:async()=>{
-     const facts=finance?.load();
-     const [panel,view]=await Promise.all([serviceOrders.requestPanel(id,facts),facts]);
-     if(!panel||finance&&!view)throw Error('Нет данных по заданиям заявки');
-     return {...panel,pendingGPS:await panel.pendingGPS,planFact:view?.plan_fact};
+   load:async overview=>{
+     const facts=overview.then(({data})=>data?.workflow);
+     const [panel,workflow]=await Promise.all([serviceOrders.requestPanel(id,facts,initialOrders),facts]);
+     if(!panel)throw Error('Нет данных по заданиям заявки');
+     return {...panel,pendingGPS:await panel.pendingGPS,planFact:workflow?.plan_fact};
    },
    resolve:(view,context)=>jobOverview(id,view,context),
    plan:()=>requestTabs.select('estimate'),
@@ -4137,6 +4125,7 @@ function jobFlow(id){
 }
 
 function jobOverview(id,view,{tasks,remaining,pendingGPS,planFact}){
+ if(role!=='admin')renderProgress($('jobScopedFinance'),view,['tasks','trips']);
  const status=$('jbStatus').value,finished=['done','cancelled'].includes(status);
  const create=$('jobOrders').querySelector('[data-order-new]');
  const completed=tasks.length&&tasks.every(task=>task.financial?.closed??['completed','cancelled'].includes(task.status));
@@ -4197,13 +4186,13 @@ function jobOverview(id,view,{tasks,remaining,pendingGPS,planFact}){
  }};
 }
 
-async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning=false}={}){ if(!await leaveSettingsEditor())return;if(!await leaveJobEditor())return;if(!await leaveTripEditor())return;if(serviceOrders.isDirty()&&!await serviceOrders.leave())return; await ensureRefs(); jobEditId=id;prepareFlow($('jobOverviewPane'),id);
-  let j=null,pendingEdit=false;
+async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning=false,snapshot}={}){ if(!await leaveSettingsEditor())return;if(!await leaveJobEditor())return;if(!await leaveTripEditor())return;if(serviceOrders.isDirty()&&!await serviceOrders.leave())return; await ensureRefs(); jobEditId=id;prepareFlow($('jobOverviewPane'),id);
+  let j=null,full=null,pendingEdit=false;
   if(id){
     j=jobs.find(x=>x.id==id)||null;
     // Состояние задания могло измениться после загрузки списка. Перед
     // редактированием всегда сверяем его с сервером; без связи используем снимок.
-    const full=await fetchJobFull(id);
+    full=snapshot?.id===id?snapshot:await fetchJobFull(id);
     if(full) j=full; else j=await snapFindJob(id)||j;
     if(jobEditId!==id)return;
     const queued=await qAll(),pending=pendingJobState(queued,id,j?.job_parts,j?.job_works);
@@ -4259,7 +4248,7 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   if($('jobSaveState')){ $('jobSaveState').style.display=(jobEditId&&!ro)?'':'none'; jobSaveState(pendingEdit?'ждёт отправки':'сохранено'); }
   if($('jobRefToggle')) $('jobRefToggle').textContent='Подробности заявки';
   $('jobErr').textContent='';{const lock=$('jobEstimateLock');if(lock){lock.textContent=financeTaskLocked()?'Состав работ и материалов закреплён: связанное задание уже в работе. Изменения оформляются через согласованную корректировку.':'';lock.hidden=!financeTaskLocked();}} jobHead(); jobFootUpdate();
-  loadJobPhotos(); await loadJobParts();
+  loadJobPhotos(); await loadJobParts(full);
   if(jobEditId!==id)return;
   loadFixes();
   // Куда вернёт хлебная крошка. Заявку открывают из пяти мест — со сводки,
@@ -4275,16 +4264,16 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   jobFinance?.destroy();
   jobFinance=null;
   $('jobScopedFinance')?.remove();
-  if(id&&role!=='engineer'&&$('jobEstimatePane')){
+  if(id&&role==='admin'&&$('jobEstimatePane')){
     const host=document.createElement('section');host.id='jobScopedFinance';host.className='fin-pf';host.setAttribute('data-fin-request-plan-fact','');host.setAttribute('data-fin-surface','');$('jobEstimatePane').prepend(host);
     const totals=mountRequestPlanFact({root:host,db:sb,jobId:id,currency:appSettings.currency||'грн',onOpenTask:taskId=>serviceOrders.open(taskId,null),onOpenTrip:tripId=>openTrip(tripId)});
     jobFinance={load:()=>totals.load(),destroy:()=>{totals.destroy();host.remove();}};
+    if(requestTabs.value==='estimate')void jobFinance.load();
   }else if(id&&$('jobEstimatePane')){
     const host=document.createElement('section');host.id='jobScopedFinance';host.className='fin-pf';host.setAttribute('data-fin-surface','');
-    host.innerHTML='<section class="fin-pf-card"><p class="fin-pf-empty">Деньги заявки видит диспетчер. Свои трудозатраты смотрите в «План/факте» задания.</p></section>';
     $('jobEstimatePane').prepend(host);
   }
-  jobFlow(id);
+  jobFlow(id,full?.service_orders);
   if(id) mountEntityActivity({root:$('jobActivity'),db:sb,entity:'job',id,userId:()=>session?.user?.id,people:()=>profilesList,canPin:()=>canWriteJob(),onOpenPhoto:openActivityPhoto,onOpenResult:()=>requestTabs.select('estimate'),label:'Заявка №'+(j?.number??''),related:()=>jobRelatedRecords(id)});
   placeActivity($('jobActivitySection'),document.querySelector('.view-job [data-entity-panel="'+requestTabs.value+'"]'));
   if(id&&j)mountEntityResponsibility({root:$('jobResponsibilitySection'),db:sb,kind:'job',id,record:j,people:()=>profilesList,userId:()=>session?.user?.id,role:()=>role,showHistory:false,beforeAssign:async()=>{const saved=!!(jobEditorDirty||jobSaveT||jobSaveFlight||Object.keys(partT).length);if(!await leaveJobEditor())return false;if((await qAll()).some(x=>x.payload?.jobId===id)){notify('Сначала дождитесь отправки изменений заявки на сервер.','warn');return false;}return {saved};},onChange:data=>canWrite()||[data.owner_id,data.curator_id].includes(session?.user?.id)?openJob(id):switchTab('planner','jobs'),onError:e=>notify(e.message,'err')});
@@ -4705,10 +4694,13 @@ function partStableId(){
   return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
 }
 
-async function loadJobParts(){
+async function loadJobParts(snapshot){
   jobParts=[]; partT={}; jobPartsComplete=false;
   if(!jobEditId){ jobPartsComplete=true; return; }
-  try{
+  if(snapshot?.id===jobEditId&&Array.isArray(snapshot.job_parts)&&snapshot.service_orders?.every(o=>o.fin_summary)){
+    jobParts=snapshot.job_parts;
+    jobPartsComplete=true;
+  }else try{
     const {data,error}=await sb.from('jobs').select(JOB_FINANCE_SELECT).eq('id',jobEditId).single();
     if(error) throw error;
     const [enriched]=await attachJobOrderSummaries([{id:jobEditId,service_orders:data?.service_orders||[]}]);
@@ -5156,7 +5148,7 @@ function tripFlow(id){
   panel:$('tpOverviewPane'),db:sb,id,kind:'trip',open:flowOpen,
   isCurrent:()=>tripEditId===id&&role===viewer,
   load:async()=>{
-   if(trip.status!=='done')return null;
+   if(trip.status!=='done'||viewer==='logist')return null;
    const {data,error}=await sb.rpc('fin_trip_fact_view',{p_trip_id:id});
    if(error||!data)throw error||Error('Не удалось проверить приёмку выезда');
    return data;
@@ -5172,6 +5164,12 @@ function tripFlow(id){
 }
 
 function tripOverview(trip,view,fact){
+ if(role==='logist'){
+   renderProgress($('tripScopedFinance'),view,['tasks','trips']);
+   const accepted=view.trips?.find(t=>t.id===trip.id)?.accepted;
+   return {situation:{stage:'trip',title:accepted?'Выезд принят':trip.status==='done'?'Выезд ожидает сверки':'Задания выезда',
+     hint:view.info.vehicle||'',action:{label:'Открыть задания',key:'tab',tab:'plan'}},onAction:()=>setTripPane('plan')};
+ }
  const {id,status,number}=trip;
  const openTasks=(fact?.tasks||[]).filter(task=>!task.closed).map(task=>({id:task.task_id,number:task.number}));
  const situation=tripSituation({status,number,openTasks,role,accepted:fact?.accepted===true});
@@ -5534,7 +5532,7 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
   document.querySelector('.workflow-trip-edit').open=!id||newPlan;
   $('tpTabOverview').hidden=!id;
   if($('tpTabEconomy'))$('tpTabEconomy').hidden=!id;
-  tripFinance?.destroy?.();
+  tripFinance?.destroy?.();tripFinance=null;
   clearInlineCircles();
   tripCirclesView=null;
   tripCirclesRequest++;
@@ -5542,7 +5540,7 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
   const tpEconPane=$('tpEconomyPane');
   tpEconPane?.querySelectorAll('[data-fin-trip-plan-fact],[data-fin-trip-planner],[data-fin-trip-plan],[data-fin-surface]').forEach(el=>el.remove());
   $('tpPresence')?.closest('.card')?.setAttribute('hidden','');
-  if(id&&tpEconPane){
+  if(id&&tpEconPane&&role!=='logist'){
     const tpPfHost=document.createElement('div');
     tpPfHost.className='fin-pf';
     tpPfHost.setAttribute('data-fin-trip-plan-fact','');
@@ -5588,8 +5586,10 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
         void tripFact?.load();
       }
     });
-  }else{
-    tripFinance=mountCardFinancePlaceholder('trip',id,tpEconPane);
+  }else if(id&&tpEconPane){
+    const host=document.createElement('section');
+    host.id='tripScopedFinance';host.className='fin-pf';host.setAttribute('data-fin-surface','');
+    tpEconPane.prepend(host);
   }
   tripFlow(id);
   const initialTripPane=requestedPane||(!id||newPlan||includeIds.length?'plan':'overview');

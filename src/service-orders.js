@@ -1,10 +1,10 @@
 import {orderMachines} from './fin/equipment.js';
-import {prepareFlow,showFlow} from './fin/linked-overview.js';
+import {prepareFlow,showFlow,renderProgress} from './fin/linked-overview.js';
 import {mountTaskPlanFact} from './fin/task-plan-fact.js';
 import {finPercent,finWindow} from './fin/format.js';
 import {taskSituation,tripNeedsReview} from './fin/situation.js';
 import {openPaymentTerms} from './fin/payment-terms.js';
-import {fetchTaskSummaries,mountTaskEstimate} from './fin/task-estimate.js';
+import {enrichTaskSummaries,mountTaskEstimate} from './fin/task-estimate.js';
 import {renderTaskCirclesReadOnly} from './fin/trip-plan.js';
 import {resolveEntityDraft} from './entity-draft-resolution.js';
 import {planningDate,planningPeriod,planningWarnings} from './core/planning-dates.js';
@@ -57,16 +57,17 @@ export function createServiceOrders(ctx){
  const jobName=id=>allJobs.find(j=>j.id===id)?.clients?.name||current?.jobs?.clients?.name||'Заявка';
  const fail=e=>ctx.notify(e.message||String(e),'err');
  async function rpc(fn,args){const {data,error}=await api().rpc(fn,args);if(error)throw error;return data;}
- async function attachSummaries(rows){
-  const ids=(rows||[]).map(r=>r?.id).filter(Boolean);
-  if(!ids.length)return rows||[];
-  try{
-   const summaries=await fetchTaskSummaries(api(),ids);
-   for(const row of rows)if(row?.id&&summaries.has(row.id))row.fin_summary=summaries.get(row.id);
-  }catch(e){console.warn('fin_task_summaries:',e);}
-  return rows;
+ function attachSummaries(rows,known){
+  return enrichTaskSummaries(api(),ctx.role?.(),rows,known);
  }
- async function load(){const {data,error}=await api().from('service_orders').select('id,number,title,status,closed_with_remainder_at,work_mode,date_from,date_to,lead_engineer,engineer_ids,owner_id,curator_id,revision,created_by,legacy_trip_id,job_id,seed_request_id,jobs!service_orders_job_id_fkey(status,clients(name),due_date),trip_service_orders(trip_id,trips(id,date_from,date_to,status,vehicle_label,engineer_ids,deleted_at))').order('created_at',{ascending:false});if(error)throw error;orders=await attachSummaries(data||[]);loaded=true;return orders;}
+ async function load(jobId,known){
+  const query=api().from('service_orders').select('id,number,title,status,closed_with_remainder_at,work_mode,date_from,date_to,lead_engineer,engineer_ids,owner_id,curator_id,revision,created_by,legacy_trip_id,job_id,seed_request_id,jobs!service_orders_job_id_fkey(status,clients(name),due_date),trip_service_orders(trip_id,trips(id,date_from,date_to,status,vehicle_label,engineer_ids,deleted_at))').order('created_at',{ascending:false});
+  if(jobId)query.eq('job_id',jobId);
+  const {data,error}=await query;
+  if(error)throw error;
+  if(jobId)return attachSummaries(data||[],known);
+  orders=await attachSummaries(data||[]);loaded=true;return orders;
+ }
  async function loadStock(){if(stockLoaded)return;const {data,error}=await api().from('stock_catalog').select('id,name,sku,unit,price,cost,active,current_since').order('name');if(error){stockError=error.message;throw error;}stockError='';stockCatalog=data||[];stockLoaded=true;}
  async function loadWorkCatalog(){if(workCatalog.length)return;const {data,error}=await api().rpc('fin_catalog_list',{p_include_inactive:false});if(error)throw error;workCatalog=Array.isArray(data?.items)?data.items:[];}
  function invalidateCaches(){workCatalog=[];stockCatalog=[];stockLoaded=false;stockError='';}
@@ -197,7 +198,7 @@ export function createServiceOrders(ctx){
   if(plan)plan.onclick=()=>ctx.openTrip(null,{plannedOrderIds:tasks.filter(task=>task.work_mode==='onsite'&&!['completed','cancelled','review'].includes(task.status)).map(task=>task.id)});
  }
  let requestPanelGeneration=0;
- async function requestPanel(id,finance=null){
+ async function requestPanel(id,finance=null,known){
   const generation=++requestPanelGeneration,box=$('jobOrders'),tripsBox=$('jobLinkedTrips'),costBox=$('jobTaskCosts');
   const stillCurrent=()=>generation===requestPanelGeneration;
   const loading='<p class="hint">Загрузка…</p>';
@@ -207,7 +208,7 @@ export function createServiceOrders(ctx){
   if(!id)return {tasks:[],remaining:false};
   let tasks,planFact;
   try{
-   const [orders,view]=await Promise.all([load(),finance]);
+   const [orders,view]=await Promise.all([load(id,known),finance]);
    planFact=view?.plan_fact;
    const byId=new Map((planFact?.tasks||[]).map(t=>[t.task_id,t]));
    tasks=orders.filter(o=>belongs(o,id)).map(o=>({...o,financial:byId.get(o.id)}));
@@ -265,7 +266,7 @@ export function createServiceOrders(ctx){
  async function open(id,origin=null,{pane:requestedPane,equipmentId}={}){if(ctx.beforeOpen&&!await ctx.beforeOpen())return false;if(loadedUser!==ctx.userId()){dirty=false;backCard=null;}if(hasDraft()&&!await leave())return false;scope=origin||null;await ctx.ensureRefs();
  const source=ctx.cardOrigin?.();
  if(source?.name!=='order')backCard=(source?.id&&['job','trip'].includes(source.name))||source?.name==='schedule'||(source?.name==='planner'&&source?.sub==='tracking')||source?.name==='gpsRecord'?source:null;
- try{const jr=await api().from('jobs').select('id,number,title,notes,client_id,equipment_id,equipment_ids,at_depot,due_date,clients(name)').is('deleted_at',null).order('created_at',{ascending:false});if(jr.error)throw jr.error;allJobs=jr.data||[];try{await loadStock();}catch(e){stockError=e.message;}try{await loadWorkCatalog();}catch(e){ctx.notify('Справочник работ временно недоступен: '+e.message,'warn');}
+ try{const jr=await api().from('jobs').select('id,number,title,notes,client_id,equipment_id,equipment_ids,at_depot,due_date,clients(name)').is('deleted_at',null).order('created_at',{ascending:false});if(jr.error)throw jr.error;allJobs=jr.data||[];if(ctx.role?.()!=='logist'){try{await loadStock();}catch(e){stockError=e.message;}try{await loadWorkCatalog();}catch(e){ctx.notify('Справочник работ временно недоступен: '+e.message,'warn');}}
  if(id){const {data,error}=await api().from('service_orders').select('*,equipment(model,serial),jobs!service_orders_job_id_fkey(number,status,due_date,clients(name)),trip_service_orders(trip_id,trips(id,number,date_from,date_to,status,vehicle_label,engineer_ids,deleted_at))').eq('id',id).single();if(error)throw error;[current]=await attachSummaries([data]);}else current={id:null,status:'draft',title:'',job_id:scope||null,work_mode:allJobs.find(j=>j.id===scope)?.at_depot?'depot':'onsite',engineer_ids:[],trip_service_orders:[],fin_summary:null};
  loadedUser=ctx.userId();items=[];selectedJob=current.job_id||(!id?scope:null);dirty=false;render(requestedPane,equipmentId);ctx.showOrder();return true;
  }catch(e){fail(e);return false;}}
@@ -304,13 +305,16 @@ export function createServiceOrders(ctx){
   const host=document.createElement('section'),pane=$('orderPane-plan-fact');
   host.className='fin-pf';host.setAttribute('data-fin-task-economics','');host.setAttribute('data-fin-surface','');
   pane.prepend(host);
-  if(ctx.role?.()!=='engineer')finance=mountTaskPlanFact({root:host,db:api(),taskId:o.id,currency:'грн',
+  if(ctx.role?.()==='admin')finance=mountTaskPlanFact({root:host,db:api(),taskId:o.id,currency:'грн',
    onOpenTrip:async trip=>{if(await leave())ctx.openTrip(trip,{pane:'economy'});},
-   onOpenWork:id=>{entityTabs?.select('scope');taskEstimate?.focusWork(id);},
+   onOpenWork:async id=>{
+    const estimate=taskEstimate;
+    entityTabs?.select('scope');
+    if(await estimate?.ensureLoaded()&&estimate===taskEstimate&&tabValue==='scope')estimate.focusWork(id);
+   },
    onOpenFact:()=>{entityTabs?.select('scope');taskEstimate?.setMode('actual');$('orderPane-scope')?.scrollIntoView?.({block:'start'});}});
-  else host.innerHTML='<section class="fin-pf-card"><p class="fin-pf-empty">Деньги задания видит диспетчер. Свои часы можно посмотреть в «Приёмке факта» на вкладке «Работы».</p></section>';
  }
- tabEntity=identity;entityTabs=createEntityTabs(editor,{initial,scrollOnChange:false,onChange:value=>{tabValue=value;placeActivity($('orderHistory'),editor.querySelector('[data-entity-panel="'+value+'"]'));if(value==='plan-fact')void finance?.load();ctx.onOrderViewChange?.();}});tabValue=entityTabs.value;
+ tabEntity=identity;entityTabs=createEntityTabs(editor,{initial,scrollOnChange:false,onChange:value=>{tabValue=value;placeActivity($('orderHistory'),editor.querySelector('[data-entity-panel="'+value+'"]'));if(value==='plan-fact')void finance?.load();if(value==='scope'||value==='travel')void taskEstimate?.ensureLoaded();ctx.onOrderViewChange?.();}});tabValue=entityTabs.value;
  if(tabValue==='plan-fact')void finance?.load();
  if(!edit)$('orderOrganization').hidden=true;
  renderJobsAndItems(edit);$('orderBack').onclick=async()=>{if(!await leave())return;return backCard?ctx.returnToCard(backCard):ctx.showBoard();};if($('orderRequest'))$('orderRequest').onclick=async()=>{if(await leave())ctx.openJob(o.job_id);};
@@ -353,6 +357,11 @@ export function createServiceOrders(ctx){
   // смета должна оказаться над ними, а не после.
   const scopePane=$('orderPane-scope'),history=$('orderHistory');
   if(history?.parentNode===scopePane)scopePane.insertBefore(estimateHost,history);else scopePane.append(estimateHost);
+  if(ctx.role()==='logist'){
+   estimateHost.className='fin-pf';
+   taskFlow(o);
+   return;
+  }
   taskEstimate=mountTaskEstimate({
    root:estimateHost,
    db:api(),
@@ -412,31 +421,38 @@ export function createServiceOrders(ctx){
      taskEstimate?.setMode('actual');
      if(change.closed&&current?.id===o.id)await ctx.afterOrderResult?.(current);
     }else{
-     void finance?.load();
+     if(entityTabs.value==='plan-fact')void finance?.load();
      taskFlow(o);
     }
    }
   });
-  taskFlow(o,{reloadEstimate:true});
+  if(['scope','travel'].includes(tabValue))void taskEstimate.ensureLoaded();
+  taskFlow(o);
  }
  }
 
  function taskFlow(o,{reloadEstimate=false}={}){
   if(!o?.id||current!==o)return;
   const role=ctx.role(),db=api(),estimate=taskEstimate;
+  if(reloadEstimate&&estimate?.getView())void estimate.load();
   async function load(){
-   const engineer=role==='engineer';
-   const [{data,error},view]=await Promise.all([
-    db.rpc(engineer?'fin_task_fact_view':'fin_task_economics_view',{p_task_id:o.id}),
-    reloadEstimate?estimate.load():estimate.getView()
-   ]);
-   if(error||!data||!view)throw error||Error('Нет данных задания');
-   return engineer?{closed:data.closed,plan_fact:{trips:data.sources?.filter(s=>s.trip_id)||[]}}:data;
+   if(role!=='engineer')return null;
+   const {data,error}=await db.rpc('fin_task_fact_view',{p_task_id:o.id});
+   if(error||!data)throw error||Error('Нет данных задания');
+   return {closed:data.closed,plan_fact:{trips:data.sources?.filter(s=>s.trip_id)||[]}};
   }
   void showFlow({
    panel:$('orderPane-overview'),db,id:o.id,kind:'order',load,
    isCurrent:()=>current===o&&ctx.role()===role&&taskEstimate===estimate,
-   resolve:(_,economics)=>taskOverview(o,economics,role),
+   resolve:(view,fact)=>{
+    if(role!=='admin')renderProgress($('orderPane-plan-fact').querySelector('[data-fin-task-economics]'),view,['works','trips']);
+    if(role==='logist'){
+     renderProgress($('orderTaskEstimateHost'),view,['works']);
+     return {situation:{stage:'work',title:ORDER_STATUS[o.status],hint:o.title,
+       action:{label:'Открыть работы',key:'estimate',tab:'scope'}},onAction:()=>entityTabs.select('scope')};
+    }
+    return taskOverview(o,view.workflow||fact,role);
+   },
    plan:()=>entityTabs.select('plan-fact'),
    edit:trigger=>openPaymentTerms({
     db,scopeKind:'task',scopeId:o.id,trigger,

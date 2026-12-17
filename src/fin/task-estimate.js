@@ -35,6 +35,22 @@ export async function fetchTaskSummaries(db, taskIds = null) {
   return map;
 }
 
+// Reuse summaries only within the same read, never across sessions or edits.
+export async function enrichTaskSummaries(db, role, rows = [], known = []) {
+  if (role === 'logist' || !rows.length) return rows;
+  const summaries = new Map((known || []).filter(row => row?.fin_summary).map(row => [row.id, row.fin_summary]));
+  const missing = new Set(rows.map(row => row?.id).filter(id => id && !summaries.has(id)));
+  if (missing.size) {
+    try {
+      for (const [id, summary] of await fetchTaskSummaries(db, [...missing])) summaries.set(id, summary);
+    } catch (e) {
+      console.warn('fin_task_summaries:', e);
+    }
+  }
+  for (const row of rows) if (summaries.has(row?.id)) row.fin_summary = summaries.get(row.id);
+  return rows;
+}
+
 export function mountTaskEstimate({
   root,
   db,
@@ -945,8 +961,13 @@ export function mountTaskEstimate({
     }
   }
 
+  let opening;
   return {
     load,
+    ensureLoaded() {
+      if(view)return Promise.resolve(view);
+      return opening ??= load().finally(()=>{opening=null;});
+    },
     reload: load,
     getView: () => view,
     focusWork(id) {

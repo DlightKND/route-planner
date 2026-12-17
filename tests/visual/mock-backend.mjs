@@ -1,5 +1,5 @@
 // Synthetic company. Never reuse real sessions, credentials, or customer data.
-export function installMockBackend({ maintenancePlanJourney = false, maintenanceJourney = false, depotJourney = false, role = "admin", theme = "light", legacyCrewMissing = false, unassignedJourney = false, unassignedCount = 1, preserveRanges = false, scheduleJourney = false, tinySchedulePiece = false, roadSliverJourney = false, lateScheduleCut = false, signedOut = false, financeJourney = false, entityAudit = false, entityJourney = false, presenceRecoveryJourney = false, unifiedJournalJourney = false, decisionQueue = false, reviewOrder = false, designTripChoices = false, mapTrackDesign = false, summaryOrphans = false, runningSchedule = false, managerJourney = false, canonicalPlanner = false, staffDayDelay = 0, staffDayFailures = 0, catalogueJourney = false, remainderJourney = false, mapWork = false, directoryJourney = false, finGolden = false, stage6AcceptJourney = false, reviewQueueJourney = false, trashJourney = false } = {}) {
+export function installMockBackend({ offlinePreview = false, maintenancePlanJourney = false, maintenanceJourney = false, depotJourney = false, role = "admin", theme = "light", legacyCrewMissing = false, unassignedJourney = false, unassignedCount = 1, preserveRanges = false, scheduleJourney = false, tinySchedulePiece = false, roadSliverJourney = false, lateScheduleCut = false, signedOut = false, financeJourney = false, entityAudit = false, entityJourney = false, presenceRecoveryJourney = false, unifiedJournalJourney = false, decisionQueue = false, reviewOrder = false, designTripChoices = false, mapTrackDesign = false, summaryOrphans = false, runningSchedule = false, managerJourney = false, canonicalPlanner = false, staffDayDelay = 0, staffDayFailures = 0, catalogueJourney = false, remainderJourney = false, mapWork = false, directoryJourney = false, finGolden = false, stage6AcceptJourney = false, reviewQueueJourney = false, trashJourney = false } = {}) {
   if(managerJourney){financeJourney=true;entityAudit=true;}
   const manager = "00000000-0000-4000-8000-000000000001",
     engineer = "00000000-0000-4000-8000-000000000002",
@@ -66,7 +66,6 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
     equipment_id: equipment.id,
     clients: client,
     equipment,
-    title: "Диагностика и замена уплотнений",
     status: "planned",
     scheduled_date: "2026-10-05",
     due_date: "2026-10-09",
@@ -740,7 +739,7 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
       error: { message: "Visual QA: writes disabled", code: "QA_READ_ONLY" },
     };
   };
-  if (role === "admin") people[0].role = "admin";
+  if (role !== "engineer") people[0].role = role;
   const session = {
     user: {
       id: role === "engineer" ? engineer : manager,
@@ -2291,6 +2290,10 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
       const b = {
         select: (_cols, opts) => {
           head = !!opts?.head;
+          if(table==='jobs'&&_cols?.includes('service_orders!service_orders_job_id_fkey(')){
+            rows=rows.map(job=>({...job,service_orders:tables.service_orders.filter(o=>o.job_id===job.id)
+              .map(({id,job_id,seed_request_id,status})=>({id,job_id,seed_request_id,status}))}));
+          }
           if(_cols&&/\bservice_order_items\s*\(/.test(_cols)){
             audit.blockedWrites.push({table,action:'select',embed:'service_order_items'});
             queryError={code:'PGRST205',message:'Legacy service_order_items embed removed in Stage 4'};
@@ -2440,6 +2443,15 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
     },
     async rpc(name,args={}) {
       audit.reads.push("rpc:" + name);
+      const admin=['fin_request_view','fin_task_economics_view','fin_period_finance'];
+      const staff=['fin_task_summaries','fin_task_view','fin_task_fact_view','fin_terms_read','fin_catalog_list','fin_trip_view','fin_trip_fact_view'];
+      if((role!=='admin'&&admin.includes(name))||(role==='logist'&&staff.includes(name))){
+        (audit.denied??=[]).push(name);
+        return {data:null,error:{code:'42501',message:'Недостаточно прав'}};
+      }
+      return db.dispatch(name,args);
+    },
+    async dispatch(name,args){
       if(name==='trash_orders')return {data:trashJourney?[{id:'90000000-0000-4000-8000-000000000003',number:103,title:'Замена уплотнения насоса',deleted_at:'2026-10-05T11:15:00Z',deleted_status:'draft',job_number:101,client_name:'Коммунальное предприятие'}]:[],error:null};
       if([
         'entity_finance_read','entity_finance_adjust',
@@ -2741,18 +2753,27 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
         const record=(k==='order'?tasks:k==='job'?jobs:trips)[0];
         if(!record)return {data:null,error:{message:'Нет данных'}};
         const tv=k==='trip'?buildMockTripView(id):null;
-        const econ=!money?{}:k==='job'?(await db.rpc('fin_request_view',{p_job_id:id})).data.plan_fact:
-          k==='order'?(await db.rpc('fin_task_economics_view',{p_task_id:id})).data.economics:
+        const source=!money||k==='trip'?null:k==='job'?
+          (await db.dispatch('fin_request_view',{p_job_id:id})).data:
+          (await db.dispatch('fin_task_economics_view',{p_task_id:id})).data;
+        const econ=!money?{}:k==='job'?source.plan_fact:k==='order'?source.economics:
           {plan:{income:tv.plan_income.total,cost:tv.plan_cost.total}};
+        const workflow=source&&{
+          closed:source.closed,is_depot:record.work_mode==='depot',depot_accepted:source.depot_accepted,
+          economics:{hours:econ.hours},
+          plan_fact:{tasks:source.plan_fact.tasks?.map(({task_id,closed,work_fact,trip_fact})=>({task_id,closed,work_fact,trip_fact})),
+            trips:source.plan_fact.trips.map(({trip_id,status,accepted})=>({trip_id,status,accepted})),
+            work_count:source.plan_fact.works?.length,works_without_fact:source.plan_fact.works_without_fact}
+        };
         const who=x=>people.find(p=>p.id===x)?.full_name;
-        return {data:{id,money,status:record.status,locked:['in_progress','done','completed'].includes(record.status),
+        return {data:{id,money,workflow,status:record.status,locked:['in_progress','done','completed'].includes(record.status),
           info:{description:record.notes||record.instructions||record.title,lead:who(record.lead_engineer),team:record.engineer_ids?.map(who).join(', '),
             client:jobs[0]?.clients?.name,from:record.date_from,to:record.date_to,hours:econ.plan?.man_hours,km:tv?.route_km,
             vehicle:tv?.vehicle_label||tables.vehicles.find(x=>x.id===record.vehicle_id)?.name,points:record.route_stops?.length},
           plan:econ.plan,fact:econ.fact,terms:!money?null:k==='trip'?{payer_name:'Клієнт',router:tv.router_km_sum,savings:tv.km_savings}:resolveMockTerms(k==='order'?'task':k,id),
           jobs:jobs.map(r=>({id:r.id,number:r.number,title:r.clients?.name,status:r.status,detail:r.notes})),
           tasks:tasks.map(r=>({id:r.id,number:r.number,title:r.title,status:r.status,missing:!r.lead_engineer,detail:who(r.lead_engineer)})),
-          trips:trips.map(r=>({id:r.id,number:r.number,title:r.vehicle_label||tables.vehicles.find(x=>x.id===r.vehicle_id)?.name,status:r.status,detail:r.date_from})),
+          trips:trips.map(r=>({id:r.id,accepted:!!globalThis.__finStage6?.settlements.has(r.id),number:r.number,title:r.vehicle_label||tables.vehicles.find(x=>x.id===r.vehicle_id)?.name,status:r.status,detail:r.date_from})),
           works:finTaskWorks.filter(w=>w.task_id===id).map(w=>({id:w.id,title:w.title,status:w.status,detail:w.norm_hours+' чел·ч'}))
         },error:null};
       }
@@ -3713,6 +3734,8 @@ export function installMockBackend({ maintenancePlanJourney = false, maintenance
       return rpc(name,args);
     };
   }
+  // Offline HTML must not reset the storage of the app on the same origin.
+  if(offlinePreview)return {db,people,manager};
   window.supabase = { createClient: () => db };
   const savedRanges=preserveRanges?Object.fromEntries(['gt','load','rev','journal','summary'].map(k=>[k,localStorage.getItem('dl_range_'+k)])):{};
   if(canonicalPlanner==='week-facts'){

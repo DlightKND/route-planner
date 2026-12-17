@@ -3,7 +3,6 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { presenceHTML, historyHTML, removedHTML } from '../src/trip-workbench.js';
-import { financePlaceholderHTML } from '../src/fin/placeholder.js';
 const require=createRequire(import.meta.url);
 const {chromium}=require(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES+'/playwright');
 const source=readFileSync(new URL('../index.html',import.meta.url),'utf8');
@@ -18,12 +17,11 @@ const data={trip:{id:'demo',status:'in_progress',fact_km:120,workbench_revision:
   removed:[{job_id:'b',removed_at:'2026-09-21T09:05:00Z',snapshot:{client_name:'Объект Б'}}],
   history:[{revision:3,recorded_at:'2026-09-21T09:05:00Z',reason:'Объект Б перенесён. Едем сразу на В.',snapshot:{date_from:'2026-09-21',job_ids:['a','b','c'],route_plan:{km:240},route_stops:[{name:'Депо'},{name:'Объект А'},{name:'Объект Б'},{name:'Объект В'},{name:'Депо'}]}}]};
 const orders=[{id:'o1',number:101,title:'Диагностика',job_id:'a'},{id:'o2',number:102,title:'Замена насоса',job_id:'a'},{id:'o3',number:103,title:'Проверка автоматики',job_id:'c'}];
-const allocation=financePlaceholderHTML({title:'Финансы перестраиваются',note:'Смета, факт и расчёты по выезду появятся на этапах 5–7.'});
 const browser=await chromium.launch({headless:true,executablePath:process.env.TRIP_PREVIEW_CHROMIUM||undefined,args:['--no-sandbox','--disable-dev-shm-usage']});
 const page=await browser.newPage({viewport:{width:1440,height:1100},deviceScaleFactor:1});
 await page.route('**/*',route=>route.abort());
 await page.setContent(`<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Карточка выезда — ревью</title><style>${styles}\nhtml,body{height:auto!important;display:block!important;overflow:visible!important}.view-trip{display:block;position:relative;height:auto!important;max-height:none;overflow:visible;flex:none}.view-trip .pane{height:auto!important;overflow:visible!important;max-height:none;max-width:1440px;margin:auto;padding:24px}.preview-note{padding:12px 24px;background:#e6f1ff;color:#183352;font:14px system-ui}</style><body><div class="preview-note">Предпросмотр PR · условные данные · вкладки переключаются · сохранение и GPS не подключены</div>${card}</body></html>`);
-await page.evaluate(({data,jobs,profiles,presence,history,removed,allocation})=>{
+await page.evaluate(({data,jobs,profiles,presence,history,removed})=>{
   const $=id=>document.getElementById(id);
   $('tripTitle').textContent='Выезд · Объект А, Объект В';$('tripCrumb').textContent='21 сентября';
   $('tripSub').textContent='Сервисный автомобиль · 2 инженера · в работе';
@@ -36,8 +34,7 @@ await page.evaluate(({data,jobs,profiles,presence,history,removed,allocation})=>
   $('tpRouteStops').innerHTML=['Депо','Объект А','Объект В','Депо'].map(name=>'<tr><td>'+name+'</td></tr>').join('');
   $('tpRouteStatus').hidden=false;$('tpRouteStatus').textContent='Маршрут по GPS · 120 км';$('tpFactBox').innerHTML='<b>Пройдено: 120 км</b><p class="hint">Накопленный трек сохранён</p>';
   $('tpRemainingInfo').textContent='Осталось 85 км · расчёт от текущего положения';
-  $('tpTripAllocation').innerHTML=allocation;
-},{data,jobs,profiles,presence:presenceHTML(data,jobs,profiles,{orders}),history:historyHTML(data),removed:removedHTML(data,jobs),allocation});
+},{data,jobs,profiles,presence:presenceHTML(data,jobs,profiles,{orders}),history:historyHTML(data),removed:removedHTML(data,jobs)});
 const tabs=`document.querySelectorAll('[data-trip-tab]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-trip-pane]').forEach(p=>p.hidden=p.dataset.tripPane!==b.dataset.tripTab);document.querySelectorAll('[data-trip-tab]').forEach(t=>t.setAttribute('aria-selected',String(t===b)));});document.querySelectorAll('button:not([data-trip-tab])').forEach(b=>{b.disabled=true;b.title='Предпросмотр: действие не подключено';});`;
 await page.addScriptTag({content:tabs});
 writeFileSync(out+'/trip-workbench-preview.html',await page.content());

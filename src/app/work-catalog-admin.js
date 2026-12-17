@@ -36,6 +36,12 @@ export function createWorkCatalogAdmin(ctx) {
   const esc = ctx.esc;
 
   async function load() {
+    if(ctx.role()==='logist'){
+      ctx.setCatalog([]);
+      catalogError=null;
+      catalogLoaded=true;
+      return;
+    }
     try {
       const { data, error } = await ctx.db().rpc('fin_catalog_list', { p_include_inactive: true });
       if (error) throw error;

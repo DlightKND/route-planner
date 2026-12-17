@@ -100,7 +100,7 @@ export function createCustomerPage(ctx) {
       ]) : [{ data: [] }, { data: [] }];
       if (orders.error) throw orders.error;
       const orderRows = orders.data || [];
-      if (orderRows.length) {
+      if (orderRows.length && ctx.role?.() !== 'logist') {
         try {
           const summaries = await fetchTaskSummaries(ctx.db(), orderRows.map(o => o.id));
           for (const o of orderRows) o.fin_summary = summaries.get(o.id) || null;

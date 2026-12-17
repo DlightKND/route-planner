@@ -83,6 +83,18 @@ export function prepareFlow(panel,id){
  panel.querySelector('.lf-summary').before(feedback);
 }
 
+// Only use fields returned by the access-filtered overview for read-only tabs.
+export function renderProgress(host,view,groups){
+ if(!host)return;
+ const sections=groups.map(key=>{
+   const rows=view[key]||[];
+   return '<section class="fin-pf-card"><header class="fin-pf-card-head"><h2>'+labels[key]+' · '+rows.length+'</h2></header>'+
+    (rows.length?'<dl class="lf-progress">'+rows.map(r=>'<div class="lf-line"><dt>'+title(r)+'</dt><dd>'+caption(key,state(key,r))+'</dd></div>').join('')+'</dl>':
+    '<p class="fin-pf-empty">Нет записей</p>')+'</section>';
+ });
+ host.innerHTML='<div class="fin-pf">'+sections.join('')+'</div>';
+}
+
 export async function showFlow(options){
  const {panel,db,id,kind,load,resolve,isCurrent}=options;
  const token={};
@@ -91,9 +103,8 @@ export async function showFlow(options){
  const summary=panel.querySelector('.lf-summary');
  panel.setAttribute('aria-busy','true');
  try{
-   const [{data:view,error},context]=await Promise.all([
-     db.rpc('fin_flow_overview',{p_kind:kind,p_id:id}),load()
-   ]);
+   const overview=Promise.resolve(db.rpc('fin_flow_overview',{p_kind:kind,p_id:id}));
+   const [{data:view,error},context]=await Promise.all([overview,load?.(overview)]);
    if(!active())return;
    if(error||view?.id!==id||!view.info)throw error||Error('Нет данных обзора');
    const {situation,onAction}=resolve(view,context);
