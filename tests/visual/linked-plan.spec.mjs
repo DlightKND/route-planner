@@ -192,7 +192,7 @@ test('logist opens operational tabs without restricted reads',async({page},info)
  }
 });
 
-test('detailed economics load only on demand and filter has a visible state',async({page},info)=>{
+test('detailed economics load only on demand and preserve the selected measure',async({page},info)=>{
  await visit(page,info,'order');
  const reads=()=>page.evaluate(()=>window.__visualQA.reads.filter(r=>/^rpc:fin_(task_view|terms_read|task_economics_view|request_view|flow_overview)$/.test(r)));
  expect(await reads()).toEqual(['rpc:fin_flow_overview']);
@@ -200,25 +200,59 @@ test('detailed economics load only on demand and filter has a visible state',asy
  const theme=()=>panel.evaluate(el=>[el,el.querySelector('.workspace-masthead')].map(n=>getComputedStyle(n).backgroundColor));
  const before=await theme();
  await visible(page,'[data-pf]').click();
- const chip=panel.locator('[data-fin-attention]').first();
- await expect(chip).toHaveAttribute('data-ui','chip');
+ const pick=panel.locator('[data-tree="metric:1"]');
+ await expect(pick).toHaveAttribute('data-ui','row');
+ await expect(panel.locator('[data-fin-compare],[data-fin-attention]')).toHaveCount(0);
  expect(await reads()).toEqual(['rpc:fin_flow_overview','rpc:fin_task_economics_view']);
  expect(await theme()).toEqual(before);
  if(info.project.metadata.theme==='dark'){
   expect(before).not.toContain('rgb(16, 21, 29)');
   expect(before).not.toContain('rgb(27, 35, 46)');
  }
- const selected=panel.locator('.fin-pf-switch [aria-pressed=true]').first();
- await expect(selected).toHaveCSS('background-color',await panel.evaluate(el=>{
-  const probe=document.createElement('span');
-  probe.style.color='var(--panel)';el.append(probe);
-  const color=getComputedStyle(probe).color;probe.remove();return color;
- }));
- const colors=()=>chip.evaluate(el=>[getComputedStyle(el).backgroundColor,getComputedStyle(el).borderColor]);
- const off=await colors();
- await chip.click();
- await expect(chip).toHaveAttribute('aria-pressed','true');
- await expect.poll(colors).not.toEqual(off);
- await chip.click();
- await expect(panel.locator('.fin-pf-labor th').first()).toHaveCSS('border-right-width','1px');
+ const color=()=>pick.evaluate(el=>getComputedStyle(el).backgroundColor);
+ const off=await color();
+ await pick.click();
+ await expect(pick).toHaveAttribute('aria-pressed','true');
+ await expect.poll(color).not.toEqual(off);
+ await expect(panel.locator('.u-break > .u-keys')).toContainText('Расход');
+ await panel.locator('[data-tree="more:articles"]').click();
+ await expect(pick).toHaveAttribute('aria-pressed','true');
+ expect(await reads()).toEqual(['rpc:fin_flow_overview','rpc:fin_task_economics_view']);
+});
+
+test('plan-fact preserves six-digit amounts and a negative result at every width',async({page},info)=>{
+ await visit(page,info,'order');
+ await page.evaluate(()=>{
+  const db=window.supabase.createClient();
+  const rpc=db.rpc.bind(db);
+  db.rpc=async(name,args)=>{
+   const response=await rpc(name,args);
+   if(name!=='fin_task_economics_view'||response.error)return response;
+   const data=structuredClone(response.data);
+   data.closed=true;
+   data.economics.plan={...data.economics.plan,income:414918.54,cost:102456.78};
+   data.economics.fact={...data.economics.fact,income:0,cost:374718.54};
+   return {...response,data};
+  };
+ });
+ await visible(page,'[data-pf]').click();
+ const summary=page.locator('.view-order.active .pf-tree .u-summary');
+ await expect(summary.locator('.u-result .u-f')).toHaveText('−374 718,54');
+ await expect(summary.locator('.u-result .u-p')).toHaveText('312 461,76');
+ await page.evaluate(()=>document.fonts.ready);
+ const stats=await summary.evaluate(box=>{
+  const bounds=el=>{
+   const range=document.createRange();
+   range.selectNodeContents(el);
+   return range.getBoundingClientRect();
+  };
+  const gaps=Array.from(box.querySelectorAll('.u-pick'),row=>{
+   const [p,f,d]=Array.from(row.children).slice(1,4).map(bounds);
+   return Math.min(f.left-p.right,d.left-f.right);
+  });
+  return {gap:Math.min(...gaps),overflow:box.scrollWidth-box.clientWidth,count:gaps.length};
+ });
+ expect(stats.count).toBe(3);
+ expect(stats.gap).toBeGreaterThanOrEqual(8);
+ expect(stats.overflow).toBeLessThanOrEqual(1);
 });

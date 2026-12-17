@@ -1,23 +1,14 @@
-import {afterEach,describe,it,expect,vi} from 'vitest';
-import {compareMode,setCompareMode,stat,statTable} from '../src/fin/plan-fact-ui.js';
+import {describe,it,expect} from 'vitest';
+import {stat,statTable} from '../src/fin/plan-fact-ui.js';
+import {treeAction} from '../src/fin/plan-fact-controller.js';
 
-describe('v17 plan/fact comparison',()=>{
-  afterEach(()=>vi.unstubAllGlobals());
-
-  it('uses the compact breakpoint and remembers each workspace separately',()=>{
-    const modes=new Map();
-    vi.stubGlobal('localStorage',{getItem:key=>modes.get(key),setItem:(key,value)=>modes.set(key,value)});
-    vi.stubGlobal('matchMedia',query=>({matches:query==='(max-width: 760px)'}));
-    expect(compareMode('task')).toBe('tables');
-    setCompareMode('charts','task');
-    expect(compareMode('task')).toBe('charts');
-    expect(compareMode('trip')).toBe('tables');
-    setCompareMode('tables','trip');
-    vi.stubGlobal('matchMedia',()=>({matches:false}));
-    expect(compareMode('trip')).toBe('tables');
-    expect(compareMode('request')).toBe('charts');
+describe('v3.2 plan/fact comparison',()=>{
+  it('switches the measure without discarding the current branch',()=>{
+    const initial={branch:'a-b-c',group:'jobs',entry:0,metric:0,expanded:['articles']};
+    expect(treeAction(initial,'metric:2')).toEqual({...initial,metric:2});
+    expect(treeAction(initial,'circle:tr-ip:ta-sk')).toMatchObject({branch:null,group:null,entry:null,circle:'tr-ip:ta-sk'});
+    expect(treeAction(initial,'reset')).toMatchObject({branch:null,group:null,entry:null,expanded:[]});
   });
-
   it('keeps counts whole and currency to two decimals',()=>{
     const html=statTable('Выезд',[{rows:[stat('Дни','дн.',3,2),stat('Ночи','ноч.',2,0),stat('Приход','грн',12,9)]}]);
     expect(html).toContain('<td>3</td>');

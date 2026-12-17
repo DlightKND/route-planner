@@ -98,7 +98,7 @@ import {createPlannerWorkspace} from './planner-workspace.js';
 
 installEngineerPickers();
 
-const serviceOrders=createServiceOrders({equipment:()=>Object.values(eqByClient).flat(),onReviewChanged:()=>role==='admin'?refreshReviewIds(sb):null,reviewBadge:(kind,id)=>role==='admin'?reviewBadgeHTML(kind,id):'',db:()=>sb,canWrite,role:()=>role,profiles:()=>profilesList,userId:()=>session?.user?.id,ensureRefs,isPhone,wireDrag:wireKanbanDrag,notify,preparePhoto:shrinkImage,
+const serviceOrders=createServiceOrders({currency:()=>appSettings.currency||'грн',equipment:()=>Object.values(eqByClient).flat(),onReviewChanged:()=>role==='admin'?refreshReviewIds(sb):null,reviewBadge:(kind,id)=>role==='admin'?reviewBadgeHTML(kind,id):'',db:()=>sb,canWrite,role:()=>role,profiles:()=>profilesList,userId:()=>session?.user?.id,ensureRefs,isPhone,wireDrag:wireKanbanDrag,notify,preparePhoto:shrinkImage,
  showBoard:()=>switchTab('planner','orders'),showOrder:()=>switchTab('order'),afterOrderResult:o=>afterOrderResult(o),onAfterTransition:()=>notifications.refreshBadge(),onOrderViewChange:()=>routeSet(routeForView('order')),openJob,openTrip,openJournalTrip,cardOrigin,returnToCard,recordTripResult:(trip,job)=>recordEntityResult('trip',trip,job),canManageTrip:canWriteTrip,tripStatus:s=>ST_TRIP[s]||s,
  confirm:(message,options)=>confirmDialog(message,options),beforeOpen:async()=>await plannerWorkspace.leave()&&await customerPage.leave()&&await unassignedTracks.leave()&&await leaveSettingsEditor()&&await leaveTripEditor()&&await leaveJobEditor(),confirmLeave:async()=>{const ok=await confirmDialog('Выйти без сохранения изменений задания?',{title:'Несохранённое задание',okText:'Отменить изменения',cancelText:'Продолжить работу',danger:true});if(!ok)restoreCardRoute();return ok;},reason:async title=>(await promptDialog(title,[{key:'reason',label:'Причина',type:'textarea',required:!title.includes('можно оставить пустым')}],{okText:'Продолжить'}))?.reason??null});
 serviceOrders.init();
@@ -4266,7 +4266,12 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   $('jobScopedFinance')?.remove();
   if(id&&role==='admin'&&$('jobEstimatePane')){
     const host=document.createElement('section');host.id='jobScopedFinance';host.className='fin-pf';host.setAttribute('data-fin-request-plan-fact','');host.setAttribute('data-fin-surface','');$('jobEstimatePane').prepend(host);
-    const totals=mountRequestPlanFact({root:host,db:sb,jobId:id,currency:appSettings.currency||'грн',onOpenTask:taskId=>serviceOrders.open(taskId,null),onOpenTrip:tripId=>openTrip(tripId)});
+    const totals=mountRequestPlanFact({root:host,db:sb,jobId:id,currency:appSettings.currency||'грн',
+      onOpenTask:(taskId,focus)=>serviceOrders.open(taskId,null,{pane:'plan-fact',focus}),
+      onOpenTrip:(tripId,focus)=>openTrip(tripId,{pane:'economy',focus}),
+      onOpenWork:(workId,taskId)=>serviceOrders.openWork(taskId,workId),
+      onOpenFact:taskId=>serviceOrders.openFact(taskId),
+      onOpenGps:tripId=>openJournalTrip(tripId)});
     jobFinance={load:()=>totals.load(),destroy:()=>{totals.destroy();host.remove();}};
     if(requestTabs.value==='estimate')void jobFinance.load();
   }else if(id&&$('jobEstimatePane')){
@@ -5479,7 +5484,7 @@ $('tripSearch').oninput=renderTrips; $('tripAdd').onclick=()=>{ if(canWrite()) o
 if($('tripEngFilter')) $('tripEngFilter').onchange=renderTrips;
 function canWriteTrip(t=getTrip(tripEditId)){return canWrite()||!!(t?.id&&[t.owner_id,t.curator_id].includes(session?.user?.id));}
 let tripBack={name:'planner',sub:'trips',id:null};
-async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderIds=[],seedOrder=null,gpsSource=null,newPlan=false,pane:requestedPane,resultRequest=null,returning=false}={}){ if(!await leaveSettingsEditor())return;if(!await leaveJobEditor())return;if(!await leaveTripEditor())return;if(serviceOrders.isDirty()&&!await serviceOrders.leave())return;
+async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderIds=[],seedOrder=null,gpsSource=null,newPlan=false,pane:requestedPane,resultRequest=null,returning=false,focus=null}={}){ if(!await leaveSettingsEditor())return;if(!await leaveJobEditor())return;if(!await leaveTripEditor())return;if(serviceOrders.isDirty()&&!await serviceOrders.leave())return;
   const origin=cardOrigin();if(!returning&&origin.name!=='trip')tripBack=gpsSource?{name:'gpsRecord',id:gpsSource.id}:origin; await ensureRefs(); await loadTripJobs(); await loadTripOrders();
   await ensureTurf().catch(()=>{});
   if(id!==tripEditId||resultRequest!==tripResultRequest)$('tpLinkedOrders').replaceChildren();
@@ -5556,9 +5561,13 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
     tpPlanner.append(tpFinHost);
     tpPfHost.after(tpPlanner);
     void loadTripCircles(id);
-    tripFact=mountTripPlanFact({root:tpPfHost,db:sb,tripId:id,tripLabel:'выезда №'+(t?.number??''),currency:appSettings.currency||'грн',
+    tripFact=mountTripPlanFact({root:tpPfHost,db:sb,tripId:id,tripLabel:'Выезд №'+(t?.number??''),currency:appSettings.currency||'грн',
+      ...focus,path:saved.map(point=>point.name).filter(Boolean),
+      onSaved:()=>{if(tripEditId===id)tripFlow(id);},
       onOpenGps:()=>openJournalTrip(id),
-      onOpenTask:async taskId=>{ if(await leaveTripEditor()) await serviceOrders.open(taskId,null); }});
+      onOpenFact:role==='admin'?taskId=>serviceOrders.openFact(taskId):null,
+      onOpenJob:job=>openJob(job,null,null,{pane:'estimate'}),
+      onOpenTask:async(taskId,focus)=>{if(await leaveTripEditor())await serviceOrders.open(taskId,null,{pane:'plan-fact',focus});}});
     const jobCoords=new Map(tripJobsAll.map(j=>[j.id,{lat:j.equipment?.lat??j.clients?.lat??null,lng:j.equipment?.lng??j.clients?.lng??null,client_name:j.clients?.name||''}]));
     const availableTasks=tripOrdersAll.map(o=>({...o,...(jobCoords.get(o.job_id)||{})}));
     const tripVehicles=vehicles.map(v=>({id:v.id,label:v.name+(v.plate?' · '+v.plate:'')}));
