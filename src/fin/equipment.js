@@ -159,7 +159,7 @@ export function wireSettlement(form,view){
      const explain=who==='client'||h<base;
      el.querySelector('[data-why]').hidden=!explain;
      reason.required=explain;reason.setCustomValidity(explain&&!reason.value.trim()?'Укажите причину':'');
-     const left=Number(s.price)-Number(s.income);
+     const left=Math.max(0,Number(s.price)-Number(s.income));
      const revenue=(h<base?Math.min(left,h*s.rate):left)+(who==='client'?(h-base)*s.rate:0);
      el.querySelector('[data-next]').textContent=h>0?extra&&!who?'Выберите, кто оплачивает доработку':'К переносу · '+hours(h)+' · '+amount(revenue)+' грн':'Введите объём для следующего задания';
      choices[id]={hours:h,base,payer:who,reason:explain?reason.value.trim():null};

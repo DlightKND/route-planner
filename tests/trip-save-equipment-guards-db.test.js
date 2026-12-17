@@ -362,6 +362,7 @@ describe('Trip save and equipment carry-over guard regressions (20261217081000)'
       '20261216191922_equipment_carry',
       '20261217060139_flow_workflow',
       '20261217081000_fix_trip_save_and_equipment_guards',
+      '20261217095500_fix_economics_plan_fact',
     ];
     for (const m of finMigrations) {
       try {
@@ -534,5 +535,185 @@ describe('Trip save and equipment carry-over guard regressions (20261217081000)'
     } finally {
       await db.exec('rollback');
     }
+  });
+
+  it('reflects manual revenue_override across task, request, and overview plan-fact and clamps carry-over bill >= 0', async () => {
+    await as(1);
+    const [{ jid }] = await q(
+      "select (public.job_request_save_canonical(null, $1::jsonb)->>'job_id')::uuid as jid",
+      [JSON.stringify({ client_id: id(20), equipment_id: id(31), equipment_ids: [id(31)], title: 'Override test' })],
+    );
+    const [{ oid }] = await q(
+      "select public.service_order_save_one(null, null, $1::jsonb, $2, '[]'::jsonb) as oid",
+      [JSON.stringify({ title: 'Депо override', work_mode: 'depot', date_from: '2026-12-20', date_to: '2026-12-20', lead_engineer: id(3), engineer_ids: [id(3)], equipment_id: id(31) }), jid],
+    );
+    await db.exec('reset role');
+    const [{ id: w1 }] = await q(
+      "insert into fin.task_works(task_id, title, labor_hours, crew_size, norm_hours, position) values ($1, 'Основная', 4, 1, 4, 1) returning id",
+      [oid],
+    );
+    const [{ id: w2 }] = await q(
+      "insert into fin.task_works(task_id, title, labor_hours, crew_size, norm_hours, position) values ($1, 'Гарантийная', 2, 1, 2, 2) returning id",
+      [oid],
+    );
+    const [{ id: w3 }] = await q(
+      "insert into fin.task_works(task_id, title, labor_hours, crew_size, norm_hours, position) values ($1, 'Фикс 0ч', 3, 1, 3, 3) returning id",
+      [oid],
+    );
+    await q('insert into fin.task_work_crew(work_id, profile_id) values ($1,$4),($2,$4),($3,$4)', [w1, w2, w3, id(3)]);
+    await q("insert into fin.payment_terms(scope_kind, scope_id, warranty) values ('work', $1, true)", [w2]);
+
+    await as(1);
+    // 1) revenue_override > plan (6500 > 4000), warranty override (2500 on 0 plan), 0-hour done work (3000)
+    await q("select public.fin_work_fact_save('op-ov-0001', $1, null, $2::jsonb, '[]'::jsonb, 0, null)", [
+      oid,
+      JSON.stringify([
+        { work_id: w1, done: false, hours: { [id(3)]: 2 }, revenue_override: 6500, reason: 'Доп согласование' },
+        { work_id: w2, done: true, hours: { [id(3)]: 1 }, revenue_override: 2500, reason: 'Сверх гарантии' },
+        { work_id: w3, done: true, hours: {}, revenue_override: null, reason: null },
+      ]),
+    ]);
+    const [{ ev: ev1 }] = await q('select public.fin_task_economics_view($1) as ev', [oid]);
+    const [{ rv: rv1 }] = await q('select public.fin_request_view($1) as rv', [jid]);
+    const [{ ov: ov1 }] = await q("select public.fin_flow_overview('order', $1) as ov", [oid]);
+    expect(ev1.plan_fact.works[0].fact.income).toBe(6500);
+    expect(ev1.plan_fact.works[1].fact.income).toBe(2500);
+    expect(ev1.plan_fact.works[2].fact.income).toBe(3000);
+    expect(ev1.economics.fact.labor_revenue).toBe(12000);
+    expect(rv1.plan_fact.fact.labor_revenue).toBe(12000);
+    expect(ov1.fact.income).toBe(12000);
+
+    // 2) Discount & zero override with done=true must stay exact, and unchecking 0h done removes its fact
+    await q("select public.fin_work_fact_save('op-ov-0002', $1, null, $2::jsonb, '[]'::jsonb, 1, null)", [
+      oid,
+      JSON.stringify([
+        { work_id: w1, done: true, hours: { [id(3)]: 2 }, revenue_override: 1500, reason: 'Скидка' },
+        { work_id: w2, done: true, hours: { [id(3)]: 1 }, revenue_override: 0, reason: 'Без доплаты' },
+        { work_id: w3, done: false, hours: {}, revenue_override: null, reason: null },
+      ]),
+    ]);
+    const [{ ev: ev2 }] = await q('select public.fin_task_economics_view($1) as ev', [oid]);
+    expect(ev2.plan_fact.works[0].fact.income).toBe(1500);
+    expect(ev2.plan_fact.works[1].fact.income).toBe(0);
+    expect(ev2.plan_fact.works[2].fact).toBeNull();
+    expect(ev2.economics.fact.labor_revenue).toBe(1500);
+
+    // 3) Closing with unfinished w1 where revenue_override=6500 > price=4000 must succeed with carry bill = 0
+    await q("select public.fin_work_fact_save('op-ov-0003', $1, null, $2::jsonb, '[]'::jsonb, 2, null)", [
+      oid,
+      JSON.stringify([
+        { work_id: w1, done: false, hours: { [id(3)]: 2 }, revenue_override: 6500, reason: 'Аванс сверх плана' },
+        { work_id: w2, done: true, hours: { [id(3)]: 1 }, revenue_override: 0, reason: null },
+        { work_id: w3, done: true, hours: {}, revenue_override: null, reason: null },
+      ]),
+    ]);
+    await q("select public.fin_task_close('op-ov-close', $1, null, 3)", [oid]);
+    await db.exec('reset role');
+    const [carry] = await q('select hours, bill, base_bill from fin.work_carry where source_id = $1', [w1]);
+    expect(Number(carry.hours)).toBe(2);
+    expect(Number(carry.bill)).toBe(0);
+    expect(Number(carry.base_bill)).toBe(0);
+  });
+
+  it('deducts carried plans in fin_period_finance and excludes cancelled trips from fin.task_economics fact', async () => {
+    await as(1);
+    const [{ jid }] = await q(
+      "select (public.job_request_save_canonical(null, $1::jsonb)->>'job_id')::uuid as jid",
+      [JSON.stringify({ client_id: id(20), equipment_id: id(32), equipment_ids: [id(32)], title: 'Period carry test' })],
+    );
+    const [{ oid: o1 }] = await q(
+      "select public.service_order_save_one(null, null, $1::jsonb, $2, '[]'::jsonb) as oid",
+      [JSON.stringify({ title: 'Выезд 1', work_mode: 'onsite', date_from: '2026-11-10', date_to: '2026-11-10', lead_engineer: id(3), engineer_ids: [id(3)], equipment_id: id(32) }), jid],
+    );
+    await db.exec('reset role');
+    const [{ id: w1 }] = await q(
+      "insert into fin.task_works(task_id, title, labor_hours, crew_size, norm_hours, position) values ($1, 'Работа период', 4, 1, 4, 1) returning id",
+      [o1],
+    );
+    await q('insert into fin.task_work_crew(work_id, profile_id) values ($1, $2)', [w1, id(3)]);
+    const [{ id: m1 }] = await q(
+      "insert into fin.task_materials(task_id, work_id, title, unit, qty_plan, sale_price, unit_cost) values ($1, $2, 'Сальник', 'шт', 2, 300, 180) returning id",
+      [o1, w1],
+    );
+
+    await as(1);
+    const [{ tid: t1 }] = await q(
+      "select public.trip_plan_save_tasks(null, 0, $1::jsonb, $2::uuid[], 'План 1', null) as tid",
+      [JSON.stringify({ date_from: '2026-11-10', date_to: '2026-11-10', vehicle_id: id(40), lead_engineer: id(3), engineer_ids: [id(3)], status: 'planned', route_plan: { km: 100 } }), [o1]],
+    );
+    await db.exec('reset role');
+    const [c1] = await q('select id from fin.trip_circles where trip_id = $1 and task_id = $2', [t1, o1]);
+    await q('insert into fin.trip_circle_works(circle_id, work_id) values ($1, $2) on conflict do nothing', [c1.id, w1]);
+    await q('update fin.trip_circles set route_km = 100, duration_hours = 4, income_km = 2500, income_total = 2500, share_km_pct = 100, share_duration_pct = 100, cost_km = 1500, cost_total = 1500 where id = $1', [c1.id]);
+    await q(`insert into fin.trip_settlements(trip_id, fact_km, fact_days, fact_nights, people_count, fact_cost, income_delta, accepted_by)
+      values ($1, 100, 1, 0, 1, '{"km":1500,"per_diem":0,"lodging":0,"total":1500}'::jsonb, '{}'::jsonb, $2)`, [t1, id(1)]);
+    await q('insert into fin.task_presence(trip_id, task_id, profile_id, hours) values ($1, $2, $3, 2)', [t1, o1, id(3)]);
+
+    await as(1);
+    await q("select public.fin_work_fact_save('op-per-0001', $1, $2, $3::jsonb, $4::jsonb, 0, null)", [
+      o1, t1,
+      JSON.stringify([{ work_id: w1, done: false, hours: { [id(3)]: 2 }, revenue_override: null, reason: null }]),
+      JSON.stringify([{ material_id: m1, work_id: w1, qty: 1 }]),
+    ]);
+    await q("select public.fin_task_close('op-per-close1', $1, 'Перенос', 1)", [o1]);
+
+    // Second task picks up carried 2h + 1 material
+    const [{ oid: o2 }] = await q(
+      "select public.service_order_save_one(null, null, $1::jsonb, $2, '[]'::jsonb) as oid",
+      [JSON.stringify({ title: 'Выезд 2', work_mode: 'onsite', date_from: '2026-11-11', date_to: '2026-11-11', lead_engineer: id(3), engineer_ids: [id(3)], equipment_id: id(32) }), jid],
+    );
+    const [{ tid: t2 }] = await q(
+      "select public.trip_plan_save_tasks(null, 0, $1::jsonb, $2::uuid[], 'План 2', null) as tid",
+      [JSON.stringify({ date_from: '2026-11-11', date_to: '2026-11-11', vehicle_id: id(40), lead_engineer: id(3), engineer_ids: [id(3)], status: 'planned', route_plan: { km: 100 } }), [o2]],
+    );
+    await db.exec('reset role');
+    const [{ id: w2 }] = await q('select id from fin.task_works where task_id = $1', [o2]);
+    const [{ id: m2 }] = await q('select id from fin.task_materials where task_id = $1', [o2]);
+    const [c2] = await q('select id from fin.trip_circles where trip_id = $1 and task_id = $2', [t2, o2]);
+    await q('insert into fin.trip_circle_works(circle_id, work_id) values ($1, $2) on conflict do nothing', [c2.id, w2]);
+    await q('update fin.trip_circles set route_km = 100, duration_hours = 2, income_km = 2500, income_total = 2500, share_km_pct = 100, share_duration_pct = 100, cost_km = 1500, cost_total = 1500 where id = $1', [c2.id]);
+    await q(`insert into fin.trip_settlements(trip_id, fact_km, fact_days, fact_nights, people_count, fact_cost, income_delta, accepted_by)
+      values ($1, 100, 1, 0, 1, '{"km":1500,"per_diem":0,"lodging":0,"total":1500}'::jsonb, '{}'::jsonb, $2)`, [t2, id(1)]);
+    await q('insert into fin.task_presence(trip_id, task_id, profile_id, hours) values ($1, $2, $3, 2)', [t2, o2, id(3)]);
+
+    await as(1);
+    await q("select public.fin_work_fact_save('op-per-0002', $1, $2, $3::jsonb, $4::jsonb, 0, null)", [
+      o2, t2,
+      JSON.stringify([{ work_id: w2, done: true, hours: { [id(3)]: 2 }, revenue_override: null, reason: null }]),
+      JSON.stringify([{ material_id: m2, work_id: w2, qty: 1 }]),
+    ]);
+    await q("select public.fin_task_close('op-per-close2', $1, null, 1)", [o2]);
+
+    const [{ pf }] = await q("select public.fin_period_finance('2026-11-01', '2026-11-30', null) as pf");
+    // No double counting of carried work (4000, not 6000) or carried material (600, not 900)
+    expect(pf.plan.work).toBe(4000);
+    expect(pf.plan.labor).toBe(1600);
+    expect(pf.plan.parts).toBe(600);
+    expect(pf.plan.parts_cost).toBe(360);
+    expect(pf.plan.road).toBe(5000);
+    expect(pf.fact.work).toBe(4000);
+    expect(pf.fact.parts).toBe(600);
+    expect(pf.fact.road).toBe(5000);
+
+    // Cancelling a settled trip must also remove its transport fact from live fin.task_economics
+    const [{ oid: o3 }] = await q(
+      "select public.service_order_save_one(null, null, $1::jsonb, $2, '[]'::jsonb) as oid",
+      [JSON.stringify({ title: 'Отмена выезда', work_mode: 'onsite', date_from: '2026-11-12', date_to: '2026-11-12', lead_engineer: id(3), engineer_ids: [id(3)], equipment_id: id(32) }), jid],
+    );
+    const [{ tid: t3 }] = await q(
+      "select public.trip_plan_save_tasks(null, 0, $1::jsonb, $2::uuid[], 'План 3', null) as tid",
+      [JSON.stringify({ date_from: '2026-11-12', date_to: '2026-11-12', vehicle_id: id(40), lead_engineer: id(3), engineer_ids: [id(3)], status: 'planned', route_plan: { km: 50 } }), [o3]],
+    );
+    await db.exec('reset role');
+    await q('update fin.trip_circles set route_km = 50, duration_hours = 1, income_km = 1200, income_total = 1200, share_km_pct = 100, share_duration_pct = 100, cost_km = 800, cost_total = 800 where trip_id = $1 and task_id = $2', [t3, o3]);
+    await q(`insert into fin.trip_settlements(trip_id, fact_km, fact_days, fact_nights, people_count, fact_cost, income_delta, accepted_by)
+      values ($1, 50, 1, 0, 1, '{"km":800,"per_diem":0,"lodging":0,"total":800}'::jsonb, '{}'::jsonb, $2)`, [t3, id(1)]);
+    await q("update public.trips set status = 'cancelled' where id = $1", [t3]);
+
+    await as(1);
+    const [{ ev: ev3 }] = await q('select public.fin_task_economics_view($1) as ev', [o3]);
+    expect(ev3.economics.fact.transport_income).toBe(0);
+    expect(ev3.economics.fact.transport_cost).toBe(0);
+    expect(ev3.plan_fact.trips).toHaveLength(0);
   });
 });
