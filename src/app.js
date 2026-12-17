@@ -3937,13 +3937,13 @@ async function askInterventionReason(){
   return reason.trim();
 }
 async function changeEntityStatus(kind,row,status){
-  if(kind==='job'&&status==='done'){
-    const answer=await confirmBalances(sb,row.id);
+  if(kind==='job'&&(status==='done'||status==='cancelled')){
+    const answer=await confirmBalances(sb,row.id,status);
     if(!answer)return false;
     if(answer.writeoff_ids){
       const reason=delegatedOwnerIntervenes(row)?await askInterventionReason():'';
       if(reason===null)return false;
-      const {error}=await sb.rpc('fin_job_finish',{p_job:row.id,p_sources:answer.writeoff_ids,p_reason:answer.writeoff_reason,p_intervention:reason});
+      const {error}=await sb.rpc('fin_job_finish',{p_job:row.id,p_sources:answer.writeoff_ids,p_reason:answer.writeoff_reason,p_intervention:reason,p_status:status});
       if(error)throw error;
       return true;
     }
@@ -4893,11 +4893,11 @@ async function persistJob(rec){
   const works=canEditWorks()?editableWorks.map(({row,index})=>({...jobWorkRow(row),index})):null;
   const editableParts=jobParts.map((row,index)=>({row,index})).filter(x=>!x.row.legacy_task_item_id);
   const parts=canEditParts()&&jobPartsComplete?editableParts.map(({row,index})=>({...jobPartRow(row,index),index})):null;
-  if(jobId&&rec.status==='done'&&jobSavedStatus!=='done'){
-    const answer=await confirmBalances(sb,jobId);
+  if(jobId&&(rec.status==='done'||rec.status==='cancelled')&&jobSavedStatus!=='done'&&jobSavedStatus!=='cancelled'){
+    const answer=await confirmBalances(sb,jobId,rec.status);
     if(jobId!==jobEditId||!answer){
       if(jobId===jobEditId){$('jbStatus').value=jobSavedStatus;jobHead();}
-      throw Error('Закрытие отменено. Сохраните остальные изменения.');
+      throw Error(rec.status==='cancelled'?'Отмена прервана. Сохраните остальные изменения.':'Закрытие отменено. Сохраните остальные изменения.');
     }
     Object.assign(rec,answer);
   }

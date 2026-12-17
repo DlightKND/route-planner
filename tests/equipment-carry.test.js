@@ -54,3 +54,14 @@ it('confirms only the balances displayed and rejects a blank reason',async()=>{
  d.querySelector('input').value='Клиент отказался';await submit();
  expect(await answer).toEqual({writeoff_reason:'Клиент отказался',writeoff_ids:['one','two']});
 });
+it('supports cancellation copy when writing off balances on cancelled status',async()=>{
+ setup();
+ const answer=confirmBalances(db,'job','cancelled');
+ await Promise.resolve();
+ const d=win.document.querySelector('dialog');
+ expect(d.textContent).toContain('Отменить заявку и списать остатки?');
+ expect(d.querySelector('[type=submit]').textContent).toBe('Отменить и списать');
+ d.querySelector('input').value='Заказчик отменил заявку';
+ await d.querySelector('form').onsubmit(new win.Event('submit'));
+ expect(await answer).toEqual({writeoff_reason:'Заказчик отменил заявку',writeoff_ids:['one','two']});
+});
