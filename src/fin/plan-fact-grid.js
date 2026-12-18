@@ -101,7 +101,8 @@ function rails(rows,i){
  return out.join('');
 }
 
-function name(n){
+const treeToggle=key=>`data-tree="${esc(key)}"`;
+function name(n,toggle=treeToggle){
  const expandable=n.key&&((n.kids&&n.kids.length)||n.card);
  const arrow=`<i class="pg-chev${n.open?' down':''}" aria-hidden="true"></i>`;
  const tag=n.tag?`<span class="pg-tag ${TAGS[n.tag][1]}">${TAGS[n.tag][0]}</span>`:'';
@@ -110,9 +111,9 @@ function name(n){
  const attrs=n.attrs||'';
  let head;
  if(n.link){
-  head=(expandable?`<button type="button" class="pg-tg icon" data-tree="${esc(n.key)}" aria-expanded="${n.open}" aria-label="${n.open?'Свернуть':'Развернуть'}: ${esc(n.plain||'')}" ${attrs}>${arrow}</button>`:'<span class="pg-tg icon">'+arrow.replace('pg-chev','pg-chev none')+'</span>')+n.link;
+  head=(expandable?`<button type="button" class="pg-tg icon" ${toggle(n.key)} aria-expanded="${n.open}" aria-label="${n.open?'Свернуть':'Развернуть'}: ${esc(n.plain||'')}" ${attrs}>${arrow}</button>`:'<span class="pg-tg icon">'+arrow.replace('pg-chev','pg-chev none')+'</span>')+n.link;
  }else if(expandable){
-  head=`<button type="button" class="pg-tg" data-tree="${esc(n.key)}" aria-expanded="${n.open}" ${attrs}>${arrow}<span class="pg-t" title="${n.plain?esc(n.plain):String(n.label).replace(/<[^>]+>/g,'')}">${n.label}</span></button>`;
+  head=`<button type="button" class="pg-tg" ${toggle(n.key)} aria-expanded="${n.open}" ${attrs}>${arrow}<span class="pg-t" title="${n.plain?esc(n.plain):String(n.label).replace(/<[^>]+>/g,'')}">${n.label}</span></button>`;
  }else head=`<span class="pg-tg"${attrs?' '+attrs:''}>${arrow.replace('pg-chev','pg-chev none')}<span class="pg-t">${n.label}</span></span>`;
  return `<div class="pg-name"><div class="pg-line">${head}${tag}${chips}${n.extra||''}</div>${n.sub?`<span class="pg-sub">${n.sub}</span>`:''}</div>`;
 }
@@ -125,6 +126,21 @@ export function gridTable(root,{branches,title,note=''}){
  const body=rows.map((n,i)=>`<div class="pg-row lv${Math.min(n.depth,9)}${n.depth===0?' root':''}${n.cls?' '+n.cls:''}" style="--lv:${n.depth}"${n.pending?` data-pf-pending="${esc(n.pending)}"`:''}>`+
    rails(rows,i)+name(n)+cells(n)+(n.card&&n.open?n.card():'')+'</div>').join('');
  return `<div class="pg-table" role="group" aria-label="${esc(title)}">${head}${body}</div>${note}`;
+}
+
+// Таблица одного показателя на строку (часы, пробег, загрузка): то же дерево,
+// одна группа «План · Факт · ±». Значения ячеек готовит вызывающий код.
+export function measureTable(root,{branches,title,toggle}){
+ const rows=flatten(root,branches);
+ const cell=n=>{
+  const m=n.m||{};
+  return `<div class="pg-g g2"><span class="pg-gl"></span><span class="pg-p">${m.p??''}</span>`+
+   `<span class="pg-f${m.f==='—'?' empty':''}">${m.f??''}</span><span class="pg-d ${m.tone||'still'}">${m.d??''}${m.pct?'<small>'+m.pct+'</small>':''}</span></div>`;
+ };
+ const head=`<div class="pg-keys" aria-hidden="true"><span class="pg-ht">${esc(title)}</span><span class="pg-g g2"><span class="pg-gl"></span><span>План</span><span>Факт</span><span>±</span></span></div>`;
+ const body=rows.slice(1).map((n,i)=>`<div class="pg-row lv${Math.min(n.depth,9)}${n.cls?' '+n.cls:''}" style="--lv:${n.depth-1}">`+
+   rails(rows.slice(1).map(r=>({depth:r.depth-1})),i)+name(n,toggle)+cell(n)+(n.card&&n.open?n.card():'')+'</div>').join('');
+ return `<div class="pg-table pg-one" role="group" aria-label="${esc(title)}">${head}${body}</div>`;
 }
 
 // Карточка «Как посчитано»: план и факт рядом, при необходимости — путь.

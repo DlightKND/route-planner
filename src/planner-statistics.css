@@ -6,6 +6,7 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen .stat-grid {
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen .stat-work {grid-column:auto}
 .pw-root .stat-finance{grid-column:1/-1}
 .pw-root .stat-pf{margin-top:10px;min-width:0}
+.pw-root .stat-work>.stat-pf+.stat-note{margin-top:10px}
 .pw-root .stat-grid:has(.stat-finance) .stat-field,html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen .stat-grid:has(.stat-finance) .stat-work{grid-column:1/-1}
 .pw-root .stat-card{container-type:inline-size}
 .pw-root .st-child{margin-left:6px;padding-left:10px;border-left:2px solid var(--line)}

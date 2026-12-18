@@ -1,8 +1,9 @@
 import {plannerEscape as esc,plannerNumber as num,plannerShort as short,plannerPersonName,plannerIcon as icon} from './planner-view.js';
 import {ORDER_STATUS} from './service-orders.js';
 import {infoHint} from './info-hints.js';
-import {isOpen,toggleAllButtons} from './ui/branch-state.js';
+import {toggleAllButtons} from './ui/branch-state.js';
 import {canReview} from './fin/plan-fact-data.js';
+import {measureTable} from './fin/plan-fact-grid.js';
 
 const heading=(step,title,hint,right='')=>`<header class="stat-card-head"><span class="stat-step">${step}</span><h3>${esc(title)}</h3>${infoHint(hint,'О разделе '+title).replace('class="qm"','class="qm stat-info"').replace('>?</button>','>'+icon('info')+'</button>')}${right}</header>`;
 const detail=(key,title,body,state)=>`<details class="stat-details" data-pw-stat-detail="${key}" ${state.statsExpanded?.[key]?'open':''}><summary>${esc(title)}${icon('chevron')}</summary>${body}</details>`;
@@ -11,69 +12,57 @@ function dailyHTML(summary){const max=Math.max(1,...summary.daily.flatMap(d=>[d.
 const count=n=>n==null?'—':Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2});
 const signed=n=>(n>0?'+':'')+count(n);
 const note=text=>`<p class="stat-note">${esc(text)}</p>`;
-const empty=note('В этом периоде записей нет.');
-const cols=label=>`<div class="st-line st-head"><span>${label}</span><span>План</span><span>Факт</span><span>Разница</span></div>`;
-const action=(type,attrs,label)=>`<button type="button" class="st-link" data-pw="${type}" ${attrs}>${esc(label)}</button>`;
-const recordLink=(kind,id,name,metric)=>action(metric==null?'entity':'stats-open',
- `data-kind="${kind}" data-id="${esc(id)}"${metric!=null?' data-metric="'+metric+'"':''}`,name+' →');
-const branchAttrs=(state,key)=>`data-pw="stats-branch" data-key="${esc(key)}" aria-expanded="${isOpen(state.statsBranches,key)}"`;
-function change(p,f,complete,percent){
- if(!complete||p==null||f==null)return '—';
- const diff=Math.round((f-p)*100)/100;
- if(percent)return signed(diff)+' п.п.';
- return signed(diff)+(p!==0&&diff?`<small>${signed(Math.round(diff/Math.abs(p)*1000)/10)}%</small>`:'');
+// Показатель строки: план, факт, разница и её процент в формате таблиц план-факта.
+function measure(p,f,complete,percent){
+ const known=complete&&p!=null&&f!=null,diff=known?Math.round((f-p)*100)/100:null;
+ return {p:count(p),f:count(f),d:diff==null?'—':percent?signed(diff)+' п.п.':signed(diff),
+  pct:diff&&!percent&&p?signed(Math.round(diff/Math.abs(p)*1000)/10)+'%':'',tone:diff?'':'still'};
 }
-function line(state,label,unit,p,f,{key,children,metric,complete=true,percent=false,expense=false,financial=false,attrs=''}={}){
- const open=key&&isOpen(state.statsBranches,key);
- if(key)attrs=branchAttrs(state,key);
- if(metric!=null)attrs=`data-pw="stats-metric" data-metric="${metric}" aria-pressed="${(state.statsMetric??0)===metric}"`;
- const wide=[p,f,p!=null&&f!=null?Math.round((f-p)*100)/100:null].some(n=>count(n).length>8)?'st-wide':'';
- const el=attrs?'button':'div',tone=financial&&complete&&p!=null&&f!=null&&p!==f?((f>p)!==expense?'positive':'negative'):'';
- return `<${el} class="st-line" ${attrs?'type="button" '+attrs:''}>
- <span><span>${esc(label)}${unit?`<small>${esc(unit)}</small>`:''}</span></span>
- <span class="${wide}" data-column="План">${count(p)}</span><strong data-column="Факт">${count(f)}</strong><span class="${tone}" data-column="Разница">${change(p,f,complete,percent)}</span></${el}>`+
- (open?`<div class="st-child">${children()||empty}</div>`:'');
-}
-
-function dailyRows(state,plan,actual,complete){
+const entity=(kind,id,label)=>`<button type="button" class="pg-link" data-pw="entity" data-kind="${kind}" data-id="${esc(id)}">${esc(label)} →</button>`;
+const aside=(attrs,label)=>`<button type="button" class="pg-link pg-aside" ${attrs}>${esc(label)}</button>`;
+const tripChip=t=>t.status==='done'?'ok':t.status==='finished'?'wait':'none';
+function dailyRows(plan,actual,complete){
  const days=new Map();
  const day=date=>{if(!days.has(date))days.set(date,{plan:0,fact:null});return days.get(date);};
  for(const r of plan)day(r.date).plan+=r.end-r.start;
  for(const r of actual){const d=day(r.date);d.fact=(d.fact??0)+r.hours;}
- return [...days].sort(([a],[b])=>a.localeCompare(b)).map(([date,d])=>line(state,short(date)+' →','ч',d.plan,d.fact,
-   {attrs:`data-pw="stats-day" data-date="${date}"`,complete})).join('');
+ return [...days].sort(([a],[b])=>a.localeCompare(b)).map(([date,d])=>({plain:short(date),sub:'ч',
+  link:`<button type="button" class="pg-link" data-pw="stats-day" data-date="${date}">${short(date)} →</button>`,m:measure(d.plan,d.fact,complete)}));
 }
+// Блок 01 — то же дерево, что у финансов: рейки, чипы, «План · Факт · ±».
 function operations(data,state,actor,summary,people,rows){
  const m=summary.metrics,{tasks,trips}=m.sources,personal=actor.role==='engineer';
  const available=!data.notices?.length,reviewed=m.trips>0&&m.trips===m.completed&&available;
  const volumeReady=m.tasks===m.accepted&&available&&tasks.every(t=>t.fact!=null);
  const hoursReady=available&&!summary.presenceUnknown&&!summary.nonFieldUnknown&&reviewed;
- const norm=line(state,personal?'Объём заданий':'Принятые работы','нормо-ч',m.normPlan,m.normFact,
-   {key:'norm',complete:volumeReady,children:()=>tasks.map(t=>line(state,'Задание №'+(t.number??'—'),t.closed?'Закрыто':'В работе',t.plan,t.fact,
-     {key:'norm:'+t.id,children:()=>note(t.title||'Задание')+recordLink('order',t.id,'Задание')+
-       (t.job_id?recordLink('request',t.job_id,'Заявка'):'')})).join('')});
- const byTrip=(key,label,unit,ready)=>line(state,label,unit,m[key+'Plan'],m[key+'Fact'],{
-   key,complete:ready,children:()=>trips.map(t=>line(state,'Выезд №'+(t.number??'—'),short(t.date),t[key+'Plan'],t[key+'Fact'],{
-     key:key+':'+t.id,children:()=>note(t.title||'Выезд')+recordLink('trip',t.id,'Выезд')+
-       (actor.role==='admin'&&canReview(t)?action('journal',`data-id="${esc(t.id)}"`,'Сверка GPS →'):'')})).join('')});
- const dayHours=(kind,label,plan,actual,entries,complete)=>line(state,label,'ч',plan,actual,{
-   key:kind,complete,children:()=>dailyRows(state,rows.filter(r=>r.kind===kind),entries,complete)});
+ const top=(key,label,unit,p,f,kids,{complete=true,percent=false,sub=''}={})=>({key,label:esc(label),sub:[unit,sub].filter(Boolean).join(' · '),
+  kids,m:measure(p,f,complete,percent),chips:complete||f==null?[]:['part']});
+ const norm=top('norm',personal?'Объём заданий':'Принятые работы','нормо-ч',m.normPlan,m.normFact,tasks.map(t=>({
+  link:entity('order',t.id,'Задание №'+(t.number??'—')),plain:'Задание №'+(t.number??'—'),sub:esc(t.title||''),
+  chips:[t.closed?'closed':t.fact==null?'none':'part'],extra:t.job_id?aside(`data-pw="entity" data-kind="request" data-id="${esc(t.job_id)}"`,'Заявка →'):'',
+  m:measure(t.plan,t.fact,t.closed)})),{complete:volumeReady});
+ const byTrip=(key,label,unit,ready)=>top(key,label,unit,m[key+'Plan'],m[key+'Fact'],trips.map(t=>({
+  link:entity('trip',t.id,'Выезд №'+(t.number??'—')),plain:'Выезд №'+(t.number??'—'),sub:esc([short(t.date),t.title].filter(Boolean).join(' · ')),
+  chips:[tripChip(t)],extra:actor.role==='admin'&&canReview(t)?aside(`data-pw="journal" data-id="${esc(t.id)}"`,'Сверка GPS →'):'',
+  m:measure(t[key+'Plan'],t[key+'Fact'],t.status==='done')})),{complete:ready});
+ const dayHours=(kind,label,plan,actual,entries,complete)=>top(kind,label,'ч',plan,actual,dailyRows(rows.filter(r=>r.kind===kind),entries,complete),{complete});
  const actual=[...summary.confirmed,...summary.road.daily],capacity=summary.capacity.hours;
- const load=line(state,personal?'Моя загрузка с дорогой':'Загрузка с дорогой','%',capacity?summary.plan/capacity*100:null,
-   capacity&&summary.complete?summary.fact/capacity*100:null,{key:'capacity',percent:true,children:()=>
-     note(`Фонд ${count(capacity)} ч · план ${count(summary.plan)} ч · измерено ${summary.known?count(summary.fact):'—'} ч`)+
-     cols('Инженер, ч')+people.map(id=>{
-      const planned=rows.filter(r=>r.person===id),measured=actual.filter(r=>r.engineer===id);
-      return line(state,plannerPersonName(data,id),'ч',planned.reduce((n,r)=>n+r.end-r.start,0),measured.length?measured.reduce((n,r)=>n+r.hours,0):null,
-       {key:'engineer:'+id,complete:summary.complete,children:()=>dailyRows(state,planned,measured,summary.complete)});
-     }).join('')});
+ const load=top('capacity',personal?'Моя загрузка с дорогой':'Загрузка с дорогой','%',capacity?summary.plan/capacity*100:null,
+  capacity&&summary.complete?summary.fact/capacity*100:null,people.map(id=>{
+   const planned=rows.filter(r=>r.person===id),measured=actual.filter(r=>r.engineer===id);
+   return {key:'engineer:'+id,label:esc(plannerPersonName(data,id)),sub:'ч',kids:dailyRows(planned,measured,summary.complete),
+    m:measure(planned.reduce((n,r)=>n+r.end-r.start,0),measured.length?measured.reduce((n,r)=>n+r.hours,0):null,summary.complete)};
+  }),{percent:true,sub:`фонд ${count(capacity)} ч · план ${count(summary.plan)} ч · измерено ${summary.known?count(summary.fact):'—'} ч`});
  const hours=personal?
-   dayHours('work','Моё время работы',summary.workPlan,summary.workFact,summary.confirmed,hoursReady)+
-   dayHours('road','Моя дорога',summary.roadPlan,summary.road.known?summary.road.hours:null,summary.road.daily,reviewed&&summary.road.complete&&!summary.category):
-   byTrip('presence','На объектах','чел.-ч',reviewed&&m.hoursKnown===m.trips);
+  [dayHours('work','Моё время работы',summary.workPlan,summary.workFact,summary.confirmed,hoursReady),
+   dayHours('road','Моя дорога',summary.roadPlan,summary.road.known?summary.road.hours:null,summary.road.daily,reviewed&&summary.road.complete&&!summary.category)]:
+  [byTrip('presence','На объектах','чел.-ч',reviewed&&m.hoursKnown===m.trips)];
+ const root={kids:[norm,...hours,byTrip('km',personal?'Пробег моих выездов':'Пробег','км',reviewed&&m.kmKnown===m.trips),load]};
+ const table=measureTable(root,{branches:state.statsBranches,title:'Показатель',
+  toggle:key=>`data-pw="stats-branch" data-key="${esc(key)}"`});
  return `<section class="stat-card stat-work">${heading('01',personal?'Моя работа':'Выполнение работ',
   'Нормочасы показывают объём заданий, присутствие учитывает время участников. Выезд относится к периоду по дате начала. Прочерк означает, что данных для сравнения пока нет.')}
-  ${cols('Показатель')}${norm+hours+byTrip('km',personal?'Пробег моих выездов':'Пробег','км',reviewed&&m.kmKnown===m.trips)+load}
+  <div class="fin-pf stat-pf"><div class="pf-tree pf-grid">${table}</div></div>
   ${note(`Принято заданий ${m.accepted} из ${m.tasks}. Подтверждено выездов ${m.completed} из ${m.trips}.${summary.complete?'':' Для расчёта фактической загрузки не хватает данных.'}`)}
   ${personal?note('Объём общих заданий указан целиком. Время и загрузка учитывают только ваше участие.'):''}</section>`;
 }

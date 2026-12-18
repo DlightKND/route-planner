@@ -81,10 +81,13 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{
 .fin-pf .pf-grid .pg-chev:before{content:'';position:absolute;left:5px;top:4px;width:6px;height:6px;border:solid var(--ink-dim);border-width:0 1.6px 1.6px 0;transform:rotate(-45deg)}
 .fin-pf .pf-grid .pg-chev.down:before{transform:rotate(45deg);top:3px}
 .fin-pf .pf-grid .pg-chev.none:before{display:none}
+.fin-pf .pf-grid .pg-line:has(>.pg-tg.icon)+.pg-sub{padding-left:30px}
 .fin-pf .pf-grid .pg-sub{margin-top:-9px;padding-left:22px;font-size:12px;line-height:17px;color:var(--ink-dim);overflow-wrap:anywhere}
 .fin-pf .pf-grid .pg-link{font-size:14px;line-height:20px;color:var(--ink);text-decoration:underline;text-decoration-color:var(--input-line);text-underline-offset:3px;text-decoration-thickness:1px;white-space:nowrap}
 .fin-pf .pf-grid .pg-link:hover{color:var(--gold)}
 .fin-pf .pf-grid .pg-aside{margin-left:auto;font-size:12px;color:var(--ink-dim)}
+.fin-pf .pf-grid button.pg-link{font:inherit;font-size:14px;line-height:20px;text-align:left}
+.fin-pf .pf-grid button.pg-link.pg-aside{font-size:12px}
 html[data-theme=light] .fin-pf .pf-grid .pg-link:hover{color:#806900}
 .fin-pf .pf-grid .pg-rail{position:absolute;left:calc(var(--pad) + var(--k) * var(--step) + 8px);top:0;bottom:0;border-left:1.5px solid var(--rail);pointer-events:none}
 .fin-pf .pf-grid .pg-rail.own{bottom:auto;height:21px}
@@ -98,6 +101,15 @@ html[data-theme=light] .fin-pf .pf-grid .pg-link:hover{color:#806900}
 .fin-pf .pf-grid .pg-chip.part{background:var(--partbg);color:var(--part)}
 .fin-pf .pf-grid .pg-chip.rest{background:var(--restbg);color:var(--rest)}
 .fin-pf .pf-grid .pg-tag.inc{background:var(--partbg);color:var(--part)}
+
+/* Один показатель на строку (блок 01 статистики): та же сетка, одна группа
+   «План · Факт · ±» у правого края — под «Результатом» таблицы финансов. */
+.fin-pf .pf-grid .pg-one :is(.pg-keys,.pg-row){grid-template-columns:minmax(0,1fr) calc(3 * var(--c))}
+.fin-pf .pf-grid .pg-one .pg-keys{padding:0;font-size:12px}
+.fin-pf .pf-grid .pg-one .pg-keys>*{padding-top:9px;padding-bottom:9px}
+.fin-pf .pf-grid .pg-one .pg-ht{padding-left:var(--pad);color:var(--ink);font-weight:600}
+.fin-pf .pf-grid .pg-one .pg-keys .pg-g{padding-top:9px}
+.fin-pf .pf-grid .pg-one .pg-row.lv1:first-of-type{border-top:0}
 
 /* Карточка «Как посчитано» */
 .fin-pf .pf-grid .pg-card{grid-column:1/-1;margin:0 var(--pad) 12px calc(var(--pad) + (var(--lv) + 1) * var(--step) + 4px);padding:12px 16px;border:1px solid var(--line);border-radius:10px;
@@ -172,6 +184,18 @@ html[data-theme=light] .fin-pf .pf-grid .pg-link:hover{color:#806900}
  .fin-pf .pf-grid .g2 .pg-gl{color:var(--ink);font-weight:600}
  .fin-pf .pf-grid .g2 .pg-gl:before{background:var(--gold)}
  .fin-pf .pf-grid .pg-g.empty{display:none}
+ .fin-pf .pf-grid .pg-one :is(.pg-keys,.pg-row){grid-template-columns:minmax(0,1fr) minmax(176px,44%)}
+ .fin-pf .pf-grid .pg-one .pg-keys>span:first-child{display:block}
+ .fin-pf .pf-grid .pg-one .pg-g{grid-template-columns:repeat(3,minmax(0,1fr));padding-left:0;border-left:1px solid var(--edge)}
+ .fin-pf .pf-grid .pg-one .pg-gl{display:none}
+ .fin-pf .pf-grid .pg-one .pg-row>.pg-g>span{padding-top:11px;padding-bottom:11px}
+ .fin-pf .pf-grid .pg-one .pg-row>.pg-g.g2>span{border-top:0;margin-top:0}
+ .fin-pf .pf-grid .pg-one .pg-d small{display:block}
+ .fin-pf .pf-grid .pg-one :is(.pg-keys,.pg-row){grid-template-columns:minmax(0,1fr) minmax(150px,40%)}
+ .fin-pf .pf-grid .pg-line>span.pg-tg.icon{display:none}
+ .fin-pf .pf-grid .pg-line:has(>span.pg-tg.icon)+.pg-sub{padding-left:0}
+ .fin-pf .pf-grid .pg-line>.pg-link{min-height:40px;display:inline-flex;align-items:center}
+ .fin-pf .pf-grid .pg-aside{margin-left:0}
  .fin-pf .pf-grid .pg-name{padding-bottom:4px}
  .fin-pf .pf-grid .pg-line{flex-wrap:wrap;row-gap:2px}
  .fin-pf .pf-grid .pg-t{white-space:normal}
