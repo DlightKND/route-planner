@@ -2,7 +2,7 @@
    в каждой «План · Факт · ±». Ширину задаёт карточка, а не окно: на узкой
    карточке каждая строка дерева раскладывается в три строки сумм. */
 .fin-pf .pf-grid{
- --pad:18px;--step:22px;--c:clamp(64px,calc((100cqi - 400px) / 9),96px);
+ --pad:16px;--step:24px;--c:clamp(64px,calc((100cqi - 400px) / 9),96px);
  --rule:color-mix(in srgb,var(--line) 62%,transparent);--edge:color-mix(in srgb,var(--line) 90%,transparent);
  --head:var(--panel-2);--tint:color-mix(in srgb,var(--ink) 3.5%,transparent);--rail:color-mix(in srgb,var(--ink-dim) 45%,transparent);
  --mark:#ffe1000d;--gold:#ffe100;--good:var(--green,#a9d5af);--bad:var(--red,#f3aaa0);
@@ -20,8 +20,8 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{
 .fin-pf .pf-grid .dim{color:var(--ink-dim)}
 
 /* Строка состояния и действия */
-.fin-pf .pf-grid .pg-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;
- padding:12px var(--pad);border:1px solid var(--line);border-radius:13px;background:var(--panel)}
+.fin-pf .pf-grid .pg-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;
+ padding:12px var(--pad);border:1px solid var(--line);border-radius:12px;background:var(--panel)}
 .fin-pf .pf-grid .pg-bar.loss{border-color:color-mix(in srgb,var(--bad) 45%,var(--line))}
 .fin-pf .pf-grid .pg-bar-text{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-width:0;flex:1 1 320px;font-size:14px;line-height:1.45}
 .fin-pf .pf-grid .pg-bar-text>svg{color:var(--bad);flex:none}
@@ -32,10 +32,10 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{
 .fin-pf .pf-grid .command{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:7px 14px;border:1px solid var(--line);border-radius:9px;background:var(--panel);font-weight:500;font-size:14px}
 .fin-pf .pf-grid .command.primary{background:var(--gold);border-color:var(--gold);color:#141414;font-weight:600}
 .fin-pf .pf-grid .branch-actions{display:inline-flex;gap:6px}
-.fin-pf .pf-grid .branch-actions button{min-height:38px;padding:7px 13px;border:1px solid var(--line);border-radius:9px;background:var(--panel);font-size:13px;font-weight:500}
+.fin-pf .pf-grid .branch-actions button{min-height:40px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:13px;font-weight:500}
 
 /* Таблица */
-.fin-pf .pf-grid .pg-table{border:1px solid var(--line);border-radius:13px;background:var(--panel);overflow:clip;min-width:0}
+.fin-pf .pf-grid .pg-table{border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:clip;min-width:0}
 .fin-pf .pf-grid :is(.pg-head,.pg-keys,.pg-row){display:grid;grid-template-columns:minmax(0,1fr) repeat(3,calc(3 * var(--c)))}
 .fin-pf .pf-grid .pg-head{background:var(--head);font-size:12px;font-weight:600;color:var(--ink)}
 .fin-pf .pf-grid .pg-ht{padding:10px var(--pad) 0;min-width:0;overflow-wrap:anywhere;font-size:12px;line-height:16px;font-weight:600;margin:0}
@@ -66,7 +66,7 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{
 .fin-pf .pf-grid .pg-d.still{font-weight:400;color:var(--ink-dim)}
 .fin-pf .pf-grid .pg-d.good{color:var(--good)}
 .fin-pf .pf-grid .pg-d.bad{color:var(--bad)}
-.fin-pf .pf-grid .pg-d small{display:block;font-size:11px;line-height:14px;font-weight:400}
+.fin-pf .pf-grid .pg-d small{display:block;font-size:12px;line-height:16px;font-weight:400}
 .fin-pf .pf-grid .pg-g.empty>span{visibility:hidden}
 
 /* Название строки и дерево */
@@ -99,7 +99,7 @@ html[data-theme=light] .fin-pf .pf-grid .pg-link:hover{color:#806900}
 .fin-pf .pf-grid .pg-elbow{position:absolute;left:calc(var(--pad) + var(--k) * var(--step) + 8px);top:21px;width:12px;border-top:1.5px solid var(--rail);pointer-events:none}
 .fin-pf .pf-grid .pg-row.root .pg-rail{display:none}
 
-.fin-pf .pf-grid .pg-chip,.fin-pf .pf-grid .pg-tag{display:inline-flex;align-items:center;min-height:20px;padding:1px 8px;border-radius:999px;font-size:11px;line-height:16px;font-weight:500;white-space:nowrap;background:var(--chip);color:var(--chip-ink)}
+.fin-pf .pf-grid .pg-chip,.fin-pf .pf-grid .pg-tag{display:inline-flex;align-items:center;min-height:24px;padding:2px 8px;border-radius:999px;font-size:12px;line-height:20px;font-weight:500;white-space:nowrap;background:var(--chip);color:var(--chip-ink)}
 .fin-pf .pf-grid .pg-chip.wait{background:var(--waitbg);color:var(--wait)}
 .fin-pf .pf-grid .pg-chip.ok{background:var(--okbg);color:var(--ok)}
 .fin-pf .pf-grid .pg-chip.part{background:var(--partbg);color:var(--part)}
@@ -121,11 +121,11 @@ html[data-theme=light] .fin-pf .pf-grid .pg-link:hover{color:#806900}
 .fin-pf .pf-grid .pg-card.virt{background:var(--virtbg);border-color:var(--virtline)}
 .fin-pf .pf-grid .pg-card-h{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
 .fin-pf .pf-grid .pg-card-h b{font-size:13px;font-weight:600}
-.fin-pf .pf-grid .pg-card-tag{padding:2px 8px;border-radius:999px;font-size:11px;font-weight:500;background:var(--chip);color:var(--chip-ink)}
+.fin-pf .pf-grid .pg-card-tag{padding:2px 8px;border-radius:999px;font-size:12px;line-height:20px;font-weight:500;background:var(--chip);color:var(--chip-ink)}
 .fin-pf .pf-grid .pg-card.virt .pg-card-tag{background:var(--partbg);color:var(--part)}
 .fin-pf .pf-grid .pg-card-cols{display:grid;grid-template-columns:1fr 1fr;gap:6px 24px;margin-top:8px}
 .fin-pf .pf-grid .pg-card-cols>div{min-width:0;display:flex;flex-direction:column}
-.fin-pf .pf-grid .pg-card-cols small{font-size:11px;color:var(--ink-dim);margin-bottom:2px}
+.fin-pf .pf-grid .pg-card-cols small{font-size:12px;color:var(--ink-dim);margin-bottom:2px}
 .fin-pf .pf-grid .pg-card-cols span{font-family:var(--mono,'IBM Plex Mono',monospace);font-size:12px;line-height:19px;overflow-wrap:anywhere}
 .fin-pf .pf-grid .pg-card-cols b{font-weight:600}
 .fin-pf .pf-grid .pg-card-foot{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin-top:10px;padding-top:8px;border-top:1px solid var(--rule);font-size:12px;color:var(--ink-dim)}
@@ -141,7 +141,7 @@ html[data-theme=light] .fin-pf .pf-grid .pg-link:hover{color:#806900}
 .fin-pf .pf-grid .pg-legend{margin:-4px 2px 0;font-size:12px;line-height:1.5;color:var(--ink-dim)}
 
 /* Физические показатели */
-.fin-pf .pf-grid .pg-more{border:1px solid var(--line);border-radius:13px;background:var(--panel);overflow:clip}
+.fin-pf .pf-grid .pg-more{border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:clip}
 .fin-pf .pf-grid .pg-more-head{display:flex;align-items:center;gap:8px;width:100%;min-height:46px;padding:9px var(--pad);font-size:14px}
 .fin-pf .pf-grid .pg-vol-row{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,var(--c));align-items:center;padding:10px 0 10px var(--pad);border-top:1px solid var(--rule);text-align:right;font-size:14px}
 .fin-pf .pf-grid .pg-vol-row>*{padding-right:12px}
@@ -150,7 +150,7 @@ html[data-theme=light] .fin-pf .pf-grid .pg-link:hover{color:#806900}
 .fin-pf .pf-grid .pg-vol-head{background:var(--head);font-size:12px;color:var(--ink-dim);padding-block:8px}
 .fin-pf .pf-grid .pg-vol-row b{font-weight:600}
 .fin-pf .pf-grid .pg-vol-row .empty,.fin-pf .pf-grid .pg-vol-row .still{font-weight:400;color:var(--ink-dim)}
-.fin-pf .pf-grid .pg-vol-note{display:flex;flex-wrap:wrap;gap:4px 18px;padding:10px var(--pad);border-top:1px solid var(--rule);font-size:13px;color:var(--ink-dim)}
+.fin-pf .pf-grid .pg-vol-note{display:flex;flex-wrap:wrap;gap:4px 16px;padding:12px var(--pad);border-top:1px solid var(--rule);font-size:13px;color:var(--ink-dim)}
 .fin-pf .pf-grid .pg-vol-note b{color:var(--ink);font-weight:600}
 .fin-pf .pf-grid .pg-vol-note .accent{color:var(--bad)}
 
@@ -162,11 +162,11 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 .fin-pf .pf-grid .pg-vol-row.war{background:var(--warbg);border-top-style:dashed}
 .fin-pf .pf-grid .pg-vol-row.war>:first-child{color:var(--war-ink);padding-left:26px;position:relative}
 .fin-pf .pf-grid .pg-war-elbow{position:absolute;left:8px;top:-2px;width:10px;height:12px;border-left:1.5px solid var(--rail);border-bottom:1.5px solid var(--rail)}
-.fin-pf .pf-grid .pg-war-share{display:block;font-size:11px;color:var(--ink-dim)}
+.fin-pf .pf-grid .pg-war-share{display:block;font-size:12px;color:var(--ink-dim)}
 
-.fin-pf .pf-grid .pg-rings{display:flex;flex-direction:column;gap:12px;padding:14px var(--pad) 16px;border-top:1px solid var(--rule)}
-.fin-pf .pf-grid .pg-rings-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
-.fin-pf .pf-grid .pg-ring-card{container:ring / inline-size;display:flex;flex-direction:column;gap:14px;padding:14px 16px 18px;border:1px solid var(--line);border-radius:12px;min-width:0}
+.fin-pf .pf-grid .pg-rings{display:flex;flex-direction:column;gap:16px;padding:16px var(--pad);border-top:1px solid var(--rule)}
+.fin-pf .pf-grid .pg-rings-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.fin-pf .pf-grid .pg-ring-card{container:ring / inline-size;display:flex;flex-direction:column;gap:16px;padding:16px;border:1px solid var(--line);border-radius:12px;min-width:0}
 .fin-pf .pf-grid .pg-ring-pair{display:grid;grid-template-columns:1fr 1fr;align-items:center}
 .fin-pf .pf-grid .pg-ring-key{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 16px;min-width:0}
 .fin-pf .pf-grid .pg-ring-key b{font-size:15px;color:var(--ink);font-weight:600}
@@ -176,7 +176,7 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 .fin-pf .pf-grid .pg-ring-leg i.free{background:none;outline:1px solid var(--line);outline-offset:-1px}
 .fin-pf .pf-grid .pg-ring-item{display:flex;align-items:center;justify-content:center;gap:16px;min-width:0;text-align:left;padding:0 8px}
 .fin-pf .pf-grid .pg-ring-item+.pg-ring-item{border-left:1px solid var(--rule)}
-.fin-pf .pf-grid .pg-ring-item span{display:flex;flex-direction:column;gap:3px;font-size:13px;min-width:0}
+.fin-pf .pf-grid .pg-ring-item span{display:flex;flex-direction:column;gap:4px;font-size:13px;min-width:0}
 .fin-pf .pf-grid .pg-ring-item b{font-size:14px;font-weight:600}
 .fin-pf .pf-grid .pg-ring-item small{font-size:12px;color:var(--ink-dim)}
 .fin-pf .pf-grid .pg-ring{width:104px;height:104px;flex:none}
@@ -186,7 +186,7 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 .fin-pf .pf-grid .pg-ring.empty circle{stroke:var(--line);stroke-dasharray:6 6}
 .fin-pf .pf-grid .pg-ring text{font:600 24px/1 var(--sans,'IBM Plex Sans',sans-serif);fill:var(--ink);text-anchor:middle}
 /* Подпись под числом — мельче и ближе к центру: между текстом и дугой всегда есть зазор. */
-.fin-pf .pf-grid .pg-ring text.sub{font-size:10px;font-weight:400;fill:var(--ink-dim)}
+.fin-pf .pf-grid .pg-ring text.sub{font-size:10.3px;font-weight:400;fill:var(--ink-dim)}
 .fin-pf .pf-grid .pg-ring.empty text{font-weight:400;fill:var(--ink-dim)}
 .fin-pf .pf-grid .pg-row.war{background:var(--warbg);border-top:1px dashed var(--rule)}
 /* Карточка «Загрузка»: во второй строке колец, на всю ширину; кольца друг под другом, справа хронология. */
@@ -194,20 +194,22 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 .fin-pf .pf-grid{--fact:var(--cyan,var(--ink))}
 .fin-pf .pf-grid .pg-load .pg-ring-key{justify-content:flex-start;align-items:baseline;gap:4px 14px}
 .fin-pf .pf-grid .pg-load-sum{font-size:13px;color:var(--ink-dim)}
-.fin-pf .pf-grid .pg-load-body{display:grid;grid-template-columns:300px 1px minmax(0,1fr);gap:0 28px;align-items:stretch}
-.fin-pf .pf-grid .pg-load-rings{display:flex;flex-direction:column;justify-content:space-between;gap:14px;padding:4px 0}
+.fin-pf .pf-grid .pg-load-body{display:grid;grid-template-columns:320px 1px minmax(0,1fr);gap:0 24px;align-items:stretch}
+.fin-pf .pf-grid .pg-load-rings{display:flex;flex-direction:column;justify-content:space-between;gap:16px;padding:4px 0}
 .fin-pf .pf-grid .pg-load-rings .pg-ring-item{justify-content:flex-start;padding:0;border:0}
-.fin-pf .pf-grid .pg-load-rings .pg-ring{width:120px;height:120px}
+.fin-pf .pf-grid .pg-load-rings .pg-ring{width:140px;height:140px}
 .fin-pf .pf-grid .pg-load-hr{display:block;height:1px;background:var(--rule)}
 .fin-pf .pf-grid .pg-load-vr{display:block;width:1px;background:var(--rule)}
-.fin-pf .pf-grid .pg-load-chart{display:flex;flex-direction:column;gap:10px;min-width:0}
+.fin-pf .pf-grid .pg-load-chart{display:flex;flex-direction:column;gap:12px;min-width:0}
 .fin-pf .pf-grid .pg-load-ch{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--ink-dim)}
 .fin-pf .pf-grid .pg-load-ch b{color:var(--ink);font-weight:600}
 .fin-pf .pf-grid .pg-chrono{--plot:200px;display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px}
-.fin-pf .pf-grid .pg-chrono-y{position:relative;height:var(--plot);font-size:10px;line-height:1;color:var(--ink-dim)}
+.fin-pf .pf-grid .pg-chrono-y{position:relative;height:var(--plot);font-size:12px;line-height:1;color:var(--ink-dim)}
 .fin-pf .pf-grid .pg-chrono-y span{position:absolute;right:0;transform:translateY(-50%)}
 .fin-pf .pf-grid .pg-chrono-scroll{overflow-x:auto;overflow-y:hidden;min-width:0;padding-top:6px;margin-top:-6px}
-.fin-pf .pf-grid .pg-chrono-plot{position:relative;min-width:calc(var(--days) * 22px)}
+.fin-pf .pf-grid .pg-chrono-plot{position:relative;min-width:calc(var(--days) * 24px)}
+/* На касании день — цель не уже 44 px: хронология прокручивается по горизонтали. */
+@media (pointer:coarse){.fin-pf .pf-grid .pg-chrono-plot{min-width:calc(var(--days) * 44px)}}
 .fin-pf .pf-grid .pg-chrono-grid{position:absolute;inset:0 0 auto;height:var(--plot);display:flex;flex-direction:column;justify-content:space-between;pointer-events:none}
 .fin-pf .pf-grid .pg-chrono-grid i{display:block;height:1px;background:var(--rule)}
 .fin-pf .pf-grid .pg-chrono-lines{position:absolute;left:0;top:0;width:100%;height:var(--plot);overflow:visible;pointer-events:none;z-index:2}
@@ -229,9 +231,9 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 .fin-pf .pf-grid .pg-chrono-bars>.dot{z-index:3;width:6px;height:6px;margin:0 0 -3px -3px;border-radius:50%;background:var(--ink)}
 .fin-pf .pf-grid .pg-chrono-bars>.dot{left:50%}
 .fin-pf .pf-grid .pg-chrono-bars>.dot.fact{width:7px;height:7px;margin:0 0 -3.5px -3.5px;background:var(--panel);border:1.6px solid var(--fact);box-sizing:border-box}
-.fin-pf .pf-grid .pg-chrono-x{display:flex;flex-direction:column;align-items:center;font-size:10px;line-height:13px;color:var(--ink)}
+.fin-pf .pf-grid .pg-chrono-x{display:flex;flex-direction:column;align-items:center;font-size:12px;line-height:16px;color:var(--ink)}
 .fin-pf .pf-grid .pg-chrono-day.off .pg-chrono-x{color:var(--ink-dim)}
-.fin-pf .pf-grid .pg-chrono-x small{font-size:10px;color:var(--ink-dim)}
+.fin-pf .pf-grid .pg-chrono-x small{font-size:12px;color:var(--ink-dim)}
 .fin-pf .pf-grid .pg-chrono-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink-dim)}
 .fin-pf .pf-grid .pg-chrono-leg span{display:inline-flex;align-items:center;gap:6px}
 .fin-pf .pf-grid .pg-chrono-leg i{display:inline-block;width:9px;height:9px;border-radius:2px;background:var(--paid)}
@@ -249,14 +251,14 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 .fin-pf .pf-grid .pg-chip.war{background:var(--warbg);color:var(--war-ink);border:1px solid color-mix(in srgb,var(--war) 40%,transparent)}
 
 /* Очередь статистики */
-.fin-pf .pf-grid .pg-queue{border:1px solid var(--line);border-radius:13px;background:var(--panel);overflow:clip}
-.fin-pf .pf-grid .pg-queue-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:12px var(--pad);background:var(--head);font-size:13px}
+.fin-pf .pf-grid .pg-queue{border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:clip}
+.fin-pf .pf-grid .pg-queue-top{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px var(--pad);background:var(--head);font-size:13px}
 .fin-pf .pf-grid .pg-queue-top b{font-weight:600}
 .fin-pf .pf-grid .pg-queue-margin{margin-left:auto;color:var(--ink-dim)}
 .fin-pf .pf-grid .pg-queue-h{padding:10px var(--pad) 2px;border-top:1px solid var(--line);font-size:12px;font-weight:600;color:var(--ink-dim)}
 .fin-pf .pf-grid .pg-queue-row{display:grid;grid-template-columns:minmax(150px,auto) minmax(0,1fr) auto;align-items:center;gap:6px 16px;padding:6px var(--pad) 6px calc(var(--pad) + 22px);font-size:14px}
 .fin-pf .pf-grid .pg-queue-row>span{color:var(--ink-dim);min-width:0;overflow-wrap:anywhere}
-.fin-pf .pf-grid .pg-queue-act{min-height:34px;padding:5px 12px;border:1px solid var(--line);border-radius:8px;font-size:13px;font-weight:500}
+.fin-pf .pf-grid .pg-queue-act{min-height:40px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;font-size:13px;font-weight:500}
 
 /* Узкая карточка: стопка. Название строки сверху, под ним три строки сумм. */
 @container pf (max-width:959px){
@@ -312,10 +314,10 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
  .fin-pf .pf-grid .pg-queue-row>span{grid-column:1/-1;order:3}
 }
 @container pf (max-width:520px){
- .fin-pf .pf-grid .pg-load-rings .pg-ring{width:96px;height:96px}
+ .fin-pf .pf-grid .pg-load-rings .pg-ring{width:140px;height:140px}
  .fin-pf .pf-grid .pg-chrono{--plot:170px}
  .fin-pf .pf-grid .pg-ring{width:96px;height:96px}
- .fin-pf .pf-grid .pg-ring-card{padding:12px 10px 14px}
+ .fin-pf .pf-grid .pg-ring-card{padding:12px}
  .fin-pf .pf-grid{--pad:12px;--step:14px}
  .fin-pf .pf-grid .pg-g{padding-left:calc(var(--pad) + min(var(--lv,0),3) * 8px + 8px)}
  .fin-pf .pf-grid .pg-g{grid-template-columns:minmax(72px,1.1fr) repeat(3,minmax(0,1fr))}
@@ -332,13 +334,13 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 }
 
 /* «Выездная работа» выезда — три карточки, как в результатах отдела. */
-.fin-pf .pf-grid.pg-field,.fin-pf .pf-grid .pg-field{display:flex;flex-direction:column;gap:12px;padding:14px var(--pad) 16px;border-top:1px solid var(--rule)}
-.fin-pf .pg-field-head b{font-size:14px;font-weight:600;color:var(--ink)}
-.fin-pf .pg-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0}
+.fin-pf .pf-grid.pg-field,.fin-pf .pf-grid .pg-field{display:flex;flex-direction:column;gap:12px;padding:16px var(--pad);border-top:1px solid var(--rule)}
+.fin-pf .pg-field-head b{font-size:16px;line-height:22px;font-weight:600;color:var(--ink)}
+.fin-pf .pg-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0}
 .fin-pf .pg-kpis>div{min-width:0;padding:12px;border:1px solid var(--line);border-radius:8px}
 .fin-pf .pg-kpis dt{margin:0 0 9px;font-size:12px;line-height:1.4;color:var(--ink-dim)}
 .fin-pf .pg-kpis dd{margin:0;display:flex;align-items:baseline;flex-wrap:wrap;gap:7px;font:600 25px/30px var(--sans,'IBM Plex Sans',sans-serif);color:var(--ink)}
-.fin-pf .pg-kpis dd small{font-size:11px;font-weight:400;color:var(--ink-dim)}
+.fin-pf .pg-kpis dd small{font-size:12px;font-weight:400;color:var(--ink-dim)}
 .fin-pf .pg-field-note{margin:0;font-size:12px;line-height:1.45;color:var(--ink-dim)}
 @container pf (max-width:520px){
  .fin-pf .pg-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
