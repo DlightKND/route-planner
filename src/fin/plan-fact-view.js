@@ -5,6 +5,7 @@ import {branchState,isOpen,setBranch,toggleAllButtons} from '../ui/branch-state.
 import {esc} from './plan-fact-ui.js';
 import {num,plus,sum,minus,money,travel,canReview,canAccept} from './plan-fact-data.js';
 import {gridTable,hotKeys,calcCard,routeLine,volumeTable,warrantyRings,kop,chip} from './plan-fact-grid.js';
+import {tripFieldWork} from './field-work.js';
 
 const decimal=x=>x==null?'—':String(Math.round(x*100)/100).replace('.',',').replace('-','−');
 const km=n=>n==null?'—':decimal(n)+' км';
@@ -373,7 +374,7 @@ export function renderPlanFact(unit,state,options={}){
   `<div class="pg-bar-acts">${acts?'<div class="cmds">'+acts+'</div>':''}${toggleAllButtons('data-tree')}</div></div>`;
  return `<div class="pf-tree pf-grid"><div class="pg-area">${bar}${table}`+
   `<p class="pg-legend">«Себестоимость · на нас» заполняет только «Расход», «Приход · клиенту» — только «Приход». Разница — по принятой части, «—» — факта нет.</p>`+
-  `${review(unit)}${volume(unit,state,ctx)}</div></div>`;
+  `${review(unit)}${volume(unit,state,ctx)}${tripFieldWork(unit,options.tracks?.get(unit.id))}</div></div>`;
 }
 
 // Первое открытие: видны первые уровни. Переход из выезда в задание и

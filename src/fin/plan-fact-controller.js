@@ -5,6 +5,7 @@ import {initialTree,renderTree} from './plan-fact-tree.js';
 import {initialGridState,renderPlanFact} from './plan-fact-view.js';
 
 import {branchState,isOpen,setBranch} from '../ui/branch-state.js';
+import {trackMotion} from '../core/dashboard-metrics.js';
 
 // Cache only navigation, never snapshots or prices. Limit it to this browser
 // session, database client and signed-in user.
@@ -92,7 +93,7 @@ export function mountTree(options,level,build,builders={}){
  host.className='pf-host';
  root.replaceChildren(host);
  let version=0,unit,state,active=0,frame=0,resizeWidth=-1,destroyed=false;
- const details=new Map(),routes=new Map(),estimates=new Map(),queue=[],inFlight=new Set();
+ const details=new Map(),routes=new Map(),estimates=new Map(),tracks=new Map(),queue=[],inFlight=new Set();
  const button=key=>[...host.querySelectorAll('button[data-tree]')].find(el=>el.dataset.tree===key);
  const widthObserver=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{
   const w=entries[0]?.contentRect.width;
@@ -131,12 +132,12 @@ export function mountTree(options,level,build,builders={}){
   const key=focus||prev?.dataset.tree;
   const keepFocus=focus||host.contains(prev);
   observer?.disconnect();
-  host.innerHTML=draw(unit,state,{...options,details,routes,onOpenFact:options.onOpenFact||null});
+  host.innerHTML=draw(unit,state,{...options,details,routes,tracks,onOpenFact:options.onOpenFact||null});
   for(let i=0;state.hunt&&i<3;i++){
    const keys=(button('overspend')?.dataset.keys||'').split(' ').filter(k=>k&&!isOpen(state.branches,k));
    if(!keys.length)break;
    state=openKeys(state,keys);
-   host.innerHTML=draw(unit,state,{...options,details,routes,onOpenFact:options.onOpenFact||null});
+   host.innerHTML=draw(unit,state,{...options,details,routes,tracks,onOpenFact:options.onOpenFact||null});
   }
   fitAmounts(host);
   if(keepFocus){
@@ -160,6 +161,8 @@ export function mountTree(options,level,build,builders={}){
     unit.trips.forEach(t=>route(t.id));
    }
   }
+  // «Выездная работа» выезда: скорость — по GPS-треку, грузим его один раз.
+  if(level==='trip')enqueue('track',unit.id);
   if(level!=='trip'){
    host.querySelectorAll(routeKeys).forEach(el=>{
     const id=el.dataset.tree.split(':')[1];
@@ -182,7 +185,7 @@ export function mountTree(options,level,build,builders={}){
  // journey needs its path. Deduplicate within a single snapshot, with bounded
  // concurrency and a separate retry path for each failed child.
  function enqueue(kind,id){
-  const cache=kind==='task'?details:kind==='estimate'?estimates:routes,key=kind+':'+id;
+  const cache=kind==='task'?details:kind==='estimate'?estimates:kind==='track'?tracks:routes,key=kind+':'+id;
   if(!id||destroyed||(kind!=='settlement'&&cache.has(id))||inFlight.has(key))return;
   inFlight.add(key);
   queue.push({kind,id,key,cache,snapshot:version});
@@ -231,6 +234,11 @@ export function mountTree(options,level,build,builders={}){
       (origin.related??=[]).push({id,number:task.number});
      }
     }
+   }else if(kind==='track'){
+    const {data,error}=await db.from('trip_tracks').select('data').eq('trip_id',id).maybeSingle();
+    if(error)throw error;
+    const segments=data?.data?.segments||[];
+    child=segments.length?trackMotion(segments):{km:0,hours:0,none:true};
    }else if(kind==='settlement'){
     const plan=cache.get(id).planOnly;
     const fact=await request(db,'fin_trip_fact_view',{p_trip_id:id});
@@ -275,7 +283,7 @@ export function mountTree(options,level,build,builders={}){
    unit=build(...result);
    if(first)state=initial(unit,{...options,remembered:last?.state});
    host.removeAttribute('aria-busy');
-   details.clear();routes.clear();estimates.clear();paint();
+   details.clear();routes.clear();estimates.clear();tracks.clear();paint();
    return result[0];
   }catch(e){
    if(destroyed||snapshot!==version)return;

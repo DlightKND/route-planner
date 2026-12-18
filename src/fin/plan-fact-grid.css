@@ -155,10 +155,11 @@ html[data-theme=light] .fin-pf .pf-grid .pg-link:hover{color:#806900}
 .fin-pf .pf-grid .pg-vol-note .accent{color:var(--bad)}
 
 /* «Из них по гарантии» и кольца доли гарантии */
-.fin-pf .pf-grid{--war:#e0954a;--warbg:color-mix(in srgb,#d9822b 10%,var(--panel));--paid:color-mix(in srgb,var(--ink) 28%,var(--panel));--cap:color-mix(in srgb,var(--ink) 9%,transparent)}
-html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--war:#d9822b;--warbg:#fdf6ee;--paid:#c9bda5;--cap:#efe9df}
+/* Палитра приложения: гарантия — акцентный жёлтый графиков (--graph-2), текст — --gold, прочее — нейтральное. */
+.fin-pf .pf-grid{--war:var(--graph-2);--war-ink:var(--gold);--warbg:color-mix(in srgb,var(--graph-2) 6%,var(--panel));--paid:color-mix(in srgb,var(--ink) 28%,var(--panel));--cap:color-mix(in srgb,var(--ink) 9%,transparent)}
+html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--warbg:var(--mark);--paid:#c9bda5;--cap:#efe9df}
 .fin-pf .pf-grid .pg-vol-row.war{background:var(--warbg);border-top-style:dashed}
-.fin-pf .pf-grid .pg-vol-row.war>:first-child{color:color-mix(in srgb,var(--war) 75%,var(--ink));padding-left:26px;position:relative}
+.fin-pf .pf-grid .pg-vol-row.war>:first-child{color:var(--war-ink);padding-left:26px;position:relative}
 .fin-pf .pf-grid .pg-war-elbow{position:absolute;left:8px;top:-2px;width:10px;height:12px;border-left:1.5px solid var(--rail);border-bottom:1.5px solid var(--rail)}
 .fin-pf .pf-grid .pg-war-share{display:block;font-size:11px;color:var(--ink-dim)}
 
@@ -188,8 +189,7 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 .fin-pf .pf-grid .pg-ring.empty text{font-weight:400;fill:var(--ink-dim)}
 .fin-pf .pf-grid .pg-row.war{background:var(--warbg);border-top:1px dashed var(--rule)}
 /* Карточка «Загрузка»: во второй строке колец, на всю ширину; кольца друг под другом, справа хронология. */
-.fin-pf .pf-grid{--fact:#7aa7e6}
-html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--fact:#3b6fb6}
+.fin-pf .pf-grid{--fact:var(--ink)}
 .fin-pf .pf-grid .pg-load .pg-ring-key{justify-content:flex-start;align-items:baseline;gap:4px 14px}
 .fin-pf .pf-grid .pg-load-sum{font-size:13px;color:var(--ink-dim)}
 .fin-pf .pf-grid .pg-load-body{display:grid;grid-template-columns:300px 1px minmax(0,1fr);gap:0 28px;align-items:stretch}
@@ -235,10 +235,10 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--fa
 .fin-pf .pf-grid .pg-chrono-leg i.line{width:18px;height:0;border-radius:0;background:none;border-top:1.8px solid var(--ink)}
 .fin-pf .pf-grid .pg-chrono-leg i.line.fact{border-top:1.8px dashed var(--fact)}
 .fin-pf .pf-grid .pg-row.war .pg-d small{white-space:normal}
-.fin-pf .pf-grid .pg-row.war .pg-t{color:color-mix(in srgb,var(--war) 75%,var(--ink))}
+.fin-pf .pf-grid .pg-row.war .pg-t{color:var(--war-ink)}
 .fin-pf .pf-grid .pg-row.war .pg-tg{position:relative;padding-left:24px}
 .fin-pf .pf-grid .pg-row.war .pg-war-elbow{left:8px;top:6px}
-.fin-pf .pf-grid .pg-chip.war{background:var(--warbg);color:color-mix(in srgb,var(--war) 75%,var(--ink));border:1px solid color-mix(in srgb,var(--war) 30%,transparent)}
+.fin-pf .pf-grid .pg-chip.war{background:var(--warbg);color:var(--war-ink);border:1px solid color-mix(in srgb,var(--war) 40%,transparent)}
 
 /* Очередь статистики */
 .fin-pf .pf-grid .pg-queue{border:1px solid var(--line);border-radius:13px;background:var(--panel);overflow:clip}
@@ -321,4 +321,18 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--fa
  .fin-pf .pf-grid .pg-ring-pair{grid-template-columns:minmax(0,1fr);row-gap:12px}
  .fin-pf .pf-grid .pg-ring-pair .pg-ring-item{justify-content:flex-start;padding:0}
  .fin-pf .pf-grid .pg-ring-pair .pg-ring-item+.pg-ring-item{border-left:0;border-top:1px solid var(--rule);padding-top:12px}
+}
+
+/* «Выездная работа» выезда — три карточки, как в результатах отдела. */
+.fin-pf .pf-grid.pg-field,.fin-pf .pf-grid .pg-field{display:flex;flex-direction:column;gap:12px;padding:14px var(--pad) 16px;border-top:1px solid var(--rule)}
+.fin-pf .pg-field-head b{font-size:14px;font-weight:600;color:var(--ink)}
+.fin-pf .pg-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0}
+.fin-pf .pg-kpis>div{min-width:0;padding:12px;border:1px solid var(--line);border-radius:8px}
+.fin-pf .pg-kpis dt{margin:0 0 9px;font-size:12px;line-height:1.4;color:var(--ink-dim)}
+.fin-pf .pg-kpis dd{margin:0;display:flex;align-items:baseline;flex-wrap:wrap;gap:7px;font:600 25px/30px var(--sans,'IBM Plex Sans',sans-serif);color:var(--ink)}
+.fin-pf .pg-kpis dd small{font-size:11px;font-weight:400;color:var(--ink-dim)}
+.fin-pf .pg-field-note{margin:0;font-size:12px;line-height:1.45;color:var(--ink-dim)}
+@container pf (max-width:520px){
+ .fin-pf .pg-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .fin-pf .pg-kpis>div:last-child:nth-child(odd){grid-column:1/-1}
 }
