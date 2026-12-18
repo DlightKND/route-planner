@@ -9,17 +9,24 @@ import {branchState,isOpen,setBranch} from '../ui/branch-state.js';
 // Cache only navigation, never snapshots or prices. Limit it to this browser
 // session, database client and signed-in user.
 const visits=new WeakMap();
+// «К перерасходу»: раскрыть все ветки с перерасходом. Пока режим поиска
+// включён, догруженные ветки с перерасходом тоже раскрываются.
+export function openKeys(state,keys){
+ let branches=state.branches;
+ for(const k of keys)branches=setBranch(branches,k,true);
+ return {...state,hunt:true,branches};
+}
 export function treeAction(state,key){
  const [action,value,group]=key.split(':');
  if(action==='metric')return {...state,metric:Number(value)};
- if(action==='reset'||action==='all')return {...state,branches:branchState(action==='all')};
+ if(action==='reset'||action==='all')return {...state,hunt:false,branches:branchState(action==='all')};
  if(action==='related'){
   const path=key.replace('related:','entry:');
   const branches=setBranch(state.branches,'group:'+group+':'+value,true);
   return {...state,branches:setBranch(branches,path,true)};
  }
  if(!['branch','entry','expand','more','circle','group','works','transport','art','side','ring'].includes(action))return state;
- return {...state,branches:setBranch(state.branches,key)};
+ return {...state,hunt:false,branches:setBranch(state.branches,key)};
 }
 
 // When the label and three numbers would collide, use a second line with
@@ -125,6 +132,12 @@ export function mountTree(options,level,build,builders={}){
   const keepFocus=focus||host.contains(prev);
   observer?.disconnect();
   host.innerHTML=draw(unit,state,{...options,details,routes,onOpenFact:options.onOpenFact||null});
+  for(let i=0;state.hunt&&i<3;i++){
+   const keys=(button('overspend')?.dataset.keys||'').split(' ').filter(k=>k&&!isOpen(state.branches,k));
+   if(!keys.length)break;
+   state=openKeys(state,keys);
+   host.innerHTML=draw(unit,state,{...options,details,routes,onOpenFact:options.onOpenFact||null});
+  }
   fitAmounts(host);
   if(keepFocus){
    const dest=button(key)||[...host.querySelectorAll('a')].find(a=>a.href===prev?.href)||button('metric:'+state.metric);
@@ -288,6 +301,13 @@ export function mountTree(options,level,build,builders={}){
    const task=action==='retryTask';
    (task?details:routes).delete(value);
    enqueue(task?'task':'trip',value);
+  }
+  if(action==='overspend'){
+   restore=null;
+   state=openKeys(state,(el.dataset.keys||'').split(' ').filter(Boolean));
+   paint('overspend');
+   host.querySelector('.pg-row.hot')?.scrollIntoView({block:'center',behavior:'instant'});
+   return;
   }
   const old=el.getBoundingClientRect().top;
   restore=null;

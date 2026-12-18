@@ -51,6 +51,10 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{
 .fin-pf .pf-grid .pg-row{position:relative;border-top:1px solid var(--rule)}
 .fin-pf .pf-grid .pg-row.lv1{border-top-color:var(--line)}
 .fin-pf .pf-grid .pg-row.root{border-top:0;background:var(--mark)}
+/* Строки с перерасходом после «К перерасходу»: красная метка и лёгкий фон. */
+.fin-pf .pf-grid .pg-row.hot{background:color-mix(in srgb,var(--bad) 7%,transparent)}
+.fin-pf .pf-grid .pg-row.hot:after{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--bad);pointer-events:none}
+.fin-pf .pf-grid .pg-bar-over{color:var(--ink)}
 .fin-pf .pf-grid .pg-row:is(.root,.focus):before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--gold);pointer-events:none}
 .fin-pf .pf-grid .pg-row.root .pg-g.g1{background:transparent}
 .fin-pf .pf-grid .pg-row>.pg-g>span{padding-top:11px;padding-bottom:11px;font-size:14px;line-height:20px;white-space:nowrap}

@@ -5,6 +5,7 @@ import {buildTripPlanFact} from '../src/fin/trip-plan-fact.js';
 import {buildRequestPlanFact} from '../src/fin/request-plan-fact.js';
 import {initialTree,renderTree} from '../src/fin/plan-fact-tree.js';
 import {initialGridState,renderPlanFact} from '../src/fin/plan-fact-view.js';
+import {openKeys,treeAction} from '../src/fin/plan-fact-controller.js';
 import {splitDistance,canAccept,measure,requestTask,sum} from '../src/fin/plan-fact-data.js';
 
 const parts=(km,per_diem,lodging)=>({km,per_diem,lodging,total:km+per_diem+lodging});
@@ -95,6 +96,29 @@ describe('plan/fact tree · server snapshots',()=>{
    expect(html.includes('data-fin-open-gps')).toBe(['finished','done'].includes(status));
    expect(html).not.toContain('data-fin-income-edit');
   }
+ });
+});
+
+describe('overspend jump',()=>{
+ it('offers «К перерасходу», opens every overspent branch and marks it until another toggle',()=>{
+  const {plan,fact}=shared();
+  const v=buildTripPlanFact(plan,fact);
+  const closed=renderPlanFact(v,{...initialGridState(v),branches:branchState(false)});
+  const keys=closed.match(/data-tree="overspend" data-keys="([^"]+)"/)[1].split(' ');
+  // Дорога: себестоимость 400 → 450, и обе доли заданий выше плана.
+  expect(keys).toEqual(expect.arrayContaining(['art:r-8:all:0','side:r-8:all:0:cost']));
+  expect(keys).not.toContain('art:r-8:all:2');
+  const state=openKeys({...initialGridState(v),branches:branchState(false)},keys);
+  const open=renderPlanFact(v,state);
+  expect(open.match(/pg-row lv\d[^"]* hot"/g).length).toBeGreaterThanOrEqual(3);
+  expect(open).toContain('Расход выше плана');
+  const after=renderPlanFact(v,treeAction(state,'art:r-8:all:1'));
+  expect(after).not.toMatch(/pg-row[^"]* hot"/);
+ });
+ it('shows no jump when nothing is overspent',()=>{
+  const {plan}=shared();
+  const v=buildTripPlanFact(plan,{accepted:false});
+  expect(renderPlanFact(v,initialGridState(v))).not.toContain('data-tree="overspend"');
  });
 });
 

@@ -4,7 +4,7 @@
 import {branchState,isOpen,setBranch,toggleAllButtons} from '../ui/branch-state.js';
 import {esc} from './plan-fact-ui.js';
 import {num,plus,sum,minus,money,travel,canReview,canAccept} from './plan-fact-data.js';
-import {gridTable,calcCard,routeLine,volumeTable,kop,chip} from './plan-fact-grid.js';
+import {gridTable,hotKeys,calcCard,routeLine,volumeTable,kop,chip} from './plan-fact-grid.js';
 
 const decimal=x=>x==null?'—':String(Math.round(x*100)/100).replace('.',',').replace('-','−');
 const km=n=>n==null?'—':decimal(n)+' км';
@@ -272,7 +272,7 @@ function status(u){
  const flag=u.partial?chip(u.values[1]==null&&u.values[3]==null?'none':'part'):warning?ico('alert'):'';
  return {text,notes,flag,warning};
 }
-function actions(u,ctx){
+function actions(u,ctx,quiet=false){
  const route=u.level==='trip',order=u.level==='task';
  const {options}=ctx,out=[];
  const trips=u.level==='request'?u.trips:order?u.links:route?[u]:[];
@@ -281,9 +281,9 @@ function actions(u,ctx){
  const ready=tasks.filter(t=>canAccept(ctx.details.get(t.id)?.jobs?ctx.details.get(t.id):t));
  if(options.onOpenGps&&waiting.length)out.push(waiting.length===1?command('gps:'+waiting[0].id,'gps',route?'Сверить данные GPS':'Сверить GPS №'+(waiting[0].number??'—'),true,'data-fin-open-gps'):
   command('pick:gps','gps','Сверить данные GPS',true,'data-fin-open-gps'));
- if(route&&u.accepted&&!u.incomeLocked&&u.revision!=null)out.push(command('income','edit','Изменить приход',u.costExceeds,'data-fin-income-edit'));
+ if(route&&u.accepted&&!u.incomeLocked&&u.revision!=null)out.push(command('income','edit','Изменить приход',u.costExceeds&&!quiet,'data-fin-income-edit'));
  if((order||options.onOpenFact)&&options.onOpenFact!==null&&ready.length&&(!route||u.accepted))
-  out.push(command(ready.length===1?'accept:'+ready[0].id:'pick:accept','task','К приёмке факта',!waiting.length&&!u.costExceeds,'data-fin-open-fact'));
+  out.push(command(ready.length===1?'accept:'+ready[0].id:'pick:accept','task','К приёмке факта',!waiting.length&&!u.costExceeds&&!quiet,'data-fin-open-fact'));
  return out.join('');
 }
 
@@ -322,10 +322,15 @@ export function renderPlanFact(unit,state,options={}){
  const root=ROOTS[unit.level](unit,ctx);
  const coin=options.currency||'грн';
  const title=(unit.level==='period'?TITLES.period:TITLES[unit.level]+(unit.number!=null?' №'+unit.number:''))+' · '+coin;
- const s=status(unit),acts=actions(unit,ctx);
+ const table=gridTable(root,{branches:state.branches,title,hunt:!!state.hunt});
+ const s=status(unit),hot=hotKeys(root),over=root.g?.[1]&&Math.round(root.g[1].d/100)>0?root.g[1].d:0;
+ // Перерасход есть — кнопка раскрывает все ветки, где он живёт.
+ if(hot.length&&!s.warning)s.notes.unshift(ico('alert')+'<span class="pg-bar-over">'+(over?'Расход выше плана на '+kop(over)+' грн по принятой части.':'Есть статьи с перерасходом.')+'</span>');
+ const jump=hot.length?`<button type="button" class="command primary pg-jump" data-tree="overspend" data-keys="${esc(hot.join(' '))}">${ico('alert')}К перерасходу</button>`:'';
+ const acts=jump+actions(unit,ctx,!!jump);
  const bar=`<div class="pg-bar${s.warning?' loss':''}"><div class="pg-bar-text">${s.flag}${s.text?'<span>'+esc(s.text)+'</span>':''}${s.notes.map(n=>'<div class="pg-bar-note">'+n+'</div>').join('')}</div>`+
   `<div class="pg-bar-acts">${acts?'<div class="cmds">'+acts+'</div>':''}${toggleAllButtons('data-tree')}</div></div>`;
- return `<div class="pf-tree pf-grid"><div class="pg-area">${bar}${gridTable(root,{branches:state.branches,title})}`+
+ return `<div class="pf-tree pf-grid"><div class="pg-area">${bar}${table}`+
   `<p class="pg-legend">«Себестоимость · на нас» заполняет только «Расход», «Приход · клиенту» — только «Приход». Разница — по принятой части, «—» — факта нет.</p>`+
   `${review(unit)}${volume(unit,state)}</div></div>`;
 }
