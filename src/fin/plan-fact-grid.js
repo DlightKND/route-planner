@@ -160,7 +160,7 @@ export function measureTable(root,{branches,title,toggle}){
  };
  const head=`<div class="pg-keys" aria-hidden="true"><span class="pg-ht">${esc(title)}</span><span class="pg-g g2"><span class="pg-gl"></span><span>План</span><span>Факт</span><span>±</span></span></div>`;
  // «Из них по гарантии» — строка-пояснение под показателем, видна и в свёрнутом виде.
- const war=n=>n.war?`<div class="pg-row war" style="--lv:${n.depth}"><div class="pg-name"><div class="pg-line"><span class="pg-tg"><i class="pg-war-elbow" aria-hidden="true"></i><span class="pg-t">${esc(n.war.label)}</span></span></div>${n.war.sub?`<span class="pg-sub">${n.war.sub}</span>`:''}</div>${cell({m:n.war.m})}</div>`:'';
+ const war=n=>n.war?`<div class="pg-row war" style="--lv:${n.depth}"><div class="pg-name"><div class="pg-line"><span class="pg-tg"><i class="pg-war-elbow" aria-hidden="true"></i><span class="pg-t">${esc(n.war.label)}</span></span>${(n.war.chips||[]).map(c=>chip(c)).join('')}</div>${n.war.sub?`<span class="pg-sub">${n.war.sub}</span>`:''}</div>${cell({m:n.war.m})}</div>`:'';
  const body=rows.slice(1).map((n,i)=>`<div class="pg-row lv${Math.min(n.depth,9)}${n.cls?' '+n.cls:''}" style="--lv:${n.depth-1}">`+
    rails(rows.slice(1).map(r=>({depth:r.depth-1})),i)+name(n,toggle)+cell(n)+(n.card&&n.open?n.card():'')+'</div>'+war(n)).join('');
  return `<div class="pg-table pg-one" role="group" aria-label="${esc(title)}">${head}${body}</div>`;

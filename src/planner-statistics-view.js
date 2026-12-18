@@ -19,11 +19,13 @@ function measure(p,f,complete,percent){
   pct:diff&&!percent&&p?signed(Math.round(diff/Math.abs(p)*1000)/10)+'%':'',tone:diff?'':'still'};
 }
 const sum=xs=>xs.reduce((a,b)=>a+(b??0),0);
-// Строка «Из них по гарантии»: те же «План · Факт · ±», в колонке ± ещё доля.
+// Строка «Из них по гарантии»: те же «План · Факт · ±», в колонке ± ещё доля «план → факт».
+// Пока факт есть не по всем, доля факта — по принятой части, строка помечена «Частично»
+// (так же, как «Гарантийность» в блоке «Выездная работа»).
 function warRow(p,f,totalP,totalF,complete,sub){
- const m=measure(p,f,complete);
- const share=[totalP?Math.round((p??0)/totalP*100)+'%':'',complete&&totalF?Math.round((f??0)/totalF*100)+'%':''].filter(Boolean).join(' → ');
- return {label:'Из них по гарантии',sub,m:{...m,pct:share}};
+ const m=measure(p,f,complete),partial=!complete&&f!=null&&totalF>0;
+ const share=[totalP?Math.round((p??0)/totalP*100)+'%':'',f!=null&&totalF?Math.round(f/totalF*100)+'%':''].filter(Boolean).join(' → ');
+ return {label:'Из них по гарантии',sub:partial?[sub,'факт — по принятой части'].filter(Boolean).join(' · '):sub,chips:partial?['part']:[],m:{...m,pct:share}};
 }
 const entity=(kind,id,label)=>`<button type="button" class="pg-link" data-pw="entity" data-kind="${kind}" data-id="${esc(id)}">${esc(label)} →</button>`;
 const aside=(attrs,label)=>`<button type="button" class="pg-link pg-aside" ${attrs}>${esc(label)}</button>`;
@@ -83,7 +85,8 @@ function operations(data,state,actor,summary,people,rows){
  const kmNode=byTrip('km',personal?'Пробег моих выездов':'Пробег','км',reviewed&&m.kmKnown===m.trips);
  // Км по гарантии: доля машины по кругам с флагом гарантии (план выезда).
  const kmWar=wkm&&trips.every(t=>wkm.has(t.id))?[sum(trips.map(t=>(t.kmPlan??0)*(wkm.get(t.id).share||0))),
-  trips.every(t=>t.kmFact!=null)?sum(trips.map(t=>t.kmFact*(wkm.get(t.id).share||0))):null]:null;
+  // Факт — по принятым выездам, как и сам «Пробег»; пока принятых нет — прочерк.
+  trips.some(t=>t.kmFact!=null)?sum(trips.filter(t=>t.kmFact!=null).map(t=>t.kmFact*(wkm.get(t.id).share||0))):null]:null;
  if(warrantyOn)kmNode.war=kmWar?warRow(kmWar[0],kmWar[1],m.kmPlan,m.kmFact,reviewed&&m.kmKnown===m.trips,'доли машины по гарантийным кругам'):
   {label:'Из них по гарантии',sub:state.warrantyKm?.error?'план выездов недоступен':'загружаем круги выездов…',m:{p:'…',f:'…',d:''}};
  const root={kids:[norm,...hours,kmNode,load]};
@@ -117,7 +120,7 @@ export function plannerStatisticsHTML(data,state,actor,summary,people,rows){
  const loadPeople=`<div class="stat-load-people">${people.map(id=>`<div><strong>${esc(plannerPersonName(data,id))}</strong><span>${num(rows.filter(r=>r.person===id&&r.kind==='work').reduce((n,r)=>n+r.end-r.start,0))} ч работ · ${num(rows.filter(r=>r.person===id&&r.kind==='road').reduce((n,r)=>n+r.end-r.start,0))} ч дороги</span></div>`).join('')}</div>`;
  if(!personal){
  const finance=actor.role==='admin'?plannerFinanceHTML():'';
- const field=`<section class="stat-card stat-field">${heading(finance?'03':'02','Выездная работа','Показатели по подтверждённым выездам и принятым заданиям. Скорость — по измеренным GPS-участкам, без достроек.')}${kpis([['Км на нормочас',m.distancePerNorm,'км/нормо-ч'],['Средний выезд',m.averageTripKm,'км'],['Средняя скорость GPS',m.speed,'км/ч'],['Гарантийность',m.warrantyPct,'%']])}<p class="stat-note">Измерения по ${m.completed} подтверждённым выездам</p><div class="stat-travel-totals"><div><span>Продолжительность выездов</span><strong>${num(m.tripDuration)} ч</strong></div><div><span>Дорога, включая достройку</span><strong>${num(m.roadDuration)} ч</strong></div><small>Без умножения на экипаж</small></div>${loadPeople}${dailyHTML(summary)}</section>`;secondary=finance+field;
+ const field=`<section class="stat-card stat-field">${heading(finance?'03':'02','Выездная работа','Показатели по подтверждённым выездам и принятым заданиям. Скорость — по измеренным GPS-участкам, без достроек.')}${kpis([['Км на нормочас',m.distancePerNorm,'км/нормо-ч'],['Средний выезд',m.averageTripKm,'км'],['Средняя скорость GPS',m.speed,'км/ч'],['Гарантийность',m.warrantyPct,'% · по принятым заданиям']])}<p class="stat-note">Измерения по ${m.completed} подтверждённым выездам</p><div class="stat-travel-totals"><div><span>Продолжительность выездов</span><strong>${num(m.tripDuration)} ч</strong></div><div><span>Дорога, включая достройку</span><strong>${num(m.roadDuration)} ч</strong></div><small>Без умножения на экипаж</small></div>${loadPeople}${dailyHTML(summary)}</section>`;secondary=finance+field;
  }else secondary=`<section class="stat-card stat-field">${heading('02','Мои выезды','Каждый выезд считается один раз. Подтверждение выезда выполняет менеджер.')}${kpis([['Подтверждено',m.completed,''],['Ожидает проверки',data.trips.filter(t=>t.status==='finished'&&(t.engineer_ids||[]).includes(actor.id)&&t.date_from>=state.from&&t.date_from<=state.to).length,''],['Средний выезд',m.averageTripKm,'км'],['Дорога',m.roadDuration,'ч']])}<button type="button" class="stat-text-action" data-pw="index" data-kind="trip">Посмотреть мои выезды →</button></section><section class="stat-card stat-personal-load">${heading('03','Моя загрузка по дням','План — ваши назначения и дорога. Факт — подтверждённое присутствие и измеренная дорога. При неполном источнике показана измеренная часть.')}${dailyHTML(summary)}</section>`;
  return `<div class="stat-screen">${intro}<div class="stat-grid">${work}${secondary}</div></div>`;
 }
