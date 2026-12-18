@@ -157,7 +157,8 @@ html[data-theme=light] .fin-pf .pf-grid .pg-link:hover{color:#806900}
 /* «Из них по гарантии» и кольца доли гарантии */
 /* Палитра приложения: гарантия — акцентный жёлтый графиков (--graph-2), текст — --gold, прочее — нейтральное. */
 .fin-pf .pf-grid{--war:var(--graph-2);--war-ink:var(--gold);--warbg:color-mix(in srgb,var(--graph-2) 6%,var(--panel));--paid:color-mix(in srgb,var(--ink) 28%,var(--panel));--cap:color-mix(in srgb,var(--ink) 9%,transparent)}
-html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--warbg:var(--mark);--paid:#c9bda5;--cap:#efe9df}
+/* В светлой теме текст гарантии — тёмный жёлтый (как --gold дерева план-факта), иначе не читается. */
+html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--war-ink:#806900;--warbg:var(--mark);--paid:#c9bda5;--cap:#efe9df}
 .fin-pf .pf-grid .pg-vol-row.war{background:var(--warbg);border-top-style:dashed}
 .fin-pf .pf-grid .pg-vol-row.war>:first-child{color:var(--war-ink);padding-left:26px;position:relative}
 .fin-pf .pf-grid .pg-war-elbow{position:absolute;left:8px;top:-2px;width:10px;height:12px;border-left:1.5px solid var(--rail);border-bottom:1.5px solid var(--rail)}
