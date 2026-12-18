@@ -24,9 +24,9 @@ export function plannerWarrantyLoad(data,rows,confirmed,roadDaily,tripShare){
  const cache=new Map(),order=id=>{if(!cache.has(id))cache.set(id,orderWarrantyShare(data.orders.find(o=>o.id===id)));return cache.get(id);};
  let missing=false;
  const trip=id=>{const s=tripShare(id);if(s==null)missing=true;return s??0;};
- let plan=0,fact=0;
- for(const r of rows){const h=r.end-r.start;if(r.kind==='work'&&r.order_id)plan+=h*order(r.order_id).plan;else if(r.kind==='road'&&r.trip_id)plan+=h*trip(r.trip_id);}
- for(const e of confirmed)if(e.orderId)fact+=e.hours*order(e.orderId).fact;
- for(const e of roadDaily)if(e.tripId)fact+=e.hours*trip(e.tripId);
- return missing?null:{plan,fact};
+ let plan=0,fact=0;const daily=new Map(),day=date=>{if(!daily.has(date))daily.set(date,{plan:0,fact:0});return daily.get(date);};
+ for(const r of rows){const h=r.end-r.start,w=r.kind==='work'&&r.order_id?h*order(r.order_id).plan:r.kind==='road'&&r.trip_id?h*trip(r.trip_id):0;plan+=w;if(w)day(r.date).plan+=w;}
+ for(const e of confirmed)if(e.orderId){const w=e.hours*order(e.orderId).fact;fact+=w;if(w)day(e.date).fact+=w;}
+ for(const e of roadDaily)if(e.tripId){const w=e.hours*trip(e.tripId);fact+=w;if(w)day(e.date).fact+=w;}
+ return missing?null:{plan,fact,daily};
 }

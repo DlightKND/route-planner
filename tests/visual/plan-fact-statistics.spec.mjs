@@ -53,7 +53,7 @@ test('statistics tree reopens after a round trip to a task',async({page},info)=>
  await task.click();
  await expect(task).toHaveAttribute('aria-expanded','true');
  const link=finance.locator('[data-fin-open-task="'+fixtureIDs.order+'"]').first();
- await link.scrollIntoViewIfNeeded();
+ // click() сам прокручивает и повторяет попытку, если дерево успело перерисоваться.
  await link.click();
  await expect(page.locator('.view-order.active .pf-grid .pg-table')).toBeVisible();
  await page.goBack();
