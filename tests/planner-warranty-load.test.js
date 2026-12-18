@@ -71,6 +71,13 @@ describe('load chronology',()=>{
   expect(html.match(/class="over"/g)).toHaveLength(2);
   expect(overNominal(over)).toBe(5);
  });
+ it('counts overtime per person for a group: one person\'s overtime is not offset by another\'s free time',()=>{
+  const group=[{date:'2026-11-06',plan:16,war:0,fact:0,known:false,cap:18,over:2,overWho:[['Иван Коваленко',2]]}];
+  const html=loadChronology(group);
+  expect(html).toContain('номинал смены 18 ч, сверх номинала 2 ч (Иван Коваленко 2 ч)');
+  expect(html).toMatch(/class="over" style="bottom:[\d.]+%;height:[\d.]+%"/);
+  expect(overNominal(group)).toBe(2);
+ });
  it('keeps one clickable column per day with plan, warranty part, measured part and fund',()=>{
   const html=loadChronology(days,{warranty:true});
   expect(html.match(/data-pw="stats-day"/g)).toHaveLength(5);

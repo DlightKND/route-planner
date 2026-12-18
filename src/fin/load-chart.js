@@ -30,8 +30,10 @@ export function smoothPath(points){
  return out;
 }
 
-// Часы сверх номинала смены по дням (план выше фонда дня; в выходные номинала нет).
-export const overNominal=days=>days.reduce((n,d)=>n+Math.max(0,(d.plan||0)-(d.cap||0)),0);
+// Часы сверх номинала за день. Если передано d.over — это сумма личных переработок
+// (каждый сверх своей смены); иначе — план выше фонда дня (один человек — то же самое).
+const dayOver=d=>d.over!=null?d.over:Math.max(0,(d.plan||0)-(d.cap||0));
+export const overNominal=days=>days.reduce((n,d)=>n+dayOver(d),0);
 
 // Ступенчатая черта номинала смены: по уровню фонда каждого дня, разрыв в дни без смены.
 function nominalPath(days,y){
@@ -66,12 +68,14 @@ export function loadChronology(days,{complete=false,warranty=false}={}){
  const cols=days.map((d,i)=>{
   const [,mm,dd]=d.date.split('-'),first=i===0||dd==='01';
   const war=warranty&&d.war>0?`<i class="war" style="height:${h(d.war)}%"></i>`:'';
-  const over=Math.max(0,d.plan-d.cap);
-  const label=`${dd}.${mm}: план ${hours(d.plan)} ч${warranty&&d.war>0?', из них гарантия '+hours(d.war)+' ч':''}, ${d.known?'измерено '+hours(d.fact)+' ч':'факт неизвестен'}, номинал смены ${hours(d.cap)} ч${over>0?', сверх номинала '+hours(over)+' ч':''}`;
+  const over=Math.min(dayOver(d),d.plan),who=(d.overWho||[]).map(([name,h])=>name+' '+hours(h)+' ч').join(', ');
+  const label=`${dd}.${mm}: план ${hours(d.plan)} ч${warranty&&d.war>0?', из них гарантия '+hours(d.war)+' ч':''}, ${d.known?'измерено '+hours(d.fact)+' ч':'факт неизвестен'}, номинал смены ${hours(d.cap)} ч${over>0?', сверх номинала '+hours(over)+' ч'+(who?' ('+who+')':''):''}`;
   return `<button type="button" class="pg-chrono-day${d.cap>0?'':' off'}" data-pw="stats-day" data-date="${esc(d.date)}" aria-label="${esc(label)}">`+
    `<span class="pg-chrono-bars">${d.cap>0?`<i class="cap" style="height:${h(d.cap)}%"></i>`:''}`+
    `<i class="plan" style="height:${h(d.plan)}%">${war}</i>`+
-   (over>0?`<i class="over" style="bottom:${h(d.cap)}%;height:${h(d.plan)-h(d.cap)}%"></i>`:'')+
+   // Переработка — верхняя часть столбика плана: у группы она может быть и ниже черты,
+   // когда один переработал, а у другого есть свободное время.
+   (over>0?`<i class="over" style="bottom:${h(d.plan-over)}%;height:${h(d.plan)-h(d.plan-over)}%"></i>`:'')+
    (d.known?`<i class="fact${complete?'':' part'}" style="height:${h(d.fact)}%"></i>`:'')+
    (d.plan>0?`<i class="dot plan" style="bottom:${h(d.plan)}%"></i>`:'')+
    (d.known?`<i class="dot fact" style="bottom:${h(d.fact)}%"></i>`:'')+
