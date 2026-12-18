@@ -118,6 +118,14 @@ export function dashboardMetrics({trips = [], orders = [], links = [], tracks = 
   });
   const elapsed=completed.map(t=>tripTimeSummary(t,tracks.find(x=>x.trip_id===t.id),[]));
   return {
+    // The visible detail uses the very same cohorts as the totals above.
+    sources:{
+      tasks:tasks.map(o=>({id:o.id,number:o.number,title:o.title,job_id:o.job_id,closed:o.status==='completed',
+        plan:sum(orderWorks(o),workPlanHours),fact:o.status==='completed'?sum(orderWorks(o),workDoneHours):null})),
+      trips:scoped.map(t=>({id:t.id,number:t.number,date:t.date_from,title:t.vehicle_label,status:t.status,
+        presencePlan:tripPlannedWorkHours(t,orders,links),presenceFact:t.status==='done'?number(factHours[t.id]):null,
+        kmPlan:number(t.route_plan?.km),kmFact:t.status==='done'?number(t.fact_km):null}))
+    },
     tripDuration:sum(elapsed,x=>x.total==null?null:x.total/60),roadDuration:sum(elapsed,x=>x.road==null?null:x.road/60),durationKnown:elapsed.filter(x=>x.total!=null&&x.road!=null).length,
     trips: scoped.length, completed: completed.length, hoursKnown: completed.filter(t => number(factHours[t.id]) != null).length,
     kmKnown: kmDone.length, tasks: tasks.length, accepted: accepted.length,

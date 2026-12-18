@@ -150,6 +150,13 @@ const plannerWorkspace=createPlannerWorkspace({host:()=>document.getElementById(
  maintenancePlan:()=>maintenancePlan(),
  createMaintenanceJob:async(pointId,eqId)=>{ if(!await plannerWorkspace.leave())return; await newMaintenanceJob(pointId,eqId); },
  editTripRoute:async id=>{if(!await plannerWorkspace.leave())return;await showTripOnMap(id,{editing:true,back:'#/schedule'});},
+ openStatisticsSource:async(kind,id,focus)=>{
+  if(role!=='admin'||!await plannerWorkspace.leave())return;
+  if(kind==='accept')return serviceOrders.openFact(id);
+  if(kind==='order')return serviceOrders.open(id,null,{pane:'plan-fact',focus});
+  if(kind==='request')return openJob(id,null,null,{pane:'estimate',metric:focus.metric});
+  if(kind==='trip')return openTrip(id,{pane:'economy',focus});
+ },
  openEntity:async(kind,id)=>{if(!await plannerWorkspace.leave())return;if(kind==='order')return serviceOrders.open(id);if(kind==='request')return openJob(id);return openTrip(id);},
  createOrder:()=>serviceOrders.open(null),openResult:id=>serviceOrders.openResult(id),tripAction,
  openJournal:async(id,stopId)=>{if(!await plannerWorkspace.leave())return;await switchTab('planner','tracking');await unassignedTracks.openRecord(id,stopId?{stopId,pane:'stops'}:{pane:'settlement'});},
@@ -4186,7 +4193,7 @@ function jobOverview(id,view,{tasks,remaining,pendingGPS,planFact}){
  }};
 }
 
-async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning=false,snapshot}={}){ if(!await leaveSettingsEditor())return;if(!await leaveJobEditor())return;if(!await leaveTripEditor())return;if(serviceOrders.isDirty()&&!await serviceOrders.leave())return; await ensureRefs(); jobEditId=id;prepareFlow($('jobOverviewPane'),id);
+async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning=false,snapshot,metric:requestMetric}={}){ if(!await leaveSettingsEditor())return;if(!await leaveJobEditor())return;if(!await leaveTripEditor())return;if(serviceOrders.isDirty()&&!await serviceOrders.leave())return; await ensureRefs(); jobEditId=id;prepareFlow($('jobOverviewPane'),id);
   let j=null,full=null,pendingEdit=false;
   if(id){
     j=jobs.find(x=>x.id==id)||null;
@@ -4266,7 +4273,7 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   $('jobScopedFinance')?.remove();
   if(id&&role==='admin'&&$('jobEstimatePane')){
     const host=document.createElement('section');host.id='jobScopedFinance';host.className='fin-pf';host.setAttribute('data-fin-request-plan-fact','');host.setAttribute('data-fin-surface','');$('jobEstimatePane').prepend(host);
-    const totals=mountRequestPlanFact({root:host,db:sb,jobId:id,currency:appSettings.currency||'грн',
+    const totals=mountRequestPlanFact({root:host,db:sb,metric:requestMetric,userId:session?.user?.id,jobId:id,currency:appSettings.currency||'грн',
       onOpenTask:(taskId,focus)=>serviceOrders.open(taskId,null,{pane:'plan-fact',focus}),
       onOpenTrip:(tripId,focus)=>openTrip(tripId,{pane:'economy',focus}),
       onOpenWork:(workId,taskId)=>serviceOrders.openWork(taskId,workId),
@@ -5561,7 +5568,8 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
     tpPlanner.append(tpFinHost);
     tpPfHost.after(tpPlanner);
     void loadTripCircles(id);
-    tripFact=mountTripPlanFact({root:tpPfHost,db:sb,tripId:id,tripLabel:'Выезд №'+(t?.number??''),currency:appSettings.currency||'грн',
+    tripFact=mountTripPlanFact({root:tpPfHost,db:sb,userId:session?.user?.id,tripId:id,tripLabel:'Выезд №'+(t?.number??''),currency:appSettings.currency||'грн',
+      onPlanToggle:open=>{tpPlanner.open=open;tripFinance?.setExpanded?.(open);},
       ...focus,path:saved.map(point=>point.name).filter(Boolean),
       onSaved:()=>{if(tripEditId===id)tripFlow(id);},
       onOpenGps:()=>openJournalTrip(id),

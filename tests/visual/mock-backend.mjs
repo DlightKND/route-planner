@@ -2767,7 +2767,11 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
             work_count:source.plan_fact.works?.length,works_without_fact:source.plan_fact.works_without_fact}
         };
         const who=x=>people.find(p=>p.id===x)?.full_name;
-        return {data:{id,money,workflow,status:record.status,locked:['in_progress','done','completed'].includes(record.status),
+        return {data:{id,money,workflow,
+          progress:role==='engineer'&&k!=='trip'?tasks.map(t=>({id:t.id,number:t.number,title:t.title,
+            works:finTaskWorks.filter(w=>w.task_id===t.id).map(w=>({title:w.title,plan:w.norm_hours,fact:null})),
+            trips:trips.filter(r=>tables.trip_service_orders.some(x=>x.trip_id===r.id&&x.order_id===t.id)).map(r=>({id:r.id,number:r.number,plan:42,fact:null}))})):undefined,
+          status:record.status,locked:['in_progress','done','completed'].includes(record.status),
           info:{description:record.notes||record.instructions||record.title,lead:who(record.lead_engineer),team:record.engineer_ids?.map(who).join(', '),
             client:jobs[0]?.clients?.name,from:record.date_from,to:record.date_to,hours:econ.plan?.man_hours,km:tv?.route_km,
             vehicle:tv?.vehicle_label||tables.vehicles.find(x=>x.id===record.vehicle_id)?.name,points:record.route_stops?.length},
@@ -3398,6 +3402,11 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
         if(role!=='admin')return {data:null,error:{message:'Недостаточно прав для этого действия.',code:'P0001'}};
         const side=(work,road,parts,labor,travel,partsCost)=>({work,road,parts,labor,travel_cost:travel,parts_cost:partsCost,revenue:work+road+parts,cost:labor+travel+partsCost,profit:work+road+parts-labor-travel-partsCost,margin:Math.round((work+road+parts-labor-travel-partsCost)/(work+road+parts)*1000)/10});
         return {data:{from:args.p_from,to:args.p_to,trips_total:3,trips_accepted:1,tasks_total:4,tasks_closed:1,complete:false,
+          tasks:[1,2,3,4].map(i=>({id:order.slice(0,-1)+i,job_id:job,number:100+i,title:'Работы '+i,closed:i===1,can_accept:i===2,
+            plan:{work:4500,labor:3000,parts:600,parts_cost:375},fact:i===1?{work:6000,labor:4100,parts:800,parts_cost:500}:null})),
+          trips:['done','finished','planned'].map((status,i)=>({id:trip.slice(0,-1)+(i+1),number:59+i,date:args.p_from,status,accepted:i===0,
+            parts:(i===0?[1,2]:[i+2]).map(j=>({task_id:order.slice(0,-1)+j,number:100+j,job_id:job,
+              plan:{income:i===0?1750:3000,cost:i===0?1050:2000},fact:i===0?{income:1600,cost:1150}:null}))})),
           plan:side(18000,9500,2400,12000,6100,1500),fact:side(6000,3200,800,4100,2300,500)},error:null};
       }
       if(name==='planner_snapshot')return {data:{overdue:canonicalPlanner==='progress'?[{kind:'order',id:order,type:'overdue',date:'2026-10-02'},{kind:'trip',id:trip,type:'late',date:'2026-10-02'}]:[],groups:structuredClone(plannerGroups.filter(g=>g.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to)||g.trip_id&&plannerGroups.some(h=>h.trip_id===g.trip_id&&h.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to))))},error:null};

@@ -1,0 +1,87 @@
+/* Keep the two summaries aligned. The source rows span both columns. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen .stat-grid {
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ align-items:start;
+}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen .stat-work {grid-column:auto}
+.pw-root [data-stat-finance]{display:contents}
+.pw-root .st-review,.pw-root .st-articles{grid-column:1/-1}
+.pw-root .st-review{order:-1;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline}
+.pw-root .st-status,.pw-root .st-pending{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:13px}
+.pw-root .st-status{margin-right:auto;line-height:1.55}
+.pw-root .st-status strong{border-radius:6px;padding:4px 9px;color:var(--ink);background:var(--gold)}
+.pw-root .st-status [data-done=true]{color:var(--green);background:var(--good-bg)}
+.pw-root .st-queue:has([aria-expanded=true]){flex-basis:100%}
+.pw-root .st-pending{border-top:1px solid var(--line);justify-content:space-between}
+.pw-root .stat-grid:has([data-stat-finance]) .stat-field{grid-column:1/-1}
+.pw-root .stat-card{container-type:inline-size}
+.pw-root .st-articles h3{margin:4px 0}
+.pw-root .st-child{margin-left:6px;padding-left:10px;border-left:2px solid var(--line)}
+.pw-root .st-child>.stat-note,.pw-root .st-articles>.stat-note{margin:10px 4px}
+.pw-root .stat-screen .st-link{
+ display:inline-flex;align-items:center;min-height:44px;padding:4px 6px;
+ background:none;border:none;font:inherit;font-size:13px;color:inherit;
+ text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--dim);
+}
+.pw-root .stat-screen .st-line{
+ box-sizing:border-box;width:100%;display:grid;grid-template-columns:minmax(0,1.7fr) repeat(3,minmax(0,1fr));
+ gap:6px;align-items:center;min-height:52px;padding:8px 6px;
+ border:0;border-radius:0;border-top:1px solid var(--line);background:transparent;
+ font:inherit;font-size:14px;line-height:1.35;color:inherit;text-align:right;
+ font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.pw-root .st-line>span:first-child{display:flex;align-items:center;gap:8px;text-align:left;min-width:0}
+.pw-root .st-line small{display:block;font-size:11px;color:var(--dim);line-height:1.45}
+.pw-root .stat-screen .st-line.st-head{min-height:32px;font-size:12px;color:var(--dim);background:var(--bg)}
+.pw-root .st-line[aria-expanded]>span:first-child:before,.pw-root .st-queue>.st-link:before{
+ content:'';width:7px;height:7px;flex:none;border:solid currentColor;border-width:0 1.5px 1.5px 0;
+ transform:rotate(-45deg);margin-right:3px;opacity:.7;
+}
+.pw-root .st-queue>.st-link:before{margin-right:9px}
+.pw-root .st-queue>.st-link[aria-expanded=true]:before,.pw-root .st-line[aria-expanded=true]>span:first-child:before{transform:rotate(45deg)}
+.pw-root .st-line[aria-pressed]>span:first-child:before{content:'';box-sizing:border-box;flex:none;width:12px;height:12px;border-radius:50%;border:1px solid var(--dim)}
+.pw-root .st-line[aria-pressed=true]>span:first-child:before{border:4px solid currentColor}
+.pw-root .st-line .positive{color:var(--green)}
+.pw-root .st-line .negative{color:var(--danger)}
+.pw-root .stat-screen button:focus-visible{outline:2px solid currentColor;outline-offset:-3px}
+@container (max-width:930px){
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen .stat-grid{grid-template-columns:minmax(0,1fr)}
+}
+@container (max-width:445px){
+ .pw-root .stat-screen .st-line{padding:8px 1px;gap:3px;font-size:12px;grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr))}
+ .pw-root .st-line>span:first-child{gap:4px}
+ .pw-root .stat-screen .st-line.st-head,.pw-root .st-line small{font-size:10px}
+ .pw-root .st-child{margin-left:2px;padding-left:5px}
+ .pw-root .st-line[aria-pressed]>span:first-child:before{width:10px;height:10px}
+ .pw-root .st-line[aria-expanded]>span:first-child:before{width:6px;height:6px}
+ .pw-root .stat-screen .st-line:has(>.st-wide){grid-template-columns:repeat(3,minmax(0,1fr))}
+ .pw-root .st-line:has(>.st-wide)>span:first-child{grid-column:1/-1}
+ .pw-root .st-line:has(>.st-wide)>:nth-child(n+2):before{display:block;color:var(--dim);font-size:10px;font-weight:400;content:attr(data-column)}
+}
+/* The planner shell supplies a default button skin even inside the grid. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen button:is(.st-line,.st-link){
+ border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;
+ min-width:0!important;min-height:44px!important;font-size:13px!important;line-height:1.35!important;
+ padding:4px 6px!important;white-space:normal!important;
+}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen button.st-line{
+ border-top:1px solid var(--line)!important;min-height:56px!important;
+ padding:8px 6px!important;gap:6px!important;font-size:14px!important;
+}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen button.st-line[aria-pressed=true]{
+ background:var(--gold)!important;box-shadow:inset 3px 0 var(--accent)!important;
+}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen button.st-link{
+ padding:4px 6px!important;text-decoration:underline!important;text-underline-offset:4px;
+}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen button:is(.st-line,.st-link):hover{background:var(--raised)!important}
+@container (max-width:445px){
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen button.st-line{
+  padding:8px 3px!important;gap:3px!important;font-size:12px!important;
+ }
+}
+@container (min-width:950px){
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-grid:has([data-stat-finance]) .stat-kpis{
+  grid-template-columns:repeat(4,minmax(0,1fr))
+ }
+}

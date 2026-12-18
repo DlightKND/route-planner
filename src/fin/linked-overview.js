@@ -1,3 +1,4 @@
+import {toggleAllButtons} from '../ui/branch-state.js';
 import {assignMissing,workTracker,inspectWorks} from './equipment.js';
 import {applySituation,clearSituation} from './situation.js';
 import {esc} from './plan-fact-ui.js';
@@ -83,6 +84,27 @@ export function prepareFlow(panel,id){
  panel.querySelector('.lf-summary').before(feedback);
 }
 
+// Access and scope are already checked by the overview. This renderer only
+// consumes the allowlisted physical data and never calls a monetary RPC.
+function physicalProgress(tasks){
+ if(!tasks?.length)return '';
+ const fmt=x=>x==null?'—':Number(x).toLocaleString('ru-RU',{maximumFractionDigits:3});
+ const total=(rows,k)=>rows.some(r=>r[k]!=null)?rows.reduce((s,r)=>s+Number(r[k]||0),0):null;
+ const row=(label,records)=>{
+  const p=total(records,'plan'),f=total(records,'fact');
+  const partial=records.some(r=>r.fact==null);
+  return `<div class="pf-quantity"><span>${esc(label)}</span><span>${fmt(p)}</span><b>${fmt(f)}</b><span>${p==null||partial?'—':(f>p?'+':'')+fmt(f-p)}</span></div>`;
+ };
+ const heading='<div class="pf-quantity"><span>Показатель</span><span>План</span><span>Факт</span><span>Δ</span></div>';
+ const works=tasks.flatMap(t=>t.works||[]),trips=tasks.flatMap(t=>t.trips||[]);
+ const body=tasks.map(t=>`<details><summary>Задание №${esc(t.number)} · ${esc(t.title)}</summary>${heading}
+   ${(t.works||[]).map(w=>row(w.title+' · чел·ч',[w])).join('')}
+   ${(t.trips||[]).map(r=>row('Выезд №'+r.number+' · км',[r])).join('')}</details>`).join('');
+ return `<section class="pf-progress"><div class="pf-progress-heading"><h2>Объём работ</h2>${toggleAllButtons('data-progress')}</div>
+ ${heading}${row('Труд, чел·ч',works)}${row('Доля маршрута, км',trips)}
+ <p>Часы относятся ко всей команде доступных заданий. При неполном факте разница не рассчитывается.</p>${body}</section>`;
+}
+
 // Only use fields returned by the access-filtered overview for read-only tabs.
 export function renderProgress(host,view,groups){
  if(!host)return;
@@ -92,7 +114,14 @@ export function renderProgress(host,view,groups){
     (rows.length?'<dl class="lf-progress">'+rows.map(r=>'<div class="lf-line"><dt>'+title(r)+'</dt><dd>'+caption(key,state(key,r))+'</dd></div>').join('')+'</dl>':
     '<p class="fin-pf-empty">Нет записей</p>')+'</section>';
  });
- host.innerHTML='<div class="fin-pf">'+sections.join('')+'</div>';
+ const progress=groups.includes('trips')?physicalProgress(view.progress):'';
+ const opened=new Set([...host.querySelectorAll('.pf-progress details[open]')].map(d=>d.querySelector('summary').textContent));
+ host.innerHTML='<div class="fin-pf">'+progress+sections.join('')+'</div>';
+ if(progress){
+  const all=host.querySelectorAll('.pf-progress details');
+  all.forEach(d=>d.open=opened.has(d.querySelector('summary').textContent));
+  host.querySelectorAll('[data-progress]').forEach(b=>b.onclick=()=>all.forEach(d=>d.open=b.dataset.progress==='all'));
+ }
 }
 
 export async function showFlow(options){

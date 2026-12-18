@@ -136,7 +136,7 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  await expect(page.locator('#orderTab-plan-fact')).toHaveAttribute('aria-selected','true');
  const branch=openPf.locator('[data-tree^="branch:"]').first();
  if(await branch.getAttribute('aria-expanded')==='false')await branch.click();
- await openPf.locator('[data-tree="group:jobs"]').click();
+ await openPf.locator('[data-tree^="group:jobs:"]').click();
  await expect(openPf.locator('.leaf-label').first()).toContainText('Ожидает факта');
  await openPf.locator('[data-fin-open-fact]').click();
  await expect(page.getByRole('tab',{name:'Работы',exact:true})).toHaveAttribute('aria-selected','true');
@@ -192,7 +192,7 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  await expect(taskPf).toContainText('цифры зафиксированы');
  await expect(taskPf.getByRole('heading',{name:'Состав задания'})).toBeVisible();
  if(await branch.getAttribute('aria-expanded')==='false')await branch.click();
- const works=taskPf.locator('[data-tree="group:jobs"]');
+ const works=taskPf.locator('[data-tree^="group:jobs:"]');
  if(await works.getAttribute('aria-expanded')==='false')await works.click();
  await expect(taskPf.locator('.leaf-label').first()).toContainText('Завершена');
  const details=taskPf.locator('[data-fin-work-details]').first();
@@ -201,7 +201,8 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  await expect(details).toHaveAttribute('aria-expanded','true');
  await details.click();
  await expect(taskPf.locator('[data-fin-open-catalog]')).toHaveAttribute('href','#/catalog/works');
- await taskPf.locator('[data-tree^="circle:"]').first().click();
+ const circle=taskPf.locator('[data-tree^="circle:"]').first();
+ await expect(circle).toHaveAttribute('aria-expanded','true');
  await expect(taskPf.locator('.circle-body')).toContainText('Итого по кругу');
  await expect(taskPf.locator('.circle-body')).toContainText('Как распределён расход');
  await expect(taskPf.locator('[data-fin-open-fact]')).toHaveCount(0);

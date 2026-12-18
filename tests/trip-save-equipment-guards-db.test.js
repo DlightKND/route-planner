@@ -363,6 +363,7 @@ describe('Trip save and equipment carry-over guard regressions (20261217081000)'
       '20261217060139_flow_workflow',
       '20261217081000_fix_trip_save_and_equipment_guards',
       '20261217095500_fix_economics_plan_fact',
+      '20261218060456_plan_fact_statistics',
     ];
     for (const m of finMigrations) {
       try {
@@ -694,6 +695,22 @@ describe('Trip save and equipment carry-over guard regressions (20261217081000)'
     expect(pf.fact.work).toBe(4000);
     expect(pf.fact.parts).toBe(600);
     expect(pf.fact.road).toBe(5000);
+    expect(pf.tasks).toHaveLength(pf.tasks_total);
+    expect(pf.trips).toHaveLength(pf.trips_total);
+    for(const side of ['plan','fact']){
+      const total=(list,key)=>list.reduce((n,r)=>n+Number(r[side]?.[key]||0),0);
+      for(const k of ['work','labor','parts','parts_cost'])expect(total(pf.tasks,k)).toBeCloseTo(pf[side][k],2);
+      const splits=pf.trips.flatMap(t=>t.parts);
+      expect(total(splits,'income')).toBeCloseTo(pf[side].road,2);
+      expect(total(splits,'cost')).toBeCloseTo(pf[side].travel_cost,2);
+    }
+    await as(3);
+    const [{ov}]=await q("select public.fin_flow_overview('order', $1) as ov",[o2]);
+    expect(ov.progress[0].works[0].fact).toBeGreaterThanOrEqual(0);
+    expect(ov.progress[0].trips).not.toHaveLength(0);
+    expect(JSON.stringify(ov.progress)).not.toMatch(/cost|income|price|revenue|labor|amount|rate/);
+    await fails("select public.fin_period_finance('2026-11-01','2026-11-30',null)");
+    await as(1);
 
     // Cancelling a settled trip must also remove its transport fact from live fin.task_economics
     const [{ oid: o3 }] = await q(

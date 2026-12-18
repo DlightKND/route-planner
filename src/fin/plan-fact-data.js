@@ -16,7 +16,9 @@ export const sections = ['Работы','Материалы','Транспорт
 export const overCost = a => difference(measure(a,1)) > 0;
 export const fromBreakdown = b => b[0].rows.map((r,i) => money(r.plan,r.fact,b[1].rows[i].plan,b[1].rows[i].fact));
 export const canReview = t => !t.accepted && ['finished','done'].includes(t.status);
-export const canAccept = t => !t.closed && t.status!=='cancelled' && (t.jobs ? t.jobs.length > 0 : true);
+export const canAccept = t => !t.closed && t.status!=='cancelled' && (t.jobs
+  ? t.jobs.some(w=>w.status!=='cancelled') && (t.depot||t.links.some(l=>l.accepted))
+  : t.ready===true);
 
 function jobItem(w) {
   // Для старых закрытий без раздельного labor_revenue вычитаем материалы
@@ -38,9 +40,9 @@ function jobItem(w) {
 export function taskTree(model,view){
   const pf=view.plan_fact||{};
   const works=pf.works||[];
-  const jobs=works.map(jobItem);
-  const goods=works.flatMap((w,idx)=>(w.materials||[]).map(m=>({
-    idx,title:m.title||'Материал',unit:m.unit||'шт.',q:[num(m.plan?.qty),num(m.fact?.qty)],
+  const jobs=works.map((w,i)=>({...jobItem(w),key:w.work_id||String(i)}));
+  const goods=works.flatMap((w,idx)=>(w.materials||[]).map((m,i)=>({
+    key:(w.work_id||idx)+'-'+(m.id||m.material_id||i),idx,title:m.title||'Материал',unit:m.unit||'шт.',q:[num(m.plan?.qty),num(m.fact?.qty)],
     values:pair(m.plan,m.fact,'sale')
   })));
   const links=(pf.trips||[]).map(t=>({
@@ -59,21 +61,38 @@ export function taskTree(model,view){
 export function requestTree(model,view){
   const pf=view.plan_fact||{};
   const tasks=model.tasks.map((t,i)=>({...t,stage:t.status,status:pf.tasks[i].status,
-    closed:!!pf.tasks[i].closed,values:pair(pf.tasks[i].plan,pf.tasks[i].fact)}));
+    closed:!!pf.tasks[i].closed,ready:pf.tasks[i].can_accept===true,values:pair(pf.tasks[i].plan,pf.tasks[i].fact)}));
   const trips=model.trips.map((t,i)=>({...t,stage:t.status,status:pf.trips[i].status,
     accepted:!!pf.trips[i].accepted,values:pair(pf.trips[i].plan,pf.trips[i].fact)}));
   return {...model,level:'request',tasks,trips,id:view.job_id,values:totals(model.totals),
     articles:fromBreakdown(model.breakdown),workPending:!!pf.work_pending,tripPending:!!pf.trip_pending};
 }
 
+// Same ordering, weights, two-decimal rounding and largest-weight residual
+// as fin.distance_share / fin.allocate_amount. Percentages are display only.
+export function splitDistance(km,circles){
+ if(!circles.length)return [];
+ if(km==null)return circles.map(()=>null);
+ let weights=circles.map(c=>Math.max(0,Math.round((num(c.route_km)||0)*100)));
+ if(!weights.some(Boolean))weights=circles.map(c=>Math.max(0,Math.round((num(c.duration_hours)||0)*1000000)));
+ if(!weights.some(Boolean))weights.fill(1);
+ const total=weights.reduce((a,b)=>a+b,0),target=Math.round(km*100);
+ const parts=weights.map(w=>Math.round(target*w/total));
+ const best=weights.reduce((a,w,i)=>w>weights[a]?i:a,0);
+ parts[best]+=target-parts.reduce((a,b)=>a+b,0);
+ return parts.map(n=>n/100);
+}
+
 // Разбивка из fin.trip_split уже учитывает округление, ручные правки,
 // долю пробега и долю времени. По процентам суммы заново не считаем.
 export function tripTree(model,plan={},fact={}){
-  const tasks=fact?.tasks||[];
   const accepted=model.accepted;
   const splits=new Map((fact?.split||[]).map(s=>[s.task_id,s]));
   const circles=(plan?.circles||[]).filter(c=>c.state!=='cancelled');
+  const tasks=(fact?.tasks||[]).map(t=>({...t,ready:!!accepted&&circles.some(c=>
+    c.task_id===t.task_id&&c.works?.some(w=>w.status!=='cancelled'))}));
   const km=[model.rows[0].plan,model.rows[0].fact];
+  const distances=km.map(n=>splitDistance(n,circles));
   const links=circles.map((c,i)=>{
     const r=model.allocation[i], s=accepted?splits.get(c.task_id):null;
     const articles=travel.map(([key])=>{
@@ -84,7 +103,7 @@ export function tripTree(model,plan={},fact={}){
     return {id:plan.trip_id,tid:r.taskId,number:r.number,title:r.title,jobId:c.job_id,jobNumber:c.job_number,
       accepted,circle:c,circleKm:num(c.route_km),share:r.shareKm,timeShare:r.shareDuration,
       values:money(r.incomePlan,r.incomeFact,r.costPlan,r.costFact),articles,split:s,
-      km:km.map(n=>n==null||r.shareKm==null?null:Math.round(n*r.shareKm)/100)};
+      km:distances.map(parts=>parts[i])};
   });
   return {...model,level:'trip',id:plan?.trip_id??fact?.trip_id,partial:!accepted,km,links,tasks,
     values:totals(model.totals),articles:model.hideMoney?[]:fromBreakdown(model.breakdown.slice(1)),

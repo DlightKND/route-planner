@@ -3,27 +3,22 @@ import {parseFinError} from './errors.js';
 import {canAccept,canReview,requestTask} from './plan-fact-data.js';
 import {initialTree,renderTree} from './plan-fact-tree.js';
 
-const closed={group:null,entry:null,branch:null,circle:null};
-const toggle=(list,key)=>list.includes(key)?list.filter(n=>n!==key):[...list,key];
+import {branchState,isOpen,setBranch} from '../ui/branch-state.js';
 
+// Cache only navigation, never snapshots or prices. Limit it to this browser
+// session, database client and signed-in user.
+const visits=new WeakMap();
 export function treeAction(state,key){
- const [action,value,source]=key.split(':');
- const s=state;
- switch(action){
-  case 'metric':return {...s,metric:Number(value)};
-  case 'more':return {...s,expanded:toggle(s.expanded,value)};
-  case 'expand':return {...s,opened:toggle(s.opened,value),circle:s.circle?.endsWith(':'+value)?null:s.circle};
-  case 'branch':return {...s,...closed,branch:s.branch===value?null:value};
-  case 'group':return {...s,group:s.group===value?null:value,entry:null};
-  case 'entry':return {...s,entry:s.entry===Number(value)?null:Number(value)};
-  case 'related':return {...s,group:value,entry:Number(source)};
-  case 'circle':{
-   const circle=value+':'+source;
-   return {...s,...closed,circle:s.circle===circle?null:circle};
-  }
-  case 'reset':return {...s,...closed,expanded:[],opened:[]};
-  default:return s;
+ const [action,value,group]=key.split(':');
+ if(action==='metric')return {...state,metric:Number(value)};
+ if(action==='reset'||action==='all')return {...state,branches:branchState(action==='all')};
+ if(action==='related'){
+  const path=key.replace('related:','entry:');
+  const branches=setBranch(state.branches,'group:'+group+':'+value,true);
+  return {...state,branches:setBranch(branches,path,true)};
  }
+ if(!['branch','entry','expand','more','circle','group'].includes(action))return state;
+ return {...state,branches:setBranch(state.branches,key)};
 }
 
 // When the label and three numbers would collide, use a second line with
@@ -74,6 +69,11 @@ const request=async(db,name,params)=>{
 
 export function mountTree(options,level,build,builders={}){
  const {db,root,jobId,taskId,tripId}=options;
+ const visitKey=[options.userId,level,jobId||taskId||tripId].join(':');
+ if(!visits.has(db))visits.set(db,new Map());
+ const cache=visits.get(db);
+ const last=cache.get(visitKey);
+ let restore=options.inherit||options.fromTrip||options.fromTask?null:last?.scroll;
  const host=root.ownerDocument.createElement('div');
  host.className='pf-host';
  root.replaceChildren(host);
@@ -93,6 +93,24 @@ export function mountTree(options,level,build,builders={}){
   }
  },{rootMargin:'300px'}):null;
 
+ function scroller(){
+  for(let el=root.parentElement;el;el=el.parentElement){
+   if(/auto|scroll/.test(getComputedStyle(el).overflowY)&&el.clientHeight)return el;
+  }
+  return root.ownerDocument.scrollingElement;
+ }
+ function remember(){
+  if(!state||!host.offsetWidth)return;
+  cache.delete(visitKey);
+  cache.set(visitKey,{state,scroll:scroller()?.scrollTop||0});
+  if(cache.size>48)cache.delete(cache.keys().next().value);
+ }
+ function onScroll(e){
+  if(!host.offsetWidth||destroyed||!state||restore!=null)return;
+  if(e.target===root.ownerDocument||e.target.contains?.(host))remember();
+ }
+ root.ownerDocument.addEventListener('scroll',onScroll,true);
+
  function paint(focus){
   if(!unit||destroyed||host.hasAttribute('aria-busy'))return;
   const prev=root.ownerDocument.activeElement;
@@ -106,17 +124,25 @@ export function mountTree(options,level,build,builders={}){
    dest?.focus({preventScroll:true});
   }
   if(level==='request'){
-   host.querySelectorAll('[data-pf-pending]').forEach(el=>observer?observer.observe(el):enqueue('task',el.dataset.pfPending));
-   if(state.expanded.includes('rides'))unit.trips.forEach(t=>enqueue('trip',t.id));
+   host.querySelectorAll('[data-pf-pending]').forEach(el=>{
+    if(observer&&!state.branches.all&&!restore)observer.observe(el);
+    else enqueue('task',el.dataset.pfPending);
+   });
+   if(isOpen(state.branches,'more:rides'))unit.trips.forEach(t=>enqueue('trip',t.id));
   }
-  if(level==='task'&&state.group==='jobs')enqueue('estimate',unit.id);
-  if(level!=='trip'&&state.circle){
-   const id=state.circle.split(':')[0];
-   // The request's trip list may already have loaded the plan, without
-   // the reason for a correction. Fetch this only when a circle opens.
-   if(routes.get(id)?.planOnly)enqueue('settlement',id);
-   else enqueue('trip',id);
+  if(level==='task'&&isOpen(state.branches,'branch:'+unit.id)&&isOpen(state.branches,'group:jobs:'+unit.id))enqueue('estimate',unit.id);
+  if(level!=='trip'){
+   host.querySelectorAll('[data-tree^="circle:"][aria-expanded="true"]').forEach(el=>{
+    const id=el.dataset.tree.split(':')[1];
+    enqueue(routes.get(id)?.planOnly?'settlement':'trip',id);
+   });
   }
+  if(restore!=null&&host.offsetWidth){
+   const box=scroller();
+   if(box)box.scrollTop=restore;
+   if(!inFlight.size)restore=null;
+  }
+  if(restore==null)remember();
  }
 
  function schedule(){
@@ -211,8 +237,7 @@ export function mountTree(options,level,build,builders={}){
    }
    const first=!unit;
    unit=build(...result);
-   if(first)state=initialTree(unit,options);
-   else if(state.entry!=null)state={...state,entry:null};
+   if(first)state=initialTree(unit,{...options,remembered:last?.state});
    host.removeAttribute('aria-busy');
    details.clear();routes.clear();estimates.clear();paint();
    return result[0];
@@ -255,13 +280,14 @@ export function mountTree(options,level,build,builders={}){
    enqueue(task?'task':'trip',value);
   }
   const old=el.getBoundingClientRect().top;
-  const previous=state;
+  restore=null;
+  if(level==='trip'&&(action==='reset'||action==='all'))options.onPlanToggle?.(action==='all');
   state=treeAction(state,key);
-  const next=action==='related'?'entry:'+state.entry:action==='reset'?'metric:'+state.metric:key;
+  const next=action==='related'?key.replace('related:','entry:'):key;
   paint(next);
   const target=button(next);
   if(!target)return;
-  if(action==='related'||action==='reset'||(action==='circle'&&previous.branch)){
+  if(action==='related'){
    target.scrollIntoView({block:'center',behavior:'instant'});
   }else if(Math.abs(old-target.getBoundingClientRect().top)>50){
    target.scrollIntoView({block:'nearest',behavior:'instant'});
@@ -272,8 +298,9 @@ export function mountTree(options,level,build,builders={}){
   const a=e.target.closest('a');
   if(a){
    if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+   remember();
    const d=a.dataset;
-   const [fn,args]=d.finOpenTask?[options.onOpenTask,[d.finOpenTask,{fromTrip:tripId,metric:state.metric}]]:
+   const [fn,args]=d.finOpenTask?[options.onOpenTask,[d.finOpenTask,{fromTrip:tripId,metric:state.metric,inherit:level==='request'?state:null}]]:
     d.finOpenTrip?[options.onOpenTrip,[d.finOpenTrip,{fromTask:d.sourceTask,metric:state.metric}]]:
     d.finOpenWork?[options.onOpenWork,[d.finOpenWork,d.task]]:
     d.finOpenJob?[options.onOpenJob,[d.finOpenJob]]:[null];
@@ -285,13 +312,16 @@ export function mountTree(options,level,build,builders={}){
  };
  host.onkeydown=e=>{
   if(e.key!=='Escape'||!state)return;
-  const {branch,entry,group,circle,expanded,opened}=state;
-  const key=entry!=null?'entry:'+entry:group?'group:'+group:branch?'branch:'+branch:circle?'circle:'+circle:
-   expanded.length?'more:'+expanded.at(-1):opened.length?'expand:'+opened.at(-1):null;
-  if(key&&button(key)){e.preventDefault();e.stopPropagation();button(key).click()}
+  const own=e.target.closest('[data-tree][aria-expanded=true]');
+  const parent=e.target.closest('.pf-children');
+  const trigger=own||parent?.previousElementSibling?.closest('[aria-expanded=true]')||
+   (parent&&[...host.querySelectorAll('[aria-expanded=true]')].find(b=>b.getAttribute('aria-controls')===parent.id))||
+   [...host.querySelectorAll('[data-tree][aria-expanded=true]')].at(-1);
+  if(trigger){e.preventDefault();e.stopPropagation();trigger.click()}
  };
  root.ownerDocument.fonts?.ready.then(()=>{if(!destroyed)fitAmounts(host)});
  return {load,destroy(){
+  root.ownerDocument.removeEventListener('scroll',onScroll,true);
   destroyed=true;version++;queue.length=0;
   observer?.disconnect();widthObserver?.disconnect();
   if(frame)globalThis.cancelAnimationFrame(frame);
