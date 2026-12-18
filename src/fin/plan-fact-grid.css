@@ -154,6 +154,35 @@ html[data-theme=light] .fin-pf .pf-grid .pg-link:hover{color:#806900}
 .fin-pf .pf-grid .pg-vol-note b{color:var(--ink);font-weight:600}
 .fin-pf .pf-grid .pg-vol-note .accent{color:var(--bad)}
 
+/* «Из них по гарантии» и кольца доли гарантии */
+.fin-pf .pf-grid{--war:#e0954a;--warbg:color-mix(in srgb,#d9822b 10%,var(--panel));--paid:color-mix(in srgb,var(--ink) 18%,var(--panel))}
+html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--war:#d9822b;--warbg:#fdf6ee;--paid:#d8d0bf}
+.fin-pf .pf-grid .pg-vol-row.war{background:var(--warbg);border-top-style:dashed}
+.fin-pf .pf-grid .pg-vol-row.war>:first-child{color:color-mix(in srgb,var(--war) 75%,var(--ink));padding-left:26px;position:relative}
+.fin-pf .pf-grid .pg-war-elbow{position:absolute;left:8px;top:-2px;width:10px;height:12px;border-left:1.5px solid var(--rail);border-bottom:1.5px solid var(--rail)}
+.fin-pf .pf-grid .pg-war-share{display:block;font-size:11px;color:var(--ink-dim)}
+.fin-pf .pf-grid .pg-rings{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:10px;padding:12px var(--pad);border-top:1px solid var(--rule)}
+.fin-pf .pf-grid .pg-ring-card{display:flex;align-items:center;gap:20px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;min-width:0}
+.fin-pf .pf-grid .pg-ring-key{display:flex;flex-direction:column;gap:3px;min-width:92px;font-size:12px;color:var(--ink-dim)}
+.fin-pf .pf-grid .pg-ring-key b{font-size:14px;color:var(--ink);font-weight:600}
+.fin-pf .pf-grid .pg-ring-key i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:var(--paid)}
+.fin-pf .pf-grid .pg-ring-key i.war{background:var(--war)}
+.fin-pf .pf-grid .pg-ring-item{display:flex;align-items:center;gap:10px;min-width:0}
+.fin-pf .pf-grid .pg-ring-item span{display:flex;flex-direction:column;gap:2px;font-size:13px}
+.fin-pf .pf-grid .pg-ring-item small{font-size:12px;color:var(--ink-dim);white-space:nowrap}
+.fin-pf .pf-grid .pg-ring{width:64px;height:64px;flex:none}
+.fin-pf .pf-grid .pg-ring circle{fill:none;stroke:var(--paid);stroke-width:10}
+.fin-pf .pf-grid .pg-ring circle.war{stroke:var(--war)}
+.fin-pf .pf-grid .pg-ring.empty circle{stroke:var(--line);stroke-dasharray:5 5}
+.fin-pf .pf-grid .pg-ring text{font:600 15px/1 var(--sans,'IBM Plex Sans',sans-serif);fill:var(--ink);text-anchor:middle}
+.fin-pf .pf-grid .pg-ring.empty text{font-weight:400;fill:var(--ink-dim)}
+
+.fin-pf .pf-grid .pg-row.war{background:var(--warbg);border-top:1px dashed var(--rule)}
+.fin-pf .pf-grid .pg-row.war .pg-t{color:color-mix(in srgb,var(--war) 75%,var(--ink))}
+.fin-pf .pf-grid .pg-row.war .pg-tg{position:relative;padding-left:24px}
+.fin-pf .pf-grid .pg-row.war .pg-war-elbow{left:8px;top:6px}
+.fin-pf .pf-grid .pg-chip.war{background:var(--warbg);color:color-mix(in srgb,var(--war) 75%,var(--ink));border:1px solid color-mix(in srgb,var(--war) 30%,transparent)}
+
 /* Очередь статистики */
 .fin-pf .pf-grid .pg-queue{border:1px solid var(--line);border-radius:13px;background:var(--panel);overflow:clip}
 .fin-pf .pf-grid .pg-queue-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:12px var(--pad);background:var(--head);font-size:13px}
@@ -211,6 +240,9 @@ html[data-theme=light] .fin-pf .pf-grid .pg-link:hover{color:#806900}
  .fin-pf .pf-grid .pg-leg{flex:0 0 20px}
  .fin-pf .pf-grid .pg-card{margin-left:calc(var(--pad) + 10px);margin-right:10px}
  .fin-pf .pf-grid .pg-vol-row{grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr))}
+ .fin-pf .pf-grid .pg-rings{grid-template-columns:minmax(0,1fr)}
+ .fin-pf .pf-grid .pg-ring-card{gap:12px;padding:10px}
+ .fin-pf .pf-grid .pg-ring-key{min-width:72px}
  .fin-pf .pf-grid .pg-queue-row{grid-template-columns:minmax(0,1fr) auto;padding-left:var(--pad)}
  .fin-pf .pf-grid .pg-queue-row>span{grid-column:1/-1;order:3}
 }

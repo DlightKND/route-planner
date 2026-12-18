@@ -99,6 +99,30 @@ describe('plan/fact tree · server snapshots',()=>{
  });
 });
 
+describe('warranty in volumes',()=>{
+ it('splits trip kilometres by circles flagged as warranty and shows rings for plan and fact',()=>{
+  const {plan,fact}=shared();
+  plan.circles[1].warranty=true;
+  const v=buildTripPlanFact(plan,fact);
+  const html=renderPlanFact(v,treeAction(initialGridState(v),'more:volume'));
+  const row=html.split('pg-vol-row war')[1].split('</div>')[0].replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
+  // Круг №13 — 16 из 40 км по плану, 18 из 45 по факту.
+  expect(row).toContain('Из них по гарантии 16 18 +2 40% → 40%');
+  expect(html).toContain('aria-label="План: гарантия 40%, 16 из 40 км"');
+  expect(html).toContain('aria-label="Факт: гарантия 40%, 18 из 45 км"');
+ });
+ it('waits for work terms before counting warranty hours in a task',()=>{
+  const p={man_hours:4,labor_revenue:400,labor_cost:200,income:400,cost:200};
+  const works=[{work_id:'a',title:'A',plan:{...p,man_hours:3},fact:{...p,man_hours:3}},{work_id:'b',title:'B',plan:{...p,man_hours:1},fact:null}];
+  const m=buildTaskPlanFact({task_id:'t-1',economics:{plan:p,fact:{...p,man_hours:3}},plan_fact:{works}});
+  const state=treeAction(initialGridState(m),'more:volume');
+  expect(renderPlanFact(m,state)).toMatch(/Из них по гарантии[\s\S]*?…/);
+  m.jobs[0].warranty=true;m.warrantyKnown=true;
+  const row=renderPlanFact(m,state).split('pg-vol-row war')[1].split('</div>')[0].replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
+  expect(row).toContain('Из них по гарантии 3 3');
+ });
+});
+
 describe('overspend jump',()=>{
  it('offers «К перерасходу», opens every overspent branch and marks it until another toggle',()=>{
   const {plan,fact}=shared();

@@ -2,7 +2,7 @@ import {plannerEscape as esc,plannerNumber as num,plannerShort as short,plannerP
 import {infoHint} from './info-hints.js';
 import {toggleAllButtons} from './ui/branch-state.js';
 import {canReview} from './fin/plan-fact-data.js';
-import {measureTable} from './fin/plan-fact-grid.js';
+import {measureTable,warrantyRings} from './fin/plan-fact-grid.js';
 
 const heading=(step,title,hint,right='')=>`<header class="stat-card-head"><span class="stat-step">${step}</span><h3>${esc(title)}</h3>${infoHint(hint,'О разделе '+title).replace('class="qm"','class="qm stat-info"').replace('>?</button>','>'+icon('info')+'</button>')}${right}</header>`;
 const detail=(key,title,body,state)=>`<details class="stat-details" data-pw-stat-detail="${key}" ${state.statsExpanded?.[key]?'open':''}><summary>${esc(title)}${icon('chevron')}</summary>${body}</details>`;
@@ -16,6 +16,13 @@ function measure(p,f,complete,percent){
  const known=complete&&p!=null&&f!=null,diff=known?Math.round((f-p)*100)/100:null;
  return {p:count(p),f:count(f),d:diff==null?'—':percent?signed(diff)+' п.п.':signed(diff),
   pct:diff&&!percent&&p?signed(Math.round(diff/Math.abs(p)*1000)/10)+'%':'',tone:diff?'':'still'};
+}
+const sum=xs=>xs.reduce((a,b)=>a+(b??0),0);
+// Строка «Из них по гарантии»: те же «План · Факт · ±», в колонке ± ещё доля.
+function warRow(p,f,totalP,totalF,complete,sub){
+ const m=measure(p,f,complete);
+ const share=[totalP?Math.round((p??0)/totalP*100)+'%':'',complete&&totalF?Math.round((f??0)/totalF*100)+'%':''].filter(Boolean).join(' → ');
+ return {label:'Из них по гарантии',sub,m:{...m,pct:share}};
 }
 const entity=(kind,id,label)=>`<button type="button" class="pg-link" data-pw="entity" data-kind="${kind}" data-id="${esc(id)}">${esc(label)} →</button>`;
 const aside=(attrs,label)=>`<button type="button" class="pg-link pg-aside" ${attrs}>${esc(label)}</button>`;
@@ -36,13 +43,18 @@ function operations(data,state,actor,summary,people,rows){
  const hoursReady=available&&!summary.presenceUnknown&&!summary.nonFieldUnknown&&reviewed;
  const top=(key,label,unit,p,f,kids,{complete=true,percent=false,sub=''}={})=>({key,label:esc(label),sub:[unit,sub].filter(Boolean).join(' · '),
   kids,m:measure(p,f,complete,percent),chips:complete||f==null?[]:['part']});
+ const warChip='<span class="pg-chip war">Гарантия</span>';
  const norm=top('norm',personal?'Объём заданий':'Принятые работы','нормо-ч',m.normPlan,m.normFact,tasks.map(t=>({
   link:entity('order',t.id,'Задание №'+(t.number??'—')),plain:'Задание №'+(t.number??'—'),sub:esc(t.title||''),
-  chips:[t.closed?'closed':t.fact==null?'none':'part'],extra:t.job_id?aside(`data-pw="entity" data-kind="request" data-id="${esc(t.job_id)}"`,'Заявка →'):'',
+  chips:[t.closed?'closed':t.fact==null?'none':'part',...(t.warrantyPlan||t.warrantyFact?[warChip]:[])],extra:t.job_id?aside(`data-pw="entity" data-kind="request" data-id="${esc(t.job_id)}"`,'Заявка →'):'',
   m:measure(t.plan,t.fact,t.closed)})),{complete:volumeReady});
+ // Логист не видит условий работ и планов выездов — гарантию ему не показываем.
+ const warrantyOn=actor.role!=='logist';
+ if(warrantyOn)norm.war=warRow(m.warrantyNormPlan,m.warrantyNormFact,m.normPlan,m.normFact,volumeReady,'гарантийные работы по условиям');
+ const wkm=state.warrantyKm?.data,tripWar=t=>wkm?.get(t.id);
  const byTrip=(key,label,unit,ready)=>top(key,label,unit,m[key+'Plan'],m[key+'Fact'],trips.map(t=>({
-  link:entity('trip',t.id,'Выезд №'+(t.number??'—')),plain:'Выезд №'+(t.number??'—'),sub:esc([short(t.date),t.title].filter(Boolean).join(' · ')),
-  chips:[tripChip(t)],extra:actor.role==='admin'&&canReview(t)?aside(`data-pw="journal" data-id="${esc(t.id)}"`,'Сверка GPS →'):'',
+  link:entity('trip',t.id,'Выезд №'+(t.number??'—')),plain:'Выезд №'+(t.number??'—'),sub:esc([short(t.date),t.title,key==='km'&&tripWar(t)?.circles?tripWar(t).circles:''].filter(Boolean).join(' · ')),
+  chips:[tripChip(t),...(key==='km'&&tripWar(t)?.share?[warChip]:[])],extra:actor.role==='admin'&&canReview(t)?aside(`data-pw="journal" data-id="${esc(t.id)}"`,'Сверка GPS →'):'',
   m:measure(t[key+'Plan'],t[key+'Fact'],t.status==='done')})),{complete:ready});
  const dayHours=(kind,label,plan,actual,entries,complete)=>top(kind,label,'ч',plan,actual,dailyRows(rows.filter(r=>r.kind===kind),entries,complete),{complete});
  const actual=[...summary.confirmed,...summary.road.daily],capacity=summary.capacity.hours;
@@ -56,12 +68,21 @@ function operations(data,state,actor,summary,people,rows){
   [dayHours('work','Моё время работы',summary.workPlan,summary.workFact,summary.confirmed,hoursReady),
    dayHours('road','Моя дорога',summary.roadPlan,summary.road.known?summary.road.hours:null,summary.road.daily,reviewed&&summary.road.complete&&!summary.category)]:
   [byTrip('presence','На объектах','чел.-ч',reviewed&&m.hoursKnown===m.trips)];
- const root={kids:[norm,...hours,byTrip('km',personal?'Пробег моих выездов':'Пробег','км',reviewed&&m.kmKnown===m.trips),load]};
+ const kmNode=byTrip('km',personal?'Пробег моих выездов':'Пробег','км',reviewed&&m.kmKnown===m.trips);
+ // Км по гарантии: доля машины по кругам с флагом гарантии (план выезда).
+ const kmWar=wkm&&trips.every(t=>wkm.has(t.id))?[sum(trips.map(t=>(t.kmPlan??0)*(wkm.get(t.id).share||0))),
+  trips.every(t=>t.kmFact!=null)?sum(trips.map(t=>t.kmFact*(wkm.get(t.id).share||0))):null]:null;
+ if(warrantyOn)kmNode.war=kmWar?warRow(kmWar[0],kmWar[1],m.kmPlan,m.kmFact,reviewed&&m.kmKnown===m.trips,'доли машины по гарантийным кругам'):
+  {label:'Из них по гарантии',sub:state.warrantyKm?.error?'план выездов недоступен':'загружаем круги выездов…',m:{p:'…',f:'…',d:''}};
+ const root={kids:[norm,...hours,kmNode,load]};
  const table=measureTable(root,{branches:state.statsBranches,title:'Показатель',
   toggle:key=>`data-pw="stats-branch" data-key="${esc(key)}"`});
+ const rings=!warrantyOn?'':warrantyRings([
+  {title:'Нормочасы',unit:'нормо-ч',plan:[m.warrantyNormPlan??0,m.normPlan],fact:m.normFact==null?null:[m.warrantyNormFact??0,m.normFact]},
+  ...(kmWar?[{title:'Километры',unit:'км',plan:[kmWar[0],m.kmPlan],fact:m.kmFact==null||kmWar[1]==null?null:[kmWar[1],m.kmFact]}]:[])].filter(x=>x.plan[1]));
  return `<section class="stat-card stat-work">${heading('01',personal?'Моя работа':'Выполнение работ',
   'Нормочасы показывают объём заданий, присутствие учитывает время участников. Выезд относится к периоду по дате начала. Прочерк означает, что данных для сравнения пока нет.')}
-  <div class="fin-pf stat-pf"><div class="pf-tree pf-grid">${table}</div></div>
+  <div class="fin-pf stat-pf"><div class="pf-tree pf-grid">${table}${rings}</div></div>
   ${note(`Принято заданий ${m.accepted} из ${m.tasks}. Подтверждено выездов ${m.completed} из ${m.trips}.${summary.complete?'':' Для расчёта фактической загрузки не хватает данных.'}`)}
   ${personal?note('Объём общих заданий указан целиком. Время и загрузка учитывают только ваше участие.'):''}</section>`;
 }

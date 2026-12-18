@@ -121,7 +121,9 @@ export function dashboardMetrics({trips = [], orders = [], links = [], tracks = 
     // The visible detail uses the very same cohorts as the totals above.
     sources:{
       tasks:tasks.map(o=>({id:o.id,number:o.number,title:o.title,job_id:o.job_id,closed:o.status==='completed',
-        plan:sum(orderWorks(o),workPlanHours),fact:o.status==='completed'?sum(orderWorks(o),workDoneHours):null})),
+        plan:sum(orderWorks(o),workPlanHours),fact:o.status==='completed'?sum(orderWorks(o),workDoneHours):null,
+        warrantyPlan:sum(orderWorks(o),w=>w?.warranty?workPlanHours(w):0),
+        warrantyFact:o.status==='completed'?sum(orderWorks(o),w=>w?.warranty?workDoneHours(w):0):null})),
       trips:scoped.map(t=>({id:t.id,number:t.number,date:t.date_from,title:t.vehicle_label,status:t.status,
         presencePlan:tripPlannedWorkHours(t,orders,links),presenceFact:t.status==='done'?number(factHours[t.id]):null,
         kmPlan:number(t.route_plan?.km),kmFact:t.status==='done'?number(t.fact_km):null}))
@@ -130,6 +132,8 @@ export function dashboardMetrics({trips = [], orders = [], links = [], tracks = 
     trips: scoped.length, completed: completed.length, hoursKnown: completed.filter(t => number(factHours[t.id]) != null).length,
     kmKnown: kmDone.length, tasks: tasks.length, accepted: accepted.length,
     normPlan: sum(works, workPlanHours), normFact: doneNorm,
+    // Гарантийные нормочасы — по условиям работ («гарантийная»), та же когорта.
+    warrantyNormPlan: sum(works, w => w?.warranty ? workPlanHours(w) : 0), warrantyNormFact: warranty,
     presencePlan: sum(scoped, t => tripPlannedWorkHours(t, orders, links)), presenceFact: sum(completed, t => factHours[t.id]),
     kmPlan: sum(scoped, t => t.route_plan?.km), kmFact: sum(completed, t => t.fact_km),
     // The distance cohort and the work cohort must both be complete; no partial ratio.
