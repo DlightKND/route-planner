@@ -1,3 +1,4 @@
+import {tripFieldWork} from './field-work.js';
 import {branchState,isOpen,setBranch,toggleAllButtons} from '../ui/branch-state.js';
 import {esc} from './plan-fact-ui.js';
 import {num,plus,measure,difference,labels,travel,sections,overCost,canReview,canAccept} from './plan-fact-data.js';
@@ -414,7 +415,7 @@ export function renderTree(unit,state=initialTree(unit),options={}){
  const volume=()=>more('volume',route?'Пробег и время выезда':'Трудозатраты и пробег',physical,account);
  let content;
  if(job&&!tasks.length)content='<section class="pf-box"><div class="u-cap"><h2>Итоги заявки</h2></div>'+note('План и факт появятся после добавления заданий.')+'</section>';
- else if(unit.hideMoney)content=volume()+allocation();
+ else if(unit.hideMoney)content=volume()+(route?tripFieldWork(unit,options.tracks?.get(unit.id)):'')+allocation();
  else content=top()+composition()+volume()+more('articles','Сводка по статьям',articles)+(job?more('rides','Выезды заявки',byRide,String(trips.length)):'');
  return `<div class="pf-tree"><div class="u-area" style="--field:'${metricName}'">${content}</div></div>`;
 }

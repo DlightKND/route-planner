@@ -85,3 +85,26 @@ describe('load chronology',()=>{
   expect(path.startsWith('M0,100 C')).toBe(true);
  });
 });
+
+import {tripFieldWork,tripNormHours} from '../src/fin/field-work.js';
+describe('trip field work',()=>{
+ const circle=works=>({circle:{works}});
+ const links=[circle([{selected:true,status:'planned',labor_hours:4},{selected:false,labor_hours:9},{selected:true,status:'cancelled',labor_hours:5}]),
+  circle([{selected:true,status:'done',norm_hours:3,crew_size:2}])];
+ it('counts man-hours of the works chosen into circles',()=>{
+  expect(tripNormHours(links)).toBe(10);
+  expect(tripNormHours([])).toBeNull();
+ });
+ it('shows the department KPIs for an accepted trip with its GPS speed',()=>{
+  const html=tripFieldWork({level:'trip',accepted:true,rows:[{plan:100,fact:128}],links},{km:120,hours:2.5});
+  expect(html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ')).toContain('Км на нормочас 12,8 км/нормо-ч Пробег выезда 128 км Средняя скорость GPS 48 км/ч');
+  expect(html).toContain('По принятому выезду');
+ });
+ it('falls back to the plan before acceptance and waits for the track',()=>{
+  const plan=tripFieldWork({level:'trip',accepted:false,rows:[{plan:100,fact:null}],links},undefined);
+  expect(plan).toContain('Пробег выезда</dt><dd>100<');
+  expect(plan).toContain('загружаем трек');
+  expect(tripFieldWork({level:'trip',accepted:false,rows:[{plan:100}],links},{none:true})).toContain('Скорость появится после GPS-трека');
+  expect(tripFieldWork({level:'task'})).toBe('');
+ });
+});
