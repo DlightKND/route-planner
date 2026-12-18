@@ -86,12 +86,24 @@ describe('load chronology',()=>{
   expect(html).toContain('class="pg-chrono-day off"');
   expect(html).toContain('<small>ноя</small>');
  });
- it('breaks the fact line on days without measurements and joins the plan through every day',()=>{
+ it('draws one solid fact line over the past period: zero on days without plan, bridged over unmeasured planned days',()=>{
   const html=loadChronology(days);
   expect(html.match(/<path class="plan"/g)).toHaveLength(1);
-  // 06.11 стоит один — линии из одной точки нет; 09.11–10.11 — одна линия.
   expect(html.match(/<path class="fact"/g)).toHaveLength(1);
+  // 5 дней: 06.11 (7), 07–08.11 без плана (0), 09.11 (6,5), 10.11 (8) — все точки на линии.
+  const fact=html.match(/<path class="fact" d="([^"]+)"/)[1];
+  expect(fact.startsWith('M5,')).toBe(true);
+  expect(fact.split(' C')).toHaveLength(5);
   expect(html).not.toContain('class="war"');
+ });
+ it('stops the fact line at today and skips planned days that are not measured yet',()=>{
+  const gap=[{date:'2026-11-09',plan:6,war:0,fact:6,known:true,cap:9},{date:'2026-11-10',plan:8,war:0,fact:0,known:false,cap:9},
+   {date:'2026-11-11',plan:7,war:0,fact:7,known:true,cap:9},{date:'2026-11-12',plan:7,war:0,fact:0,known:false,cap:9}];
+  const fact=loadChronology(gap,{today:'2026-11-11'}).match(/<path class="fact" d="([^"]+)"/)[1];
+  expect(fact.startsWith('M5,')).toBe(true);
+  expect(fact.split(' C')).toHaveLength(2);
+  expect(fact.endsWith(' 25,'+fact.split(' 25,')[1])).toBe(true);
+  expect(loadChronology(gap.map(d=>({...d,known:false})))).not.toContain('class="fact"');
  });
  it('smooths without overshooting below zero or above the peaks',()=>{
   const path=smoothPath([[0,100],[10,0],[20,100],[30,100],[40,20]]);
