@@ -204,6 +204,7 @@ export function mountTripPlan({
   let statusNotice = '';
   let panelMode = null; // null | 'attach-draft' | 'add-running' | 'replan' | 'edit-trip-plan'
   const expandedCircles = new Set();
+  let expandOnLoad = false;
   const mountedCircleTerms = new Map();
 
   function cleanupTermsHosts() {
@@ -531,6 +532,10 @@ export function mountTripPlan({
     cleanupTermsHosts();
     ensureSurface();
 
+    if(expandOnLoad){
+      expandOnLoad=false;
+      for(const c of view.circles||[])expandedCircles.add(String(c.id));
+    }
     const hideMoney = !!view.hide_money;
     const canEditDraft = !!view.editable;
     const canMutateRunning = !!view.can_replan;
@@ -1226,6 +1231,19 @@ export function mountTripPlan({
   return {
     load,
     getView: () => view,
+    setExpanded(open){
+      if(destroyed)return;
+      // Do not rebuild an active route editor with unsaved form fields.
+      const edited=[...root.querySelectorAll('input,textarea,select')].some(el=>{
+        if(el.type==='checkbox'||el.type==='radio')return el.checked!==el.defaultChecked;
+        if(el.tagName==='SELECT')return el.selectedIndex!==Math.max(0,[...el.options].findIndex(o=>o.defaultSelected));
+        return el.value!==el.defaultValue;
+      });
+      if(panelMode||busy||edited)return;
+      expandedCircles.clear();
+      expandOnLoad=open;
+      if(view)render();
+    },
     destroy() {
       destroyed = true;
       cleanupTermsHosts();

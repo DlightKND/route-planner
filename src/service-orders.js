@@ -305,7 +305,7 @@ export function createServiceOrders(ctx){
   const host=document.createElement('section'),pane=$('orderPane-plan-fact');
   host.className='fin-pf';host.setAttribute('data-fin-task-economics','');host.setAttribute('data-fin-surface','');
   pane.prepend(host);
-  if(ctx.role?.()==='admin')taskFinance=finance=mountTaskPlanFact({root:host,db:api(),taskId:o.id,currency:ctx.currency?.()||'грн',...focus,
+  if(ctx.role?.()==='admin')taskFinance=finance=mountTaskPlanFact({root:host,db:api(),userId:ctx.userId(),taskId:o.id,currency:ctx.currency?.()||'грн',...focus,
    onOpenGps:async trip=>{if(await leave())ctx.openJournalTrip(trip);},
    onOpenTrip:async(trip,focus)=>{if(await leave())ctx.openTrip(trip,{pane:'economy',focus});},
    onOpenWork:async id=>{

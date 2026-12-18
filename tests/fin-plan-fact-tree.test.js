@@ -1,17 +1,18 @@
+import {branchState} from '../src/ui/branch-state.js';
 import {describe,expect,it} from 'vitest';
 import {buildTaskPlanFact} from '../src/fin/task-plan-fact.js';
 import {buildTripPlanFact} from '../src/fin/trip-plan-fact.js';
 import {buildRequestPlanFact} from '../src/fin/request-plan-fact.js';
 import {initialTree,renderTree} from '../src/fin/plan-fact-tree.js';
-import {measure,requestTask,sum} from '../src/fin/plan-fact-data.js';
+import {splitDistance,canAccept,measure,requestTask,sum} from '../src/fin/plan-fact-data.js';
 
 const parts=(km,per_diem,lodging)=>({km,per_diem,lodging,total:km+per_diem+lodging});
 function shared(){
  const plan={trip_id:'r-8',vehicle_label:'Авто',route_km:40,days:1,nights:0,
   plan_income:parts(1000,0,0),plan_cost:parts(400,140,0),
-  circles:[{task_id:'t-12',job_number:7,task_number:12,route_km:30,ordinal:1,share_km_pct:60,share_duration_pct:66.67,
+  circles:[{task_id:'t-12',job_number:7,task_number:12,works:[{status:'done'}],route_km:30,ordinal:1,share_km_pct:60,share_duration_pct:66.67,
    income:parts(600,0,0),plan_cost_split:parts(240,93.33,0),route_source:'manual',router_km:28,duration_hours:3},
-  {task_id:'t-13',job_number:8,task_number:13,route_km:20,ordinal:2,share_km_pct:40,share_duration_pct:33.33,
+  {task_id:'t-13',job_number:8,task_number:13,works:[{status:'planned'}],route_km:20,ordinal:2,share_km_pct:40,share_duration_pct:33.33,
    income:parts(400,0,0),plan_cost_split:parts(160,46.67,0),duration_hours:1.5},
   {task_id:'t-other',state:'cancelled',route_km:200}]};
  const fact={accepted:true,revision:4,fact_km:45,fact_days:1,fact_nights:0,
@@ -46,7 +47,7 @@ describe('plan/fact tree · server snapshots',()=>{
  it('does not render monetary details for an engineer even on expanded circles',()=>{
   const {plan,fact}=shared();
   for(const model of [buildTripPlanFact({...plan,hide_money:true},fact),buildTripPlanFact(plan,{...fact,money_hidden:true})]){
-   const html=renderTree(model,{...initialTree(model,{fromTask:'t-13'}),expanded:['articles','volume']});
+   const html=renderTree(model,{...initialTree(model,{fromTask:'t-13'}),branches:branchState(true)});
    expect(html).toContain('Пробег по GPS');
    expect(html).not.toMatch(/грн|Доход|Приход|Расход|income-edit|Доплата|26,69/);
   }
@@ -62,7 +63,7 @@ describe('plan/fact tree · server snapshots',()=>{
   const detail=requestTask(m.tasks[0],task);
   expect(detail.values).toEqual([60000,157671,33333,78333]);
   expect(detail.adjustment).toEqual([-90000,null,-44000,null]);
-  const html=renderTree(m,{...initialTree(m),expanded:['rides']},{details:new Map([['t-12',detail]]),routes:new Map([['r-8',buildTripPlanFact(plan,fact)]])});
+  const html=renderTree(m,{...initialTree(m),branches:branchState(true)},{details:new Map([['t-12',detail]]),routes:new Map([['r-8',buildTripPlanFact(plan,fact)]])});
   expect(html).toContain('Доля пробега · 60%');
   expect(html).toContain('676,71');
   expect(html).not.toContain('1 110,06');
@@ -76,7 +77,7 @@ describe('plan/fact tree · server snapshots',()=>{
   const m=buildTaskPlanFact({task_id:'t-1',economics:{plan:p,fact:f},plan_fact:{works:[w]}});
   expect(m.jobs[0].values).toEqual([50000,70000,15000,15000]);
   expect(m.goods.map(g=>g.values[1])).toEqual([0,null]);
-  const html=renderTree(m,{...initialTree(m),group:'mat',entry:0});
+  const html=renderTree(m,{...initialTree(m),branches:branchState(true)});
   expect(html).toContain('&lt;масло&gt;');
   expect(html).not.toContain('<img');
  });
@@ -89,4 +90,21 @@ describe('plan/fact tree · server snapshots',()=>{
    expect(html).not.toContain('data-fin-income-edit');
   }
  });
+});
+
+it('allocates distance from unrounded weights and reconciles the residual',()=>{
+ expect(splitDistance(120.01,[{route_km:1},{route_km:1},{route_km:1}])).toEqual([40.01,40,40]);
+ expect(splitDistance(10,[{duration_hours:1},{duration_hours:2}])).toEqual([3.33,6.67]);
+ expect(splitDistance(0,[{},{}])).toEqual([0,0]);
+ expect(splitDistance(null,[{}])).toEqual([null]);
+});
+it('requires works and an accepted visit, except for depot work',()=>{
+ const task={jobs:[{}],links:[{accepted:false}]};
+ expect(canAccept(task)).toBe(false);
+ expect(canAccept({...task,depot:true})).toBe(true);
+ expect(canAccept({...task,links:[{accepted:true}]})).toBe(true);
+ expect(canAccept({...task,jobs:[],depot:true})).toBe(false);
+ expect(canAccept({...task,jobs:[{status:'cancelled'}],depot:true})).toBe(false);
+ expect(canAccept({ready:true,closed:true})).toBe(false);
+ expect(canAccept({ready:false})).toBe(false);
 });

@@ -1,3 +1,4 @@
+import {branchState} from '../src/ui/branch-state.js';
 import {initialTree,renderTree} from '../src/fin/plan-fact-tree.js';
 import {describe,it,expect} from 'vitest';
 import {buildTaskPlanFact,renderTaskPlanFact,workState} from '../src/fin/task-plan-fact.js';
@@ -17,9 +18,11 @@ describe('task plan/fact model',()=>{
     expect(m.labor[0]).toMatchObject({state:'Ожидает факта',over:false,hours:[6,null]});
     const html=renderTaskPlanFact(m,{catalogHref:'#/catalog/works'});
     expect(html).toContain('Нет факта');
-    expect(html).toContain('data-fin-open-fact');
+    expect(html).not.toContain('data-fin-open-fact');
+    const accepted=buildTaskPlanFact(view({trips:[{...trip,accepted:true}]}));
+    expect(renderTaskPlanFact(accepted)).toContain('data-fin-open-fact');
     expect(html).toContain('Выезд №58');
-    expect(renderTree(m,{...initialTree(m),group:'jobs'})).toContain('href="#/catalog/works"');
+    expect(renderTree(m,{...initialTree(m),branches:branchState(true)})).toContain('href="#/catalog/works"');
     expect(html).not.toContain('r1</');
   });
   it('flags overspent works and frozen results',()=>{
@@ -33,7 +36,7 @@ describe('task plan/fact model',()=>{
     const html=renderTaskPlanFact(m);
     expect(html).toContain('цифры зафиксированы');
     expect(html).not.toContain('data-fin-open-fact');
-    expect(renderTree(m,{...initialTree(m),group:'jobs'})).toContain('Перерасход');
+    expect(renderTree(m,{...initialTree(m),branches:branchState(true)})).toContain('Перерасход');
   });
   it('names work states',()=>{
     expect(workState({status:'in_progress',fact:{}})).toBe('Частично принята');
@@ -43,6 +46,6 @@ describe('task plan/fact model',()=>{
 it('links a work and lists plan and actual quantities without treating an unknown as zero',()=>{
   const materials=[{title:'Фильтр',unit:'шт',plan:{qty:3,sale:450,cost:300},fact:{qty:2,sale:300,cost:200}}];
   const model=buildTaskPlanFact(view({works:[{...work,materials}]}));
-  const html=['jobs','mat'].map(group=>renderTree(model,{...initialTree(model),group,entry:0})).join('');
+  const html=renderTree(model,{...initialTree(model),branches:branchState(true)});
   for(const value of ['data-fin-open-work="w1"','Исполнители','Иван','Фильтр','3 шт','2 шт','450,00 грн','200,00 грн'])expect(html).toContain(value);
 });

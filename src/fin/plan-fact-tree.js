@@ -1,3 +1,4 @@
+import {branchState,isOpen,setBranch,toggleAllButtons} from '../ui/branch-state.js';
 import {esc} from './plan-fact-ui.js';
 import {num,plus,measure,difference,labels,travel,sections,overCost,canReview,canAccept} from './plan-fact-data.js';
 
@@ -40,16 +41,22 @@ const signed=n=>n==null?'—':(n>0?'+':'')+amount(n);
 const numDiff=x=>x==null?'—':(x>0?'+':'')+decimal(x);
 const change=(label,n,unit)=>n==null?'':!n?label+' по плану':label+' '+(n>0?'выше':'ниже')+' плана на '+amount(Math.abs(n))+' '+unit;
 
-export function initialTree(model,{metric=0,fromTask,fromTrip}={}){
+export function initialTree(model,{metric,fromTask,fromTrip,inherit,remembered}={}){
  const order=model.level==='task';
  const active=model.links?.find(r=>order?r.id===fromTrip:r.tid===fromTask);
- return {metric:labels[metric]?metric:0,branch:order&&!active?model.id:null,
-   group:null,entry:null,expanded:[],opened:active?[model.id]:[],circle:active?active.id+':'+active.tid:null,
-   focus:active?active.id+':'+active.tid:null};
+ const focus=active?active.id+':'+active.tid:null;
+ const saved=inherit||remembered;
+ let branches=saved?.branches||branchState();
+ if(active){
+  branches=setBranch(branches,'circle:'+focus,true);
+  if(order)branches=setBranch(branches,'expand:'+model.id,true);
+ }else if(order&&!saved)branches=setBranch(branches,'branch:'+model.id,true);
+ return {metric:labels[metric]?metric:saved?.metric??0,branches,focus:focus||saved?.focus||null};
 }
 
 export function renderTree(unit,state=initialTree(unit),options={}){
- const {metric,expanded,opened}=state;
+ const {metric,branches}=state;
+ const shownKey=key=>isOpen(branches,key);
  const {currency='грн',catalogHref='#/catalog/works',details=new Map(),routes=new Map()}=options;
  const job=unit.level==='request',order=unit.level==='task',route=unit.level==='trip';
  const uid='pf-'+unit.level+'-';
@@ -194,8 +201,8 @@ export function renderTree(unit,state=initialTree(unit),options={}){
   };
   const lines=[0,1].map(i=>`<div><b>${i?'Факт':'План'}</b>${q[i]==null?'<span>Нет данных</span>':
     '<span>'+name+' · '+formula(i,0,price)+'</span><span>Себестоимость · '+formula(i,2,cost)+'</span>'}</div>`).join('');
-  const refs=goods?btn('related:jobs:'+r.idx,'К работе «'+esc(x.jobs[r.idx].title)+'»','detail-link'):
-   x.goods.map((g,j)=>g.idx===idx?btn('related:mat:'+j,'Материал · '+esc(g.title),'detail-link'):'').join('')+
+  const refs=goods?btn('related:'+x.id+':jobs:'+x.jobs[r.idx].key,'К работе «'+esc(x.jobs[r.idx].title)+'»','detail-link'):
+   x.goods.map((g,j)=>g.idx===idx?btn('related:'+x.id+':mat:'+g.key,'Материал · '+esc(g.title),'detail-link'):'').join('')+
    `<a class="detail-link" href="#/order/${encodeURIComponent(x.id)}/scope" data-fin-open-work="${esc(r.id)}" data-task="${esc(x.id)}">Открыть работу в смете</a>`;
   const staff=goods?'':`<div class="staff"><span>Норма <b>${decimal(r.norm)} н/ч</b></span>
    <span>Команда <b>${esc(r.team.join(', ')||'не назначена')}</b></span>
@@ -207,13 +214,13 @@ export function renderTree(unit,state=initialTree(unit),options={}){
  function entries(x,k){
   const goods=k==='mat',rows=goods?x.goods:x.jobs;
   return '<div class="tree-items">'+keys(metricName+' · '+coin)+rows.map((r,i)=>{
-   const open=state.entry===i,key=k+'-'+x.id+'-'+i;
+   const path='entry:'+x.id+':'+k+':'+r.key,open=shownKey(path),key=k+'-'+x.id+'-'+i;
    const q=(goods?'План / продано':'План / факт')+' · '+decimal(r.q[0])+' / '+decimal(r.q[1])+' '+r.unit;
    const info=goods?'':hint('Норма '+decimal(r.norm)+' н/ч')+tag(x.labor[i].state)+
     (r.carryFrom!=null?hint('Остаток из задания №'+r.carryFrom):'');
    const delta=!goods&&difference(r.q)>0&&!overCost(r.values)?tag('Сверх плана '+numDiff(difference(r.q))+' ч','wait'):'';
    return item(arrow(open)+'<span>'+esc(r.title)+'</span>',cash(r.values),'leaf-label'+(open?' on':''),
-     hint(q)+info+over(r.values)+delta,false,{action:'entry:'+i,extra:target(open,key)+(goods?'':' data-fin-work-details')})+
+     hint(q)+info+over(r.values)+delta,false,{action:path,extra:target(open,key)+(goods?'':' data-fin-work-details')})+
      children(key,open,open?entryDetails(x,r,i,goods):'','leaf');
   }).join('')+'</div>';
  }
@@ -225,7 +232,7 @@ export function renderTree(unit,state=initialTree(unit),options={}){
   return changes.length?'<span class="inner-change">'+join(changes)+'</span>':'';
  }
  function sectionRow(x,k){
-  const goods=k==='mat',open=state.group===k;
+  const goods=k==='mat',open=shownKey('group:'+k+':'+x.id);
   const p=goods?x.parts:x.work,items=goods?x.goods:x.jobs;
   const label=arrow(open)+'<span>'+(goods?'Материалы':'Работы')+'</span><span class="count">'+items.length+'</span>';
   const id=k+'-'+x.id;
@@ -235,18 +242,18 @@ export function renderTree(unit,state=initialTree(unit),options={}){
   if(!items.length)return item(goods?'Материалы':'Работы',cash(p),'twig inactive',p.some(n=>n)?
     'Построчная детализация недоступна':goods?'Материалов нет':'Работ нет')+tools;
   return item(label,cash(p),'twig '+(open?'on':''),open?'':hiddenChanges(x,k),x.workPending,
-   {action:'group:'+k,extra:target(open,id)})+
+   {action:'group:'+k+':'+x.id,extra:target(open,id)})+
    children(id,open,open?chart(x,k)+tools+entries(x,k):'','sub-content');
  }
  function work(x,depth){
-  const id='work-'+x.id,open=state.branch===x.id;
+  const id='work-'+x.id,open=shownKey('branch:'+x.id);
   const main=item(arrow(open)+'<span>Работы и материалы</span>',cash(x.laborSum),depth+' work-sum can-expand'+(open?' on':''),
    open?'':hiddenChanges(x),x.workPending,{action:'branch:'+x.id,extra:target(open,id)});
   const adjustment=x.adjustment?item('Корректировка плана заявки',cash(x.adjustment),'twig',
     'План заявки исключает повторный учёт перенесённого остатка. В деталях показана вся смета задания.'):'';
   const transfer=x.related?.map(t=>'<div class="transfer-extra">'+taskLink(t.id,t.number,
    (t.from?'Остаток из задания №':'Остаток передан в задание №')+t.number)+'</div>').join('')||'';
-  return main+transfer+children(id,open,open?(state.group?'':chart(x,null))+sectionRow(x,'jobs')+sectionRow(x,'mat')+adjustment:'','tree-section');
+  return main+transfer+children(id,open,open?(shownKey('group:jobs:'+x.id)||shownKey('group:mat:'+x.id)?'':chart(x,null))+sectionRow(x,'jobs')+sectionRow(x,'mat')+adjustment:'','tree-section');
  }
 
 
@@ -310,7 +317,7 @@ export function renderTree(unit,state=initialTree(unit),options={}){
   return `<section class="circle-body">${facts+mathBody}<div class="cr-jump">${link+jobLink}${!route&&canReview(row)&&options.onOpenGps?gps(row):''}</div></section>`;
  }
  function circle(row,single=false){
-  const key=row.id+':'+row.tid,open=state.circle===key,id='circle-'+key;
+  const key=row.id+':'+row.tid,open=shownKey('circle:'+key),id='circle-'+key;
   const v=route?unit:routes.get(row.id);
   const part=v?.links?.find(l=>l.tid===row.tid);
   const line=route?join(['Круг '+(row.circle.ordinal??''),'Задание №'+(row.number??'—')]):single?'Транспорт':'Выезд №'+(row.number??'—');
@@ -335,14 +342,14 @@ export function renderTree(unit,state=initialTree(unit),options={}){
   const n=x.links.length;
   if(!n)return item('Транспорт',[null,null],depth+' depot',x.depot?'В депо · без выездов':'Выездов нет');
   if(n===1)return circle(x.links[0],true);
-  const show=n<=2||opened.includes(x.id);
+  const show=n<=2||shownKey('expand:'+x.id);
   const id='trips-'+x.id;
   const meta=hint('Выездов · '+n)+(x.unaccepted?tag('Не принято · '+x.unaccepted,'wait'):'')+over(x.transport,x.unaccepted);
   return item(n>2?arrow(show)+'<span>Транспорт</span>':'Транспорт',cash(x.transport),depth+' many'+(n>2?' can-expand':''),
     meta,!!x.unaccepted,n<=2?{}:{action:'expand:'+x.id,extra:target(show,id)})+
     children(id,show,show?x.links.map(l=>circle(l)).join(''):'');
  }
- const collapse=btn('reset','Свернуть всё','collapse-all',state.branch||state.circle||opened.length||expanded.length?'':'hidden');
+ const collapse=toggleAllButtons('data-tree');
  function allocation(){
   const shown=unit.hideMoney;
   const context=`<div class="trip-context"><div class="cr-description"><strong>Как построены круги</strong>
@@ -373,7 +380,7 @@ export function renderTree(unit,state=initialTree(unit),options={}){
    ${job?'<span class="count">'+tasks.length+'</span>':''}${collapse}</div>${keys(metricName+' · '+coin)}${inside}</section>`;
  }
  function more(key,title,body,sub=''){
-  const show=expanded.includes(key);
+  const show=shownKey('more:'+key);
   return `<section class="pf-box u-extra">${btn('more:'+key,arrow(show)+'<b>'+title+'</b>'+(sub?'<span class="subtle">'+sub+'</span>':''),'details-head',target(show,key))}${children(key,show,show?body():'')}</section>`;
  }
  function physical(){
