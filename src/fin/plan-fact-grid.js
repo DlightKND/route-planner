@@ -156,11 +156,13 @@ export function measureTable(root,{branches,title,toggle}){
  const cell=n=>{
   const m=n.m||{};
   return `<div class="pg-g g2"><span class="pg-gl"></span><span class="pg-p">${m.p??''}</span>`+
-   `<span class="pg-f${m.f==='—'?' empty':''}">${m.f??''}</span><span class="pg-d ${m.tone||'still'}">${m.d??''}${m.pct?'<small>'+m.pct+'</small>':''}</span></div>`;
+   `<span class="pg-f${m.f==='—'?' empty':''}">${m.f??''}</span><span class="pg-d ${m.tone||'still'}">${m.pct&&m.d==='—'?'':m.d??''}${m.pct?'<small>'+m.pct+'</small>':''}</span></div>`;
  };
  const head=`<div class="pg-keys" aria-hidden="true"><span class="pg-ht">${esc(title)}</span><span class="pg-g g2"><span class="pg-gl"></span><span>План</span><span>Факт</span><span>±</span></span></div>`;
+ // «Из них по гарантии» — строка-пояснение под показателем, видна и в свёрнутом виде.
+ const war=n=>n.war?`<div class="pg-row war" style="--lv:${n.depth}"><div class="pg-name"><div class="pg-line"><span class="pg-tg"><i class="pg-war-elbow" aria-hidden="true"></i><span class="pg-t">${esc(n.war.label)}</span></span></div>${n.war.sub?`<span class="pg-sub">${n.war.sub}</span>`:''}</div>${cell({m:n.war.m})}</div>`:'';
  const body=rows.slice(1).map((n,i)=>`<div class="pg-row lv${Math.min(n.depth,9)}${n.cls?' '+n.cls:''}" style="--lv:${n.depth-1}">`+
-   rails(rows.slice(1).map(r=>({depth:r.depth-1})),i)+name(n,toggle)+cell(n)+(n.card&&n.open?n.card():'')+'</div>').join('');
+   rails(rows.slice(1).map(r=>({depth:r.depth-1})),i)+name(n,toggle)+cell(n)+(n.card&&n.open?n.card():'')+'</div>'+war(n)).join('');
  return `<div class="pg-table pg-one" role="group" aria-label="${esc(title)}">${head}${body}</div>`;
 }
 
@@ -181,5 +183,25 @@ export function routeLine(points,{virt=false}={}){
 // Таблица физических показателей (часы, пробег) — те же колонки «План · Факт · ±».
 export function volumeTable(title,rows){
  return `<div class="pg-vol" role="group" aria-label="${esc(title)}"><div class="pg-vol-row pg-vol-head"><span>${esc(title)}</span><span>План</span><span>Факт</span><span>±</span></div>`+
-  rows.map(r=>`<div class="pg-vol-row"><span>${esc(r.label)}${r.unit?'<small>'+esc(r.unit)+'</small>':''}</span><span>${r.plan}</span><b class="${r.fact==='—'?'empty':''}">${r.fact}</b><span class="${r.tone||''}">${r.diff}</span></div>`).join('')+'</div>';
+  rows.map(r=>`<div class="pg-vol-row${r.war?' war':''}"><span>${r.war?'<i class="pg-war-elbow" aria-hidden="true"></i>':''}${esc(r.label)}${r.unit?'<small>'+esc(r.unit)+'</small>':''}</span><span>${r.plan}</span><b class="${r.fact==='—'||r.fact==='…'?'empty':''}">${r.fact}</b><span class="${r.tone||''}">${r.share&&r.diff==='—'?'':r.diff}${r.share?'<small class="pg-war-share">'+esc(r.share)+'</small>':''}</span></div>`).join('')+'</div>';
+}
+
+// Доля гарантии кольцами: план и факт рядом, легенда — слева в той же строке.
+const ringSvg=(pct,empty)=>{
+ const r=26,c=2*Math.PI*r,a=c*(pct||0);
+ if(empty)return `<svg class="pg-ring empty" viewBox="0 0 68 68" aria-hidden="true"><circle cx="34" cy="34" r="${r}"/><text x="34" y="39">—</text></svg>`;
+ return `<svg class="pg-ring" viewBox="0 0 68 68" aria-hidden="true"><circle cx="34" cy="34" r="${r}"/>`+
+  (pct>0?`<circle class="war" cx="34" cy="34" r="${r}" stroke-dasharray="${a.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 34 34)"/>`:'')+
+  `<text x="34" y="39">${Math.round((pct||0)*100)}%</text></svg>`;
+};
+const num1=x=>String(Math.round(x*100)/100).replace('.',',');
+export function warrantyRings(items){
+ if(!items.length)return '';
+ const one=(label,pair,unit)=>{
+  const empty=!pair||!pair[1];
+  const pct=empty?0:pair[0]/pair[1];
+  const text=!pair?'факта ещё нет':num1(pair[0])+' из '+num1(pair[1])+' '+unit;
+  return `<div class="pg-ring-item" role="img" aria-label="${esc(label)}: гарантия ${empty&&!pair?'нет данных':Math.round(pct*100)+'%'}, ${esc(text)}">${ringSvg(pct,!pair)}<span><b>${esc(label)}</b><small>${esc(text)}</small></span></div>`;
+ };
+ return `<div class="pg-rings">`+items.map(x=>`<div class="pg-ring-card"><div class="pg-ring-key"><b>${esc(x.title)}</b><span><i class="war"></i>гарантия</span><span><i></i>платные</span></div>${one('План',x.plan,x.unit)}${one('Факт',x.fact,x.unit)}</div>`).join('')+'</div>';
 }

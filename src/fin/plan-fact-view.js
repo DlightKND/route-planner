@@ -4,7 +4,7 @@
 import {branchState,isOpen,setBranch,toggleAllButtons} from '../ui/branch-state.js';
 import {esc} from './plan-fact-ui.js';
 import {num,plus,sum,minus,money,travel,canReview,canAccept} from './plan-fact-data.js';
-import {gridTable,hotKeys,calcCard,routeLine,volumeTable,kop,chip} from './plan-fact-grid.js';
+import {gridTable,hotKeys,calcCard,routeLine,volumeTable,warrantyRings,kop,chip} from './plan-fact-grid.js';
 
 const decimal=x=>x==null?'—':String(Math.round(x*100)/100).replace('.',',').replace('-','−');
 const km=n=>n==null?'—':decimal(n)+' км';
@@ -287,17 +287,58 @@ function actions(u,ctx,quiet=false){
  return out.join('');
 }
 
-function volume(u,state){
+// «Из них по гарантии»: часы гарантийных работ (условия работы) и километры
+// кругов с флагом гарантии. null — данные ещё грузятся.
+const sumBy=(xs,f)=>xs.reduce((a,x)=>{const v=f(x);return v==null?a:(a??0)+v},null);
+function warrantyHours(u,ctx){
+ const tasks=u.level==='task'?[u]:u.tasks.map(t=>ctx.details.get(t.id));
+ if(tasks.some(t=>!t||t.error||!t.warrantyKnown))return null;
+ const jobs=tasks.flatMap(t=>t.jobs.filter(j=>j.warranty));
+ return [sumBy(jobs,j=>j.q[0])??0,tasks.some(t=>t.jobs.some(j=>j.q[1]!=null))?sumBy(jobs,j=>j.q[1])??0:null];
+}
+function warrantyKm(u,ctx,circle=false){
+ if(u.level==='trip'){
+  const w=u.links.filter(l=>l.circle?.warranty);
+  return [sumBy(w,l=>l.km[0])??0,u.km[1]==null?null:sumBy(w,l=>l.km[1])??0];
+ }
+ const pairs=u.level==='task'?u.links.map(l=>[l,ctx.routes.get(l.id)]):u.trips.map(t=>[t,ctx.routes.get(t.id)]);
+ // Принятый выезд ждёт и факт: без него доля по факту неизвестна.
+ if(pairs.some(([l,trip])=>!trip||trip.error||(l.accepted&&trip.planOnly)))return null;
+ const mine=new Set(u.level==='task'?[u.id]:u.tasks.map(t=>t.id));
+ const own=pairs.flatMap(([l,trip])=>trip.links.filter(k=>mine.has(k.tid)&&k.circle?.warranty).map(k=>({l,k})));
+ if(circle)return [sumBy(own,x=>x.k.circleKm)??0,null];
+ // В задании — доля маршрута с сервера, в заявке — доля каждого круга.
+ const kmOf=x=>u.level==='task'?x.l.km:x.k.km;
+ return [sumBy(own,x=>kmOf(x)[0])??0,pairs.some(([l])=>l.accepted)?sumBy(own,x=>kmOf(x)[1])??0:null];
+}
+const shareText=(w,t)=>w==null||!t?'':Math.round(w/t*100)+'%';
+function volumeRow(r,war){
+ const d=r.partial||r.plan==null||r.fact==null?null:Math.round((r.fact-r.plan)*100)/100;
+ const row={label:r.label,unit:r.unit,plan:decimal(r.plan),fact:decimal(r.fact),diff:d==null?'—':(d>0?'+':'')+decimal(d),tone:d?'':'still'};
+ if(!war)return [row];
+ const [raw,known]=war;
+ if(!known)return [row,{war:true,label:'Из них по гарантии',plan:'…',fact:'…',diff:'',tone:'still'}];
+ // Нет общего факта — нет и факта гарантии.
+ const w=[raw[0],r.fact==null||r.partial&&r.fact==null?null:raw[1]];
+ const wd=w[0]==null||w[1]==null?null:Math.round((w[1]-w[0])*100)/100;
+ const share=[shareText(w[0],r.plan),shareText(w[1],r.fact)].filter(Boolean).join(' → ');
+ return [row,{war:true,label:'Из них по гарантии',plan:decimal(w[0]),fact:decimal(w[1]),diff:wd==null?'—':(wd>0?'+':'')+decimal(wd),tone:wd?'':'still',share}];
+}
+function volume(u,state,ctx){
  if(u.level==='period')return '';
  const rows=u.level==='trip'?[u.rows[0],u.days,u.nights]:u.level==='request'?u.rows.slice(0,2):u.rows;
  const open=isOpen(state.branches,'more:volume');
- const body=volumeTable('Показатель',rows.filter(Boolean).map(r=>{
-  const d=r.partial||r.plan==null||r.fact==null?null:Math.round((r.fact-r.plan)*100)/100;
-  return {label:r.label,unit:r.unit,plan:decimal(r.plan),fact:decimal(r.fact),diff:d==null?'—':(d>0?'+':'')+decimal(d),tone:d?'':'still'};
- }));
+ const money=!u.hideMoney;
+ const hours=money&&u.level!=='trip'?warrantyHours(u,ctx):null;
+ const km=money?warrantyKm(u,ctx):null;
+ const billed=money&&u.level==='task'?warrantyKm(u,ctx,true):null;
+ const wars=u.level==='trip'?[[km,km!=null]]:u.level==='request'?[[hours,hours!=null],[km,km!=null]]:[[hours,hours!=null],[km,km!=null],[billed,billed!=null]];
+ const body=volumeTable('Показатель',rows.filter(Boolean).flatMap((r,i)=>volumeRow(r,money?wars[i]:null)));
+ const ring=(title,unit,row,w)=>w==null||!row?null:{title,unit,plan:[w[0],row.plan],fact:row.fact==null||w[1]==null?null:[w[1],row.fact]};
+ const rings=money?[u.level==='trip'?null:ring('Нормочасы',u.level==='request'?'чел·ч':'чел·ч',rows[0],hours),ring('Километры','км',u.level==='trip'?rows[0]:rows[1],km)].filter(Boolean):[];
  const h=u.hours;
  const staff=u.level==='task'&&h?`<div class="pg-vol-note"><span>Присутствие · <b>${decimal(h.presence)} ч</b></span><span>Распределено · <b>${decimal(h.distributed)} ч</b></span><span>Остаток · <b class="${Number(h.remainder)?'accent':''}">${decimal(h.remainder)} ч</b></span></div>`:'';
- return `<section class="pg-more" id="pf-${u.level}-volume"><button type="button" class="pg-more-head" data-tree="more:volume" aria-expanded="${open}"><i class="pg-chev${open?' down':''}" aria-hidden="true"></i><b>${u.level==='trip'?'Пробег и время выезда':'Трудозатраты и пробег'}</b></button>${open?body+staff:''}</section>`;
+ return `<section class="pg-more" id="pf-${u.level}-volume"><button type="button" class="pg-more-head" data-tree="more:volume" aria-expanded="${open}"><i class="pg-chev${open?' down':''}" aria-hidden="true"></i><b>${u.level==='trip'?'Пробег и время выезда':'Трудозатраты и пробег'}</b></button>${open?body+warrantyRings(rings)+staff:''}</section>`;
 }
 
 // Очередь для статистики: что мешает посчитать разницу полностью.
@@ -332,7 +373,7 @@ export function renderPlanFact(unit,state,options={}){
   `<div class="pg-bar-acts">${acts?'<div class="cmds">'+acts+'</div>':''}${toggleAllButtons('data-tree')}</div></div>`;
  return `<div class="pf-tree pf-grid"><div class="pg-area">${bar}${table}`+
   `<p class="pg-legend">«Себестоимость · на нас» заполняет только «Расход», «Приход · клиенту» — только «Приход». Разница — по принятой части, «—» — факта нет.</p>`+
-  `${review(unit)}${volume(unit,state)}</div></div>`;
+  `${review(unit)}${volume(unit,state,ctx)}</div></div>`;
 }
 
 // Первое открытие: видны первые уровни. Переход из выезда в задание и

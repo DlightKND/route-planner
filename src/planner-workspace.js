@@ -34,10 +34,10 @@ export function createPlannerWorkspace(ctx){
   state={durationMin:null,durationMax:null,from:today,to:plannerDate(today,6),people:[],status:'',workMode:'',warranty:'any',scale:45,showFact:true,hideOffHours:false,showLegend:false,colleagues:false,mode:'graph',mobile:false,collapsed:false,contextOpen:null,contextKind:'overview',dayControlsDate:null,selection:null,multiParts:[],selecting:false,...saved,statsBranches:branchState(),statsMetric:0,financeKey:null,zoom:saved.zoom??(saved.scale?null:18)};
   if(!/^\d{4}-\d{2}-\d{2}$/.test(state.from)||!/^\d{4}-\d{2}-\d{2}$/.test(state.to)||state.to<state.from||(Date.parse(state.to)-Date.parse(state.from))/86400000>366){state.from=today;state.to=plannerDate(today,6);}state.scale=Math.max(10,Math.min(120,Number(state.scale)||45));state.people=Array.isArray(state.people)?state.people:[];
  }
- async function open(){initialize();const ticket=++renderVersion;host().classList.add('pw-root');host().innerHTML='<div class="pw-loading" role="status">Загружаем график…</div>';try{await store.load({from:state.from,to:state.to});if(ticket!==renderVersion)return;state.financeKey=null;if(!state.people.length)state.people=data().profiles.filter(p=>p.role==='engineer'&&p.active!==false).map(p=>p.id);render(false);scrollToWorkStart();if(state.mode==='stats'&&state.statsScroll){
+ async function open(){initialize();const ticket=++renderVersion;host().classList.add('pw-root');host().innerHTML='<div class="pw-loading" role="status">Загружаем график…</div>';try{await store.load({from:state.from,to:state.to});if(ticket!==renderVersion)return;state.financeKey=null;state.warrantyKm=null;if(!state.people.length)state.people=data().profiles.filter(p=>p.role==='engineer'&&p.active!==false).map(p=>p.id);render(false);scrollToWorkStart();if(state.mode==='stats'&&state.statsScroll){
     q('.pw-statistics').scrollTop=state.statsScroll;
    }if(store.state.pending.length)store.flush();}catch{paintFailure();}}
- async function refresh(){if(!state)return open();state.financeKey=null;try{await store.load({from:state.from,to:state.to});render();}catch{paintFailure();}}
+ async function refresh(){if(!state)return open();state.financeKey=null;state.warrantyKm=null;try{await store.load({from:state.from,to:state.to});render();}catch{paintFailure();}}
  function paintFailure(){if(!host())return;host().innerHTML=`<div class="pw-empty"><h1>График</h1><p role="alert">${esc(store.state.error||'Не удалось загрузить данные.')}</p><button type="button" class="btn" data-pw="refresh">Повторить</button></div>`;}
  function render(keepPosition=true){
   if(gesture?.kind==='workday')gesture.cancel();
@@ -260,6 +260,25 @@ export function createPlannerWorkspace(ctx){
   finance={key,root,tree};state.financeKey=key;void tree.load();
   return root;
  }
+ // Километры по гарантии в блоке 01: доля машины по кругам с флагом гарантии.
+ // Флаг живёт в плане выезда (fin_trip_view), читаем его один раз на набор выездов.
+ function loadWarrantyKm(trips){
+  if(typeof ctx.db!=='function'){state.warrantyKm=null;return;}
+  const ids=trips.map(t=>t.id).sort(),key=ids.join(',');
+  if(state.warrantyKm?.key===key)return;
+  const entry={key,data:null,error:false};state.warrantyKm=entry;
+  if(!ids.length){entry.data=new Map();return;}
+  Promise.all(ids.map(id=>Promise.resolve(ctx.db().rpc('fin_trip_view',{p_trip_id:id})).then(r=>[id,r],e=>[id,{error:e}]))).then(rows=>{
+   if(state?.warrantyKm!==entry)return;
+   const data=new Map();
+   for(const [id,r] of rows){
+    if(r?.error||!r?.data){entry.error=true;continue;}
+    const circles=(r.data.circles||[]).filter(c=>c.state!=='cancelled'),war=circles.filter(c=>c.warranty);
+    data.set(id,{share:war.reduce((a,c)=>a+(Number(c.share_km_pct)||0),0)/100,circles:war.length?'гарантия: '+war.length+' из '+circles.length+' кругов':''});
+   }
+   entry.data=data;paintStats(true);
+  });
+ }
  function statsRows(){return actor().role==='engineer'?rows().filter(r=>r.person===actor().id):rows();}
  let statsView;
  function paintStats(reuse=false){
@@ -267,6 +286,7 @@ export function createPlannerWorkspace(ctx){
   if(!reuse||!statsView){
    const people=actor().role==='engineer'?[actor().id]:plannerPeople(data(),state,actor()).map(p=>p.id),workRows=statsRows();
    statsView={people,workRows,summary:plannerStatistics(data(),state,people,workRows)};
+   loadWarrantyKm(statsView.summary.metrics.sources.trips);
   }
   const {summary,people,workRows}=statsView;
   node.innerHTML=plannerStatisticsHTML(data(),state,actor(),summary,people,workRows);

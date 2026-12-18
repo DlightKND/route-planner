@@ -150,6 +150,16 @@ export function mountTree(options,level,build,builders={}){
    });
   }
   if(level==='task'&&isOpen(state.branches,'branch:'+unit.id)&&isOpen(state.branches,'group:jobs:'+unit.id))enqueue('estimate',unit.id);
+  // «Из них по гарантии» в объёмах: условия работ из сметы и флаг гарантии
+  // кругов из плана выезда грузятся, только когда блок раскрыт.
+  if(!unit.hideMoney&&isOpen(state.branches,'more:volume')){
+   const route=id=>enqueue(routes.get(id)?.planOnly?'settlement':'trip',id);
+   if(level==='task'){enqueue('estimate',unit.id);unit.links.forEach(l=>route(l.id))}
+   if(level==='request'){
+    unit.tasks.forEach(t=>{const x=details.get(t.id);if(!x)enqueue('task',t.id);else if(!x.error)enqueue('estimate',t.id)});
+    unit.trips.forEach(t=>route(t.id));
+   }
+  }
   if(level!=='trip'){
    host.querySelectorAll(routeKeys).forEach(el=>{
     const id=el.dataset.tree.split(':')[1];
@@ -203,11 +213,14 @@ export function mountTree(options,level,build,builders={}){
     if(destroyed||snapshot!==version)return;
     const task=level==='task'?unit:details.get(id);
     const sources=new Set();
+    // Гарантия работы — по существующим условиям (terms) из сметы задания.
     for(const w of estimate?.works||[]){
-     if(w.carry_from==null)continue;
      const job=task.jobs.find(j=>j.id===w.id);
+     if(job)job.warranty=!!w.terms?.warranty;
+     if(w.carry_from==null)continue;
      if(job){job.carryFrom=w.carry_from;sources.add(w.carry_from)}
     }
+    task.warrantyKnown=true;
     child=[...sources];
     // Carry links are optional metadata and never alter monetary amounts.
     if(level==='request'){
