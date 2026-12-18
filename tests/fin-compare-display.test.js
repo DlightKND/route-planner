@@ -15,7 +15,7 @@ describe('v3.2 plan/fact comparison',()=>{
     expect(isOpen(oneClosed.branches,'branch:a')).toBe(false);
     expect(isOpen(oneClosed.branches,'branch:later')).toBe(true);
     expect(isOpen(oneClosed.branches,'entry:a:jobs:work-id')).toBe(true);
-    expect(treeAction(oneClosed,'reset')).toEqual(initial);
+    expect(treeAction(oneClosed,'reset')).toEqual({...initial,hunt:false});
   });
   it('keeps counts whole and currency to two decimals',()=>{
     const html=statTable('Выезд',[{rows:[stat('Дни','дн.',3,2),stat('Ночи','ноч.',2,0),stat('Приход','грн',12,9)]}]);

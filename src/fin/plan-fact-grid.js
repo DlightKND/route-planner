@@ -45,7 +45,28 @@ function settle(n){
   return parts.length?{d:parts.reduce((a,k)=>a+k.g[s].d,0),acc:parts.reduce((a,k)=>a+k.g[s].acc,0)}:null;
  });
  n.state=n.neutral?'skip':!partial?(has?'all':'none'):(has||states.some(x=>x!=='none')?'some':'none');
+ // Перерасход: расход выше плана хотя бы на гривну или факт ушёл в минус.
+ const over=!n.neutral&&n.g[1]&&Math.round(n.g[1].d/100)>0;
+ const loss=!n.neutral&&!partial&&shows(n,0)&&shows(n,1)&&n.v?.[1]!=null&&n.v?.[3]!=null&&Math.round((n.v[1]-n.v[3])/100)<0;
+ n.hot=!!(over||loss);
 }
+
+// Ключи веток, которые нужно раскрыть, чтобы увидеть все строки
+// с перерасходом: сами такие строки и путь к ним от корня.
+export function hotKeys(root){
+ const keys=new Set();
+ (function walk(n,path,depth){
+  const here=n.key?[...path,n.key]:path;
+  if(n.hot&&depth){
+   path.forEach(k=>keys.add(k));
+   if(n.key&&((n.kids&&n.kids.length)||n.card))keys.add(n.key);
+  }
+  (n.kids||[]).forEach(k=>walk(k,here,depth+1));
+ })(root,[],0);
+ return [...keys];
+}
+// Есть ли перерасход в дереве вообще (корень тоже считается).
+export const hasHot=root=>{let found=false;(function walk(n){if(n.hot)found=true;(n.kids||[]).forEach(walk);})(root);return found;};
 
 function cells(n){
  const both=shows(n,0)&&shows(n,1);
@@ -118,12 +139,12 @@ function name(n,toggle=treeToggle){
  return `<div class="pg-name"><div class="pg-line">${head}${tag}${chips}${n.extra||''}</div>${n.sub?`<span class="pg-sub">${n.sub}</span>`:''}</div>`;
 }
 
-export function gridTable(root,{branches,title,note=''}){
+export function gridTable(root,{branches,title,note='',hunt=false}){
  settle(root);
  const rows=flatten(root,branches);
  const head=`<div class="pg-head"><h3 class="pg-ht">${esc(title)}</h3><span class="pg-gh g0" aria-hidden="true">Приход</span><span class="pg-gh g1" aria-hidden="true">Расход</span><span class="pg-gh g2" aria-hidden="true">Результат</span></div>`+
   `<div class="pg-keys" aria-hidden="true"><span></span>${[0,1,2].map(i=>`<span class="pg-g g${i}"><span class="pg-gl"></span><span>План</span><span>Факт</span><span>±</span></span>`).join('')}</div>`;
- const body=rows.map((n,i)=>`<div class="pg-row lv${Math.min(n.depth,9)}${n.depth===0?' root':''}${n.cls?' '+n.cls:''}" style="--lv:${n.depth}"${n.pending?` data-pf-pending="${esc(n.pending)}"`:''}>`+
+ const body=rows.map((n,i)=>`<div class="pg-row lv${Math.min(n.depth,9)}${n.depth===0?' root':''}${n.cls?' '+n.cls:''}${hunt&&n.hot&&n.depth?' hot':''}" style="--lv:${n.depth}"${n.pending?` data-pf-pending="${esc(n.pending)}"`:''}>`+
    rails(rows,i)+name(n)+cells(n)+(n.card&&n.open?n.card():'')+'</div>').join('');
  return `<div class="pg-table" role="group" aria-label="${esc(title)}">${head}${body}</div>${note}`;
 }
