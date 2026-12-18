@@ -4,6 +4,7 @@ import {buildTaskPlanFact} from '../src/fin/task-plan-fact.js';
 import {buildTripPlanFact} from '../src/fin/trip-plan-fact.js';
 import {buildRequestPlanFact} from '../src/fin/request-plan-fact.js';
 import {initialTree,renderTree} from '../src/fin/plan-fact-tree.js';
+import {initialGridState,renderPlanFact} from '../src/fin/plan-fact-view.js';
 import {splitDistance,canAccept,measure,requestTask,sum} from '../src/fin/plan-fact-data.js';
 
 const parts=(km,per_diem,lodging)=>({km,per_diem,lodging,total:km+per_diem+lodging});
@@ -32,14 +33,18 @@ describe('plan/fact tree · server snapshots',()=>{
   expect(v.links.map(l=>sum(l.articles))).toEqual(v.links.map(l=>l.values));
   expect(sum(v.links.map(l=>l.values))).toEqual(v.values);
   expect(measure(v.values,2)).toEqual([46000,52006]);
-  const html=renderTree(v,initialTree(v,{fromTask:'t-12'}));
-  for(const s of ['Ручная правка','28 км','Выбранная доля','Доплата &lt;b&gt;клиент&lt;/b&gt;','data-fin-income-edit'])expect(html).toContain(s);
+  const html=renderPlanFact(v,initialGridState(v,{fromTask:'t-12'}));
+  for(const s of ['pg-row lv3 focus','Доплата &lt;b&gt;клиент&lt;/b&gt;','data-fin-income-edit','Доля задания №12','Круг 1 · Задание №12'])expect(html).toContain(s);
   expect(html).not.toContain('t-other');
+  const open=renderPlanFact(v,{...initialGridState(v),branches:branchState(true)});
+  expect(open).toContain('45 км по GPS · <b>450,00</b>');
+  expect(open).toContain('виртуальный маршрут для счёта клиенту');
  });
  it('locks the entire trip if any linked task closes and preserves the other acceptance route',()=>{
   const {plan,fact}=shared();
   fact.tasks[1].closed=true;
-  const html=renderTree(buildTripPlanFact(plan,fact),undefined,{onOpenFact:()=>{}});
+  const model=buildTripPlanFact(plan,fact);
+  const html=renderPlanFact(model,initialGridState(model),{onOpenFact:()=>{}});
   expect(html).not.toContain('data-fin-income-edit');
   expect(html).toContain('зафиксирован после закрытия задания №13');
   expect(html).toContain('accept:t-12');
@@ -77,7 +82,7 @@ describe('plan/fact tree · server snapshots',()=>{
   const m=buildTaskPlanFact({task_id:'t-1',economics:{plan:p,fact:f},plan_fact:{works:[w]}});
   expect(m.jobs[0].values).toEqual([50000,70000,15000,15000]);
   expect(m.goods.map(g=>g.values[1])).toEqual([0,null]);
-  const html=renderTree(m,{...initialTree(m),branches:branchState(true)});
+  const html=renderPlanFact(m,{...initialGridState(m),branches:branchState(true)});
   expect(html).toContain('&lt;масло&gt;');
   expect(html).not.toContain('<img');
  });
@@ -85,7 +90,8 @@ describe('plan/fact tree · server snapshots',()=>{
   const {plan}=shared();
   const opts={onOpenGps:()=>{}};
   for(const status of ['in_progress','planned','done','finished']){
-   const html=renderTree(buildTripPlanFact({...plan,status},{accepted:false}),undefined,opts);
+   const model=buildTripPlanFact({...plan,status},{accepted:false});
+   const html=renderPlanFact(model,initialGridState(model),opts);
    expect(html.includes('data-fin-open-gps')).toBe(['finished','done'].includes(status));
    expect(html).not.toContain('data-fin-income-edit');
   }

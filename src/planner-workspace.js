@@ -4,7 +4,8 @@ import {plannerAssignments,plannerFilter,plannerFacts,plannerClock,plannerDate,p
 import {plannerShellHTML,plannerPeople,plannerPersonName,plannerEscape as esc,plannerShort as short,plannerNumber as num,plannerTripTitle,plannerHitClusters,plannerScaleLabel,plannerIcon,plannerPending,plannerTimelineHTML,plannerDayZonesHTML,plannerFactAppearance,plannerDurationMinutes} from './planner-view.js';
 import {ORDER_STATUS,nextOrderStates,orderTransitionBlocker} from './service-orders.js';
 import {plannerStatistics} from './core/planner-statistics.js';
-import {plannerStatisticsHTML,plannerFinanceHTML} from './planner-statistics-view.js';
+import {plannerStatisticsHTML} from './planner-statistics-view.js';
+import {mountPeriodPlanFact} from './fin/period-plan-fact.js';
 import {dayWindow} from './core/schedule.js';
 import {plannerGroupConflicts,plannerOvertimeChanges,plannerHoursLabel} from './core/planner-conflicts.js';
 import {protectNativeForm} from './modal-shell.js';
@@ -30,12 +31,11 @@ export function createPlannerWorkspace(ctx){
  const stateKey=()=>`dlight:planner-view:${ctx.project?.()||'project'}:${actor().id}`;
  function persist(){try{window.localStorage.setItem(stateKey(),JSON.stringify({from:state.from,to:state.to,people:state.people,status:state.status,workMode:state.workMode,warranty:state.warranty,scale:state.scale,zoom:state.zoom,showFact:state.showFact,hideOffHours:state.hideOffHours,showLegend:state.showLegend,colleagues:state.colleagues,mode:state.mode,durationMin:state.durationMin,durationMax:state.durationMax}));}catch{ /* Viewing does not depend on local preference storage. */ }}
  function initialize(){const id=actor().id;if(user===id&&state)return;user=id;workdayUndo=null;workdayAnchor=null;const today=plannerLocalTime(new Date()).date;let saved={};try{saved=JSON.parse(window.localStorage.getItem(stateKey())||'{}');}catch{}
-  state={durationMin:null,durationMax:null,from:today,to:plannerDate(today,6),people:[],status:'',workMode:'',warranty:'any',scale:45,showFact:true,hideOffHours:false,showLegend:false,colleagues:false,mode:'graph',mobile:false,collapsed:false,contextOpen:null,contextKind:'overview',dayControlsDate:null,selection:null,multiParts:[],selecting:false,...saved,statsBranches:branchState(),statsMetric:0,finance:null,financeKey:null,zoom:saved.zoom??(saved.scale?null:18)};
+  state={durationMin:null,durationMax:null,from:today,to:plannerDate(today,6),people:[],status:'',workMode:'',warranty:'any',scale:45,showFact:true,hideOffHours:false,showLegend:false,colleagues:false,mode:'graph',mobile:false,collapsed:false,contextOpen:null,contextKind:'overview',dayControlsDate:null,selection:null,multiParts:[],selecting:false,...saved,statsBranches:branchState(),statsMetric:0,financeKey:null,zoom:saved.zoom??(saved.scale?null:18)};
   if(!/^\d{4}-\d{2}-\d{2}$/.test(state.from)||!/^\d{4}-\d{2}-\d{2}$/.test(state.to)||state.to<state.from||(Date.parse(state.to)-Date.parse(state.from))/86400000>366){state.from=today;state.to=plannerDate(today,6);}state.scale=Math.max(10,Math.min(120,Number(state.scale)||45));state.people=Array.isArray(state.people)?state.people:[];
  }
  async function open(){initialize();const ticket=++renderVersion;host().classList.add('pw-root');host().innerHTML='<div class="pw-loading" role="status">Загружаем график…</div>';try{await store.load({from:state.from,to:state.to});if(ticket!==renderVersion)return;state.financeKey=null;if(!state.people.length)state.people=data().profiles.filter(p=>p.role==='engineer'&&p.active!==false).map(p=>p.id);render(false);scrollToWorkStart();if(state.mode==='stats'&&state.statsScroll){
     q('.pw-statistics').scrollTop=state.statsScroll;
-    if(state.finance?.loading)state.restoreStats=state.statsScroll;
    }if(store.state.pending.length)store.flush();}catch{paintFailure();}}
  async function refresh(){if(!state)return open();state.financeKey=null;try{await store.load({from:state.from,to:state.to});render();}catch{paintFailure();}}
  function paintFailure(){if(!host())return;host().innerHTML=`<div class="pw-empty"><h1>График</h1><p role="alert">${esc(store.state.error||'Не удалось загрузить данные.')}</p><button type="button" class="btn" data-pw="refresh">Повторить</button></div>`;}
@@ -242,21 +242,23 @@ export function createPlannerWorkspace(ctx){
   const field=q('[aria-invalid=true]',node);if(field){for(let parent=field.parentElement;parent&&parent!==node;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;field.focus();}else message.scrollIntoView?.({block:'nearest'});positionWorkDayDialog();
  }
 
- // Финансы периода считает сервер (fin_period_finance, только админ); ответ кэшируется по периоду и команде.
- function loadFinance(people){
-  if(actor().role!=='admin'||typeof ctx.db!=='function'){state.finance=null;state.financeKey=null;return;}
+ // Финансы периода — общая таблица план-факта. Её состояние и подгрузка
+ // живут в собственном узле: перерисовка статистики только переносит его.
+ // Новый период, команда или обновление графика загружают данные заново.
+ let finance=null;
+ function dropFinance(){finance?.tree.destroy();finance=null;}
+ function financeRoot(people){
+  if(actor().role!=='admin'||typeof ctx.db!=='function'){dropFinance();return null;}
   const key=[state.from,state.to,[...people].sort().join(',')].join('|');
-  if(state.financeKey===key)return;
-  const pending={loading:true};state.financeKey=key;state.finance=pending;
-  Promise.resolve(ctx.db()?.rpc('fin_period_finance',{p_from:state.from,p_to:state.to,p_engineer_ids:people.length?people:null}))
-   .then(res=>{if(state?.finance!==pending||actor()?.role!=='admin')return;state.finance=res?.error?{error:res.error.message||'ошибка сервера'}:(res?.data||{error:'нет данных'});paintFinance();})
-   .catch(e=>{if(state?.finance!==pending||actor()?.role!=='admin')return;state.finance={error:e?.message||'ошибка сети'};paintFinance();});
- }
- // Ответ сервера меняет только блок финансов: остальная статистика и фокус не перерисовываются.
- function paintFinance(){
-  const node=q('.pw-statistics [data-stat-finance]');if(!node)return;
-  node.outerHTML=plannerFinanceHTML(state.finance,state);
-  if(state.restoreStats){q('.pw-statistics').scrollTop=state.restoreStats;state.restoreStats=0;}
+  if(finance&&finance.key===key&&state.financeKey===key)return finance.root;
+  dropFinance();
+  const root=document.createElement('div');root.className='fin-pf stat-pf';
+  const tree=mountPeriodPlanFact({root,db:ctx.db(),userId:actor().id,from:state.from,to:state.to,people,periodKey:key,currency:ctx.currency?.()||'грн',
+   onOpenTask:(id,focus)=>ctx.openStatisticsSource('order',id,{fromTrip:focus?.fromTrip}),
+   onOpenTrip:(id,focus)=>ctx.openStatisticsSource('trip',id,{fromTask:focus?.fromTask}),
+   onOpenGps:id=>ctx.openJournal?.(id)});
+  finance={key,root,tree};state.financeKey=key;void tree.load();
+  return root;
  }
  function statsRows(){return actor().role==='engineer'?rows().filter(r=>r.person===actor().id):rows();}
  let statsView;
@@ -265,16 +267,16 @@ export function createPlannerWorkspace(ctx){
   if(!reuse||!statsView){
    const people=actor().role==='engineer'?[actor().id]:plannerPeople(data(),state,actor()).map(p=>p.id),workRows=statsRows();
    statsView={people,workRows,summary:plannerStatistics(data(),state,people,workRows)};
-   loadFinance(people);
   }
   const {summary,people,workRows}=statsView;
   node.innerHTML=plannerStatisticsHTML(data(),state,actor(),summary,people,workRows);
+  const slot=q('[data-stat-finance]',node),root=slot&&financeRoot(people);
+  if(root)slot.replaceWith(root);
  }
  function toggleStats(button){
   const {pw,key,metric,value}=button.dataset,container=q('.pw-statistics'),top=container.scrollTop;
-  state.restoreStats=0;
   if(pw==='stats-branch')state.statsBranches=setBranch(state.statsBranches,key);
-  else if(pw==='stats-bulk')state.statsBranches=branchState(value==='all');
+  else if(pw==='stats-bulk'){state.statsBranches=branchState(value==='all');finance?.tree.act(value==='all'?'all':'reset');}
   else state.statsMetric=Number(metric);
   paintStats(true);
   const selector=key?'[data-key="'+window.CSS.escape(key)+'"]':value?'[data-value="'+value+'"]':'[data-metric="'+metric+'"]';

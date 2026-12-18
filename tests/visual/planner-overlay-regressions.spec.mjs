@@ -68,7 +68,7 @@ test('planner overlays: compact rail keeps desktop dates and zoom while the phon
  for(const mode of ['graph','stats']){
   if(mode==='stats'){const v=page.viewportSize();await page.mouse.move(v.width-4,v.height/2);await page.locator('[data-pw=mode][data-mode=stats]:visible').click();
    // «02 Финансы» — серверные итоги периода (fin_period_finance), без заглушки.
-   const finance=page.locator('[data-stat-finance]');
+   const finance=page.locator('.stat-finance');
    await expect(finance).toContainText('Приход');await expect(finance).toContainText('Маржа');
    await expect(finance).toContainText('Принято выездов 1 из 3');await expect(finance).not.toContainText('перестраиваются');
 }

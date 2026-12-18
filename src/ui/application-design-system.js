@@ -15,7 +15,7 @@ const isIcon = el => el.matches('.vg-plan-tools,.vg-divide,.qm,.ph-close,.ph-del
 export function controlKind(el) {
   if(el.matches('.anchored-context-panel>button,#moreList>.sheet-row'))return 'menu';
   if(el.matches('.journal-back,.presence-stop-filters>summary'))return 'icon';
-  if(el.matches('.pf-tree button[data-tree],.pf-options button[data-choice]'))return 'row';
+  if(el.matches('.pf-tree button[data-tree],.pf-tree button:is(.pg-tg,.pg-link,.pg-text-btn),.pf-options button[data-choice]'))return 'row';
   if(el.matches(UI_SELECTORS.geometry))return 'geometry';
   if(el.matches('input'))return ['checkbox','radio','range','color','file','hidden'].includes(el.type)?el.type:'field';
   if(el.matches('select,textarea'))return 'field';
