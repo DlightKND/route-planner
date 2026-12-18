@@ -4,20 +4,12 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen .stat-grid {
  align-items:start;
 }
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen .stat-work {grid-column:auto}
-.pw-root [data-stat-finance]{display:contents}
-.pw-root .st-review,.pw-root .st-articles{grid-column:1/-1}
-.pw-root .st-review{order:-1;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:baseline}
-.pw-root .st-status,.pw-root .st-pending{display:flex;align-items:center;gap:6px 12px;flex-wrap:wrap;font-size:13px}
-.pw-root .st-status{margin-right:auto;line-height:1.55}
-.pw-root .st-status strong{border-radius:6px;padding:4px 9px;color:var(--ink);background:var(--gold)}
-.pw-root .st-status [data-done=true]{color:var(--green);background:var(--good-bg)}
-.pw-root .st-queue:has([aria-expanded=true]){flex-basis:100%}
-.pw-root .st-pending{border-top:1px solid var(--line);justify-content:space-between}
-.pw-root .stat-grid:has([data-stat-finance]) .stat-field{grid-column:1/-1}
+.pw-root .stat-finance{grid-column:1/-1}
+.pw-root .stat-pf{margin-top:10px;min-width:0}
+.pw-root .stat-grid:has(.stat-finance) .stat-field,html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen .stat-grid:has(.stat-finance) .stat-work{grid-column:1/-1}
 .pw-root .stat-card{container-type:inline-size}
-.pw-root .st-articles h3{margin:4px 0}
 .pw-root .st-child{margin-left:6px;padding-left:10px;border-left:2px solid var(--line)}
-.pw-root .st-child>.stat-note,.pw-root .st-articles>.stat-note{margin:10px 4px}
+.pw-root .st-child>.stat-note{margin:10px 4px}
 .pw-root .stat-screen .st-link{
  display:inline-flex;align-items:center;min-height:44px;padding:4px 6px;
  background:none;border:none;font:inherit;font-size:13px;color:inherit;
@@ -81,7 +73,7 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen button:is(.st-
  }
 }
 @container (min-width:950px){
- html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-grid:has([data-stat-finance]) .stat-kpis{
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-grid:has(.stat-finance) .stat-kpis{
   grid-template-columns:repeat(4,minmax(0,1fr))
  }
 }

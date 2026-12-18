@@ -2,7 +2,7 @@ import {plannerEscape as esc,plannerNumber as num,plannerShort as short,plannerP
 import {ORDER_STATUS} from './service-orders.js';
 import {infoHint} from './info-hints.js';
 import {isOpen,toggleAllButtons} from './ui/branch-state.js';
-import {labels,sections,measure,pair,sum,canReview} from './fin/plan-fact-data.js';
+import {canReview} from './fin/plan-fact-data.js';
 
 const heading=(step,title,hint,right='')=>`<header class="stat-card-head"><span class="stat-step">${step}</span><h3>${esc(title)}</h3>${infoHint(hint,'О разделе '+title).replace('class="qm"','class="qm stat-info"').replace('>?</button>','>'+icon('info')+'</button>')}${right}</header>`;
 const detail=(key,title,body,state)=>`<details class="stat-details" data-pw-stat-detail="${key}" ${state.statsExpanded?.[key]?'open':''}><summary>${esc(title)}${icon('chevron')}</summary>${body}</details>`;
@@ -78,83 +78,11 @@ function operations(data,state,actor,summary,people,rows){
   ${personal?note('Объём общих заданий указан целиком. Время и загрузка учитывают только ваше участие.'):''}</section>`;
 }
 
-function pending(state,fin){
- const trips=fin.trips||[],tasks=fin.tasks||[],review=trips.filter(canReview),future=trips.filter(t=>!t.accepted&&!canReview(t)),unclosed=tasks.filter(t=>!t.closed);
- function queue(key,label,items,render){
-  if(!items.length)return '';
-  return `<div class="st-queue"><button type="button" class="st-link" ${branchAttrs(state,key)}>${label} · ${items.length}</button>${
-    isOpen(state.statsBranches,key)?items.map(row=>`<div class="st-pending">${render(row)}</div>`).join(''):''}</div>`;
- }
- const trip=t=>'Выезд №'+t.number+' · '+short(t.date);
- const task=t=>'Задание №'+t.number;
- const stage=fin.complete?'Всё принято':fin.fact?'Частичный факт':fin.trips_total?'Нет подтверждений':'Нет выездов';
- return `<section class="stat-card st-review" aria-label="Готовность финансов">
-  <div class="st-status"><strong data-done="${!!fin.complete}">${stage}</strong><span>Принято выездов ${fin.trips_accepted} из ${fin.trips_total}. Закрыто заданий ${fin.tasks_closed} из ${fin.tasks_total}.</span></div>
-  ${queue('review','Сверка GPS',review,t=>action('journal',`data-id="${esc(t.id)}"`,trip(t)+' →'))}
-  ${queue('unclosed','Незакрытые задания',unclosed,t=>recordLink('order',t.id,task(t),state.statsMetric??0)+
-    (t.can_accept?action('stats-accept',`data-id="${esc(t.id)}"`,'Приёмка работ →'):'<span>Приёмка пока недоступна</span>'))}
-  ${queue('planned','Выезды в плане и в пути',future,t=>recordLink('trip',t.id,trip(t),state.statsMetric??0))}
- </section>`;
-}
-
-const amount=(state,label,sub,values,opts)=>{
- const metric=state.statsMetric??0;
- const [p,f]=measure(values,metric).map(n=>n==null?null:n/100);
- return line(state,label,sub,p,f,{...opts,financial:true,expense:metric===1});
-};
-function breakdown(state,fin){
- const metric=state.statsMetric??0;
- function entries(section,income,cost){
-  const travel=section===2,items=travel?fin.trips:fin.tasks;
-  if(!items)return note('Подробные записи недоступны.');
-  return items.map(item=>{
-   const done=travel?item.accepted:item.closed,parts=item.parts||[];
-   const values=travel?(parts.length?sum(parts.map(p=>pair(p.plan,p.fact))):[0,done?0:null,0,done?0:null]):pair(item.plan,item.fact,income,cost);
-   const status=travel?(done?'Принят':canReview(item)?'Ждёт сверки':'Не завершён'):(done?'Закрыто':'Без закрытия');
-   const title=(travel?'Выезд №':'Задание №')+(item.number??'—');
-   return amount(state,title,status,values,{key:`item:${section}:${item.id}`,complete:done,children:()=>{
-    const [ip,ia,cp,ca]=values,inc=done?ia:ip,expense=done?ca:cp;
-    let detail=note([travel?short(item.date):'',item.title].filter(Boolean).join(' · ')||title);
-    if(inc!=null&&expense!=null)detail+=note(`${done?'Факт':'План'} · приход ${count(inc/100)} − расход ${count(expense/100)} = результат ${count((inc-expense)/100)} грн`);
-    if(travel&&parts.length){
-     detail+=note('Доли заданий уже включены в сумму выезда.')+cols('Доля, грн')+
-      parts.map(p=>amount(state,'№'+(p.number??'—')+' →','',pair(p.plan,p.fact),{
-       complete:done,attrs:`data-pw="stats-open" data-kind="order" data-id="${esc(p.task_id)}" data-metric="${metric}" data-trip="${esc(item.id)}"`
-      })).join('');
-    }
-    return detail+recordLink(travel?'trip':'order',item.id,'План-факт',metric)+
-     (item.job_id?recordLink('request',item.job_id,'Заявка',metric):'')+
-     (item.can_accept?action('stats-accept',`data-id="${esc(item.id)}"`,'Приёмка работ →'):'')+
-     (travel&&canReview(item)?action('journal',`data-id="${esc(item.id)}"`,'Сверка GPS →'):'');
-   }});
-  }).join('');
- }
- const articles=[['work','labor'],['parts','parts_cost'],['road','travel_cost']].map(([income,cost],index)=>{
-  const [total,known]=index===2?[fin.trips_total,fin.trips_accepted]:[fin.tasks_total,fin.tasks_closed];
-  const fact=known||!total?fin.fact:null;
-  return amount(state,sections[index],'',pair(fin.plan,fact,income,cost),
-    {key:'article:'+income,complete:total===known,children:()=>entries(index,income,cost)});
- }).join('');
- return `<section class="stat-card st-articles"><h3>${labels[metric]} по статьям</h3>
-   ${note('Каждый выезд учтён один раз. В транспорт входят дорога, суточные и ночлег.')}
-   ${cols('Статья, грн')}${articles}</section>`;
-}
-
-export function plannerFinanceHTML(fin,state){
- const hint='Приход — договорная выручка. Расход включает труд, материалы и транспорт. Разница рассчитывается по принятым выездам и закрытым заданиям.';
- const head=heading('02','Финансы',hint);
- if(!fin||fin.loading||fin.error)return `<div data-stat-finance><section class="stat-card stat-finance">${head}
-   <p class="stat-note" role="${fin?.error?'alert':'status'}">${fin?.error?'Финансы недоступны. '+esc(fin.error):'Загружаем финансы…'}</p></section></div>`;
- const totals=['revenue','cost','profit','margin'].map((key,i)=>{
-  const margin=i===3;
-  return line(state,margin?'Маржа':labels[i],margin?'%':'',fin.plan?.[key],margin&&!fin.complete?null:fin.fact?.[key],
-   {metric:margin?null:i,complete:fin.complete,financial:true,percent:margin,expense:i===1});
- }).join('');
- return `<div data-stat-finance>${pending(state,fin)}
-  <section class="stat-card stat-finance">${head}${cols('Итоги, грн')}${totals}
-  ${note('Приход — договорная выручка. Выберите сумму для разбора по статьям.'+
-    (fin.complete?'':' Итоговая разница и маржа появятся после приёмки.'))}</section>
-  ${breakdown(state,fin)}</div>`;
+// Финансы периода рисует общая таблица план-факта (fin/period-plan-fact.js):
+// здесь только карточка и место, куда она монтируется.
+export function plannerFinanceHTML(){
+ const hint='Приход — договорная выручка. Расход включает труд, материалы и транспорт. Разница считается по принятым выездам и закрытым заданиям.';
+ return `<section class="stat-card stat-finance">${heading('02','Финансы',hint)}<div data-stat-finance></div></section>`;
 }
 export function plannerStatisticsHTML(data,state,actor,summary,people,rows){
  const personal=actor.role==='engineer',m=summary.metrics;
@@ -165,7 +93,7 @@ export function plannerStatisticsHTML(data,state,actor,summary,people,rows){
  const kpis=items=>`<dl class="stat-kpis">${items.map(([label,value,unit])=>`<div><dt>${esc(label)}</dt><dd>${num(value)}<small>${esc(unit)}</small></dd></div>`).join('')}</dl>`;
  const loadPeople=`<div class="stat-load-people">${people.map(id=>`<div><strong>${esc(plannerPersonName(data,id))}</strong><span>${num(rows.filter(r=>r.person===id&&r.kind==='work').reduce((n,r)=>n+r.end-r.start,0))} ч работ · ${num(rows.filter(r=>r.person===id&&r.kind==='road').reduce((n,r)=>n+r.end-r.start,0))} ч дороги</span></div>`).join('')}</div>`;
  if(!personal){
- const finance=actor.role==='admin'?plannerFinanceHTML(state.finance,state):'';
+ const finance=actor.role==='admin'?plannerFinanceHTML():'';
  const field=`<section class="stat-card stat-field">${heading(finance?'03':'02','Выездная работа','Показатели по подтверждённым выездам и принятым заданиям. Скорость — по измеренным GPS-участкам, без достроек.')}${kpis([['Км на нормочас',m.distancePerNorm,'км/нормо-ч'],['Средний выезд',m.averageTripKm,'км'],['Средняя скорость GPS',m.speed,'км/ч'],['Гарантийность',m.warrantyPct,'%']])}<p class="stat-note">Измерения по ${m.completed} подтверждённым выездам</p><div class="stat-travel-totals"><div><span>Продолжительность выездов</span><strong>${num(m.tripDuration)} ч</strong></div><div><span>Дорога, включая достройку</span><strong>${num(m.roadDuration)} ч</strong></div><small>Без умножения на экипаж</small></div>${loadPeople}${dailyHTML(summary)}</section>`;secondary=finance+field;
  }else secondary=`<section class="stat-card stat-field">${heading('02','Мои выезды','Каждый выезд считается один раз. Подтверждение выезда выполняет менеджер.')}${kpis([['Подтверждено',m.completed,''],['Ожидает проверки',data.trips.filter(t=>t.status==='finished'&&(t.engineer_ids||[]).includes(actor.id)&&t.date_from>=state.from&&t.date_from<=state.to).length,''],['Средний выезд',m.averageTripKm,'км'],['Дорога',m.roadDuration,'ч']])}<button type="button" class="stat-text-action" data-pw="index" data-kind="trip">Посмотреть мои выезды →</button></section><section class="stat-card stat-personal-load">${heading('03','Моя загрузка по дням','План — ваши назначения и дорога. Факт — подтверждённое присутствие и измеренная дорога. При неполном источнике показана измеренная часть.')}${dailyHTML(summary)}</section>`;
  const sourceKind=state.statsSources||'order',ids=new Set([...rows.map(r=>r.order_id),...m.sources.tasks.map(t=>t.id)]),orders=summary.orders.filter(o=>ids.has(o.id)),tripIds=new Set([...m.sources.trips.map(t=>t.id),...rows.map(r=>r.trip_id).filter(Boolean)]),requestIds=new Set(orders.map(o=>o.job_id)),records=sourceKind==='order'?orders:sourceKind==='trip'?data.trips.filter(t=>tripIds.has(t.id)):data.requests.filter(r=>requestIds.has(r.id));

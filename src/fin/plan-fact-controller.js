@@ -2,6 +2,7 @@ import {esc,empty} from './plan-fact-ui.js';
 import {parseFinError} from './errors.js';
 import {canAccept,canReview,requestTask} from './plan-fact-data.js';
 import {initialTree,renderTree} from './plan-fact-tree.js';
+import {initialGridState,renderPlanFact} from './plan-fact-view.js';
 
 import {branchState,isOpen,setBranch} from '../ui/branch-state.js';
 
@@ -17,7 +18,7 @@ export function treeAction(state,key){
   const branches=setBranch(state.branches,'group:'+group+':'+value,true);
   return {...state,branches:setBranch(branches,path,true)};
  }
- if(!['branch','entry','expand','more','circle','group'].includes(action))return state;
+ if(!['branch','entry','expand','more','circle','group','works','transport','art','side','ring'].includes(action))return state;
  return {...state,branches:setBranch(state.branches,key)};
 }
 
@@ -67,9 +68,15 @@ const request=async(db,name,params)=>{
  return data;
 };
 
+// Деньги — в единой таблице план-факта; инженер видит только физические
+// показатели выезда в прежнем виде.
+const draw=(u,s,o)=>u.hideMoney?renderTree(u,s,o):renderPlanFact(u,s,o);
+const initial=(u,o)=>u.hideMoney?initialTree(u,o):initialGridState(u,o);
+const routeKeys=['circle','art','side'].map(k=>`[data-tree^="${k}:"][aria-expanded="true"]`).join(',');
+
 export function mountTree(options,level,build,builders={}){
  const {db,root,jobId,taskId,tripId}=options;
- const visitKey=[options.userId,level,jobId||taskId||tripId].join(':');
+ const visitKey=[options.userId,level,jobId||taskId||tripId||options.periodKey].join(':');
  if(!visits.has(db))visits.set(db,new Map());
  const cache=visits.get(db);
  const last=cache.get(visitKey);
@@ -117,22 +124,21 @@ export function mountTree(options,level,build,builders={}){
   const key=focus||prev?.dataset.tree;
   const keepFocus=focus||host.contains(prev);
   observer?.disconnect();
-  host.innerHTML=renderTree(unit,state,{...options,details,routes,onOpenFact:options.onOpenFact||null});
+  host.innerHTML=draw(unit,state,{...options,details,routes,onOpenFact:options.onOpenFact||null});
   fitAmounts(host);
   if(keepFocus){
    const dest=button(key)||[...host.querySelectorAll('a')].find(a=>a.href===prev?.href)||button('metric:'+state.metric);
    dest?.focus({preventScroll:true});
   }
-  if(level==='request'){
+  if(level==='request'||level==='period'){
    host.querySelectorAll('[data-pf-pending]').forEach(el=>{
     if(observer&&!state.branches.all&&!restore)observer.observe(el);
     else enqueue('task',el.dataset.pfPending);
    });
-   if(isOpen(state.branches,'more:rides'))unit.trips.forEach(t=>enqueue('trip',t.id));
   }
   if(level==='task'&&isOpen(state.branches,'branch:'+unit.id)&&isOpen(state.branches,'group:jobs:'+unit.id))enqueue('estimate',unit.id);
   if(level!=='trip'){
-   host.querySelectorAll('[data-tree^="circle:"][aria-expanded="true"]').forEach(el=>{
+   host.querySelectorAll(routeKeys).forEach(el=>{
     const id=el.dataset.tree.split(':')[1];
     enqueue(routes.get(id)?.planOnly?'settlement':'trip',id);
    });
@@ -173,9 +179,12 @@ export function mountTree(options,level,build,builders={}){
     const view=await request(db,'fin_task_economics_view',{p_task_id:id});
     if(!view||view.task_id!==id)throw Error('Нет данных задания');
     if(destroyed||snapshot!==version)return;
-    const summary=unit.tasks.find(t=>t.id===id);
-    child=requestTask(summary,builders.task(view));
-    if(child.adjustment)enqueue('estimate',id);
+    if(level==='period')child=builders.task(view);
+    else{
+     const summary=unit.tasks.find(t=>t.id===id);
+     child=requestTask(summary,builders.task(view));
+     if(child.adjustment)enqueue('estimate',id);
+    }
    }else if(kind==='estimate'){
     const estimate=await request(db,'fin_task_view',{p_task_id:id});
     if(destroyed||snapshot!==version)return;
@@ -227,7 +236,8 @@ export function mountTree(options,level,build,builders={}){
   if(!unit)host.innerHTML='<div class="shim" role="status" aria-label="Загрузка план-факта"></div>';
   host.setAttribute('aria-busy','true');
   try{
-   const result=level==='trip'?await Promise.all([
+   const result=level==='period'?[await request(db,'fin_period_finance',{p_from:options.from,p_to:options.to,p_engineer_ids:options.people?.length?options.people:null})]:
+    level==='trip'?await Promise.all([
     request(db,'fin_trip_view',{p_trip_id:tripId}),request(db,'fin_trip_fact_view',{p_trip_id:tripId})
    ]):level==='task'?[await request(db,'fin_task_economics_view',{p_task_id:taskId})]:
     [await request(db,'fin_request_view',{p_job_id:jobId})];
@@ -237,7 +247,7 @@ export function mountTree(options,level,build,builders={}){
    }
    const first=!unit;
    unit=build(...result);
-   if(first)state=initialTree(unit,{...options,remembered:last?.state});
+   if(first)state=initial(unit,{...options,remembered:last?.state});
    host.removeAttribute('aria-busy');
    details.clear();routes.clear();estimates.clear();paint();
    return result[0];
@@ -320,7 +330,7 @@ export function mountTree(options,level,build,builders={}){
   if(trigger){e.preventDefault();e.stopPropagation();trigger.click()}
  };
  root.ownerDocument.fonts?.ready.then(()=>{if(!destroyed)fitAmounts(host)});
- return {load,destroy(){
+ return {load,act(key){if(unit&&state)run(key,host)},destroy(){
   root.ownerDocument.removeEventListener('scroll',onScroll,true);
   destroyed=true;version++;queue.length=0;
   observer?.disconnect();widthObserver?.disconnect();
