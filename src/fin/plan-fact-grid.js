@@ -186,22 +186,35 @@ export function volumeTable(title,rows){
   rows.map(r=>`<div class="pg-vol-row${r.war?' war':''}"><span>${r.war?'<i class="pg-war-elbow" aria-hidden="true"></i>':''}${esc(r.label)}${r.unit?'<small>'+esc(r.unit)+'</small>':''}</span><span>${r.plan}</span><b class="${r.fact==='—'||r.fact==='…'?'empty':''}">${r.fact}</b><span class="${r.tone||''}">${r.share&&r.diff==='—'?'':r.diff}${r.share?'<small class="pg-war-share">'+esc(r.share)+'</small>':''}</span></div>`).join('')+'</div>';
 }
 
-// Доля гарантии кольцами: план и факт рядом, легенда — слева в той же строке.
-const ringSvg=(pct,empty)=>{
- const r=26,c=2*Math.PI*r,a=c*(pct||0);
- if(empty)return `<svg class="pg-ring empty" viewBox="0 0 68 68" aria-hidden="true"><circle cx="34" cy="34" r="${r}"/><text x="34" y="39">—</text></svg>`;
- return `<svg class="pg-ring" viewBox="0 0 68 68" aria-hidden="true"><circle cx="34" cy="34" r="${r}"/>`+
-  (pct>0?`<circle class="war" cx="34" cy="34" r="${r}" stroke-dasharray="${a.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 34 34)"/>`:'')+
-  `<text x="34" y="39">${Math.round((pct||0)*100)}%</text></svg>`;
+// Доля гарантии кольцами: в карточке план и факт, кольцо над подписью.
+// segs — дуги в долях круга по порядку (гарантия, затем прочее), остаток — подложка.
+const RING_R=50,RING_C=2*Math.PI*RING_R;
+const ringSvg=({segs=[],center='',sub='',empty=false,base='paid'})=>{
+ if(empty)return `<svg class="pg-ring empty" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="${RING_R}"/><text x="60" y="67">—</text></svg>`;
+ let off=0;
+ const arcs=segs.filter(x=>x.v>0).map(x=>{const len=Math.min(x.v,1-off)*RING_C,arc=`<circle class="${x.cls}" cx="60" cy="60" r="${RING_R}" stroke-dasharray="${len.toFixed(1)} ${RING_C.toFixed(1)}" stroke-dashoffset="${(-off*RING_C).toFixed(1)}" transform="rotate(-90 60 60)"/>`;off=Math.min(1,off+x.v);return arc;}).join('');
+ return `<svg class="pg-ring" viewBox="0 0 120 120" aria-hidden="true"><circle class="${base}" cx="60" cy="60" r="${RING_R}"/>${arcs}`+
+  `<text x="60" y="${sub?62:68}">${esc(center)}</text>${sub?`<text class="sub" x="60" y="80">${esc(sub)}</text>`:''}</svg>`;
 };
 const num1=x=>String(Math.round(x*100)/100).replace('.',',');
+const pct0=x=>Math.round(x*100)+'%';
+// items: {title,unit,plan:[гарантия,всего],fact:[…]|null}
+//   или загрузка {title,load:true,unit,plan:{war,load,cap},fact:{…}|null} — кольцо целиком = фонд.
 export function warrantyRings(items){
  if(!items.length)return '';
- const one=(label,pair,unit)=>{
-  const empty=!pair||!pair[1];
-  const pct=empty?0:pair[0]/pair[1];
-  const text=!pair?'факта ещё нет':num1(pair[0])+' из '+num1(pair[1])+' '+unit;
-  return `<div class="pg-ring-item" role="img" aria-label="${esc(label)}: гарантия ${empty&&!pair?'нет данных':Math.round(pct*100)+'%'}, ${esc(text)}">${ringSvg(pct,!pair)}<span><b>${esc(label)}</b><small>${esc(text)}</small></span></div>`;
+ const share=(label,pair,unit)=>{
+  if(!pair)return item(label,ringSvg({empty:true}),['факта ещё нет'],'нет данных');
+  const p=pair[1]?pair[0]/pair[1]:0,text=num1(pair[0])+' из '+num1(pair[1])+' '+unit;
+  return item(label,ringSvg({segs:[{cls:'war',v:p}],center:pct0(p)}),[text],'гарантия '+pct0(p)+', '+text);
  };
- return `<div class="pg-rings">`+items.map(x=>`<div class="pg-ring-card"><div class="pg-ring-key"><b>${esc(x.title)}</b><span><i class="war"></i>гарантия</span><span><i></i>платные</span></div>${one('План',x.plan,x.unit)}${one('Факт',x.fact,x.unit)}</div>`).join('')+'</div>';
+ const load=(label,x,unit)=>{
+  if(!x)return item(label,ringSvg({empty:true}),['факта ещё нет'],'нет данных');
+  const abs=x.war/x.cap,all=x.load/x.cap,rel=x.load?x.war/x.load:0,text=num1(x.war)+' из '+num1(x.load)+' '+unit;
+  return item(label,ringSvg({segs:[{cls:'war',v:abs},{cls:'paid',v:Math.max(0,all-abs)}],center:pct0(abs),sub:'из '+pct0(all),base:'free'}),
+   [pct0(rel)+' загрузки',text],'гарантия '+pct0(abs)+' фонда из '+pct0(all)+', '+pct0(rel)+' загрузки, '+text);
+ };
+ const item=(label,svg,lines,aria)=>`<div class="pg-ring-item" role="img" aria-label="${esc(label)}: ${esc(aria)}">${svg}<span><b>${esc(label)}</b>${lines.map(l=>`<small>${esc(l)}</small>`).join('')}</span></div>`;
+ const key=x=>`<div class="pg-ring-key"><b>${esc(x.title)}</b><span class="pg-ring-leg"><span><i class="war"></i>гарантия</span><span><i></i>${x.load?'прочая':'платные'}</span>${x.load?'<span><i class="free"></i>свободно</span>':''}</span></div>`;
+ return `<div class="pg-rings">`+items.map(x=>`<div class="pg-ring-card${x.load?' load':''}">${key(x)}`+
+  (x.load?load('План',x.plan,x.unit)+load('Факт',x.fact,x.unit):share('План',x.plan,x.unit)+share('Факт',x.fact,x.unit))+'</div>').join('')+'</div>';
 }

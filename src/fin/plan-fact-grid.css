@@ -161,23 +161,30 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 .fin-pf .pf-grid .pg-vol-row.war>:first-child{color:color-mix(in srgb,var(--war) 75%,var(--ink));padding-left:26px;position:relative}
 .fin-pf .pf-grid .pg-war-elbow{position:absolute;left:8px;top:-2px;width:10px;height:12px;border-left:1.5px solid var(--rail);border-bottom:1.5px solid var(--rail)}
 .fin-pf .pf-grid .pg-war-share{display:block;font-size:11px;color:var(--ink-dim)}
-.fin-pf .pf-grid .pg-rings{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:10px;padding:12px var(--pad);border-top:1px solid var(--rule)}
-.fin-pf .pf-grid .pg-ring-card{display:flex;align-items:center;gap:20px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;min-width:0}
-.fin-pf .pf-grid .pg-ring-key{display:flex;flex-direction:column;gap:3px;min-width:92px;font-size:12px;color:var(--ink-dim)}
-.fin-pf .pf-grid .pg-ring-key b{font-size:14px;color:var(--ink);font-weight:600}
-.fin-pf .pf-grid .pg-ring-key i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px;background:var(--paid)}
-.fin-pf .pf-grid .pg-ring-key i.war{background:var(--war)}
-.fin-pf .pf-grid .pg-ring-item{display:flex;align-items:center;gap:10px;min-width:0}
-.fin-pf .pf-grid .pg-ring-item span{display:flex;flex-direction:column;gap:2px;font-size:13px}
-.fin-pf .pf-grid .pg-ring-item small{font-size:12px;color:var(--ink-dim);white-space:nowrap}
-.fin-pf .pf-grid .pg-ring{width:64px;height:64px;flex:none}
-.fin-pf .pf-grid .pg-ring circle{fill:none;stroke:var(--paid);stroke-width:10}
-.fin-pf .pf-grid .pg-ring circle.war{stroke:var(--war)}
-.fin-pf .pf-grid .pg-ring.empty circle{stroke:var(--line);stroke-dasharray:5 5}
-.fin-pf .pf-grid .pg-ring text{font:600 15px/1 var(--sans,'IBM Plex Sans',sans-serif);fill:var(--ink);text-anchor:middle}
-.fin-pf .pf-grid .pg-ring.empty text{font-weight:400;fill:var(--ink-dim)}
 
+.fin-pf .pf-grid .pg-rings{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px;padding:14px var(--pad) 16px;border-top:1px solid var(--rule)}
+.fin-pf .pf-grid .pg-ring-card{display:grid;grid-template-columns:1fr 1fr;align-content:start;row-gap:14px;padding:14px 16px 18px;border:1px solid var(--line);border-radius:12px;min-width:0}
+.fin-pf .pf-grid .pg-ring-key{grid-column:1/-1;display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 16px;min-width:0}
+.fin-pf .pf-grid .pg-ring-key b{font-size:15px;color:var(--ink);font-weight:600}
+.fin-pf .pf-grid .pg-ring-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink-dim)}
+.fin-pf .pf-grid .pg-ring-leg i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:var(--paid)}
+.fin-pf .pf-grid .pg-ring-leg i.war{background:var(--war)}
+.fin-pf .pf-grid .pg-ring-leg i.free{background:none;outline:1px solid var(--line);outline-offset:-1px}
+.fin-pf .pf-grid .pg-ring-item{display:flex;flex-direction:column;align-items:center;gap:10px;min-width:0;text-align:center;padding:0 8px}
+.fin-pf .pf-grid .pg-ring-item+.pg-ring-item{border-left:1px solid var(--rule)}
+.fin-pf .pf-grid .pg-ring-item span{display:flex;flex-direction:column;gap:2px;font-size:13px;min-width:0}
+.fin-pf .pf-grid .pg-ring-item b{font-weight:600}
+.fin-pf .pf-grid .pg-ring-item small{font-size:12px;color:var(--ink-dim)}
+.fin-pf .pf-grid .pg-ring{width:120px;height:120px;flex:none}
+.fin-pf .pf-grid .pg-ring circle{fill:none;stroke:var(--paid);stroke-width:13}
+.fin-pf .pf-grid .pg-ring circle.war{stroke:var(--war)}
+.fin-pf .pf-grid .pg-ring circle.free{stroke:color-mix(in srgb,var(--paid) 38%,transparent)}
+.fin-pf .pf-grid .pg-ring.empty circle{stroke:var(--line);stroke-dasharray:6 6}
+.fin-pf .pf-grid .pg-ring text{font:600 24px/1 var(--sans,'IBM Plex Sans',sans-serif);fill:var(--ink);text-anchor:middle}
+.fin-pf .pf-grid .pg-ring text.sub{font-size:12px;font-weight:400;fill:var(--ink-dim)}
+.fin-pf .pf-grid .pg-ring.empty text{font-weight:400;fill:var(--ink-dim)}
 .fin-pf .pf-grid .pg-row.war{background:var(--warbg);border-top:1px dashed var(--rule)}
+.fin-pf .pf-grid .pg-row.war .pg-d small{white-space:normal}
 .fin-pf .pf-grid .pg-row.war .pg-t{color:color-mix(in srgb,var(--war) 75%,var(--ink))}
 .fin-pf .pf-grid .pg-row.war .pg-tg{position:relative;padding-left:24px}
 .fin-pf .pf-grid .pg-row.war .pg-war-elbow{left:8px;top:6px}
@@ -240,13 +247,12 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
  .fin-pf .pf-grid .pg-leg{flex:0 0 20px}
  .fin-pf .pf-grid .pg-card{margin-left:calc(var(--pad) + 10px);margin-right:10px}
  .fin-pf .pf-grid .pg-vol-row{grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr))}
- .fin-pf .pf-grid .pg-rings{grid-template-columns:minmax(0,1fr)}
- .fin-pf .pf-grid .pg-ring-card{gap:12px;padding:10px}
- .fin-pf .pf-grid .pg-ring-key{min-width:72px}
  .fin-pf .pf-grid .pg-queue-row{grid-template-columns:minmax(0,1fr) auto;padding-left:var(--pad)}
  .fin-pf .pf-grid .pg-queue-row>span{grid-column:1/-1;order:3}
 }
 @container pf (max-width:520px){
+ .fin-pf .pf-grid .pg-ring{width:96px;height:96px}
+ .fin-pf .pf-grid .pg-ring-card{padding:12px 10px 14px}
  .fin-pf .pf-grid{--pad:12px;--step:14px}
  .fin-pf .pf-grid .pg-g{padding-left:calc(var(--pad) + min(var(--lv,0),3) * 8px + 8px)}
  .fin-pf .pf-grid .pg-g{grid-template-columns:minmax(72px,1.1fr) repeat(3,minmax(0,1fr))}

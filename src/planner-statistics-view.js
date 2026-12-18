@@ -2,6 +2,7 @@ import {plannerEscape as esc,plannerNumber as num,plannerShort as short,plannerP
 import {infoHint} from './info-hints.js';
 import {toggleAllButtons} from './ui/branch-state.js';
 import {canReview} from './fin/plan-fact-data.js';
+import {plannerWarrantyLoad} from './core/planner-statistics.js';
 import {measureTable,warrantyRings} from './fin/plan-fact-grid.js';
 
 const heading=(step,title,hint,right='')=>`<header class="stat-card-head"><span class="stat-step">${step}</span><h3>${esc(title)}</h3>${infoHint(hint,'О разделе '+title).replace('class="qm"','class="qm stat-info"').replace('>?</button>','>'+icon('info')+'</button>')}${right}</header>`;
@@ -64,6 +65,17 @@ function operations(data,state,actor,summary,people,rows){
    return {key:'engineer:'+id,label:esc(plannerPersonName(data,id)),sub:'ч',kids:dailyRows(planned,measured,summary.complete),
     m:measure(planned.reduce((n,r)=>n+r.end-r.start,0),measured.length?measured.reduce((n,r)=>n+r.hours,0):null,summary.complete)};
   }),{percent:true,sub:`фонд ${count(capacity)} ч · план ${count(summary.plan)} ч · измерено ${summary.known?count(summary.fact):'—'} ч`});
+ // Гарантийная загрузка: абсолютная — доля фонда, относительная — доля самой загрузки.
+ const warLoad=warrantyOn&&wkm?plannerWarrantyLoad(data,rows,summary.confirmed,summary.road.daily,id=>wkm.get(id)?.share??null):null;
+ if(warrantyOn&&capacity){
+  if(warLoad){
+   const abs=x=>x/capacity*100,rel=(w,t)=>t?Math.round(w/t*100)+'%':'';
+   const lm=measure(abs(warLoad.plan),summary.complete?abs(warLoad.fact):null,summary.complete,true);
+   // В «±», как у других строк гарантии, — доля от родителя, т. е. от самой загрузки.
+   load.war={label:'Из них по гарантии',sub:`% фонда · ${count(warLoad.plan)} из ${count(summary.plan)} ч загрузки`,
+    m:{...lm,pct:[rel(warLoad.plan,summary.plan),summary.complete?rel(warLoad.fact,summary.fact):''].filter(Boolean).join(' → ')}};
+  }else load.war={label:'Из них по гарантии',sub:state.warrantyKm?.error?'план выездов недоступен':'загружаем круги выездов…',m:{p:'…',f:'…',d:''}};
+ }
  const hours=personal?
   [dayHours('work','Моё время работы',summary.workPlan,summary.workFact,summary.confirmed,hoursReady),
    dayHours('road','Моя дорога',summary.roadPlan,summary.road.known?summary.road.hours:null,summary.road.daily,reviewed&&summary.road.complete&&!summary.category)]:
@@ -79,7 +91,9 @@ function operations(data,state,actor,summary,people,rows){
   toggle:key=>`data-pw="stats-branch" data-key="${esc(key)}"`});
  const rings=!warrantyOn?'':warrantyRings([
   {title:'Нормочасы',unit:'нормо-ч',plan:[m.warrantyNormPlan??0,m.normPlan],fact:m.normFact==null?null:[m.warrantyNormFact??0,m.normFact]},
-  ...(kmWar?[{title:'Километры',unit:'км',plan:[kmWar[0],m.kmPlan],fact:m.kmFact==null||kmWar[1]==null?null:[kmWar[1],m.kmFact]}]:[])].filter(x=>x.plan[1]));
+  ...(kmWar?[{title:'Километры',unit:'км',plan:[kmWar[0],m.kmPlan],fact:m.kmFact==null||kmWar[1]==null?null:[kmWar[1],m.kmFact]}]:[])].filter(x=>x.plan[1]).concat(
+  warLoad&&capacity&&summary.plan?[{title:'Загрузка',load:true,unit:'ч',plan:{war:warLoad.plan,load:summary.plan,cap:capacity},
+   fact:summary.complete?{war:warLoad.fact,load:summary.fact,cap:capacity}:null}]:[]));
  return `<section class="stat-card stat-work">${heading('01',personal?'Моя работа':'Выполнение работ',
   'Нормочасы показывают объём заданий, присутствие учитывает время участников. Выезд относится к периоду по дате начала. Прочерк означает, что данных для сравнения пока нет.')}
   <div class="fin-pf stat-pf"><div class="pf-tree pf-grid">${table}${rings}</div></div>
