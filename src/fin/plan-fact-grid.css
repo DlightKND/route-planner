@@ -38,7 +38,7 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{
 .fin-pf .pf-grid .pg-table{border:1px solid var(--line);border-radius:13px;background:var(--panel);overflow:clip;min-width:0}
 .fin-pf .pf-grid :is(.pg-head,.pg-keys,.pg-row){display:grid;grid-template-columns:minmax(0,1fr) repeat(3,calc(3 * var(--c)))}
 .fin-pf .pf-grid .pg-head{background:var(--head);font-size:12px;font-weight:600;color:var(--ink)}
-.fin-pf .pf-grid .pg-ht{padding:10px var(--pad) 0;min-width:0;overflow-wrap:anywhere}
+.fin-pf .pf-grid .pg-ht{padding:10px var(--pad) 0;min-width:0;overflow-wrap:anywhere;font-size:12px;line-height:16px;font-weight:600;margin:0}
 .fin-pf .pf-grid .pg-gh{padding:10px 12px 0;text-align:center;border-left:1px solid var(--edge)}
 .fin-pf .pf-grid .pg-gh.g1{background:color-mix(in srgb,var(--ink) 4%,var(--head))}
 .fin-pf .pf-grid .pg-keys{background:var(--head);font-size:12px;color:var(--ink-dim);padding-bottom:8px;border-bottom:1px solid var(--line)}

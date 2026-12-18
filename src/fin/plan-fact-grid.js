@@ -121,7 +121,7 @@ function name(n,toggle=treeToggle){
 export function gridTable(root,{branches,title,note=''}){
  settle(root);
  const rows=flatten(root,branches);
- const head=`<div class="pg-head" aria-hidden="true"><span class="pg-ht">${esc(title)}</span><span class="pg-gh g0">Приход</span><span class="pg-gh g1">Расход</span><span class="pg-gh g2">Результат</span></div>`+
+ const head=`<div class="pg-head"><h3 class="pg-ht">${esc(title)}</h3><span class="pg-gh g0" aria-hidden="true">Приход</span><span class="pg-gh g1" aria-hidden="true">Расход</span><span class="pg-gh g2" aria-hidden="true">Результат</span></div>`+
   `<div class="pg-keys" aria-hidden="true"><span></span>${[0,1,2].map(i=>`<span class="pg-g g${i}"><span class="pg-gl"></span><span>План</span><span>Факт</span><span>±</span></span>`).join('')}</div>`;
  const body=rows.map((n,i)=>`<div class="pg-row lv${Math.min(n.depth,9)}${n.depth===0?' root':''}${n.cls?' '+n.cls:''}" style="--lv:${n.depth}"${n.pending?` data-pf-pending="${esc(n.pending)}"`:''}>`+
    rails(rows,i)+name(n)+cells(n)+(n.card&&n.open?n.card():'')+'</div>').join('');
