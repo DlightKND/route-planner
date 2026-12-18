@@ -4,7 +4,7 @@ import {toggleAllButtons} from './ui/branch-state.js';
 import {canReview} from './fin/plan-fact-data.js';
 import {plannerWarrantyLoad} from './core/planner-statistics.js';
 import {measureTable,warrantyRings,loadCard} from './fin/plan-fact-grid.js';
-import {loadChronology} from './fin/load-chart.js';
+import {loadChronology,overNominal} from './fin/load-chart.js';
 import {plannerCapacity} from './core/planner-workspace.js';
 
 const heading=(step,title,hint,right='')=>`<header class="stat-card-head"><span class="stat-step">${step}</span><h3>${esc(title)}</h3>${infoHint(hint,'О разделе '+title).replace('class="qm"','class="qm stat-info"').replace('>?</button>','>'+icon('info')+'</button>')}${right}</header>`;
@@ -111,10 +111,10 @@ function operations(data,state,actor,summary,people,rows){
  // Карточка «Загрузка»: кольца плана и факта и хронология по дням — для всех ролей;
  // гарантийная часть — только тем, кому видна гарантия.
  const withWar=warrantyOn&&!!warLoad;
- const chart=loadChronology(summary.daily.map(d=>({date:d.date,plan:d.v,fact:d.f,known:d.known,cap:d.cap,war:withWar?warLoad.daily.get(d.date)?.plan??0:0})),
-  {complete:summary.complete,warranty:withWar});
+ const chronoDays=summary.daily.map(d=>({date:d.date,plan:d.v,fact:d.f,known:d.known,cap:d.cap,war:withWar?warLoad.daily.get(d.date)?.plan??0:0}));
+ const chart=loadChronology(chronoDays,{complete:summary.complete,warranty:withWar});
  const loadHTML=capacity?loadCard({cap:capacity,plan:summary.plan,fact:summary.known?summary.fact:null,complete:summary.complete,
-  war:withWar?{plan:warLoad.plan,fact:warLoad.fact}:null,warLoading:warrantyOn&&!warLoad,chart,period:short(state.from)+' — '+short(state.to)}):'';
+  war:withWar?{plan:warLoad.plan,fact:warLoad.fact}:null,warLoading:warrantyOn&&!warLoad,chart,period:short(state.from)+' — '+short(state.to),over:overNominal(chronoDays)}):'';
  const kmReady=reviewed&&m.kmKnown===m.trips;
  const rings=warrantyRings(!warrantyOn?[]:[
   {title:'Нормочасы',unit:'нормо-ч',plan:[m.warrantyNormPlan??0,m.normPlan],fact:m.normFact==null?null:[m.warrantyNormFact??0,m.normFact],factNote:volumeReady?'':'по принятой части'},

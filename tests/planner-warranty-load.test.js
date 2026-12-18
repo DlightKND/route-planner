@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {plannerWarrantyLoad} from '../src/core/planner-statistics.js';
 import {orderWarrantyShare} from '../src/core/dashboard-metrics.js';
 import {warrantyRings,loadCard} from '../src/fin/plan-fact-grid.js';
-import {loadChronology,smoothPath} from '../src/fin/load-chart.js';
+import {loadChronology,smoothPath,overNominal} from '../src/fin/load-chart.js';
 
 const works=(rows,status='in_progress')=>({status,fin_summary:{works:rows}});
 const data={orders:[
@@ -39,7 +39,7 @@ describe('warranty load',()=>{
   expect(html).toMatch(/<text x="60" y="60">56%<\/text><text class="sub" x="60" y="76">гарантия 33%<\/text>/);
   expect(html).toContain('aria-label="Факт: нет данных"');
   expect(html).toContain('id="chart"');
-  expect(html).toContain('свободно · фонд дня');
+  expect(html).toContain('номинал смены');
  });
  it('shows load without a warranty arc to those who do not see warranty',()=>{
   const html=loadCard({cap:40,plan:10,fact:8,complete:true});
@@ -62,11 +62,20 @@ describe('load chronology',()=>{
   {date:'2026-11-09',plan:6,war:0,fact:6.5,known:true,cap:9},
   {date:'2026-11-10',plan:9,war:0,fact:8,known:true,cap:9},
  ];
+ it('draws the nominal shift as a step line and marks hours above it',()=>{
+  const over=[{date:'2026-11-06',plan:11,war:0,fact:0,known:false,cap:9},{date:'2026-11-07',plan:3,war:0,fact:0,known:false,cap:0},{date:'2026-11-09',plan:6,war:0,fact:0,known:false,cap:9}];
+  const html=loadChronology(over);
+  expect(html).toMatch(/<path class="nominal" d="M0,[\d.]+ H10 M20,[\d.]+ H30"\/>/);
+  expect(html).toContain('номинал смены 9 ч, сверх номинала 2 ч');
+  expect(html).toContain('сверх номинала 3 ч');
+  expect(html.match(/class="over"/g)).toHaveLength(2);
+  expect(overNominal(over)).toBe(5);
+ });
  it('keeps one clickable column per day with plan, warranty part, measured part and fund',()=>{
   const html=loadChronology(days,{warranty:true});
   expect(html.match(/data-pw="stats-day"/g)).toHaveLength(5);
-  expect(html).toContain('aria-label="06.11: план 8 ч, из них гарантия 4 ч, измерено 7 ч, фонд 9 ч"');
-  expect(html).toContain('aria-label="07.11: план 0 ч, факт неизвестен, фонд 0 ч"');
+  expect(html).toContain('aria-label="06.11: план 8 ч, из них гарантия 4 ч, измерено 7 ч, номинал смены 9 ч"');
+  expect(html).toContain('aria-label="07.11: план 0 ч, факт неизвестен, номинал смены 0 ч"');
   expect(html).toContain('class="pg-chrono-day off"');
   expect(html).toContain('<small>ноя</small>');
  });

@@ -30,6 +30,19 @@ export function smoothPath(points){
  return out;
 }
 
+// Часы сверх номинала смены по дням (план выше фонда дня; в выходные номинала нет).
+export const overNominal=days=>days.reduce((n,d)=>n+Math.max(0,(d.plan||0)-(d.cap||0)),0);
+
+// Ступенчатая черта номинала смены: по уровню фонда каждого дня, разрыв в дни без смены.
+function nominalPath(days,y){
+ let out='',prev=false;
+ days.forEach((d,i)=>{
+  if(!(d.cap>0)){prev=false;return;}
+  out+=prev?` V${y(d.cap)} H${(i+1)*STEP}`:` M${i*STEP},${y(d.cap)} H${(i+1)*STEP}`;prev=true;
+ });
+ return out.trim();
+}
+
 // Шкала: верх кратен 3, чтобы три деления были целыми часами.
 const niceMax=v=>Math.max(3,Math.ceil(v/3)*3);
 
@@ -48,15 +61,17 @@ export function loadChronology(days,{complete=false,warranty=false}={}){
  });
  if(seg.length)factSegs.push(seg);
  const lines=`<svg class="pg-chrono-lines" viewBox="0 0 ${days.length*STEP} 100" preserveAspectRatio="none" aria-hidden="true">`+
-  `<path class="plan" d="${smoothPath(planPts)}"/>`+
+  `<path class="nominal" d="${nominalPath(days,y)}"/><path class="plan" d="${smoothPath(planPts)}"/>`+
   factSegs.filter(s=>s.length>1).map(s=>`<path class="fact" d="${smoothPath(s)}"/>`).join('')+'</svg>';
  const cols=days.map((d,i)=>{
   const [,mm,dd]=d.date.split('-'),first=i===0||dd==='01';
   const war=warranty&&d.war>0?`<i class="war" style="height:${h(d.war)}%"></i>`:'';
-  const label=`${dd}.${mm}: план ${hours(d.plan)} ч${warranty&&d.war>0?', из них гарантия '+hours(d.war)+' ч':''}, ${d.known?'измерено '+hours(d.fact)+' ч':'факт неизвестен'}, фонд ${hours(d.cap)} ч`;
+  const over=Math.max(0,d.plan-d.cap);
+  const label=`${dd}.${mm}: план ${hours(d.plan)} ч${warranty&&d.war>0?', из них гарантия '+hours(d.war)+' ч':''}, ${d.known?'измерено '+hours(d.fact)+' ч':'факт неизвестен'}, номинал смены ${hours(d.cap)} ч${over>0?', сверх номинала '+hours(over)+' ч':''}`;
   return `<button type="button" class="pg-chrono-day${d.cap>0?'':' off'}" data-pw="stats-day" data-date="${esc(d.date)}" aria-label="${esc(label)}">`+
    `<span class="pg-chrono-bars">${d.cap>0?`<i class="cap" style="height:${h(d.cap)}%"></i>`:''}`+
    `<i class="plan" style="height:${h(d.plan)}%">${war}</i>`+
+   (over>0?`<i class="over" style="bottom:${h(d.cap)}%;height:${h(d.plan)-h(d.cap)}%"></i>`:'')+
    (d.known?`<i class="fact${complete?'':' part'}" style="height:${h(d.fact)}%"></i>`:'')+
    (d.plan>0?`<i class="dot plan" style="bottom:${h(d.plan)}%"></i>`:'')+
    (d.known?`<i class="dot fact" style="bottom:${h(d.fact)}%"></i>`:'')+

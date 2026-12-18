@@ -212,6 +212,10 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 .fin-pf .pf-grid .pg-chrono-lines{position:absolute;left:0;top:0;width:100%;height:var(--plot);overflow:visible;pointer-events:none;z-index:2}
 .fin-pf .pf-grid .pg-chrono-lines path{fill:none;stroke:var(--ink);stroke-width:1.8;vector-effect:non-scaling-stroke;stroke-linecap:round}
 .fin-pf .pf-grid .pg-chrono-lines path.fact{stroke:var(--fact);stroke-dasharray:5 3}
+/* Номинал смены — ступенчатая черта по фонду дня; всё, что выше неё, — сверх номинала. */
+.fin-pf .pf-grid{--over:color-mix(in srgb,var(--bad) 60%,var(--paid))}
+.fin-pf .pf-grid .pg-chrono-lines path.nominal{stroke:var(--bad);stroke-width:1.6;stroke-dasharray:7 4;stroke-linecap:butt}
+.fin-pf .pf-grid .pg-chrono-bars>.over{left:14%;width:34%;z-index:1;background:var(--over);border-radius:2px 2px 0 0}
 .fin-pf .pf-grid .pg-chrono-days{position:relative;display:flex}
 .fin-pf .pf-grid .pg-chrono-day{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:5px;padding:0;margin:0;border:0;border-radius:4px;background:transparent;cursor:pointer;font:inherit;color:inherit}
 .fin-pf .pf-grid .pg-chrono-day:hover .pg-chrono-bars,.fin-pf .pf-grid .pg-chrono-day:focus-visible .pg-chrono-bars{background:color-mix(in srgb,var(--ink) 6%,transparent)}
@@ -235,6 +239,8 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 .fin-pf .pf-grid .pg-chrono-leg i.hatch{border:1px solid var(--fact);background:repeating-linear-gradient(45deg,var(--fact) 0 1.5px,transparent 1.5px 3.5px);box-sizing:border-box}
 .fin-pf .pf-grid .pg-chrono-leg i.line{width:18px;height:0;border-radius:0;background:none;border-top:1.8px solid var(--ink)}
 .fin-pf .pf-grid .pg-chrono-leg i.line.fact{border-top:1.8px dashed var(--fact)}
+.fin-pf .pf-grid .pg-chrono-leg i.over{background:var(--over)}
+.fin-pf .pf-grid .pg-chrono-leg i.line.nominal{border-top:1.8px dashed var(--bad)}
 .fin-pf .pf-grid .pg-row.war .pg-d small{white-space:normal}
 .fin-pf .pf-grid .pg-row.war .pg-t{color:var(--war-ink)}
 .fin-pf .pf-grid .pg-row.war .pg-tg{position:relative;padding-left:24px}
