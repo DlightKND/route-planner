@@ -263,7 +263,8 @@ export function createPlannerWorkspace(ctx){
  // Километры по гарантии в блоке 01: доля машины по кругам с флагом гарантии.
  // Флаг живёт в плане выезда (fin_trip_view), читаем его один раз на набор выездов.
  function loadWarrantyKm(trips){
-  if(typeof ctx.db!=='function'){state.warrantyKm=null;return;}
+  // План выезда читают только админ и инженер (fin_trip_view).
+  if(typeof ctx.db!=='function'||!['admin','engineer'].includes(actor().role)){state.warrantyKm=null;return;}
   const ids=trips.map(t=>t.id).sort(),key=ids.join(',');
   if(state.warrantyKm?.key===key)return;
   const entry={key,data:null,error:false};state.warrantyKm=entry;
@@ -276,8 +277,20 @@ export function createPlannerWorkspace(ctx){
     const circles=(r.data.circles||[]).filter(c=>c.state!=='cancelled'),war=circles.filter(c=>c.warranty);
     data.set(id,{share:war.reduce((a,c)=>a+(Number(c.share_km_pct)||0),0)/100,circles:war.length?'гарантия: '+war.length+' из '+circles.length+' кругов':''});
    }
-   entry.data=data;paintStats(true);
+   entry.data=data;paintWork();
   });
+ }
+ // Дозагрузка гарантии меняет только блок 01: остальную статистику и финансовое дерево не трогаем,
+ // чтобы не сбросить то, что пользователь уже раскрывает.
+ function paintWork(){
+  const node=q('.pw-statistics'),old=node&&q('.stat-work',node);
+  if(!old||!statsView||!data()||state.mode!=='stats')return paintStats(true);
+  const {summary,people,workRows}=statsView,tpl=document.createElement('template');
+  tpl.innerHTML=plannerStatisticsHTML(data(),state,actor(),summary,people,workRows);
+  const next=tpl.content.querySelector('.stat-work');if(!next)return;
+  const active=old.contains(document.activeElement)?document.activeElement.dataset.key:null;
+  old.replaceWith(next);
+  if(active)q('[data-key="'+window.CSS.escape(active)+'"]',next)?.focus({preventScroll:true});
  }
  function statsRows(){return actor().role==='engineer'?rows().filter(r=>r.person===actor().id):rows();}
  let statsView;

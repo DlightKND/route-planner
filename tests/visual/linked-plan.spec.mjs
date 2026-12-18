@@ -216,9 +216,12 @@ test('detailed economics load only on demand and show all three sums',async({pag
  await expect(table.locator('.pg-head')).toContainText('Расход');
  await expect(table.locator('.pg-head')).toContainText('Результат');
  await expect(table.locator('.pg-row.root .pg-g')).toHaveCount(3);
+ expect(await reads()).toEqual(['rpc:fin_flow_overview','rpc:fin_task_economics_view']);
+ // Блок объёмов догружает условия работ — ради строки «Из них по гарантии».
  await panel.locator('[data-tree="more:volume"]').click();
  await expect(panel.locator('[data-tree="more:volume"]')).toHaveAttribute('aria-expanded','true');
- expect(await reads()).toEqual(['rpc:fin_flow_overview','rpc:fin_task_economics_view']);
+ await expect(panel.locator('.pg-vol-row.war').first()).not.toContainText('…');
+ expect(await reads()).toEqual(['rpc:fin_flow_overview','rpc:fin_task_economics_view','rpc:fin_task_view']);
 });
 
 test('plan-fact preserves six-digit amounts and a negative result at every width',async({page},info)=>{

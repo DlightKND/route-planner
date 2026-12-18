@@ -48,7 +48,9 @@ function operations(data,state,actor,summary,people,rows){
   link:entity('order',t.id,'Задание №'+(t.number??'—')),plain:'Задание №'+(t.number??'—'),sub:esc(t.title||''),
   chips:[t.closed?'closed':t.fact==null?'none':'part',...(t.warrantyPlan||t.warrantyFact?[warChip]:[])],extra:t.job_id?aside(`data-pw="entity" data-kind="request" data-id="${esc(t.job_id)}"`,'Заявка →'):'',
   m:measure(t.plan,t.fact,t.closed)})),{complete:volumeReady});
- norm.war=warRow(m.warrantyNormPlan,m.warrantyNormFact,m.normPlan,m.normFact,volumeReady,'гарантийные работы по условиям');
+ // Логист не видит условий работ и планов выездов — гарантию ему не показываем.
+ const warrantyOn=actor.role!=='logist';
+ if(warrantyOn)norm.war=warRow(m.warrantyNormPlan,m.warrantyNormFact,m.normPlan,m.normFact,volumeReady,'гарантийные работы по условиям');
  const wkm=state.warrantyKm?.data,tripWar=t=>wkm?.get(t.id);
  const byTrip=(key,label,unit,ready)=>top(key,label,unit,m[key+'Plan'],m[key+'Fact'],trips.map(t=>({
   link:entity('trip',t.id,'Выезд №'+(t.number??'—')),plain:'Выезд №'+(t.number??'—'),sub:esc([short(t.date),t.title,key==='km'&&tripWar(t)?.circles?tripWar(t).circles:''].filter(Boolean).join(' · ')),
@@ -70,12 +72,12 @@ function operations(data,state,actor,summary,people,rows){
  // Км по гарантии: доля машины по кругам с флагом гарантии (план выезда).
  const kmWar=wkm&&trips.every(t=>wkm.has(t.id))?[sum(trips.map(t=>(t.kmPlan??0)*(wkm.get(t.id).share||0))),
   trips.every(t=>t.kmFact!=null)?sum(trips.map(t=>t.kmFact*(wkm.get(t.id).share||0))):null]:null;
- kmNode.war=kmWar?warRow(kmWar[0],kmWar[1],m.kmPlan,m.kmFact,reviewed&&m.kmKnown===m.trips,'доли машины по гарантийным кругам'):
+ if(warrantyOn)kmNode.war=kmWar?warRow(kmWar[0],kmWar[1],m.kmPlan,m.kmFact,reviewed&&m.kmKnown===m.trips,'доли машины по гарантийным кругам'):
   {label:'Из них по гарантии',sub:state.warrantyKm?.error?'план выездов недоступен':'загружаем круги выездов…',m:{p:'…',f:'…',d:''}};
  const root={kids:[norm,...hours,kmNode,load]};
  const table=measureTable(root,{branches:state.statsBranches,title:'Показатель',
   toggle:key=>`data-pw="stats-branch" data-key="${esc(key)}"`});
- const rings=warrantyRings([
+ const rings=!warrantyOn?'':warrantyRings([
   {title:'Нормочасы',unit:'нормо-ч',plan:[m.warrantyNormPlan??0,m.normPlan],fact:m.normFact==null?null:[m.warrantyNormFact??0,m.normFact]},
   ...(kmWar?[{title:'Километры',unit:'км',plan:[kmWar[0],m.kmPlan],fact:m.kmFact==null||kmWar[1]==null?null:[kmWar[1],m.kmFact]}]:[])].filter(x=>x.plan[1]));
  return `<section class="stat-card stat-work">${heading('01',personal?'Моя работа':'Выполнение работ',
