@@ -95,14 +95,13 @@ for(const kind of ['job','order'])test('engineer physical plan-fact without mone
  expect(errors).toEqual([]);
 });
 
-test('plan-fact tree controls trip circles and the route panel',async({page},info)=>{
+test('plan-fact tree controls trip circles; the circle plan lives in the tasks tab',async({page},info)=>{
  const errors=await start(page,info,'trip');
  const tree=page.locator('#tpEconomyPane .pf-tree'),articles=tree.locator('[data-tree^="art:"]');
  await expect(articles).toHaveCount(3);
  await expect(articles.first()).toHaveAttribute('aria-expanded','true');
  await tree.locator('[data-tree="all"]').click();
  await expect(tree.locator('[data-tree][aria-expanded=false]')).toHaveCount(0);
- await expect(page.locator('[data-fin-trip-planner]')).toHaveJSProperty('open',true);
  const rings=tree.locator('[data-tree^="ring:"]');
  await expect(tree.locator('.pg-card.virt')).toHaveCount(await rings.count());
  await rings.first().click();
@@ -110,6 +109,11 @@ test('plan-fact tree controls trip circles and the route panel',async({page},inf
  await expect(tree.locator('[data-tree="more:volume"]')).toHaveAttribute('aria-expanded','true');
  await tree.locator('[data-tree="reset"]').click();
  await expect(tree.locator('[aria-expanded=true][data-tree]')).toHaveCount(0);
- await expect(page.locator('[data-fin-trip-planner]')).toHaveJSProperty('open',false);
+ await expect(page.locator('#tpEconomyPane [data-fin-trip-planner]')).toHaveCount(0);
+ await page.locator('#tpTabPlan').click();
+ const planner=page.locator('#tpPlanPane [data-fin-trip-planner]');
+ await planner.locator('summary').click();
+ await expect(planner).toHaveJSProperty('open',true);
+ await expect(planner.locator('[data-fin-trip-plan]')).toContainText('Версия плана');
  expect(errors).toEqual([]);
 });

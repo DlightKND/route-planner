@@ -5099,7 +5099,8 @@ const tripTabs=createEntityTabs(document.querySelector('.view-trip'),{
     placeActivity($('tripActivitySection'),document.querySelector('.view-trip [data-entity-panel="'+name+'"]'));
     if(document.querySelector('.view-trip.active'))routeSet(routeForView('trip'));
     if(name==='overview')requestAnimationFrame(()=>window._miniMaps?.tpMap?.invalidateSize());
-    if(name==='economy'){void tripFinance?.load();void tripFact?.load();}
+    if(name==='economy')void tripFact?.load();
+    if(name==='plan')void tripFinance?.load();
   }
 });
 function setTripPane(name,{notify=true}={}){tripTabs.select(({history:'overview',presence:'overview',tasks:'plan','plan-fact':'economy'})[name]||name,{notify});}
@@ -5153,6 +5154,12 @@ document.querySelector('#tpPresence')?.addEventListener('click',e=>{
   const button=e.target.closest('[data-presence-edit]');
   if(button)openPresenceEditor(tripEditId,button.closest('[data-presence-id]').dataset.presenceId);
 });
+// «План кругов и маршрут» во вкладке «Задания»: открыть и показать.
+function openTripPlanner(){
+ setTripPane('plan');
+ const planner=document.querySelector('.view-trip [data-fin-trip-planner]');
+ if(planner){planner.open=true;void tripFinance?.load();planner.scrollIntoView({block:'start'});}
+}
 function tripFlow(id){
  if(!id||tripEditId!==id)return;
  const trip=getTrip(id),viewer=role;
@@ -5167,11 +5174,7 @@ function tripFlow(id){
   },
   resolve:(view,fact)=>tripOverview(trip,view,fact),
   plan:()=>setTripPane('economy'),
-  replan:()=>{
-   setTripPane('economy');
-   const planner=document.querySelector('[data-fin-trip-planner]');
-   if(planner){planner.open=true;planner.scrollIntoView({block:'start'});}
-  }
+  replan:()=>openTripPlanner()
  });
 }
 
@@ -5550,7 +5553,8 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
   tripCirclesRequest++;
   tripFact?.destroy?.();tripFact=null;
   const tpEconPane=$('tpEconomyPane');
-  tpEconPane?.querySelectorAll('[data-fin-trip-plan-fact],[data-fin-trip-planner],[data-fin-trip-plan],[data-fin-surface]').forEach(el=>el.remove());
+  tpEconPane?.querySelectorAll('[data-fin-trip-plan-fact],[data-fin-surface]').forEach(el=>el.remove());
+  document.querySelectorAll('.view-trip [data-fin-trip-planner]').forEach(el=>el.remove());
   $('tpPresence')?.closest('.card')?.setAttribute('hidden','');
   if(id&&tpEconPane&&role!=='logist'){
     const tpPfHost=document.createElement('div');
@@ -5558,18 +5562,20 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
     tpPfHost.setAttribute('data-fin-trip-plan-fact','');
     tpPfHost.setAttribute('data-fin-surface','');
     tpEconPane.prepend(tpPfHost);
+    // План кругов и маршрут — управление планом выезда (перепланирование,
+    // круг в пути, машина, версии). Живёт во вкладке «Задания», рядом с
+    // привязкой заданий; «План/факт» показывает только деньги.
     const tpPlanner=document.createElement('details');
-    tpPlanner.className='fin-pf-planner';
+    tpPlanner.className='fin-pf-planner card trip-wide';
     tpPlanner.setAttribute('data-fin-trip-planner','');
     tpPlanner.innerHTML='<summary>План кругов и маршрут</summary>';
     const tpFinHost=document.createElement('div');
     tpFinHost.setAttribute('data-fin-trip-plan','');
     tpFinHost.setAttribute('data-fin-surface','');
     tpPlanner.append(tpFinHost);
-    tpPfHost.after(tpPlanner);
+    ($('tpTaskPicker')||$('tpLinkedOrders'))?.after(tpPlanner);
     void loadTripCircles(id);
     tripFact=mountTripPlanFact({root:tpPfHost,db:sb,userId:session?.user?.id,tripId:id,tripLabel:'Выезд №'+(t?.number??''),currency:appSettings.currency||'грн',
-      onPlanToggle:open=>{tpPlanner.open=open;tripFinance?.setExpanded?.(open);},
       ...focus,path:saved.map(point=>point.name).filter(Boolean),
       onSaved:()=>{if(tripEditId===id)tripFlow(id);},
       onOpenGps:()=>openJournalTrip(id),
@@ -5611,7 +5617,8 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
   tripFlow(id);
   const initialTripPane=requestedPane||(!id||newPlan||includeIds.length?'plan':'overview');
   setTripPane(initialTripPane,{notify:false});
-  if(id&&initialTripPane==='economy'){void tripFinance?.load();void tripFact?.load();}
+  if(id&&initialTripPane==='economy')void tripFact?.load();
+  if(id&&initialTripPane==='plan')void tripFinance?.load();
   await switchTab('trip');
   if(tripEditId!==id)return;
   await loadWorkbench(id);
@@ -5715,7 +5722,7 @@ function renderTripLinkedOrders(){
           if(tripEditId!==tripId)return;
           void loadTripCircles(tripId,view);tripFlow(tripId);
           void tripFact?.load();
-          if($('tpTabEconomy')?.getAttribute('aria-selected')==='true')void tripFinance?.load();
+          if($('tpTabPlan')?.getAttribute('aria-selected')==='true')void tripFinance?.load();
         }});
       inlineCircles.add(editor);
     }

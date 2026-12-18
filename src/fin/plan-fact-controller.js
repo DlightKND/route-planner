@@ -291,7 +291,6 @@ export function mountTree(options,level,build,builders={}){
   }
   const old=el.getBoundingClientRect().top;
   restore=null;
-  if(level==='trip'&&(action==='reset'||action==='all'))options.onPlanToggle?.(action==='all');
   state=treeAction(state,key);
   const next=action==='related'?key.replace('related:','entry:'):key;
   paint(next);
