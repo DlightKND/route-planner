@@ -262,10 +262,10 @@ export function createPlannerWorkspace(ctx){
  }
  // Километры по гарантии в блоке 01: доля машины по кругам с флагом гарантии.
  // Флаг живёт в плане выезда (fin_trip_view), читаем его один раз на набор выездов.
- function loadWarrantyKm(trips){
+ function loadWarrantyKm(tripIds){
   // План выезда читают только админ и инженер (fin_trip_view).
   if(typeof ctx.db!=='function'||!['admin','engineer'].includes(actor().role)){state.warrantyKm=null;return;}
-  const ids=trips.map(t=>t.id).sort(),key=ids.join(',');
+  const ids=[...new Set(tripIds)].filter(Boolean).sort(),key=ids.join(',');
   if(state.warrantyKm?.key===key)return;
   const entry={key,data:null,error:false};state.warrantyKm=entry;
   if(!ids.length){entry.data=new Map();return;}
@@ -299,7 +299,9 @@ export function createPlannerWorkspace(ctx){
   if(!reuse||!statsView){
    const people=actor().role==='engineer'?[actor().id]:plannerPeople(data(),state,actor()).map(p=>p.id),workRows=statsRows();
    statsView={people,workRows,summary:plannerStatistics(data(),state,people,workRows)};
-   loadWarrantyKm(statsView.summary.metrics.sources.trips);
+   // Выезды блока 01 и выезды, чья дорога попала в загрузку периода.
+   const sm=statsView.summary;
+   loadWarrantyKm([...sm.metrics.sources.trips.map(t=>t.id),...workRows.filter(r=>r.kind==='road').map(r=>r.trip_id),...sm.road.daily.map(e=>e.tripId)]);
   }
   const {summary,people,workRows}=statsView;
   node.innerHTML=plannerStatisticsHTML(data(),state,actor(),summary,people,workRows);

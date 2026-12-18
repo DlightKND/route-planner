@@ -13,6 +13,15 @@ const workPlanHours = w => number(w?.plan_man_hours ?? w?.norm_hours);
 const workDoneHours = w => w?.done_hours != null ? number(w.done_hours) : (w?.status === 'done' ? workPlanHours(w) : 0);
 const inPeriod = (d, period) => d && d >= period.from && d <= period.to;
 
+// Доля гарантии в задании — по условиям его работ (нормочасы с флагом «гарантийная»).
+// Факт — по выполненным часам принятого задания, иначе — плановая доля.
+export function orderWarrantyShare(order) {
+  const works = orderWorks(order), plan = sum(works, workPlanHours), planShare = plan > 0 ? sum(works, w => w?.warranty ? workPlanHours(w) : 0) / plan : 0;
+  if (order?.status !== 'completed') return {plan: planShare, fact: planShare};
+  const done = sum(works, workDoneHours);
+  return {plan: planShare, fact: done > 0 ? sum(works, w => w?.warranty ? workDoneHours(w) : 0) / done : planShare};
+}
+
 export function tripPlannedWorkHours(trip, orders = [], links = []) {
   const orderIds = links.filter(l => l.trip_id === trip.id).map(l => l.order_id);
   if (orderIds.length) {

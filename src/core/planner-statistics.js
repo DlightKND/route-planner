@@ -1,5 +1,5 @@
 import {plannerCapacity,plannerOrderMatches,plannerHasTaskFilter,uniquePeople} from './planner-workspace.js';
-import {dashboardMetrics,roadPersonHours} from './dashboard-metrics.js';
+import {dashboardMetrics,roadPersonHours,orderWarrantyShare} from './dashboard-metrics.js';
 import {presenceSummary,presenceDaily} from './trip-review.js';
 
 // Task filters never apportion a whole trip's frozen money or GPS by guesswork.
@@ -14,4 +14,19 @@ export function plannerStatistics(data,state,people,rows){
  const plan=rows.reduce((n,r)=>n+r.end-r.start,0),fact=confirmed.reduce((n,r)=>n+r.hours,0)+road.hours,known=confirmed.length>0||road.known>0,complete=known&&!category&&!presenceUnknown&&!nonFieldUnknown&&road.complete&&!data.notices?.length;
  const daily=capacity.daily.map(d=>({...d,key:d.date,label:d.date.slice(8),v:rows.filter(r=>r.date===d.date).reduce((n,r)=>n+r.end-r.start,0),f:confirmed.filter(r=>r.date===d.date).reduce((n,r)=>n+r.hours,0)+road.daily.filter(r=>r.date===d.date).reduce((n,r)=>n+r.hours,0),cap:d.capacity,known:confirmed.some(r=>r.date===d.date)||road.daily.some(r=>r.date===d.date)}));
  return {confirmed,workPlan:rows.filter(r=>r.kind==='work').reduce((n,r)=>n+r.end-r.start,0),roadPlan:rows.filter(r=>r.kind==='road').reduce((n,r)=>n+r.end-r.start,0),workFact:confirmed.length?confirmed.reduce((n,r)=>n+r.hours,0):null,metrics,capacity,plan,fact,known,complete,daily,category,mixed:mixed.size,road,presenceUnknown,nonFieldUnknown,orders};
+}
+
+// Гарантийная загрузка: часы графика, которые приходятся на гарантию.
+// Работа — по доле гарантийных нормочасов задания (условия работ),
+// дорога — по доле машины на гарантийных кругах выезда (tripShare).
+// Пока доля хотя бы одного выезда неизвестна, результата нет.
+export function plannerWarrantyLoad(data,rows,confirmed,roadDaily,tripShare){
+ const cache=new Map(),order=id=>{if(!cache.has(id))cache.set(id,orderWarrantyShare(data.orders.find(o=>o.id===id)));return cache.get(id);};
+ let missing=false;
+ const trip=id=>{const s=tripShare(id);if(s==null)missing=true;return s??0;};
+ let plan=0,fact=0;
+ for(const r of rows){const h=r.end-r.start;if(r.kind==='work'&&r.order_id)plan+=h*order(r.order_id).plan;else if(r.kind==='road'&&r.trip_id)plan+=h*trip(r.trip_id);}
+ for(const e of confirmed)if(e.orderId)fact+=e.hours*order(e.orderId).fact;
+ for(const e of roadDaily)if(e.tripId)fact+=e.hours*trip(e.tripId);
+ return missing?null:{plan,fact};
 }
