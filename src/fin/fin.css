@@ -355,6 +355,9 @@
 }
 
 /* Stage 4: Task Estimate & Current Situation */
+/* На вкладке план-факта ситуацию и её действия (сверка GPS, приёмка факта) уже показывает
+   строка над таблицей — вторую карточку над ней не выводим. Без план-факта строка остаётся. */
+[data-entity-panel]:has(.fin-pf .pg-bar) > [data-fin-situation-strip] { display: none; }
 [data-fin-surface].fin-situation-line {
   display: flex;
   flex-wrap: wrap;

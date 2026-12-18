@@ -5,7 +5,7 @@ import {canReview} from './fin/plan-fact-data.js';
 import {plannerWarrantyLoad} from './core/planner-statistics.js';
 import {measureTable,warrantyRings,loadCard} from './fin/plan-fact-grid.js';
 import {loadChronology,overNominal} from './fin/load-chart.js';
-import {plannerCapacity} from './core/planner-workspace.js';
+import {plannerCapacity,plannerLocalTime} from './core/planner-workspace.js';
 
 const heading=(step,title,hint,right='')=>`<header class="stat-card-head"><span class="stat-step">${step}</span><h3>${esc(title)}</h3>${infoHint(hint,'О разделе '+title).replace('class="qm"','class="qm stat-info"').replace('>?</button>','>'+icon('info')+'</button>')}${right}</header>`;
 const detail=(key,title,body,state)=>`<details class="stat-details" data-pw-stat-detail="${key}" ${state.statsExpanded?.[key]?'open':''}><summary>${esc(title)}${icon('chevron')}</summary>${body}</details>`;
@@ -133,7 +133,7 @@ function operations(data,state,actor,summary,people,rows){
  }
  const chronoDays=summary.daily.map(d=>({date:d.date,plan:d.v,fact:d.f,known:d.known,cap:d.cap,war:withWar?warLoad.daily.get(d.date)?.plan??0:0,
   over:overtime.get(d.date)?.hours||0,overWho:people.length>1?(overtime.get(d.date)?.who||[]):[]}));
- const chart=loadChronology(chronoDays,{complete:summary.complete,warranty:withWar});
+ const chart=loadChronology(chronoDays,{complete:summary.complete,warranty:withWar,today:plannerLocalTime(Date.now()).date});
  const loadHTML=capacity?loadCard({cap:capacity,plan:summary.plan,fact:summary.known?summary.fact:null,complete:summary.complete,
   war:withWar?{plan:warLoad.plan,fact:warLoad.fact}:null,warLoading:warrantyOn&&!warLoad,chart,period:short(state.from)+' — '+short(state.to),over:overNominal(chronoDays)}):'';
  const kmReady=reviewed&&m.kmKnown===m.trips;
