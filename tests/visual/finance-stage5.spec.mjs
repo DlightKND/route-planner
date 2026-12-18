@@ -25,10 +25,11 @@ async function assertClean(page, errors) {
 test('Trip #58 golden circles lifecycle: draft KPIs, confirm vehicle, launch, add running, cancel circle, replan, and Task #202 read-only circles', async ({ page }, info) => {
   const errors = await boot(page, info, 'trip/' + fixtureIDs.trip58, { role: 'admin', finGolden: true });
 
-  // Open Economy/Plan tab of Trip #58
-  await page.locator('#tpTabEconomy').click();
-  // Макет v17: старый план кругов свёрнут в «План/факте» — раскрываем его явно.
-  await page.locator('[data-fin-trip-planner] > summary').click();
+  // Вкладка «Задания» выезда №58
+  await page.locator('#tpTabPlan').click();
+  // План кругов и маршрут живёт во вкладке «Задания» и свёрнут — раскрываем его.
+  await expect(page.locator('#tpEconomyPane [data-fin-trip-planner]')).toHaveCount(0);
+  await page.locator('#tpPlanPane [data-fin-trip-planner] > summary').click();
   const host = page.locator('[data-fin-trip-plan][data-fin-surface]');
   await expect(host).toBeVisible();
 
@@ -96,8 +97,10 @@ test('Trip #58 golden circles lifecycle: draft KPIs, confirm vehicle, launch, ad
   await expect(host).toContainText('Версия плана v2');
   await expect(host).toContainText('Перепланирование');
 
-  // Preserve review summary and presence blocks inside #tpEconomyPane
+  // Сводка проверки выезда по-прежнему видна на «План/факте».
+  await page.locator('#tpTabEconomy').click();
   await expect(page.locator('#tpReviewSummary')).toBeVisible();
+  await page.locator('#tpTabPlan').click();
 
   // Navigate to Task #202 via circle link (tests onOpenTask SPA wiring and preserves mock state)
   await host.locator('[data-fin-circle-row="circle-58-202"] [data-fin-action="open-task"]').click();
@@ -119,9 +122,10 @@ test('Trip #58 golden circles lifecycle: draft KPIs, confirm vehicle, launch, ad
 test('engineer views Trip #58 circles and Task #202 travel circles read-only without money', async ({ page }, info) => {
   const errors = await boot(page, info, 'trip/' + fixtureIDs.trip58, { role: 'engineer', finGolden: true });
 
-  await page.locator('#tpTabEconomy').click();
-  // Макет v17: старый план кругов свёрнут в «План/факте» — раскрываем его явно.
-  await page.locator('[data-fin-trip-planner] > summary').click();
+  await page.locator('#tpTabPlan').click();
+  // План кругов и маршрут живёт во вкладке «Задания» и свёрнут — раскрываем его.
+  await expect(page.locator('#tpEconomyPane [data-fin-trip-planner]')).toHaveCount(0);
+  await page.locator('#tpPlanPane [data-fin-trip-planner] > summary').click();
   const host = page.locator('[data-fin-trip-plan][data-fin-surface]');
   await expect(host).toBeVisible();
 

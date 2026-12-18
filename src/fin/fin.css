@@ -624,7 +624,10 @@
   gap: 6px;
   align-items: center;
 }
-td.fin-row-actions:has(.fin-work-disclose) { flex-wrap: nowrap; justify-content: flex-end; }
+/* В таблице ячейка действий остаётся ячейкой: с display:flex она выпадала
+   из строки, и нижняя линия строки обрывалась перед кнопками. */
+[data-fin-surface] td.fin-row-actions { display: table-cell; text-align: right; white-space: nowrap; }
+[data-fin-surface] td.fin-row-actions > * + * { margin-left: 6px; }
 [data-fin-surface] .fin-work-disclose { flex: none; width: 44px; min-width: 44px; padding: 8px; }
 [data-fin-surface] .fin-work-disclose svg { display: block; transition: transform .15s; }
 [data-fin-surface] .fin-work-disclose[aria-expanded="true"] svg { transform: rotate(180deg); }
