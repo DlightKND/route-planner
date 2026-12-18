@@ -186,7 +186,7 @@ export function volumeTable(title,rows){
   rows.map(r=>`<div class="pg-vol-row${r.war?' war':''}"><span>${r.war?'<i class="pg-war-elbow" aria-hidden="true"></i>':''}${esc(r.label)}${r.unit?'<small>'+esc(r.unit)+'</small>':''}</span><span>${r.plan}</span><b class="${r.fact==='—'||r.fact==='…'?'empty':''}">${r.fact}</b><span class="${r.tone||''}">${r.share&&r.diff==='—'?'':r.diff}${r.share?'<small class="pg-war-share">'+esc(r.share)+'</small>':''}</span></div>`).join('')+'</div>';
 }
 
-// Доля гарантии кольцами: в карточке план и факт, кольцо над подписью.
+// Доля гарантии кольцами: в карточке план и факт, пояснение — справа от кольца.
 // segs — дуги в долях круга по порядку (гарантия, затем прочее), остаток — подложка.
 const RING_R=50,RING_C=2*Math.PI*RING_R;
 const ringSvg=({segs=[],center='',sub='',empty=false,base='paid'})=>{
@@ -197,24 +197,43 @@ const ringSvg=({segs=[],center='',sub='',empty=false,base='paid'})=>{
   `<text x="60" y="${sub?62:68}">${esc(center)}</text>${sub?`<text class="sub" x="60" y="80">${esc(sub)}</text>`:''}</svg>`;
 };
 const num1=x=>String(Math.round(x*100)/100).replace('.',',');
+const hrs=x=>String(Math.round(x*10)/10).replace('.',',');
 const pct0=x=>Math.round(x*100)+'%';
-// items: {title,unit,plan:[гарантия,всего],fact:[…]|null}
-//   или загрузка {title,load:true,unit,plan:{war,load,cap},fact:{…}|null} — кольцо целиком = фонд.
-export function warrantyRings(items){
- if(!items.length)return '';
- const share=(label,pair,unit)=>{
-  if(!pair)return item(label,ringSvg({empty:true}),['факта ещё нет'],'нет данных');
+const ringItem=(label,svg,lines,aria)=>`<div class="pg-ring-item" role="img" aria-label="${esc(label)}: ${esc(aria)}">${svg}<span><b>${esc(label)}</b>${lines.map(l=>`<small>${esc(l)}</small>`).join('')}</span></div>`;
+const swatch=(cls,label)=>`<span><i class="${cls}"></i>${esc(label)}</span>`;
+// items: {title,unit,plan:[гарантия,всего],fact:[…]|null,factNote?}. extra — карточка загрузки
+// на всю ширину второй строки (loadCard).
+export function warrantyRings(items,extra=''){
+ if(!items.length&&!extra)return '';
+ const share=(label,pair,unit,note)=>{
+  if(!pair)return ringItem(label,ringSvg({empty:true}),['факта ещё нет'],'нет данных');
   const p=pair[1]?pair[0]/pair[1]:0,text=num1(pair[0])+' из '+num1(pair[1])+' '+unit;
-  return item(label,ringSvg({segs:[{cls:'war',v:p}],center:pct0(p)}),[text],'гарантия '+pct0(p)+', '+text);
+  return ringItem(label,ringSvg({segs:[{cls:'war',v:p}],center:pct0(p)}),['гарантия '+num1(pair[0])+' '+unit,'из '+num1(pair[1])+' '+unit,...(note?[note]:[])],'гарантия '+pct0(p)+', '+text);
  };
- const load=(label,x,unit)=>{
-  if(!x)return item(label,ringSvg({empty:true}),['факта ещё нет'],'нет данных');
-  const abs=x.war/x.cap,all=x.load/x.cap,rel=x.load?x.war/x.load:0,text=num1(x.war)+' из '+num1(x.load)+' '+unit;
-  return item(label,ringSvg({segs:[{cls:'war',v:abs},{cls:'paid',v:Math.max(0,all-abs)}],center:pct0(abs),sub:'из '+pct0(all),base:'free'}),
-   [pct0(rel)+' загрузки',text],'гарантия '+pct0(abs)+' фонда из '+pct0(all)+', '+pct0(rel)+' загрузки, '+text);
+ const key=x=>`<div class="pg-ring-key"><b>${esc(x.title)}</b><span class="pg-ring-leg">${swatch('war','гарантия')}${swatch('','платные')}</span></div>`;
+ const cards=items.map(x=>`<div class="pg-ring-card">${key(x)}<div class="pg-ring-pair">${share('План',x.plan,x.unit)}${share('Факт',x.fact,x.unit,x.fact&&x.factNote)}</div></div>`).join('');
+ return `<div class="pg-rings">${cards?`<div class="pg-rings-row">${cards}</div>`:''}${extra}</div>`;
+}
+
+// Карточка «Загрузка»: кольца плана и факта друг под другом (кольцо целиком — фонд),
+// справа — хронология по дням. war — гарантийные часы {plan,fact} или null, если гарантия не показывается.
+export function loadCard({cap,plan,fact,complete,war=null,chart='',period='',warLoading=false}){
+ const ring=(label,hours,warHours,full)=>{
+  const all=cap?hours/cap:0;
+  if(!full)return ringItem(label,ringSvg({empty:true}),fact==null?['факта ещё нет']:['факт неполный','измерено '+hrs(fact)+' ч','из плана '+hrs(plan)+' ч'],fact==null?'нет данных':'факт неполный, измерено '+hrs(fact)+' ч');
+  if(warHours==null){
+   const lines=[hrs(hours)+' из '+hrs(cap)+' ч фонда',...(warLoading?['гарантия: загружаем…']:[])];
+   return ringItem(label,ringSvg({segs:[{cls:'paid',v:all}],center:pct0(all),sub:'фонда',base:'free'}),lines,'загрузка '+pct0(all)+' фонда, '+lines[0]);
+  }
+  // В кольце крупно — загрузка, под ней — гарантия; обе в % фонда. Справа — доля гарантии в загрузке.
+  const abs=cap?warHours/cap:0,rel=hours?warHours/hours:0;
+  return ringItem(label,ringSvg({segs:[{cls:'war',v:abs},{cls:'paid',v:Math.max(0,all-abs)}],center:pct0(all),sub:'гарантия '+pct0(abs),base:'free'}),
+   ['гарантия — '+pct0(rel)+' загрузки',hrs(warHours)+' из '+hrs(hours)+' ч','фонд '+hrs(cap)+' ч'],
+   'загрузка '+pct0(all)+' фонда, гарантия '+pct0(abs)+' фонда, '+pct0(rel)+' загрузки, '+hrs(warHours)+' из '+hrs(hours)+' ч');
  };
- const item=(label,svg,lines,aria)=>`<div class="pg-ring-item" role="img" aria-label="${esc(label)}: ${esc(aria)}">${svg}<span><b>${esc(label)}</b>${lines.map(l=>`<small>${esc(l)}</small>`).join('')}</span></div>`;
- const key=x=>`<div class="pg-ring-key"><b>${esc(x.title)}</b><span class="pg-ring-leg"><span><i class="war"></i>гарантия</span><span><i></i>${x.load?'прочая':'платные'}</span>${x.load?'<span><i class="free"></i>свободно</span>':''}</span></div>`;
- return `<div class="pg-rings">`+items.map(x=>`<div class="pg-ring-card${x.load?' load':''}">${key(x)}`+
-  (x.load?load('План',x.plan,x.unit)+load('Факт',x.fact,x.unit):share('План',x.plan,x.unit)+share('Факт',x.fact,x.unit))+'</div>').join('')+'</div>';
+ const head=`<div class="pg-ring-key"><b>Загрузка</b><span class="pg-load-sum">фонд ${hrs(cap)} ч · план ${hrs(plan)} ч · измерено ${fact==null?'—':hrs(fact)} ч${complete?'':' · факт неполный'}</span></div>`;
+ const rings=`<div class="pg-load-rings">${ring('План',plan,war?.plan??null,true)}<i class="pg-load-hr" aria-hidden="true"></i>${ring('Факт',fact??0,war?.fact??null,complete&&fact!=null)}</div>`;
+ const legend=`<div class="pg-chrono-leg">${war?swatch('war','гарантия'):''}${swatch('',war?'прочая загрузка':'загрузка')}${swatch('free','свободно · фонд дня')}${swatch('hatch','измерено')}${swatch('line','план по дням')}${swatch('line fact','факт по дням')}</div>`;
+ const right=chart?`<div class="pg-load-chart"><div class="pg-load-ch"><span><b>Хронология загрузки</b> · ч в день</span><span>${esc(period)}</span></div>${chart}${legend}</div>`:'';
+ return `<div class="pg-ring-card pg-load">${head}<div class="pg-load-body">${rings}${right?'<i class="pg-load-vr" aria-hidden="true"></i>'+right:''}</div></div>`;
 }

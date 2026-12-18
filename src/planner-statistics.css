@@ -3,7 +3,8 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen .stat-grid {
  grid-template-columns:repeat(2,minmax(0,1fr));
  align-items:start;
 }
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen .stat-work {grid-column:auto}
+/* Блок 01 с карточкой «Загрузка» и блок выездной работы — на всю ширину у всех ролей. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen :is(.stat-work,.stat-field) {grid-column:1/-1}
 .pw-root .stat-finance{grid-column:1/-1}
 .pw-root .stat-pf{margin-top:10px;min-width:0}
 .pw-root .stat-work>.stat-pf+.stat-note{margin-top:10px}
