@@ -78,3 +78,8 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen button:is(.st-
   grid-template-columns:repeat(4,minmax(0,1fr))
  }
 }
+/* Оболочка планировщика наследует цвет и шрифт кнопок (color/font: inherit !important):
+   акцентной кнопке план-факта («К перерасходу») возвращаем тёмный текст на жёлтом. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen .fin-pf .pf-grid button.command.primary{
+ color:#141414!important;font-weight:600!important;
+}
