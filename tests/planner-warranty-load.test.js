@@ -36,7 +36,7 @@ describe('warranty load',()=>{
   expect(html).toContain('pg-ring-card pg-load');
   expect(html).toContain('фонд 36 ч · план 20 ч · измерено — ч · факт неполный');
   expect(html).toContain('aria-label="План: загрузка 56% фонда, гарантия 33% фонда, 60% загрузки, 12 из 20 ч"');
-  expect(html).toMatch(/<text x="60" y="62">56%<\/text><text class="sub" x="60" y="80">гарантия 33%<\/text>/);
+  expect(html).toMatch(/<text x="60" y="60">56%<\/text><text class="sub" x="60" y="76">гарантия 33%<\/text>/);
   expect(html).toContain('aria-label="Факт: нет данных"');
   expect(html).toContain('id="chart"');
   expect(html).toContain('свободно · фонд дня');

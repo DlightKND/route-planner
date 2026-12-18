@@ -194,7 +194,7 @@ const ringSvg=({segs=[],center='',sub='',empty=false,base='paid'})=>{
  let off=0;
  const arcs=segs.filter(x=>x.v>0).map(x=>{const len=Math.min(x.v,1-off)*RING_C,arc=`<circle class="${x.cls}" cx="60" cy="60" r="${RING_R}" stroke-dasharray="${len.toFixed(1)} ${RING_C.toFixed(1)}" stroke-dashoffset="${(-off*RING_C).toFixed(1)}" transform="rotate(-90 60 60)"/>`;off=Math.min(1,off+x.v);return arc;}).join('');
  return `<svg class="pg-ring" viewBox="0 0 120 120" aria-hidden="true"><circle class="${base}" cx="60" cy="60" r="${RING_R}"/>${arcs}`+
-  `<text x="60" y="${sub?62:68}">${esc(center)}</text>${sub?`<text class="sub" x="60" y="80">${esc(sub)}</text>`:''}</svg>`;
+  `<text x="60" y="${sub?60:68}">${esc(center)}</text>${sub?`<text class="sub" x="60" y="76">${esc(sub)}</text>`:''}</svg>`;
 };
 const num1=x=>String(Math.round(x*100)/100).replace('.',',');
 const hrs=x=>String(Math.round(x*10)/10).replace('.',',');

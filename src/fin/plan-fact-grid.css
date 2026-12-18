@@ -183,7 +183,8 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 .fin-pf .pf-grid .pg-ring circle.free{stroke:var(--cap)}
 .fin-pf .pf-grid .pg-ring.empty circle{stroke:var(--line);stroke-dasharray:6 6}
 .fin-pf .pf-grid .pg-ring text{font:600 24px/1 var(--sans,'IBM Plex Sans',sans-serif);fill:var(--ink);text-anchor:middle}
-.fin-pf .pf-grid .pg-ring text.sub{font-size:12px;font-weight:400;fill:var(--ink-dim)}
+/* Подпись под числом — мельче и ближе к центру: между текстом и дугой всегда есть зазор. */
+.fin-pf .pf-grid .pg-ring text.sub{font-size:10px;font-weight:400;fill:var(--ink-dim)}
 .fin-pf .pf-grid .pg-ring.empty text{font-weight:400;fill:var(--ink-dim)}
 .fin-pf .pf-grid .pg-row.war{background:var(--warbg);border-top:1px dashed var(--rule)}
 /* Карточка «Загрузка»: во второй строке колец, на всю ширину; кольца друг под другом, справа хронология. */
