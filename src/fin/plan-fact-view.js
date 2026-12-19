@@ -374,7 +374,7 @@ export function renderPlanFact(unit,state,options={}){
  const bar=`<div class="pg-bar${s.warning?' loss':''}"><div class="pg-bar-text">${s.flag}${s.text?'<span>'+esc(s.text)+'</span>':''}${s.notes.map(n=>'<div class="pg-bar-note">'+n+'</div>').join('')}</div>`+
   `<div class="pg-bar-acts">${acts?'<div class="cmds">'+acts+'</div>':''}${toggleAllButtons('data-tree')}</div></div>`;
  return `<div class="pf-tree pf-grid"><div class="pg-area">${bar}${table}`+
-  `<p class="pg-legend">«Себестоимость · на нас» заполняет только «Расход», «Приход · клиенту» — только «Приход». Разница — по принятой части, «—» — факта нет.</p>`+
+  `<p class="pg-legend">«Себестоимость · на нас» заполняет только «Расход», «Приход · клиенту» — только «Приход». Разница — по принятой части: в строках «Частично» план — только принятой части, «+N ждёт» — план, который ещё не принят; «—» — факта нет.</p>`+
   `${review(unit)}${volume(unit,state,ctx)}${tripFieldWork(unit,options.tracks?.get(unit.id))}</div></div>`;
 }
 

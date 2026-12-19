@@ -70,8 +70,10 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{
 .fin-pf .pf-grid .pg-d.good{color:var(--good)}
 .fin-pf .pf-grid .pg-d.bad{color:var(--bad)}
 .fin-pf .pf-grid .pg-d small{display:block;font-size:12px;line-height:16px;font-weight:400}
-/* «Частично»: план принятой части — база для ± и процента. */
-.fin-pf .pf-grid .pg-p small.pg-acc{display:block;font-size:12px;line-height:16px;font-weight:400;color:var(--ink-dim);white-space:normal}
+/* «Частично»: под планом принятой части — «+N ждёт», план, который ещё не принят. */
+/* !important и :is(#dlight-ui,html) — сильнее общего правила дизайн-системы для small (оно с !important и id). */
+:is(#dlight-ui,html) .fin-pf .pf-grid .pg-p small.pg-acc{display:block;font-size:12px!important;line-height:16px!important;font-weight:400!important;color:var(--ink-dim);white-space:normal}
+.fin-pf .pf-grid .pg-p small.pg-acc>span{white-space:nowrap}
 .fin-pf .pf-grid .pg-g.empty>span{visibility:hidden}
 
 /* Название строки и дерево */
@@ -317,6 +319,14 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
  .fin-pf .pf-grid .pg-row>.pg-g:last-of-type>span{padding-bottom:10px}
  .fin-pf .pf-grid .pg-row>.pg-g.g1>span{padding-bottom:3px}
  .fin-pf .pf-grid .pg-row>.pg-g.g2>span{border-top:1px dashed var(--rule);padding-top:3px}
+ /* «Частично» в стопке: подпись «+N ждёт» прижата к своему числу, между строками
+    «Приход / Расход / Результат» — больше воздуха, подпись строки — на уровне числа. */
+ /* Узкий столбец: шестизначное «+310 362» помещается, не подходя к факту ближе 8 px. */
+ :is(#dlight-ui,html) .fin-pf .pf-grid .pg-p small.pg-acc{font-size:11px!important;line-height:13px!important;margin-top:-1px;font-variant-numeric:proportional-nums}
+ .fin-pf .pf-grid .pg-row:has(.pg-acc)>.pg-g>.pg-gl{align-self:start}
+ .fin-pf .pf-grid .pg-row:has(.pg-acc)>.pg-g.g0>span{padding-bottom:7px}
+ .fin-pf .pf-grid .pg-row:has(.pg-acc)>.pg-g.g1>span{padding-top:4px;padding-bottom:7px}
+ .fin-pf .pf-grid .pg-row:has(.pg-acc)>.pg-g.g2>span{padding-top:6px}
  /* Вертикальные черты, как между группами широкой таблицы: перед «Планом», «Фактом» и «±».
     Только в строках сумм и в шапке — через названия строк черты не идут. */
  .fin-pf .pf-grid .pg-table:not(.pg-one) :is(.pg-keys,.pg-row)>.pg-g>:not(.pg-gl){border-left:1px solid var(--edge)}

@@ -9,6 +9,8 @@ const cents2=new Intl.NumberFormat('ru-RU',{minimumFractionDigits:2,maximumFract
 // В таблицах — целые гривны, копейки только в карточках «Как посчитано».
 export const rub=c=>c==null?'—':(Math.round(c/100)<0?'−':'')+whole.format(Math.abs(Math.round(c/100)));
 export const kop=c=>c==null?'—':(c<0?'−':'')+cents2.format(Math.abs(c)/100);
+// Подпись к плану, который ещё не принят: «+21 300 ждёт» — добавка к плану принятой части.
+const ACC_NOTE='ждёт';
 const signedRub=c=>{const r=Math.round(c/100);return r===0?'0':(r>0?'+':'−')+whole.format(Math.abs(r));};
 const pct=(d,base)=>{
  if(!d||!base||Math.round(d/100)===0)return '';
@@ -91,11 +93,13 @@ function cells(n){
   const good=known&&(x.kind==='cost'?x.g.d<0:x.g.d>0);
   const tone=!known||Math.round(x.g.d/100)===0?'still':good?'good':'bad';
   const share=known?pct(x.g.d,x.g.acc):'';
-  // «Частично»: разница считается от плана принятой части — показываем его под планом,
-  // чтобы ± сходился с цифрами строки: факт − принятый план.
+  // «Частично»: в столбце «План» — план принятой части (от него считаются ± и процент),
+  // ниже — сколько плана ещё осталось принять. Строка сходится: факт − план = ±.
   const accepted=known&&x.p!=null&&Math.round(x.g.acc/100)!==Math.round(x.p/100);
+  const plan=accepted?x.g.acc:x.p,rest=accepted?x.p-x.g.acc:null;
+  const said=accepted?`план принятой части ${rub(plan)}, осталось принять ${rub(rest)}, весь план ${rub(x.p)}`:`план ${rub(plan)}`;
   return `<div class="pg-g g${i}"><span class="pg-gl">${label}</span>`+
-   `<span class="pg-p" aria-label="${label}, план ${rub(x.p)}${accepted?', из него принято '+rub(x.g.acc):''}">${rub(x.p)}${accepted?`<small class="pg-acc">принято ${rub(x.g.acc)}</small>`:''}</span>`+
+   `<span class="pg-p" aria-label="${label}, ${said}">${rub(plan)}${accepted?`<small class="pg-acc"><span>${signedRub(rest).replace(/\u00a0/g,'\u202f')}</span> ${ACC_NOTE}</small>`:''}</span>`+
    `<span class="pg-f${x.f==null?' empty':''}" aria-label="${label}, факт ${rub(x.f)}">${rub(x.f)}</span>`+
    `<span class="pg-d ${tone}" aria-label="${label}, разница ${known?signedRub(x.g.d):'нет'}">${known?signedRub(x.g.d):'—'}${share?'<small>'+share+'</small>':''}</span></div>`;
  }).join('');

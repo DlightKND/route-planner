@@ -24,8 +24,8 @@ describe('period finance',()=>{
   const view=html(partial);
   expect(row(view,'Работы и материалы')).toContain('Приход 600 — — Расход 400 — — Результат 200 — —');
   expect(row(view,'Транспорт')).toContain('Приход 400 600 +200 +50% Расход 100 300 +200 +200% Результат 300 300 0');
-  // ± по принятой части: под планом — план принятого (400), факт 600 − 400 = +200.
-  expect(row(view,'Всё за период')).toContain('Приход 1 000 принято 400 600 +200 +50%');
+  // ± по принятой части: в «Плане» — принятая часть 400, ещё 600 ждёт; факт 600 − 400 = +200.
+  expect(row(view,'Всё за период')).toContain('Приход 400 +600 ждёт 600 +200 +50%');
   expect(view).toContain('data-pw="stats-accept"');
   expect(view).not.toContain('data-pw="journal"');
   expect(view).not.toContain('<unsafe>');
