@@ -101,3 +101,16 @@ html#dlight-ui[data-ui-system] .catalog-column-popup .catalog-filter-option{just
  .catalog-stack .catalog-record .catalog-archived{justify-self:start;white-space:normal}
  .catalog-stack tbody tr:has(.catalog-empty),.catalog-stack .catalog-empty{display:block}
 }
+/* Дерево в один уровень: строка группы и её записи с рейкой слева.
+   Общие правила таблиц и дизайн-системы задают ячейкам и кнопкам заголовков
+   свои отступы с !important — поэтому здесь селекторы сильнее. */
+:is(#dlight-ui,html) .catalog-table tr.catalog-group>th{padding:0 8px!important;background:var(--panel-2);color:var(--ink);white-space:normal}
+:is(#dlight-ui,html) .catalog-table tr.catalog-group>td{background:var(--panel-2)}
+:is(#dlight-ui,html) .catalog-table tr.catalog-group>th>button.catalog-group-toggle{display:flex!important;align-items:center;justify-content:flex-start!important;gap:10px!important;min-height:48px;width:100%;padding:0 8px!important;border:0;border-radius:6px;background:none;color:var(--ink);font:600 14px/20px var(--sans)!important;text-align:left;cursor:pointer}
+.catalog-table .catalog-group-toggle>svg{flex:none;color:var(--ink-dim)}
+:is(#dlight-ui,html) .catalog-table .catalog-group-toggle>.catalog-group-name{color:var(--ink)!important}
+:is(#dlight-ui,html) .catalog-table .catalog-group-toggle>.catalog-group-meta{font-weight:400!important;font-size:12px!important;line-height:18px;color:var(--ink-dim)}
+:is(#dlight-ui,html) .catalog-table tr.catalog-group-child>td:first-child{position:relative;padding-left:52px!important}
+.catalog-table tr.catalog-group-child>td:first-child::before{content:"";position:absolute;left:28px;top:0;bottom:0;border-left:1.5px solid var(--line)}
+.catalog-table tr.catalog-group-child.is-last>td:first-child::before{bottom:50%}
+.catalog-table tr.catalog-group-child>td:first-child::after{content:"";position:absolute;left:28px;top:50%;width:14px;border-top:1.5px solid var(--line)}

@@ -137,7 +137,7 @@ test('design state: map work and directory have one scope navigation and working
  await expect(side.locator('[data-sb=points]')).toContainText('Задания');await expect(side.locator('[data-map-heading]')).toBeHidden();await expect(side.locator('[data-tf=base]')).toBeHidden();await expect(side.locator('#mapScope')).toBeHidden();await expect(side.locator('#workFeed')).toContainText('Вся работа запланирована');await side.locator('[data-task-mode=planned]').click();await expect(side.locator('#workFeed .map-task').first()).toBeVisible();
  await capture(page,info,'map-work',errors);await side.locator('#search').fill('Несуществующая точка 9999');await expect(side.locator('#workFeed .map-task')).toHaveCount(0);await expect(side.locator('#workFeed')).toContainText('ничего не найдено');
  await side.locator('#search').fill('');await expect(side.locator('#workFeed .map-task').first()).toBeVisible();await side.locator('[data-sb=directory]').click();
- await expect(side.locator('[data-map-heading]')).toHaveText('Справочник точек');await expect(side.locator('#list .pt').first()).toBeVisible();
+ await expect(side.locator('[data-map-heading]')).toHaveText('Объекты');await expect(side.locator('#list .pt').first()).toBeVisible();
  await side.locator('[data-tf=base]').click();await expect(side.locator('#list')).not.toContainText('Коммунальное предприятие');await side.locator('[data-tf=all]').click();
  await capture(page,info,'map-directory',errors);const expanded=(await side.boundingBox()).height;await side.locator('#listHead').click();await expect(side.locator('#pointsBox')).toBeHidden();await expect.poll(async()=>(await side.boundingBox()).height).toBeLessThan(expanded-20);await side.locator('[data-sb=route]').click();await expect(side.locator('#rBuild')).toBeInViewport();await side.locator('[data-sb=directory]').click();await expect(side.locator('#pointsBox')).toBeHidden();await side.locator('#listHead').click();await expect(side.locator('#pointsBox')).toBeVisible();
 });
@@ -157,7 +157,7 @@ test('design state: map route preserves stop order controls and original client 
 });
 test('design state: engineer map has no route editing or point creation',async({page},info)=>{
  const errors=await start(page,info,'map',{role:'engineer'});await expect(page.locator('[data-sb=route]')).toBeHidden();await expect(page.locator('#pointTools')).toBeHidden();
- await page.locator('[data-sb=directory]').click();await expect(page.locator('[data-map-heading]')).toHaveText('Справочник точек');await expect(page.locator('#list [data-edit]')).toHaveCount(0);await capture(page,info,'map-engineer-directory',errors);
+ await page.locator('[data-sb=directory]').click();await expect(page.locator('[data-map-heading]')).toHaveText('Объекты');await expect(page.locator('#list [data-edit]')).toHaveCount(0);await capture(page,info,'map-engineer-directory',errors);
 });
 
 test('layout: desktop rail stays left and page bottoms remain reachable in short windows',async({page},info)=>{

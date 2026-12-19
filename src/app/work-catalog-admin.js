@@ -78,7 +78,7 @@ export function createWorkCatalogAdmin(ctx) {
     if (!box) return;
     const eqModels = ctx.models();
     if (!eqModels.length) {
-      box.innerHTML = '<div class="hint">Сначала заведи модели в справочнике техники.</div>';
+      box.innerHTML = '<div class="hint">Сначала заведите модели в каталоге техники.</div>';
       return;
     }
     const tree = {};
@@ -141,20 +141,21 @@ export function createWorkCatalogAdmin(ctx) {
       && (!fil || (fil === 'warranty' && w.warranty_eligible) || (fil === 'paid' && !w.warranty_eligible) || (fil === 'maint' && isMaint(w)))
     );
 
+    const write = ctx.role() === 'admin';
     ctx.renderCatalogTable(box, {
-      label: 'Нормированные работы',
+      label: 'Каталог работ',
       stackRows: true,
       scope: ctx.role(),
       rows,
       rowClass: 'emrow',
       rowLabel: w => w.name,
-      empty: catalog.length ? 'По запросу ничего не найдено.' : 'Справочник работ пуст. Добавьте нормированную работу.',
+      empty: catalog.length ? 'По запросу ничего не найдено.' : 'Каталог работ пуст. Добавьте нормированную работу.',
       columns: [
         {
           key: 'name',
           label: 'Работа',
           value: w => w.name,
-          render: w => '<button type="button" class="catalog-record-link" data-cwedit="' + esc(w.id) + '">' + esc(w.name) + '</button>'
+          render: w => (write ? '<button type="button" class="catalog-record-link" data-cwedit="' + esc(w.id) + '">' + esc(w.name) + '</button>' : '<b>' + esc(w.name) + '</b>')
             + (w.active === false ? ' <small>в архиве</small>' : '')
         },
         {
@@ -191,10 +192,10 @@ export function createWorkCatalogAdmin(ctx) {
           render: w => esc((w.warranty_eligible ? 'Гарантийная' : 'Платная') + (isMaint(w) ? ' · ТО / сервис' : ''))
         }
       ],
-      actions: [
+      actions: write ? [
         { attribute: 'data-cwedit', label: 'Редактировать', run: open },
         { attribute: 'data-cwdel', label: 'Архив / вернуть', danger: true, run: toggleArchive }
-      ]
+      ] : []
     });
   }
 

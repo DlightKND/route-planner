@@ -92,6 +92,7 @@ import { hasStableJobWorkIds } from './core/job-work-diff.js';
 import { requestRouteProxy } from './core/route-proxy.js';
 import { saveCanonicalRequest, saveRequestAndWorks } from './core/request-save.js';
 import { createReferenceDirectory } from './reference-directory.js';
+import { createEquipmentFleet } from './equipment-fleet.js';
 import { flushQueueItems, assertReplayableJobSnapshot } from './core/offline-queue.js';
 import { pendingJobState, queuedJobDraftIssue } from './core/offline-job.js';
 import {createPlannerWorkspace} from './planner-workspace.js';
@@ -147,7 +148,7 @@ const plannerWorkspace=createPlannerWorkspace({host:()=>document.getElementById(
  actor:()=>({...profile,id:session?.user?.id,role}),project:()=>sb?.supabaseUrl||SB_URL_BUILTIN,
  profiles:()=>profilesList,settings:()=>appSettings,ensureRefs,notify,confirm:confirmDialog,
  plannerReason:async(changes,data,reason)=>{const rows=changes.map(g=>g.kind==='road'?data.trips.find(t=>t.id===g.trip_id):data.orders.find(o=>o.id===g.order_id));if(rows.some(delegatedOwnerIntervenes)){const detail=await askInterventionReason();return detail==null?null:reason+': '+detail;}return reason;},
- maintenancePlan:()=>maintenancePlan(),
+ maintenancePlan:()=>maintenancePlan(), openServiceQueue:async()=>{ if(role==='admin') await switchTab('planner','service'); },
  createMaintenanceJob:async(pointId,eqId)=>{ if(!await plannerWorkspace.leave())return; await newMaintenanceJob(pointId,eqId); },
  editTripRoute:async id=>{if(!await plannerWorkspace.leave())return;await showTripOnMap(id,{editing:true,back:'#/schedule'});},
  openStatisticsSource:async(kind,id,focus)=>{
@@ -358,7 +359,8 @@ function promptDialog(title,fields=[],opts={}){ return new Promise(res=>{
     if(f.type==='textarea')return label+'<textarea'+attrs+'>'+esc(f.value??'')+'</textarea>';
     if(f.type==='select')return label+'<select'+attrs+(f.multiple?' multiple':'')+'>'+(f.options||[]).map(o=>'<option value="'+esc(o.value)+'"'+((f.multiple?(f.value||[]).includes(o.value):String(o.value)===String(f.value??''))?' selected':'')+'>'+esc(o.label)+'</option>').join('')+'</select>';
     const type=['text','number','date','time','datetime-local','tel','email','url'].includes(f.type)?f.type:'text';
-    return label+'<input type="'+type+'"'+attrs+' value="'+esc(f.value??'')+'"'+(f.inputmode?' inputmode="'+esc(f.inputmode)+'"':'')+(f.min!=null?' min="'+esc(f.min)+'"':'')+(f.max!=null?' max="'+esc(f.max)+'"':'')+(type==='number'?' step="'+esc(f.step||'any')+'"':'')+'>';
+    const list=Array.isArray(f.list)&&f.list.length?'<datalist id="'+id+'List">'+f.list.map(v=>'<option value="'+esc(v)+'">').join('')+'</datalist>':'';
+    return label+'<input type="'+type+'"'+attrs+(list?' list="'+id+'List"':'')+' value="'+esc(f.value??'')+'"'+(f.inputmode?' inputmode="'+esc(f.inputmode)+'"':'')+(f.min!=null?' min="'+esc(f.min)+'"':'')+(f.max!=null?' max="'+esc(f.max)+'"':'')+(type==='number'?' step="'+esc(f.step||'any')+'"':'')+'>'+list;
   }).join('');if(opts.gpsResolution){$('promptTitle').textContent='Оформление GPS-записи';frameGpsResolutionPrompt($('promptOverlay'),opts.gpsResolution,action=>{const draft=Object.fromEntries([...$('promptOverlay').querySelectorAll('[data-pf]')].map(el=>[el.dataset.pf,el.value]));$('promptOverlay').classList.remove('on');restoreGpsResolutionPrompt($('promptOverlay'));const done=_pdRes;_pdRes=null;done?.({__nextAction:action,__draft:draft});});} $('promptOverlay').classList.add('on');
 }); }
 function _pdDone(ok){ const ov=$('promptOverlay'); let out=null; if(ok){ if([...ov.querySelectorAll('[data-pf]')].some(el=>!el.reportValidity()))return; out={}; ov.querySelectorAll('[data-pf]').forEach(el=>{ out[el.dataset.pf]=el.multiple?[...el.selectedOptions].map(option=>option.value):el.value; }); } ov.classList.remove('on'); restoreGpsResolutionPrompt(ov); const r=_pdRes; _pdRes=null; if(r) r(out); }
@@ -594,7 +596,7 @@ function showCtxMenu(e){ ctxLatLng=e.latlng; const m=$('ctxMenu'); const ll={lat
   if(canWrite()){
     const n=nearCount(ll,NEAR_KM); const routeOpen=rStops.length>0||!!plannerTripId;
     h+=item('job','<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M12 8v6M9 11h6"/>',near?'Новая заявка · '+esc(near.c.name):'Новая заявка здесь')
-      +item('add','<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><path d="M12 7v6M9 10h6"/>','Новый клиент или депо здесь')
+      +item('add','<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><path d="M12 7v6M9 10h6"/>','Новый объект или депо здесь')
       +item('near','<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2"/>','Задания рядом',n?n+' в '+NEAR_KM+' км':'в '+NEAR_KM+' км нет')
       +item('avoid','<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>','Объезжать участок здесь')
       +'<hr>'
@@ -613,7 +615,7 @@ async function ctxAction(a){ if(!ctxLatLng) return; const ll=ctxLatLng;
     if(a==='job'){ const near=nearestClient({lat:ll.lat,lng:ll.lng},0.05); if(near){ newJobForClient(near.c.id); return; } afterPointSave='job'; }
     else afterPointSave=null;
     if(addModeOn) toggleAdd(false); $('fName').value=''; $('fDesc').value=''; $('formErr').textContent=''; pendingLatLng={lat:ll.lat,lng:ll.lng}; flashPending(); openPointModal();
-    if(a==='job'){ setPointType('client'); $('formErr').textContent='После сохранения клиента откроется новая заявка.'; } }
+    if(a==='job'){ setPointType('client'); $('formErr').textContent='После сохранения объекта откроется новая заявка.'; } }
   else if(a==='near'){ mapNear={lat:ll.lat,lng:ll.lng,km:NEAR_KM}; mapTaskMode='unplanned'; sideTab('points'); renderWorkFeed(); }
   else if(a==='avoid'){ addAvoidZone(ll); }
   else if(a==='wp'){ const r=await promptDialog('Промежуточная точка',[{key:'name',label:'Что это за точка (заправка, склад, обед)',value:'',required:true}],{okText:'Добавить в маршрут'}); if(!r||!String(r.name||'').trim()) return;
@@ -747,7 +749,8 @@ function wireSheetDrag(){
   if(sheetIsSheet()) sheetSnapTo(1);
 }
 wireSheetDrag();
-function tabAllowed(name){ if(name==='catalog'||name==='dash'||name==='customer') return canWrite(); if(name==='settings'||name==='schedule') return !!role; return true; }
+// Клиенты и каталог видны всем сотрудникам; править их может только администратор.
+function tabAllowed(name){ if(name==='dash') return canWrite(); if(name==='catalog'||name==='customer') return !!role; if(name==='settings'||name==='schedule') return !!role; return true; }
 // Пункт «Мой день» нужен инженеру; менеджеру он дублирует сводку.
 function navAllowed(el){
   if(!tabAllowed(el.dataset.tab)) return false;
@@ -775,7 +778,7 @@ function applyTabs(){
 function navKey(b){ return b.id?('#'+b.id):(b.dataset.tab+(b.dataset.sub?(':'+b.dataset.sub):'')); }
 function secondaryNav(){
   const base=['#pushBtn','#cfgBtn','#profileBtn'];
-  return new Set(base.concat(['catalog','settings']));
+  return new Set(base.concat(['catalog:clients','catalog:catalog','settings']));
 }
 function applyMobileNav(){
   const sec=secondaryNav();
@@ -923,7 +926,7 @@ installMoreNavigation();
 // соответствует ОДИН пункт data-sub="disp": navSub() и переводит состояние
 // страницы в ключ пункта меню. Без этого перехода на «Выездах» не
 // подсвечивалось бы ничего.
-function navSub(s){ return (s==='jobs'||s==='trips'||s==='orders'||s==='tracking'||s==='queue')?'disp':s; }
+function navSub(s){ return (s==='jobs'||s==='trips'||s==='orders'||s==='tracking'||s==='queue'||s==='service')?'disp':s; }
 // URL живёт в hash, чтобы прямые ссылки работали и на GitHub Pages: серверу
 // не приходится знать маршруты SPA. Пароль/сессия в ссылку не попадают.
 let routeReady=false, routeApplying=false, lastRouteHash=null;
@@ -944,7 +947,7 @@ function routeForView(name,sub){
   if(name==='customer'&&customerPage.currentId())return customerPage.path();
   if(name==='trip'&&tripEditId)return 'trip/'+encodeURIComponent(tripEditId)+(tripTabs.value==='overview'?'':'/'+tripTabs.value);
   if(name==='planner'){const section=sub==='disp'?dispCur:(sub||(plannerCur==='trips'&&dispCur==='tracking'?'tracking':plannerCur));return section==='tracking'?'journal':'planner/'+section;}
-  if(name==='catalog')return 'catalog/'+(catCur||'customers');
+  if(name==='catalog')return catRoute(catCur);
   if(name==='settings'){const sec=document.querySelector('#settingsNav .son.on')?.dataset.sec;return sec?'settings/'+sec:'settings';}
   return name;
 }
@@ -993,9 +996,11 @@ async function applyRoute(ev,initialJobs){
       else await openTrip(p[1],{pane:p[2]});
       lastRouteHash=location.hash; return;
     }
-    if(p[0]==='planner'&&['mine','jobs','trips','orders','tracking','queue'].includes(p[1])){ await switchTab('planner',p[1]==='trips'&&p[2]==='tracking'?'tracking':p[1]); lastRouteHash=location.hash; return; }
+    if(p[0]==='planner'&&['mine','jobs','trips','orders','tracking','queue','service'].includes(p[1])){ await switchTab('planner',p[1]==='trips'&&p[2]==='tracking'?'tracking':p[1]); lastRouteHash=location.hash; return; }
     if(p[0]==='dash'&&role==='engineer'){await switchTab('planner','mine');lastRouteHash=location.hash;return;}
-    if(p[0]==='catalog'){ if(await switchTab('catalog')){ if(p[1]&&CAT_SECTIONS[p[1]])catSub(p[1]); } lastRouteHash=location.hash; return; }
+    // «#/clients» — раздел «Клиенты»; старые «#/catalog/customers» ведут туда же.
+    if(p[0]==='clients'){ if(await switchTab('catalog','clients')) catSub(p[1]==='fleet'?'fleet':'customers'); lastRouteHash=location.hash; return; }
+    if(p[0]==='catalog'){ const sec=p[1]&&CAT_SECTIONS[p[1]]?p[1]:null; if(await switchTab('catalog',sec?catGroup(sec):'catalog')){ if(sec)catSub(sec); } lastRouteHash=location.hash; return; }
     if(p[0]==='settings'){ if(await switchTab('settings')){ if(p[1])settingsNav(p[1]); } lastRouteHash=location.hash; return; }
     if(['schedule','dash','map','notifications'].includes(p[0])){ await switchTab(p[0]); lastRouteHash=location.hash; return; }
     notify('Ссылка не распознана. Открыта сводка.','warn');
@@ -1054,8 +1059,10 @@ async function switchTab(name, sub,{writeRoute=true}={}){ if(!tabAllowed(name)) 
   if(name!=='customer'&&customerPage.isDirty()&&!await customerPage.leave())return false;
   if(name!=='trip'&&document.querySelector('.view-trip.active')&&(tripPlanDirty||tripPresenceDirty)&&!await leaveTripEditor())return false;
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===name));
+  if(name==='catalog'&&(sub==='clients'||sub==='catalog'))catCur=catLast[sub];
   document.querySelectorAll('.nav-i[data-tab]').forEach(t=>{
-    const hit = t.dataset.tab===name && (!t.dataset.sub || t.dataset.sub===navSub(sub||plannerCur));
+    const want=t.dataset.tab==='catalog'?catGroup(catCur):navSub(sub||plannerCur);
+    const hit = t.dataset.tab===name && (!t.dataset.sub || t.dataset.sub===want);
     t.classList.toggle('active',hit);
   });
   const enteringMap=name==='map'&&!document.querySelector('.view-map.active');
@@ -1064,7 +1071,7 @@ async function switchTab(name, sub,{writeRoute=true}={}){ if(!tabAllowed(name)) 
   // У страницы выезда нет своего пункта в рельсе: она — вложенный экран
   // «Выездов», и подсветка должна остаться на них, иначе непонятно, где ты.
   if(name==='trip'||name==='job'||name==='order') document.querySelectorAll('.nav-i[data-sub="disp"]').forEach(t=>t.classList.add('active'));
-  if(name==='customer') document.querySelectorAll('.nav-i[data-tab="catalog"]').forEach(t=>t.classList.add('active'));
+  if(name==='customer') document.querySelectorAll('.nav-i[data-tab="catalog"][data-sub="clients"]').forEach(t=>t.classList.add('active'));
   // Высота шторки считается от высоты вкладки, а вкладка получает высоту
   // только когда становится активной: пересчитываем при каждом заходе.
   if(name==='map'){ if(sheetIsSheet()) sheetSnapTo(sheetSnap); setTimeout(()=>map.invalidateSize(),60);
@@ -1105,26 +1112,58 @@ const customerPage=createCustomerPage({db:()=>sb,role:()=>role,esc,$,renderCatal
   forecast:e=>eqService(e), warrantyUntil:e=>refDir.warrantyUntil(e), stats:id=>clientStats[id]||null,
   canWrite:()=>canWrite(), canCreateJob:()=>canWriteJob(), currency:()=>appSettings.currency||'грн', telHref,
   notify, showToast, confirmDialog, plural, prompt:promptDialog,
-  show:()=>switchTab('customer'), route:path=>routeSet(path), goCatalog:async()=>{ if(await switchTab('catalog')) catSub('customers'); },
+  show:()=>switchTab('customer'), route:path=>routeSet(path), goCatalog:async()=>{ if(await switchTab('catalog','clients')) catSub('customers'); },
   goMap:()=>switchTab('map'), openPoint:id=>window.editClient(id), openPointEquipment:id=>window.openEquip(id),
   showPoint:async id=>{ if(await switchTab('map')) flyToClient(id,true); },
   openEquipmentCard:id=>refDir.openEquipmentCard(id), openJob:id=>openJob(id), newJob:(pointId,eqId)=>openJob(null,pointId,eqId||null),
   newMaintenanceJob:(pointId,eqId)=>newMaintenanceJob(pointId,eqId)});
+// Парк техники: вся техника всех клиентов, фильтр «Пора на ТО».
+const fleet=createEquipmentFleet({esc,$,renderCatalogTable,listLoadError,
+  points:()=>clients, eqByPoint:()=>eqByClient, customers:()=>refDir.customers(), ensureCustomers:()=>refDir.ensureCustomers(),
+  forecast:e=>eqService(e), warrantyUntil:e=>refDir.warrantyUntil(e), openJob:e=>openJobForEquipment(e),
+  canWrite:()=>canWrite(), openEquipmentCard:id=>refDir.openEquipmentCard(id), openCustomerPage:id=>customerPage.open(id),
+  newMaintenanceJob:(pointId,eqId)=>newMaintenanceJob(pointId,eqId), openRequest:id=>openJob(id)});
+const serviceQueue=createEquipmentFleet({esc,$,renderCatalogTable,listLoadError,
+  points:()=>clients, eqByPoint:()=>eqByClient, customers:()=>refDir.customers(), ensureCustomers:()=>refDir.ensureCustomers(),
+  forecast:e=>eqService(e), warrantyUntil:e=>refDir.warrantyUntil(e), openJob:e=>openJobForEquipment(e),
+  canWrite:()=>canWrite(), openEquipmentCard:id=>refDir.openEquipmentCard(id), openCustomerPage:id=>customerPage.open(id),
+  newMaintenanceJob:(pointId,eqId)=>newMaintenanceJob(pointId,eqId), openRequest:id=>openJob(id)},{queue:true,list:'serviceList',quick:'serviceQuick',search:null});
+// Открытая заявка по технике — из живых заявок (jobsLite).
+function openJobForEquipment(e){ return (jobsLite||[]).find(j=>machineIds(j).includes(e.id))||null; }
 let catCur='customers';
-const CAT_SECTIONS={customers:['catCustomers','Клиенты'],models:['catModels','Модели техники'],works:['catWorks','Работы'],materials:['catMaterials','Материалы и цены']};
-function catSub(name){ if(!CAT_SECTIONS[name]) name='customers'; catCur=name; setCatalogWorkspace(name); if($('catalogTitle'))$('catalogTitle').textContent=CAT_SECTIONS[name][1]; document.querySelectorAll('.view-catalog .subtab').forEach(t=>{t.classList.toggle('active',t.dataset.csub===name);t.setAttribute('aria-pressed',String(t.dataset.csub===name));}); for(const [key,[id]] of Object.entries(CAT_SECTIONS)) if($(id)) $(id).style.display=key===name?'':'none';
-  if(document.querySelector('.view-catalog.active')) routeSet('catalog/'+name);
-  if(name==='works') renderCatalog(); else if(name==='models') renderEqModels(); else if(name==='materials') renderStockCatalog(); else refDir.renderCustomers(); }
+// Два раздела на одном экране: «Клиенты» (живая база) и «Каталог» (нормативка для смет).
+// Группа решает, какие вкладки видны и какой пункт меню подсвечен.
+const CAT_SECTIONS={customers:['catCustomers','Клиенты','clients'],fleet:['catFleet','Парк техники','clients'],models:['catModels','Каталог техники','catalog'],works:['catWorks','Каталог работ','catalog'],
+ materials:['catMaterials','Каталог материалов','catalog'],tariffs:['catTariffs','Тарифы и себестоимость','catalog']};
+const catLast={clients:'customers',catalog:'models'};
+const catGroup=name=>CAT_SECTIONS[name]?.[2]||'clients';
+// Адрес раздела: #/clients, #/clients/fleet, #/catalog/<вкладка>.
+const catRoute=name=>name==='customers'?'clients':name==='fleet'?'clients/fleet':'catalog/'+name;
+function catNav(){ const group=catGroup(catCur); document.querySelectorAll('.nav-i[data-tab="catalog"]').forEach(t=>t.classList.toggle('active',!!document.querySelector('.view-catalog.active,.view-customer.active')&&t.dataset.sub===group)); }
+// На телефоне четыре вкладки каталога не помещаются: активную докручиваем в видимую часть.
+function revealCatTab(){ const nav=document.querySelector('.view-catalog.active .catalog-main-nav'),tab=nav?.querySelector('.subtab.active');
+  if(!tab||nav.scrollWidth<=nav.clientWidth)return; const n=nav.getBoundingClientRect(),t=tab.getBoundingClientRect();
+  if(t.right>n.right)nav.scrollLeft+=t.right-n.right+16; else if(t.left<n.left)nav.scrollLeft-=n.left-t.left+16; }
+function catSub(name){ if(!CAT_SECTIONS[name]) name='customers'; if(name==='tariffs'&&!canWrite()) name='models'; catCur=name; const group=catGroup(name); catLast[group]=name; setCatalogWorkspace(name,document,canWrite());
+  // Тарифы и себестоимость — только администратору.
+  document.querySelectorAll('.view-catalog .subtab[data-cat-group]').forEach(t=>{t.hidden=t.dataset.catGroup!==group||(t.dataset.csub==='tariffs'&&!canWrite());});
+  if($('catalogTitle'))$('catalogTitle').textContent=CAT_SECTIONS[name][1]; catNav(); document.querySelectorAll('.view-catalog .subtab').forEach(t=>{t.classList.toggle('active',t.dataset.csub===name);t.setAttribute('aria-pressed',String(t.dataset.csub===name));}); for(const [key,[id]] of Object.entries(CAT_SECTIONS)) if($(id)) $(id).style.display=key===name?'':'none';
+  if(document.querySelector('.view-catalog.active')) routeSet(catRoute(name));
+  requestAnimationFrame(revealCatTab);
+  if(name==='works') renderCatalog(); else if(name==='models') renderEqModels(); else if(name==='materials') renderStockCatalog();
+  else if(name==='tariffs'){ renderCostRates(); renderProfiles(); void loadFinTariffs().then(()=>{renderCostRates();renderProfiles();}); }
+  else if(name==='fleet') fleet.render();
+  else refDir.renderCustomers(); }
 document.querySelectorAll('.view-catalog .subtab').forEach(t=>t.onclick=()=>catSub(t.dataset.csub));
 let plannerCur='jobs';
 let dispCur='jobs';        // последний открытый подраздел «Диспетчера»
 function renderTripsView(){ renderTrips(); }
-async function plannerSub(name){ if(name==='queue'&&role!=='admin')name='jobs';if(dispCur==='tracking'&&name!=='tracking'&&!await unassignedTracks.leave())return;document.querySelectorAll('.view-planner [data-disp-admin]').forEach(b=>b.hidden=role!=='admin');const journal=name==='tracking';plannerCur=journal?'trips':name;
-  if(name==='jobs'||name==='trips'||name==='orders'||name==='tracking'||name==='queue') dispCur=name;
+async function plannerSub(name){ if((name==='queue'||name==='service')&&role!=='admin')name='jobs';if(dispCur==='tracking'&&name!=='tracking'&&!await unassignedTracks.leave())return;document.querySelectorAll('.view-planner [data-disp-admin]').forEach(b=>b.hidden=role!=='admin');const journal=name==='tracking';plannerCur=journal?'trips':name;
+  if(name==='jobs'||name==='trips'||name==='orders'||name==='tracking'||name==='queue'||name==='service') dispCur=name;
   document.querySelectorAll('.nav-i[data-sub]').forEach(t=>
     t.classList.toggle('active', t.dataset.tab==='planner' && t.dataset.sub===navSub(name)));
   document.querySelectorAll('.view-planner .subtab').forEach(t=>{t.classList.toggle('active',t.dataset.sub===name);t.setAttribute('aria-pressed',String(t.dataset.sub===name));});
-  if($('plMine')) $('plMine').style.display=name==='mine'?'':'none'; $('plJobs').style.display=name==='jobs'?'':'none'; $('plTrips').style.display=plannerCur==='trips'?'':'none';$('tripBoard').style.display=journal?'none':'';$('tripBoardToolbar').style.display=journal?'none':''; $('plOrders').style.display=name==='orders'?'':'none'; $('plUnassigned').style.display=name==='tracking'?'':'none';if($('plQueue'))$('plQueue').style.display=name==='queue'?'':'none';
+  if($('plMine')) $('plMine').style.display=name==='mine'?'':'none'; $('plJobs').style.display=name==='jobs'?'':'none'; $('plTrips').style.display=plannerCur==='trips'?'':'none';$('tripBoard').style.display=journal?'none':'';$('tripBoardToolbar').style.display=journal?'none':''; $('plOrders').style.display=name==='orders'?'':'none'; $('plUnassigned').style.display=name==='tracking'?'':'none';if($('plQueue'))$('plQueue').style.display=name==='queue'?'':'none';if($('plService'))$('plService').style.display=name==='service'?'':'none';
   presentDispatcherSection(journal);document.querySelectorAll('[data-trip-journal-only]').forEach(el=>el.style.display=journal?'':'none');if(journal)renderJournalPeriod();
   document.querySelectorAll('[data-trip-board-only]').forEach(el=>el.style.display=journal||(el.id==='tripAdd'&&!canWrite())?'none':'');
   document.querySelectorAll('[data-trip-section]').forEach(b=>{if(b.classList.contains('subtab'))return;if(b.dataset.tripSection==='tracking'){b.textContent=journal?'← Выезды':'Журнал GPS';b.setAttribute('aria-label',journal?'Вернуться к выездам':'Открыть журнал GPS');}const on=journal?b.dataset.tripSection==='tracking':b.dataset.tripSection==='board';b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
@@ -1132,7 +1171,8 @@ async function plannerSub(name){ if(name==='queue'&&role!=='admin')name='jobs';i
   // На узком экране лента вкладок прокручивается вбок: выбранная («Журнал» — последняя) не должна торчать обрезанной.
   requestAnimationFrame(()=>document.querySelectorAll('.view-planner .workspace-page-tabs').forEach(strip=>{const on=strip.querySelector('.subtab.active');if(on&&strip.offsetParent&&strip.scrollWidth>strip.clientWidth)strip.scrollLeft=Math.max(0,Math.min(on.offsetLeft-strip.offsetLeft-16,strip.scrollWidth-strip.clientWidth));}));
   routeSet(journal?'journal':'planner/'+name);
-  if(name==='mine')renderMine();else if(name==='queue')renderQueue();else if(name==='jobs')renderJobs();else if(name==='orders')serviceOrders.board();else if(journal)await unassignedTracks.open();else renderTripsView(); }
+  updateServiceCount();
+  if(name==='mine')renderMine();else if(name==='queue')renderQueue();else if(name==='service')serviceQueue.render();else if(name==='jobs')renderJobs();else if(name==='orders')serviceOrders.board();else if(journal)await unassignedTracks.open();else renderTripsView(); }
 document.querySelectorAll('[data-trip-section]').forEach(b=>b.onclick=()=>plannerSub(b.dataset.tripSection==='tracking'&&dispCur!=='tracking'?'tracking':'trips'));
 // Поворот телефона и открытие на планшете меняют раскладку списков —
 // перерисовываем, когда пересекли границу, а не на каждый пиксель.
@@ -1170,7 +1210,9 @@ document.addEventListener('click',event=>{
   panes.forEach(pane=>pane.addEventListener('scroll',()=>sync(pane),{passive:true}));
 })();
 document.querySelectorAll('.view-planner .subtab').forEach(t=>t.onclick=()=>plannerSub(t.dataset.sub));
-document.querySelectorAll('.view-planner [data-disp-catalog]').forEach(t=>t.onclick=async()=>{if(await switchTab('catalog'))catSub('works');});
+// «Пора на ТО» в диспетчере: та же техника, что в «Парке техники», но только то, чему пора.
+document.querySelectorAll('[data-service-fleet]').forEach(b=>b.onclick=async()=>{ if(await switchTab('catalog','clients')){ fleet.setQuick('due'); catSub('fleet'); } });
+function updateServiceCount(){ const n=role==='admin'?serviceQueue.dueCount():0; document.querySelectorAll('[data-service-count]').forEach(el=>{el.hidden=!n;el.textContent=n?String(n):'';}); }
 // Очередь перепроверки — отдельная страница Диспетчера с фильтром по разделу.
 function renderQueue(){
   if(role!=='admin'||!$('queueHost'))return;
@@ -1312,6 +1354,8 @@ async function loadAll(){ $('dataStatus').textContent='Загрузка…';
   if(role==='admin') void refreshReviewIds(sb).then(()=>{if(!document.querySelector('.view-planner.active'))return;if(plannerCur==='jobs')renderJobs();else if(plannerCur==='orders')serviceOrders.board();else if(plannerCur==='trips'&&dispCur!=='tracking')renderTripsView();});
   $('dataStatus').innerHTML='<span class="ok">На карте: '+clients.length+'</span>';
   await loadReadings(); await loadClientStats();
+  // Парк техники и очередь «Пора на ТО» считаются из этих же данных.
+  updateServiceCount(); if(document.querySelector('.view-planner.active')&&plannerCur==='service')serviceQueue.render(); if(document.querySelector('.view-catalog.active')&&catCur==='fleet')fleet.render();
   refDir.loadCustomers().then(()=>{ if(jobEditId&&document.querySelector('.view-job.active')) jobHead(); else paintJobCustomer(); customerPage.refresh(); }).catch(()=>{});
   render(); if(clients.length) map.fitBounds(clients.map(c=>[c.lat,c.lng]),fitPadL(fitPad(40))); else fitUkraine(); }
 async function refreshStats(){ if(!canWrite()) return; await loadClientStats(); renderMarkers(); }
@@ -1337,7 +1381,7 @@ async function loadClientStats(){ clientStats={}; if(!canWrite()) return;
         if(s.urg==null||urgencyRank(lvl)<urgencyRank(s.urg)) s.urg=lvl;
       } });
     await loadMapTasks(data||[]);
-  }catch(e){ clientStats={}; loadFail('статистику по клиентам',e); } }
+  }catch(e){ clientStats={}; loadFail('статистику по объектам',e); } }
 // Отпечаток работы на карте: перерисовывать маркеры (и закрывать открытую
 // карточку клиента) стоит, только если что-то изменилось.
 function mapWorkSignature(){ return mapTasks.map(r=>r.id+':'+(r.trip?.id||'')+':'+r.urgency.level+':'+r.hours).join('|')+'#'+mapRequests.map(j=>j.id).join('|'); }
@@ -1422,7 +1466,7 @@ function renderColorLegend(){
     // Обозначения срочности — в углу карты («Обозначения»), здесь не дублируем.
     el.innerHTML='';
   } else {
-    el.innerHTML='Цвет задаётся в карточке точки.';
+    el.innerHTML='Цвет задаётся в карточке объекта.';
   }
   el.style.display='';
 }
@@ -1500,7 +1544,7 @@ function clientPopupHTML(c){
     h+='</div>';
   }
   const s=clientStats[c.id];
-  if(canWrite()&&s){ h+='<details class="map-popup-stats"><summary>Показатели клиента</summary><span style="display:block;margin-top: var(--sp-2);font-size: var(--fs-2);color:var(--ink-dim);line-height:1.6">заявок '+s.jobs+(s.open?(' · в работе '+s.open):'')+(s.done?(' · закрыто '+s.done):'')+'</span></details>'; }
+  if(canWrite()&&s){ h+='<details class="map-popup-stats"><summary>Показатели объекта</summary><span style="display:block;margin-top: var(--sp-2);font-size: var(--fs-2);color:var(--ink-dim);line-height:1.6">заявок '+s.jobs+(s.open?(' · в работе '+s.open):'')+(s.done?(' · закрыто '+s.done):'')+'</span></details>'; }
   // Действия: сверху две главные кнопки по ситуации, под ними — все прочие
   // сразу видны, без скрытого «Другие действия».
   const I=POPUP_ICONS;
@@ -1518,7 +1562,7 @@ function clientPopupHTML(c){
     if(open.length&&tel) tools.push(link(tel,I.tel,'Позвонить'));
     if(open.length||tel) tools.push(tool('onclick="openEquip(\''+c.id+'\')"',I.eq,esc(eqLabel)));
     tools.push(link(navHref(c.lat,c.lng),I.nav,'Проехать',true));
-    tools.push(tool('onclick="editClient(\''+c.id+'\')" aria-label="Редактировать клиента"',I.edit,'Изменить'));
+    tools.push(tool('onclick="editClient(\''+c.id+'\')" aria-label="Изменить объект"',I.edit,'Изменить'));
   } else {
     if(tel) h+='<a href="'+esc(tel)+'" class="btn amber">Позвонить</a>';
     h+='<a href="'+esc(navHref(c.lat,c.lng))+'" target="_blank" rel="noopener" class="btn'+(tel?'':' amber')+'">Проехать</a>';
@@ -1584,7 +1628,7 @@ function eqAlert(e){ const r={contact:false,service:false,any:false,reasons:[]};
   const cp=+appSettings.contact_period_days||0; if(cp>0){ const ref=e.last_visit||e.installed_on||null; if(ref){ const days=Math.floor((Date.now()-new Date(ref).getTime())/86400000); if(days>cp){ r.contact=true; r.reasons.push('Контакт '+days+' дн назад (норма '+cp+')'); } } }
   const sv=eqService(e);
   if(sv&&sv.since>=sv.interval){ r.service=true;
-    r.reasons.push(sv.rate>0 ? ('Наработка ~'+Math.round(sv.since)+' мч при интервале '+Math.round(sv.interval)+' (темп '+sv.rate.toFixed(1)+' мч/сут'+(sv.src==='client'?', по клиенту':'')+')')
+    r.reasons.push(sv.rate>0 ? ('Наработка ~'+Math.round(sv.since)+' мч при интервале '+Math.round(sv.interval)+' (темп '+sv.rate.toFixed(1)+' мч/сут'+(sv.src==='client'?', по объекту':'')+')')
                              : ('Наработка ~'+Math.round(sv.since)+' моточасов (ТО каждые '+Math.round(sv.interval)+', грубая оценка)')); }
   else if(sv&&sv.rate>0&&sv.daysLeft!=null&&sv.daysLeft<=14){ r.service=true; r.reasons.push('ТО через ~'+sv.daysLeft+' дн (темп '+sv.rate.toFixed(1)+' мч/сут)'); }
   r.any=r.contact||r.service; return r; }
@@ -1611,7 +1655,7 @@ function renderEqMarkers(){ eqMarkers.clearLayers(); if(!revealedClient) return;
     let eh='<strong>'+esc(e.model)+'</strong><br><span style="color:var(--ink-dim)">'+esc(c.name)+(e.kind?' · '+esc(e.kind):'')+'</span>';
     eh+='<br><span style="color:var(--ink-faint);font-size: var(--fs-2)">'+(e.last_visit?('визит '+esc(shortDate(e.last_visit))):'визитов нет')+(e.last_service?(' · ТО '+esc(shortDate(e.last_service))):'')+'</span>';
     const st=eqStatus(e); if(st) eh+='<br><span class="eq-state '+st.tone+'">'+esc(st.text)+'</span>'; else if(al.any) eh+='<br><span style="color:var(--red);font-size: var(--fs-2)">⚠ '+esc(al.reasons.join('; '))+'</span>';
-    if(canWrite()){ const p=eqPrimary(e); eh+='<span class="eq-pop-acts"><button type="button" onclick="eqPrimaryAction(\''+c.id+'\',\''+e.id+'\',this)" class="btn amber">'+esc(p.label)+'</button><button type="button" onclick="openEquip(\''+c.id+'\')" class="btn">Техника клиента</button></span>'; }
+    if(canWrite()){ const p=eqPrimary(e); eh+='<span class="eq-pop-acts"><button type="button" onclick="eqPrimaryAction(\''+c.id+'\',\''+e.id+'\',this)" class="btn amber">'+esc(p.label)+'</button><button type="button" onclick="openEquip(\''+c.id+'\')" class="btn">Техника объекта</button></span>'; }
     m.bindPopup(eh); eqMarkers.addLayer(m);
     if(al.any){ const ab=L.divIcon({className:'',html:'<div class="eq-alert">'+(al.service?'🔧':'📞')+'</div>',iconSize:[22,22],iconAnchor:[-4,28]}); L.marker([e.lat,e.lng],{icon:ab,interactive:false,zIndexOffset:1200}).addTo(eqMarkers); } }); }
 let pointFilter='all';
@@ -1746,7 +1790,7 @@ function renderWorkFeed(){
         +'<span class="pill" style="color:'+col+';border-color:'+col+'">'+(age>VEH_STALE_MIN?'молчит':'на связи')+'</span></button>';
     });
   }
-  if(!h) h='<div class="kempty">'+(canWrite()?'Машин на связи нет.':'На сегодня выездов нет.')+'<br>Открой «Справочник», чтобы увидеть все точки.</div>';
+  if(!h) h='<div class="kempty">'+(canWrite()?'Машин на связи нет.':'На сегодня выездов нет.')+'<br>Открой «Объекты», чтобы увидеть все объекты.</div>';
   box.innerHTML=h;
   box.querySelectorAll('[data-task-mode]').forEach(b=>b.onclick=()=>{ mapTaskMode=b.dataset.taskMode; mapOpenTask=null; renderWorkFeed(); });
   box.querySelector('[data-near-clear]')?.addEventListener('click',()=>{ mapNear=null; renderWorkFeed(); });
@@ -1770,7 +1814,7 @@ function wireMapWorkActions(root){
 }
 function flyToClient(cid,popup=false){
   const c=clients.find(x=>x.id===cid);
-  if(!c||c.lat==null||c.lng==null){ notify('У точки нет координат. Открой заявку в диспетчере.','warn'); return; }
+  if(!c||c.lat==null||c.lng==null){ notify('У объекта нет координат. Открой заявку в диспетчере.','warn'); return; }
   if(sheetIsSheet()&&sheetHost()) sheetSnapTo(0);
   // С карточкой — без полёта: попап открывается сразу у точки, а не после
   // анимации, которую легко прервать следующим движением.
@@ -1794,7 +1838,7 @@ function renderMapSelectBar(){
   const show=canWrite()&&mapSelected.size>0&&mapScope==='work'&&(side?.dataset.mapPanel||'points')==='points';
   bar.hidden=!show; side?.classList.toggle('has-selection',show); if(!show) return;
   const sum=selectionSummary(mapTasks,mapSelected);
-  bar.innerHTML='<div class="map-select-sum"><strong>Выбрано '+sum.count+'</strong><span>'+esc(sum.clients+' '+plural(sum.clients,'клиент','клиента','клиентов')+(sum.hours?(' · '+hoursText(sum.hours)+' работы'):''))+'</span>'
+  bar.innerHTML='<div class="map-select-sum"><strong>Выбрано '+sum.count+'</strong><span>'+esc(sum.clients+' '+plural(sum.clients,'объект','объекта','объектов')+(sum.hours?(' · '+hoursText(sum.hours)+' работы'):''))+'</span>'
     +'<button type="button" class="btn sm ghost" data-select-clear>Снять</button></div>'
     +'<div class="map-select-actions"><button type="button" class="btn amber" data-select-assemble>Собрать выезд</button><button type="button" class="btn" data-select-existing>В выезд…</button></div>';
   bar.querySelector('[data-select-clear]').onclick=()=>{ mapSelected.clear(); mapSelectionChanged(); };
@@ -1827,7 +1871,7 @@ function openAssembleDialog({selected=new Set(),clientIds=null,mode='selection',
       +'<small>'+esc([t.row.clientName,t.row.hours?hoursText(t.row.hours):'',t.disabled?('уже в '+tripShort(t.row.trip)):(t.row.dueDate?('срок '+shortDate(t.row.dueDate)):'без срока')].filter(Boolean).join(' · '))+'</small></span></label>';
     const req=r=>{ const c=clients.find(x=>x.id===r.job.client_id)||{}; return '<label class="map-assemble-item request"><input type="checkbox" data-assemble-request="'+esc(r.job.id)+'"><span>'+esc(requestLabel(r.job,r.job.id))+' · без задания<small>'+esc(c.name||'')+' · отметьте — создадим задание и добавим в выезд</small></span></label>'; };
     panel.innerHTML='<section><h4>Что войдёт в выезд</h4>'
-      +(choices.tasks.length?choices.tasks.map(task).join(''):'<p class="hint">У клиентов маршрута нет открытых заданий.</p>')
+      +(choices.tasks.length?choices.tasks.map(task).join(''):'<p class="hint">У объектов маршрута нет открытых заданий.</p>')
       +choices.requests.map(req).join('')+'</section>'
       +'<p class="map-assemble-sum" role="status"></p>'
       +'<p class="hint">'+(mode==='route'?'Выезд сохранится с этим маршрутом. Даты, бригаду и машину укажете в карточке выезда.':'Дальше — карточка нового выезда: даты, бригада, машина и маршрут предложатся по заданиям.')+'</p>';
@@ -1929,7 +1973,7 @@ function renderList(){ const q=$('search').value.trim().toLowerCase(), box=$('li
   });
 
   box.innerHTML=res.length?'':'<div class="kempty">'
-    +(clients.length?'По запросу ничего не нашлось.':'Точек пока нет. Создай первую кнопкой выше.')+'</div>';
+    +(clients.length?'По запросу ничего не нашлось.':'Объектов пока нет. Создай первый кнопкой выше.')+'</div>';
   res.slice(0,80).forEach(c=>{ const eqn=(eqByClient[c.id]||[]).length; const aln=alerts[c.id]||0; const d=document.createElement('div'); d.className='pt'; d.dataset.cid=c.id; d.onmouseenter=()=>hlMarker(c.id,true); d.onmouseleave=()=>hlMarker(c.id,false);
     // Три чипа в строке имени отбирали у него половину ширины, и длинное
     // украинское название ломалось на слоги. Имя теперь занимает строку
@@ -1962,7 +2006,7 @@ function renderList(){ const q=$('search').value.trim().toLowerCase(), box=$('li
       '<div class="meta">'+esc(meta.join(' · '))+'</div>'+
       depotRows+
       '<div class="acts">'+(canWrite()?'<button class="btn sm amber" data-rt="'+c.id+'">+ маршрут</button>':'')+(c.is_base?'':'<button class="btn sm" data-eq="'+c.id+'">техника</button>')+
-      (canWrite()?'<button class="btn sm ghost" data-edit="'+c.id+'">Редактировать</button><button class="btn sm ghost" data-del="'+c.id+'" title="Удалить точку">×</button>':'')+'</div>';
+      (canWrite()?'<button class="btn sm ghost" data-edit="'+c.id+'">Редактировать</button><button class="btn sm ghost" data-del="'+c.id+'" title="Удалить объект">×</button>':'')+'</div>';
     // Клик по карточке = выбрать её и показать на карте. Раньше «показать»
     // висело на самом имени и требовало отдельного объяснения подсказкой.
     d.onclick=(e)=>{ const toggle=e.target.closest('[data-depot-toggle]');
@@ -2044,11 +2088,11 @@ function paintSwatches(){ const v=String($('fColor').value).toLowerCase(); docum
 document.querySelectorAll('#pointType [data-point-type]').forEach(b=>b.onclick=()=>setPointType(b.dataset.pointType));
 document.querySelectorAll('#pointOverlay [data-swatch]').forEach(b=>b.onclick=()=>{ $('fColor').value=b.dataset.swatch; paintSwatches(); });
 if($('fColor')) $('fColor').addEventListener('input',paintSwatches);
-$('saveBtn').onclick=async ()=>{ const name=$('fName').value.trim(); if(!name){ $('formErr').textContent='Введи название.'; return; } if(!pendingLatLng){ $('formErr').textContent='Задай точку на карте или по адресу.'; return; }
+$('saveBtn').onclick=async ()=>{ const name=$('fName').value.trim(); if(!name){ $('formErr').textContent='Введи название.'; return; } if(!pendingLatLng){ $('formErr').textContent='Укажи место на карте или адрес.'; return; }
   $('saveBtn').disabled=true; const base=$('fBase').checked; let customerId=null;
-  if(!base){ try{ customerId=await refDir.resolveCustomer($('fCustomer').value,name); }catch(e){ $('saveBtn').disabled=false; $('formErr').textContent='Клиент не создан: '+e.message; return; } }
+  if(!base){ try{ customerId=await refDir.resolveCustomer($('fCustomer').value,name); }catch(e){ $('saveBtn').disabled=false; $('formErr').textContent='Объект не создан: '+e.message; return; } }
   const { error }=await sb.from('clients').insert({name,customer_id:customerId,description:$('fDesc').value.trim(),phone:base?null:($('fPhone').value.trim()||null),contact_person:base?null:($('fContact').value.trim()||null),address:($('fAddress').value.trim()||null),access_notes:base?null:($('fAccess').value.trim()||null),color:$('fColor').value,lat:pendingLatLng.lat,lng:pendingLatLng.lng,is_base:$('fBase').checked}); $('saveBtn').disabled=false;
-  if(error){ $('formErr').textContent='Ошибка: '+error.message; return; } const wasBase=$('fBase').checked, at={...pendingLatLng}, thenJob=afterPointSave==='job'&&!wasBase; afterPointSave=null; resetForm(); $('pointOverlay').classList.remove('on'); await loadAll(); showToast(wasBase?'Депо сохранено':'Точка сохранена');
+  if(error){ $('formErr').textContent='Ошибка: '+error.message; return; } const wasBase=$('fBase').checked, at={...pendingLatLng}, thenJob=afterPointSave==='job'&&!wasBase; afterPointSave=null; resetForm(); $('pointOverlay').classList.remove('on'); await loadAll(); showToast(wasBase?'Депо сохранено':'Объект сохранён');
   // «Новая заявка здесь» из меню карты: клиента только что создали — сразу заявка.
   if(thenJob){ const c=clients.find(x=>x.name===name&&Math.abs(x.lat-at.lat)<1e-7&&Math.abs(x.lng-at.lng)<1e-7); if(c) newJobForClient(c.id); } };
 // ---------- client dialog (delegated to ./app/client-edit-modal.js) ----------
@@ -2109,6 +2153,8 @@ const eqModelsAdmin=createEquipmentModelsAdmin({
   ensureRelatedCatalogs:()=>{if(!stockAdmin.list().length)void loadStockCatalog();if(!catalog.length)void loadCatalog();},
   createMaintenancePlanEditor,planSummary,renderCatalogTable,
   listLoadError,loadFail,confirmDialog,notify,showToast,
+  canWrite:()=>canWrite(),plural,prompt:promptDialog,
+  equipmentCount:id=>Object.values(eqByClient||{}).flat().filter(e=>!e.deleted_at&&e.model_id===id).length,
   onPlanSaved:()=>{render();customerPage.refresh();showToast('План ТО сохранён');}
 });
 eqModelsAdmin.bind();
@@ -4348,7 +4394,7 @@ function setJobMode(task){
 function buildJobRead(){
   const read=$('jobRefRead'); if(!read) return;
   const rows=[
-      ['Точка',clients.find(c=>c.id==$('jbClient').value)?.name||'—'],
+      ['Объект',clients.find(c=>c.id==$('jbClient').value)?.name||'—'],
       ['Клиент',(()=>{ const c=clients.find(x=>x.id==$('jbClient').value); return (c&&c.customer_id&&refDir.customers().find(x=>x.id===c.customer_id)?.name)||'без клиента'; })()],
       ['Техника',machineNames()||'Укажите технику'],
       ['Статус',selText('jbStatus')],
@@ -4440,7 +4486,7 @@ function jobHead(){
 if($('jbDepot')) $('jbDepot').onchange=()=>{
   if($('jbDepot').checked && !depotList().length){
     $('jbDepot').checked=false;
-    notify('Депо не заведено. Карта → Справочник → создай точку и отметь её как депо.','err');
+    notify('Депо не заведено. Карта → Объекты → создай объект и отметь его как депо.','err');
     return;
   }
   jobAtDepot=$('jbDepot').checked;
@@ -4850,7 +4896,7 @@ function jobDraftIssue(){
   return queuedJobDraftIssue({works_complete:canEditWorks(),works:curWorks.filter(w=>!w.legacy_task_item_id).map(w=>({title:w.custom?w.name:w.title,work_id:w.work_id,hours:w.hours,billable:w.billable,billable_reason:w.billable_reason})),parts_complete:canEditParts(),parts:jobParts.filter(p=>!p.legacy_task_item_id)});
 }
 function jobProblem(){
-  if(!$('jbClient').value) return 'не выбран клиент';
+  if(!$('jbClient').value) return 'не выбран объект';
   if(!$('jbEquip').selectedOptions.length)return 'укажите технику заявки';
   if(curWorks.some(w=>w.custom&&!w.name.trim())) return 'у своей работы нет названия';
   return !jobEditId?jobDraftIssue():'';
@@ -5780,7 +5826,7 @@ function renderTripJobs(){ const box=$('tpJobs');
   const jobsInView=new Set(list.map(j=>j.id));
   const tasks=tripOrdersAll.filter(o=>jobsInView.has(o.job_id));
   const hidden=tripOrdersAll.length-tasks.length;
-  box.innerHTML=tasks.length?'':'<div class="hint">'+(useFilter?'Нет заданий по точкам этого маршрута. Снимите галочку, чтобы показать все.':'Нет выездных заданий. Создай задание из карточки заявки.')+'</div>';
+  box.innerHTML=tasks.length?'':'<div class="hint">'+(useFilter?'Нет заданий по объектам этого маршрута. Снимите галочку, чтобы показать все.':'Нет выездных заданий. Создай задание из карточки заявки.')+'</div>';
   list.forEach(j=>{
     const rows=tripOrdersAll.filter(o=>o.job_id===j.id);
     if(!rows.length)return;
@@ -5869,7 +5915,7 @@ async function delTrip(id){ if(!await confirmDialog('Переместить вы
 function tripGmaps(id,points,trigger){
  const trip=getTrip(id)||tripCache[id];
  const links=googleTripLinks(points||trip?.route_stops||[]);
- if(!links.length){notify('Для карты нужна точка с координатами.','warn');return;}
+ if(!links.length){notify('Для карты нужен объект с координатами.','warn');return;}
  if(links.length===1){window.open(links[0].url,'_blank','noopener,noreferrer');return;}
  const panel=document.createElement('div');
  panel.innerHTML='<p class="hint">Откройте участки по очереди. Конец каждого участка совпадает с началом следующего.</p>'
@@ -6448,7 +6494,7 @@ function stayBindingPopup(stay,index){
   const jobs=(stayBindMap&&stayBindMap.jobs)||[], current=jobs.find(j=>String(j.id)===String(stay.job_id));
   return '<div class="trip-stop-popup"><b>Стоянка '+(index+1)+'</b><div class="meta">'+hhmm(stay.stay_from)+' — '+hhmm(stay.stay_to)+' · '+minText(stay.minutes_raw)+'</div>'
     +'<div class="hint">'+(current?('Привязана: '+esc(stayJobLabel(current))):'Не привязана к заявке')+'</div>'
-    +'<div class="trip-stop-jobs"><button type="button" class="btn sm amber" data-stay-select="'+esc(stay.id)+'">Выбрать точку</button>'
+    +'<div class="trip-stop-jobs"><button type="button" class="btn sm amber" data-stay-select="'+esc(stay.id)+'">Выбрать объект</button>'
     +jobs.map(j=>'<button type="button" class="btn sm ghost" data-stay-job="'+esc(stay.id)+'" data-job="'+esc(j.id)+'">'+(String(j.id)===String(stay.job_id)?'✓ ':'')+esc(stayJobLabel(j))+'</button>').join('')
     +(stay.job_id?'<button type="button" class="btn sm ghost" data-stay-job="'+esc(stay.id)+'" data-job="">Снять привязку</button>':'')+'</div></div>';
 }
@@ -6773,7 +6819,7 @@ function mountMapPanel(){
 
 function mapPanelRows(){
   const R=[];
-  if(stayBindMap) R.push({key:'stay',icon:stopSvg(13),name:'Привязка стоянок',val:stayBindMap.stays.length,sub:stayBindMap.selected?'Выбрана стоянка · нажмите точку заявки':'Нажмите стоянку, затем точку заявки'});
+  if(stayBindMap) R.push({key:'stay',icon:stopSvg(13),name:'Привязка стоянок',val:stayBindMap.stays.length,sub:stayBindMap.selected?'Выбрана стоянка · нажмите объект заявки':'Нажмите стоянку, затем объект заявки'});
   const viewedPlan=tripLayer.getLayers().length>0?mapTripPlan:null;
   const draftShown=routeLayer.getLayers().length>0;
   const stops=viewedPlan?viewedPlan.stops:draftShown?routeStopsAll().length:0;
@@ -7062,7 +7108,7 @@ map.on('popupopen',e=>{
   });
   el.querySelectorAll('[data-stay-edit]').forEach(b=>b.onclick=ev=>{ev.preventDefault();ev.stopPropagation();map.closePopup();openPresenceEditor(stayBindMap.tid,b.dataset.stayEdit);});
   el.querySelectorAll('[data-stay-select]').forEach(b=>b.onclick=ev=>{
-    ev.preventDefault();ev.stopPropagation();if(!stayBindMap)return;stayBindMap.selected=b.dataset.staySelect;map.closePopup();if(canWriteStayBindingTrip())drawStops();else drawTripPlan(factTrip||tripCache[stayBindMap.tid]);drawStayBindingMap();showToast('Теперь нажмите плановую точку заявки');
+    ev.preventDefault();ev.stopPropagation();if(!stayBindMap)return;stayBindMap.selected=b.dataset.staySelect;map.closePopup();if(canWriteStayBindingTrip())drawStops();else drawTripPlan(factTrip||tripCache[stayBindMap.tid]);drawStayBindingMap();showToast('Теперь нажмите объект заявки');
   });
   el.querySelectorAll('[data-stay-job]').forEach(b=>b.onclick=ev=>{
     ev.preventDefault();ev.stopPropagation();attachStayOnMap(b.dataset.stayJob,b.dataset.job||null);
@@ -7784,7 +7830,7 @@ async function offerClientTasks(c){
   if(!plannerTripId||!plannerOrders) return;
   const cand=mapTasks.filter(r=>r.clientId===c.id&&!r.trip&&!plannerOrders.some(o=>o.id===r.id)); if(!cand.length) return;
   const trip=plannerRouteTrip, label=trip?.number!=null?(' №'+trip.number):'';
-  if(!await confirmDialog('У «'+c.name+'» есть '+(cand.length>1?'задания':'задание')+' без выезда: '+cand.map(r=>'№'+r.number+(r.hours?(' · '+hoursText(r.hours)):'')).join(', ')+'. Добавить в выезд'+label+'?',{title:'Добавить работу клиента в выезд?',okText:cand.length>1?'Добавить задания':'Добавить задание',cancelText:'Только остановку'})) return;
+  if(!await confirmDialog('У «'+c.name+'» есть '+(cand.length>1?'задания':'задание')+' без выезда: '+cand.map(r=>'№'+r.number+(r.hours?(' · '+hoursText(r.hours)):'')).join(', ')+'. Добавить в выезд'+label+'?',{title:'Добавить работу по объекту в выезд?',okText:cand.length>1?'Добавить задания':'Добавить задание',cancelText:'Только остановку'})) return;
   cand.forEach(r=>addPlannerOrder(r.id)); renderRoutePanel();
 }
 window.addEquipToRoute=function(cid,eid){ const c=clients.find(x=>x.id==cid); const e=(eqByClient[cid]||[]).find(x=>x.id==eid); if(!c||!e||!canWrite()) return; map.closePopup(); switchTab('map');
@@ -7917,7 +7963,7 @@ function renderRoutePanel(){
   const finIdx=(rStops.length&&rStops[lastIdx].type==='place')?lastIdx:-1;
   if(rStart){ n++; box.appendChild(routePtCard('старт',rStart,-1,n,false,'start')); }
   rStops.forEach((s,i)=>{ n++;
-    const tag=(i===finIdx)?'финиш':(s.type==='place'?'депо':(s.type==='wp'?'пром.':(s.type==='equip'?'техника':'клиент')));
+    const tag=(i===finIdx)?'финиш':(s.type==='place'?'депо':(s.type==='wp'?'пром.':(s.type==='equip'?'техника':'объект')));
     box.appendChild(routePtCard(tag,s,i,n,true,i===finIdx?'finish':null)); });
   box.querySelectorAll('[data-rup]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); rMove(+b.dataset.rup,-1); });
   box.querySelectorAll('[data-rdn]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); rMove(+b.dataset.rdn,1); });

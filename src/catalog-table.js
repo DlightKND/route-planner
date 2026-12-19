@@ -1,7 +1,7 @@
 import {catalogFilterActive,filterCatalogRows,catalogFacets} from './core/catalog-filter.js';
 
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const icon=(name)=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${({down:'<path d="m6 9 6 6 6-6"/>',filter:'<path d="M3 4h18l-7 8v7l-4 2v-9z"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'})[name]}</svg>`;
+const icon=(name)=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${({down:'<path d="m6 9 6 6 6-6"/>',filter:'<path d="M3 4h18l-7 8v7l-4 2v-9z"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',right:'<path d="m9 6 6 6-6 6"/>',more:'<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'})[name]}</svg>`;
 const tables=new WeakMap();let serial=0;
 export function renderCatalogTable(host,options){
  let table=tables.get(host);if(!table){table=new CatalogTable(host);tables.set(host,table);}
@@ -9,14 +9,14 @@ export function renderCatalogTable(host,options){
 }
 class CatalogTable{
  constructor(host){this.host=host;this.filters={};this.sort=null;this.id='catalog-grid-'+(++serial);}
- update(options){if(this.options?.scope!==options.scope){this.filters={};this.sort=null;this.columnsOpen=false;}this.options=options;this.paint();}
+ update(options){if(this.options?.scope!==options.scope){this.filters={};this.sort=null;this.columnsOpen=false;this.collapsed=null;}this.options=options;this.paint();}
  close(){this.popupAbort?.abort();if(!this.popup)return;const trigger=this.trigger;this.popup.remove();this.popup=null;this.trigger=null;trigger?.setAttribute('aria-expanded','false');if(trigger?.isConnected)trigger.focus({preventScroll:true});}
  paint(){
   this.close();const {rows,columns,label,rowClass='',empty='Ничего не найдено.'}=this.options,visible=filterCatalogRows(rows,columns,this.filters,this.sort),count=Object.values(this.filters).filter(catalogFilterActive).length;
   // Keep a single set of sort/filter controls when rows stack on narrow screens.
   const stack=!!this.options.stackRows;
   const filterButton=stack?`<button type="button" class="btn ghost" data-catalog-columns aria-controls="${this.id}-columns" aria-expanded="${!!this.columnsOpen}">Фильтры и сортировка</button>`:'';
-  this.host.innerHTML=`<div class="catalog-table-status${stack?' catalog-stack-status':''}"><span role="status" aria-live="polite">Показано ${visible.length} из ${rows.length}</span>${filterButton}<button type="button" class="btn ghost" data-catalog-reset ${!count&&!this.sort?'hidden':''}>Сбросить фильтры${count?' · '+count:''}</button></div><div class="catalog-table-scroll" tabindex="0" role="region" aria-label="${escape(label)}"><table class="catalog-table${stack?' catalog-stack':''}"><caption class="sr-only">${escape(label)}</caption><thead id="${this.id}-columns" class="${this.columnsOpen?'is-open':''}"><tr>${columns.map(c=>{const active=catalogFilterActive(this.filters[c.key]),sorted=this.sort?.key===c.key;return `<th scope="col" ${sorted?`aria-sort="${this.sort.direction==='asc'?'ascending':'descending'}"`:''} class="${c.type==='number'?'catalog-numeric':''}"><button type="button" data-column="${escape(c.key)}" aria-haspopup="dialog" aria-expanded="false" aria-label="Фильтр столбца: ${escape(c.label)}${active?' · применён':''}"><span>${escape(c.label)}</span><span class="catalog-column-icon ${active?'is-filtered':''}">${sorted?`<span aria-hidden="true">${this.sort.direction==='asc'?'↑':'↓'}</span>`:''}${icon(active?'filter':'down')}</span></button></th>`;}).join('')}<th scope="col"><span class="sr-only">Действия</span></th></tr></thead><tbody>${visible.map(row=>`<tr class="catalog-record ${rowClass}" data-catalog-id="${escape(row.id)}">${columns.map(c=>`<td class="${c.type==='number'?'catalog-numeric':''}" data-label="${escape(c.label)}">${c.render?c.render(row):escape(c.value(row)??'—')}</td>`).join('')}<td class="catalog-record-actions">${this.actions(row)}</td></tr>`).join('')||`<tr><td colspan="${columns.length+1}" class="catalog-empty">${escape(empty)} ${count||this.sort?'<button type="button" class="btn ghost" data-catalog-reset>Сбросить фильтры</button>':''}</td></tr>`}</tbody></table></div>`;
+  this.host.innerHTML=`<div class="catalog-table-status${stack?' catalog-stack-status':''}"><span role="status" aria-live="polite">Показано ${visible.length} из ${rows.length}</span>${filterButton}<button type="button" class="btn ghost" data-catalog-reset ${!count&&!this.sort?'hidden':''}>Сбросить фильтры${count?' · '+count:''}</button></div><div class="catalog-table-scroll" tabindex="0" role="region" aria-label="${escape(label)}"><table class="catalog-table${stack?' catalog-stack':''}"><caption class="sr-only">${escape(label)}</caption><thead id="${this.id}-columns" class="${this.columnsOpen?'is-open':''}"><tr>${columns.map(c=>{const active=catalogFilterActive(this.filters[c.key]),sorted=this.sort?.key===c.key;return `<th scope="col" ${sorted?`aria-sort="${this.sort.direction==='asc'?'ascending':'descending'}"`:''} class="${c.type==='number'?'catalog-numeric':''}"><button type="button" data-column="${escape(c.key)}" aria-haspopup="dialog" aria-expanded="false" aria-label="Фильтр столбца: ${escape(c.label)}${active?' · применён':''}"><span>${escape(c.label)}</span><span class="catalog-column-icon ${active?'is-filtered':''}">${sorted?`<span aria-hidden="true">${this.sort.direction==='asc'?'↑':'↓'}</span>`:''}${icon(active?'filter':'down')}</span></button></th>`;}).join('')}<th scope="col"><span class="sr-only">Действия</span></th></tr></thead><tbody>${(this.options.group?this.groupedBody(visible,columns,rowClass):visible.map(row=>this.rowHTML(row,columns,rowClass)).join(''))||`<tr><td colspan="${columns.length+1}" class="catalog-empty">${escape(empty)} ${count||this.sort?'<button type="button" class="btn ghost" data-catalog-reset>Сбросить фильтры</button>':''}</td></tr>`}</tbody></table></div>`;
   const toggle=this.host.querySelector('[data-catalog-columns]');
   if(toggle)toggle.onclick=()=>{
    this.columnsOpen=!this.columnsOpen;
@@ -25,10 +25,28 @@ class CatalogTable{
   };
   for(const action of this.options.actions||[])this.host.querySelectorAll('['+action.attribute+']').forEach(button=>button.onclick=()=>action.run(button.getAttribute(action.attribute)));
   this.host.querySelectorAll('[data-column]').forEach(button=>button.onclick=()=>this.open(button.dataset.column,button));
+  this.host.querySelectorAll('[data-catalog-group-toggle]').forEach(button=>button.onclick=()=>{const key=button.dataset.catalogGroupToggle;if(this.collapsed.has(key))this.collapsed.delete(key);else this.collapsed.add(key);this.paint();[...this.host.querySelectorAll("[data-catalog-group-toggle]")].find(b=>b.dataset.catalogGroupToggle===key)?.focus({preventScroll:true});});
+  for(const action of this.options.group?.actions||[])this.host.querySelectorAll('['+action.attribute+']').forEach(button=>button.onclick=()=>action.run(button.getAttribute(action.attribute)));
   this.host.querySelectorAll('.catalog-row-actions').forEach(menu=>{menu.addEventListener('toggle',()=>{if(!menu.open)return;for(const other of document.querySelectorAll('.catalog-row-actions[open]'))if(other!==menu)other.open=false;placeRowMenu(menu);});});
   this.host.querySelectorAll('[data-catalog-reset]').forEach(button=>button.onclick=()=>{this.filters={};this.sort=null;this.paint();});
  }
- actions(row){const {actions=[],rowLabel}=this.options;return actions.length?`<details class="catalog-row-actions"><summary aria-label="Действия · ${escape(rowLabel(row))}">${icon('more')}</summary><div>${actions.map(a=>`<button type="button" class="btn ghost ${a.danger?'catalog-danger':''}" ${a.attribute}="${escape(row.id)}">${escape(a.label)}</button>`).join('')}</div></details>`:'';}
+ rowHTML(row,columns,rowClass,extra=''){return `<tr class="catalog-record ${rowClass}${extra}" data-catalog-id="${escape(row.id)}">${columns.map(c=>`<td class="${c.type==='number'?'catalog-numeric':''}" data-label="${escape(c.label)}">${c.render?c.render(row):escape(c.value(row)??'—')}</td>`).join('')}<td class="catalog-record-actions">${this.actions(row)}</td></tr>`;}
+ // Дерево в один уровень: строка группы (например, производитель) и её записи.
+ // Группы идут по алфавиту, записи внутри — в порядке сортировки таблицы.
+ // Пока действует фильтр или поиск, группы раскрыты: иначе находку не видно.
+ groupedBody(visible,columns,rowClass){
+  const g=this.options.group,groups=new Map();
+  for(const row of visible){const key=g.key(row)??'';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(row);}
+  this.collapsed??=new Set(g.collapsed||[]);
+  const open=key=>g.expandAll||!this.collapsed.has(key);
+  return [...groups.entries()].sort((a,b)=>(a[0]===''?1:0)-(b[0]===''?1:0)||a[0].localeCompare(b[0],'ru')).map(([key,rows])=>{
+   const on=open(key),label=key||g.empty||'Без группы',actions=(g.actions||[]).filter(x=>!x.hidden?.(key,rows));
+   const menu=actions.length?`<details class="catalog-row-actions"><summary aria-label="Действия · ${escape(label)}">${icon('more')}</summary><div>${actions.map(a=>`<button type="button" class="btn ghost" ${a.attribute}="${escape(key)}">${escape(a.label)}</button>`).join('')}</div></details>`:'';
+   return `<tr class="catalog-group" data-catalog-group="${escape(key)}"><th scope="rowgroup" colspan="${columns.length}"><button type="button" class="catalog-group-toggle" data-catalog-group-toggle="${escape(key)}" aria-expanded="${on}">${icon(on?'down':'right')}<span class="catalog-group-name">${escape(label)}</span><span class="catalog-group-meta">${g.meta?g.meta(key,rows):escape(rows.length)}</span></button></th><td class="catalog-record-actions">${menu}</td></tr>`
+    +(on?rows.map((row,i)=>this.rowHTML(row,columns,rowClass,' catalog-group-child'+(i===rows.length-1?' is-last':''))).join(''):'');
+  }).join('');
+ }
+ actions(row){const {rowLabel}=this.options,actions=(this.options.actions||[]).filter(a=>!a.hidden?.(row));return actions.length?`<details class="catalog-row-actions"><summary aria-label="Действия · ${escape(rowLabel(row))}">${icon('more')}</summary><div>${actions.map(a=>`<button type="button" class="btn ghost ${a.danger?'catalog-danger':''}" ${a.attribute}="${escape(row.id)}">${escape(a.label)}</button>`).join('')}</div></details>`:'';}
  open(key,trigger){
   this.close();const column=this.options.columns.find(c=>c.key===key),filter=this.filters[key]||{},popup=document.createElement('div'),titleId=this.id+'-title',range=['number','date'].includes(column.type);
   this.popup=popup;this.trigger=trigger;popup.className='catalog-column-popup';popup.setAttribute('popover','auto');popup.setAttribute('role','dialog');popup.setAttribute('aria-labelledby',titleId);trigger.setAttribute('aria-expanded','true');

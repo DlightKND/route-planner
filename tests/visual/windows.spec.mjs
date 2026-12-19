@@ -184,7 +184,7 @@ test('client popup keeps primary actions in a row and lists secondary actions',a
  // Прочие действия видны сразу, списком под главными кнопками.
  await expect(pop.locator('.client-popup-tools')).toBeVisible();await expect(pop.getByRole('button',{name:/^Техника/})).toBeVisible();await expect(pop.getByRole('button',{name:'Создать заявку',exact:true})).toBeVisible();
  await page.screenshot({path:'test-results/surface-fixes/'+info.project.name+'-client.png'});
- await pop.getByRole('button',{name:'Редактировать клиента',exact:true}).click();await expect(page.locator('#editOverlay')).toBeVisible();
+ await pop.getByRole('button',{name:'Изменить объект',exact:true}).click();await expect(page.locator('#editOverlay')).toBeVisible();
 });
 test('route panel shows one primary action and collapses advanced settings',async({page},info)=>{
  await open(page,'routePanel');await expect(page.locator('#rBuild')).toBeVisible();await expect(page.locator('#rSaveTrip')).toBeVisible();

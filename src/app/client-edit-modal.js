@@ -99,7 +99,7 @@ export function createClientEditModal(ctx) {
     const baseBtn = document.querySelector('#eKind [data-edit-kind="base"]');
     baseBtn.disabled = busy;
     $('eKindHint').textContent = busy
-      ? 'Депо нельзя: у клиента ' + [load.any ? countWord(load.any, 'заявка', 'заявки', 'заявок') : '', load.eq ? 'техника' : ''].filter(Boolean).join(' и ')
+      ? 'Депо нельзя: у объекта ' + [load.any ? countWord(load.any, 'заявка', 'заявки', 'заявок') : '', load.eq ? 'техника' : ''].filter(Boolean).join(' и ')
       : '';
     $('eSummary').textContent = c.is_base
       ? 'Депо'
@@ -136,13 +136,13 @@ export function createClientEditModal(ctx) {
     if (!c) return;
     const { data: blockers, error: bErr } = await ctx.db().rpc('client_active_tasks', { p_id: id });
     if (bErr) {
-      ctx.notify('Не удалось проверить задания клиента: ' + bErr.message, 'err');
+      ctx.notify('Не удалось проверить задания объекта: ' + bErr.message, 'err');
       return;
     }
     if (blockers && blockers.length) {
       showDeleteBlockers({
-        title: 'Удалить клиента нельзя',
-        text: 'У «' + c.name + '» ' + countWord(blockers.length, 'активное задание', 'активных задания', 'активных заданий') + '. Отмените или завершите их — после этого клиента можно удалить.',
+        title: 'Удалить объект нельзя',
+        text: 'У «' + c.name + '» ' + countWord(blockers.length, 'активное задание', 'активных задания', 'активных заданий') + '. Отмените или завершите их — после этого объект можно удалить.',
         rows: blockers
       });
       return;
@@ -152,14 +152,14 @@ export function createClientEditModal(ctx) {
       load.eq ? countWord(load.eq, 'ед. техники', 'ед. техники', 'ед. техники') : '',
       load.any ? countWord(load.any, 'заявка', 'заявки', 'заявок') + (load.open ? '' : ' (все закрыты)') : ''
     ].filter(Boolean).join(' и ');
-    if (!await ctx.confirmDialog((what ? 'Вместе с ним уйдут ' + what + '. ' : '') + 'Завершённые задания и акты останутся в журнале. Сразу после удаления его можно отменить.', { title: 'Удалить «' + c.name + '»?', danger: true, okText: 'Удалить клиента' })) return;
+    if (!await ctx.confirmDialog((what ? 'Вместе с ним уйдут ' + what + '. ' : '') + 'Завершённые задания и акты останутся в журнале. Сразу после удаления его можно отменить.', { title: 'Удалить «' + c.name + '»?', danger: true, okText: 'Удалить объект' })) return;
     const { data, error } = await ctx.db().rpc('soft_delete_client', { p_id: id });
     if (error) {
       ctx.notify('Ошибка: ' + error.message, 'err');
       return;
     }
     await ctx.loadAll();
-    ctx.undoToast('Клиент удалён' + (what ? ' · ' + what : ''), async () => {
+    ctx.undoToast('Объект удалён' + (what ? ' · ' + what : ''), async () => {
       const { error: e2 } = await ctx.db().rpc('restore_deleted', { p_ts: data });
       if (e2) {
         ctx.notify(e2.message, 'err');
@@ -198,7 +198,7 @@ export function createClientEditModal(ctx) {
       try {
         const data = await ctx.geoSearch(q, 5);
         if (!data.length) {
-          box.innerHTML = '<div class="hint">Не найдено. Уточните адрес или переставьте точку на карте.</div>';
+          box.innerHTML = '<div class="hint">Не найдено. Уточните адрес или переставьте объект на карте.</div>';
           return;
         }
         box.innerHTML = '';
@@ -231,11 +231,11 @@ export function createClientEditModal(ctx) {
         draggable: true,
         autoPan: true,
         keyboard: true,
-        title: 'Новое место клиента',
+        title: 'Новое место объекта',
         icon: L.divIcon({ className: 'move-pin', html: '<span></span>', iconSize: [28, 28], iconAnchor: [14, 14] })
       }).addTo(map);
       map.setView([p.lat, p.lng], Math.max(map.getZoom(), 14), { animate: false });
-      $('moveMsg').textContent = 'Перетащите точку клиента на новое место';
+      $('moveMsg').textContent = 'Перетащите объект на новое место';
       $('moveBar').hidden = false;
       $('moveDone').focus();
     };
@@ -257,7 +257,7 @@ export function createClientEditModal(ctx) {
       const name = $('eName').value.trim();
       if (!name) { $('eName').reportValidity(); return; }
       const km = editShiftKm();
-      if (editPlace && km > 2 && !await ctx.confirmDialog('Точка клиента сдвигается на ' + km.toFixed(1).replace('.', ',') + ' км. Сохранить новое место?', { title: 'Новое место клиента', okText: 'Сохранить место' })) return;
+      if (editPlace && km > 2 && !await ctx.confirmDialog('Объект сдвигается на ' + km.toFixed(1).replace('.', ',') + ' км. Сохранить новое место?', { title: 'Новое место объекта', okText: 'Сохранить место' })) return;
       const place = editPlace || editOrig;
       const base = $('eKind').dataset.kind === 'base';
       const rec = {
@@ -276,7 +276,7 @@ export function createClientEditModal(ctx) {
         try {
           rec.customer_id = base ? null : await ctx.refDir().resolveCustomer($('eCustomer').value, name);
         } catch (e) {
-          ctx.notify('Клиент не создан: ' + e.message, 'err');
+          ctx.notify('Объект не создан: ' + e.message, 'err');
           return;
         }
       }

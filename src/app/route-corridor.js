@@ -36,7 +36,7 @@ export function createRouteCorridor(ctx) {
     }));
     const box = $('rCorridor');
     if (!inClients.length && !inEquip.length) {
-      box.innerHTML = '<div class="hint">В коридоре нет новых точек.</div>';
+      box.innerHTML = '<div class="hint">В коридоре нет новых объектов.</div>';
       return;
     }
     box.innerHTML = '';
@@ -44,7 +44,7 @@ export function createRouteCorridor(ctx) {
       const hd = document.createElement('div');
       hd.className = 'hint';
       hd.style.margin = '0 0 4px';
-      hd.innerHTML = 'Клиенты (' + inClients.length + ') · <a id="rAddAllC" style="color:var(--cyan);cursor:pointer">добавить всех</a>';
+      hd.innerHTML = 'Объекты (' + inClients.length + ') · <a id="rAddAllC" style="color:var(--cyan);cursor:pointer">добавить всех</a>';
       box.appendChild(hd);
       inClients.slice(0, 40).forEach(c => {
         const d = document.createElement('div');

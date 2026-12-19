@@ -18,6 +18,7 @@ await new Promise((resolve,reject)=>{server.stdout.once('data',resolve);server.o
 const hooks=`
 window.__windowAudit={confirmDialog,promptDialog,openVersion,askSignature,openReschedModal,openFixModal,openStaysModal,checkTodayTrip,openBasePicker,openPush,openPointModal,openTrash,editClient:window.editClient,openEquip:window.openEquip,openCw,openStockItem,openPresenceEditor,openTrip,openJob,openStayBindingMap,showTripOnMap,showTripFact,switchTab,settingsNav,ensureRefs,showCtxMenu,profileResetForm,segPopup,tripStopPopup,stayBindingPopup,
  today:()=>{todayShown=false;return checkTodayTrip();},
+ tariffs:async()=>{await switchTab('catalog','catalog');catSub('tariffs');},
  settleMap:async()=>{switchTab('map');await new Promise(r=>setTimeout(r,250));map.invalidateSize({animate:false});map.setView([49.99,36.23],12,{animate:false});await new Promise(r=>setTimeout(r,150));},
  clientPopup:async()=>{await window.__windowAudit.settleMap();markerById['client-a'].openPopup();},
  eqPopup:async()=>{await window.__windowAudit.settleMap();revealedClient='client-a';renderEqMarkers();eqMarkers.getLayers().find(x=>x.getPopup())?.openPopup();},
@@ -49,7 +50,7 @@ const cases=[
  {id:'pushOverlay',open:call('openPush')},
  {id:'cfgOverlay',click:'#cfgBtn'},
  {id:'authOverlay',template:true,fill:()=>document.querySelector('#authOverlay').classList.add('on')},
- {id:'profOverlay',before:call('switchTab','settings'),open:call('profileResetForm'),click:'#profCreate'},
+ {id:'profOverlay',before:call('tariffs'),open:call('profileResetForm'),click:'#profCreate'},
  {id:'pointOverlay',open:call('openPointModal')},
  {id:'trashOverlay',open:call('openTrash','jobs')},
  {id:'editOverlay',open:call('editClient','client-a')},

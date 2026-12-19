@@ -147,6 +147,14 @@ export function installWorkspaceStructure(root=document){
   const Observer=root.defaultView?.MutationObserver;if(Observer)new Observer(update).observe(list,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});update();
   wireBoardCompact(section,list);
  }
+ // «Пора на ТО» — та же шапка диспетчера, но вместо канбана таблица техники.
+ const service=root.getElementById('plService');
+ if(service){
+  const sticky=service.querySelector('.stickyhead'),header=element(root,'header','workspace-dispatcher-head workspace-section-rail'),line=element(root,'div','workspace-heading-row');
+  line.innerHTML='<div><h1>Пора на ТО</h1><p class="workspace-subtitle">ТО просрочено или наступит в ближайшие 30 дней</p></div>';
+  const tabs=sticky.querySelector('.subtabs');tabs.classList.add('workspace-page-tabs');header.append(line,tabs);sticky.prepend(header);
+  const toolbar=sticky.querySelector('.dispatcher-toolbar');toolbar.classList.add('workspace-filterbar');toolbar.querySelector('.queue-title')?.remove();
+ }
  for(const selector of ['.view-catalog','.view-settings']){
   const view=root.querySelector(selector);if(view)framePane(view,[view.querySelector('.design-page-head')]);
  }
@@ -203,7 +211,7 @@ export function frameMapWorkspace(root=document){
  head.append(root.getElementById('pointTools'));points.prepend(head);
  const scope=root.getElementById('mapScope');scope.hidden=true;scope.setAttribute('aria-hidden','true');points.querySelector('.chipsep')?.remove();
  const tools=root.getElementById('sideTools');tools.classList.add('map-workspace-filters');
- const filter=root.getElementById('typeFilter');filter.setAttribute('aria-label','Тип точки');
+ const filter=root.getElementById('typeFilter');filter.setAttribute('aria-label','Объект или депо');
  const listHead=root.getElementById('listHead'),label=element(root,'strong','map-list-caption');listHead.prepend(label);
  root.getElementById('rWp').placeholder='Найти адрес или место';
  const route=root.querySelector('#routeBlock>.block-body'),scroll=element(root,'div','map-route-scroll');
@@ -217,18 +225,18 @@ export function frameMapWorkspace(root=document){
  const paint=()=>{
   const mode=tabs.querySelector('button.on')?.dataset.sb||'points';side.dataset.mapPanel=mode;side.classList.toggle('list-folded',(mode==='points'||mode==='directory')&&root.getElementById('pointsBox').classList.contains('folded'));
   routeHead.querySelector('h2').textContent=Number(root.getElementById('rCount').textContent)>0?'План маршрута':'Создание маршрута';
-  const directory=mode==='directory';head.hidden=!directory;filter.closest('.chiprow').hidden=!directory;head.querySelector('[data-map-heading]').textContent=directory?'Справочник точек':'Задания';
-  head.querySelector('[data-map-description]').textContent=directory?'Клиенты, оборудование и депо.':'';
-  label.textContent=directory?'Точки справочника':'';listHead.hidden=!directory;
-  const input=root.getElementById('search');input.placeholder=directory?'Найти клиента или депо':'Клиент, заявка или задание №';
+  const directory=mode==='directory';head.hidden=!directory;filter.closest('.chiprow').hidden=!directory;head.querySelector('[data-map-heading]').textContent=directory?'Объекты':'Задания';
+  head.querySelector('[data-map-description]').textContent=directory?'Объекты, техника и депо.':'';
+  label.textContent=directory?'Все объекты и депо':'';listHead.hidden=!directory;
+  const input=root.getElementById('search');input.placeholder=directory?'Найти объект или депо':'Клиент, заявка или задание №';
  };
  paint();const Observer=root.defaultView?.MutationObserver;if(Observer)new Observer(paint).observe(tabs,{attributes:true,childList:true,characterData:true,subtree:true,attributeFilter:['class','style']});
 }
 
-export function setCatalogWorkspace(name,root=document){
- const description=root.querySelector('.view-catalog .design-description');if(description)description.textContent=({customers:'Организации: точки, техника, заявки и план ТО — на странице клиента.',works:'Нормы времени, применимость и стоимость работ.',models:'Модели оборудования, гарантия и сервисные интервалы.',materials:'Материалы, единицы измерения и актуальные цены.'})[name]||'';
+export function setCatalogWorkspace(name,root=document,write=true){
+ const description=root.querySelector('.view-catalog .design-description');if(description)description.textContent=({customers:'Организации: объекты, техника, заявки и план ТО — на странице клиента.',fleet:'Вся техника клиентов: где стоит и когда следующее ТО.',works:'Каталог работ: нормы времени и применимость.',models:'Каталог техники: производители и модели, гарантия и план ТО.',materials:'Каталог материалов: единицы измерения и цены.',tariffs:'Тарифы для клиентов и себестоимость выезда.'})[name]||'';
  for(const [section,id,label] of [['customers','custAdd','Добавить клиента'],['works','catAdd','Добавить работу'],['models','emShowAdd','Добавить модель'],['materials','stockAdd','Добавить материал']]){
-  const button=root.getElementById(id);if(button?.closest('.catalog-page-actions')){button.hidden=name!==section;button.textContent=label;}
+  const button=root.getElementById(id);if(button?.closest('.catalog-page-actions')){button.hidden=name!==section||!write;button.textContent=label;}
  }
 }
 

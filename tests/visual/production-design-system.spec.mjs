@@ -14,18 +14,18 @@ async function boot(page,info,route='dash',role='admin'){
 for(const role of ['admin','engineer'])test('production components cover every accessible section: '+role,async({page},info)=>{
  test.setTimeout(120000);const errors=await boot(page,info,'dash',role);
  const routes=['dash','notifications','job/'+fixtureIDs.job,'order/'+fixtureIDs.activeOrder,'trip/'+fixtureIDs.trip,'settings'];
- if(role!=='engineer')routes.push('planner/jobs','planner/orders','planner/trips','catalog','map');
+ if(role!=='engineer')routes.push('planner/jobs','planner/orders','planner/trips','clients','catalog','map');
  const dir='test-results/production-design/'+info.project.name;mkdirSync(dir,{recursive:true});
  const capture=async name=>{
   await expect(page.locator('.view.active .shim')).toHaveCount(0);await test.step(name,()=>auditApplicationDesign(page,page.locator('body'),{soft:true}));
   await page.screenshot({path:dir+'/'+role+'-'+name.replaceAll('/','-')+'.png',animations:'disabled'});
  };
  for(const route of routes){
-  await page.goto('/#/'+route);const section=route.split('/')[0],view=section==='dash'&&role==='engineer'?'planner':section;await expect(page.locator('.view-'+view+'.active')).toBeVisible();await capture(route);
+  await page.goto('/#/'+route);const section=route.split('/')[0],view=section==='dash'&&role==='engineer'?'planner':section==='clients'?'catalog':section;await expect(page.locator('.view-'+view+'.active')).toBeVisible();await capture(route);
   if(route==='settings'&&role==='admin')for(const name of ['tariffs','fleet','users','theme']){
    await page.locator('#settingsNav [data-sec='+name+']').click();await expect(page.locator('.settings-body [data-sec-panel='+name+']').first()).toBeVisible();await capture('settings-'+name);
   }
-  if(route==='catalog')for(const name of ['works','models','materials']){
+  if(route==='catalog')for(const name of ['works','models','materials','tariffs']){
    await page.locator('.catalog-main-nav [data-csub='+name+']').click();await capture('catalog-'+name);
   }
  }

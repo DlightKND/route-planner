@@ -134,7 +134,7 @@ it('reveals the actual invalid field when saving from a different request sectio
   vm.runInContext(app.slice(start,end),context);
   get('jobTabTrips').click();await get('jobSave').onclick();
   expect(get('jobOverviewPane').hidden).toBe(false);expect(win.document.activeElement).toBe(get('jbClient'));
-  expect(get('jobErr').textContent).toContain('не выбран клиент');
+  expect(get('jobErr').textContent).toContain('не выбран объект');
   get('jbClient').innerHTML='<option value="c1">Клиент</option>';
   await get('jobSave').onclick();expect(get('jobErr').textContent).toContain('укажите технику заявки');
   expect(win.document.activeElement).toBe(get('jbMachines'));

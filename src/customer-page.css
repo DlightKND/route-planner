@@ -66,3 +66,11 @@
   .customer-bars { gap:3px;height:136px; }
   .customer-bar>span { font-size:10.5px; }
 }
+/* Парк техники: пробелы в данных — тёплым, не красным: это не авария, а дыра в карточке. */
+.fleet-gap { color:var(--warning); }
+.customer-quick button[data-tone=warn]:not([aria-pressed=true]) { border-color:var(--warning); }
+@media (max-width:760px){
+ /* На телефоне фильтры парка — одной прокручиваемой строкой, а не стеной кнопок. */
+ #fleetQuick,#serviceQuick { flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%; }
+ #fleetQuick>button,#serviceQuick>button { flex:none; }
+}
