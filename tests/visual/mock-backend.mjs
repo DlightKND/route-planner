@@ -1,5 +1,5 @@
 // Synthetic company. Never reuse real sessions, credentials, or customer data.
-export function installMockBackend({ offlinePreview = false, maintenancePlanJourney = false, maintenanceJourney = false, depotJourney = false, role = "admin", theme = "light", legacyCrewMissing = false, unassignedJourney = false, unassignedCount = 1, preserveRanges = false, scheduleJourney = false, tinySchedulePiece = false, roadSliverJourney = false, lateScheduleCut = false, signedOut = false, financeJourney = false, entityAudit = false, entityJourney = false, presenceRecoveryJourney = false, unifiedJournalJourney = false, decisionQueue = false, reviewOrder = false, designTripChoices = false, mapTrackDesign = false, summaryOrphans = false, runningSchedule = false, managerJourney = false, canonicalPlanner = false, staffDayDelay = 0, staffDayFailures = 0, catalogueJourney = false, remainderJourney = false, mapWork = false, directoryJourney = false, finGolden = false, stage6AcceptJourney = false, reviewQueueJourney = false, trashJourney = false } = {}) {
+export function installMockBackend({ offlinePreview = false, maintenancePlanJourney = false, maintenanceJourney = false, depotJourney = false, role = "admin", theme = "light", legacyCrewMissing = false, unassignedJourney = false, unassignedCount = 1, preserveRanges = false, scheduleJourney = false, tinySchedulePiece = false, roadSliverJourney = false, lateScheduleCut = false, signedOut = false, financeJourney = false, entityAudit = false, entityJourney = false, presenceRecoveryJourney = false, unifiedJournalJourney = false, decisionQueue = false, reviewOrder = false, designTripChoices = false, mapTrackDesign = false, summaryOrphans = false, runningSchedule = false, managerJourney = false, canonicalPlanner = false, staffDayDelay = 0, staffDayFailures = 0, catalogueJourney = false, remainderJourney = false, mapWork = false, directoryJourney = false, finGolden = false, stage6AcceptJourney = false, reviewQueueJourney = false, trashJourney = false, foldersJourney = false } = {}) {
   if(managerJourney){financeJourney=true;entityAudit=true;}
   const manager = "00000000-0000-4000-8000-000000000001",
     engineer = "00000000-0000-4000-8000-000000000002",
@@ -8,6 +8,25 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
     order = "20000000-0000-4000-8000-000000000001",
     trip = "30000000-0000-4000-8000-000000000001";
   const stamp = "2026-10-05T07:00:00Z";
+  // Семейства и производители строятся из текста моделей — как в миграции 20261219200000.
+  const familyName=raw=>{const t=String(raw||'').trim();return t==='Кран-манипулятор'?'Кран-маніпулятор':t==='Причіп інш.'?'Причіп інший':t;};
+  function ensureFolders(){
+    if(tables.equipment_families)return;
+    const fam=new Map(),mak=new Map(),key=t=>t.toLowerCase();
+    for(const m of tables.equipment_models||[]){
+      const f=familyName(m.kind),x=String(m.manufacturer||'').trim();
+      if(f&&!fam.has(key(f)))fam.set(key(f),{id:'family-'+(fam.size+1),name:f,service_interval_hours:null,created_at:stamp});
+      if(x&&!mak.has(key(x)))mak.set(key(x),{id:'maker-'+(mak.size+1),name:x,created_at:stamp});
+      m.family_id=f?fam.get(key(f)).id:null;m.manufacturer_id=x?mak.get(key(x)).id:null;
+    }
+    tables.equipment_families=[...fam.values()];tables.equipment_manufacturers=[...mak.values()];
+    if(foldersJourney)tables.equipment_families.push({id:'family-empty',name:'Платформа евакуаторна',service_interval_hours:null,created_at:stamp});
+    for(const f of tables.equipment_families){const n=(tables.equipment_models||[]).filter(m=>m.family_id===f.id&&+m.service_interval_hours>0).map(m=>+m.service_interval_hours);if(n.length)f.service_interval_hours=n.sort((a,b)=>n.filter(v=>v===b).length-n.filter(v=>v===a).length)[0];}
+    syncFolders();
+  }
+  function syncFolders(){
+    for(const m of tables.equipment_models||[]){const f=tables.equipment_families?.find(x=>x.id===m.family_id),x=tables.equipment_manufacturers?.find(y=>y.id===m.manufacturer_id);if(f)m.kind=f.name;if(x)m.manufacturer=x.name;}
+  }
   const people = [
     {
       id: manager,
@@ -377,6 +396,16 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
     tables.equipment_models=[{id:'model-a',manufacturer:'PALMS',kind:'Кран-манипулятор',model:'5.72',warranty_months:24,service_interval_hours:500},{id:'model-b',manufacturer:'HIAB',kind:'Кран-манипулятор',model:'X-HiPro 192',warranty_months:12,service_interval_hours:1000},{id:'model-c',manufacturer:'Hatz',kind:'Двигатель',model:'1B40',warranty_months:0,service_interval_hours:null}];
     tables.stock_catalog.push({id:'stock-b',name:'Масло HLP 46',sku:'HLP46',unit:'л',price:140,cost:95,active:true,current_since:'2026-10-20T07:00:00Z'},{id:'stock-c',name:'Фильтр старой серии',sku:'HF-180',unit:'шт',price:900,cost:600,active:false,current_since:'2026-09-01T07:00:00Z'});
   }
+  // Каталог техники с папками: ещё модели разных семейств и работа со старым типом.
+  if(foldersJourney){
+    tables.equipment_models.push(
+      {id:'model-d',manufacturer:'HIAB',kind:'Кран-манипулятор',model:'X-CL 16 B-3',warranty_months:12,service_interval_hours:1000},
+      {id:'model-e',manufacturer:'TAJFUN Planina',kind:'Дровокол',model:'RCA 400 joy',warranty_months:12,service_interval_hours:250},
+      {id:'model-f',manufacturer:'Vimek',kind:'Харвестер',model:'470',warranty_months:12,service_interval_hours:1000},
+      {id:'model-g',manufacturer:'Власне виробництво',kind:'Причіп сортиментовозний',model:'DL-10-1-M Forester',warranty_months:12,service_interval_hours:1000},
+      {id:'model-h',manufacturer:'Власне виробництво',kind:'Причіп сортиментовозний',model:'DL-15-1-M Forester (2WD)',warranty_months:12,service_interval_hours:1000});
+    (tables.work_catalog??=[]).push({id:'work-hydro',name:'Проверка гидросистемы крана',labor_hours:2,crew_size:1,norm_hours:2,warranty_eligible:false,is_maintenance:false,applicable_kinds:['Оборудование'],model_ids:[],active:true});
+  }
   const toFinCatalogRow = (w) => {
     const laborHours = Number(w.labor_hours ?? w.norm_hours ?? 1);
     const crewSize = Math.max(1, parseInt(w.crew_size || 1, 10));
@@ -723,6 +752,7 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
   };
 
   const audit = (window.__visualQA = {
+    folderWrites: [],
     reads: [],
     queryErrors: [],
     blockedWrites: [],
@@ -2286,6 +2316,7 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
     };}},
     from(table) {
       audit.reads.push(table);
+      if(/^equipment_(models|families|manufacturers)$/.test(table))ensureFolders();
       let rows = structuredClone(tables[table] || []), queryError = null,
         single = false,
         head = false;
@@ -2407,6 +2438,26 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
             else{const hit=list.filter(r=>filters.every(f=>f(r)));if(method==='delete')hit.forEach(r=>list.splice(list.indexOf(r),1));else hit.forEach(r=>Object.assign(r,structuredClone(values)));}
             audit.maintenanceWrites.push({method,values:structuredClone(values??null)});return Promise.resolve({data:null,error:null}).then(a,z);}};return c;};
         b.insert=values=>chain('insert',values);b.update=values=>chain('update',values);b.delete=()=>chain('delete');
+      }
+      // Каталог техники: семейства и производители — справочники, модель ссылается на них.
+      if(foldersJourney&&/^equipment_(models|families|manufacturers)$/.test(table)){
+        const same=(a,b)=>String(a||'').trim().toLowerCase()===String(b||'').trim().toLowerCase();
+        const used=id=>tables.equipment_models.some(m=>m.family_id===id||m.manufacturer_id===id);
+        const write=(method,values)=>{const filters=[];const c={eq(k,v){filters.push(r=>r[k]===v);return c;},in(k,v){filters.push(r=>v.includes(r[k]));return c;},select(){return c;},single(){c.one=true;return c;},
+          then(a,z){let out;const list=tables[table],folder=table!=='equipment_models';
+            if(role!=='admin')out=reject(table+'.'+method);
+            else if(method==='insert'){const rows=(Array.isArray(values)?values:[values]).map(v=>({id:table.slice(10,16)+'-'+crypto.randomUUID().slice(0,8),created_at:stamp,...structuredClone(v)}));
+              if(folder&&rows.some(r=>list.some(x=>same(x.name,r.name))))out={data:null,error:{code:'23505',message:'duplicate key value violates unique constraint'}};
+              else{list.push(...rows);syncFolders();out={data:c.one?structuredClone(rows[0]):structuredClone(rows),error:null};}}
+            else{const hit=list.filter(r=>filters.every(f=>f(r)));
+              if(method==='delete'){if(folder&&hit.some(h=>used(h.id)))out={data:null,error:{code:'23503',message:'violates foreign key constraint'}};else{hit.forEach(r=>list.splice(list.indexOf(r),1));out={data:null,error:null};}}
+              else if(folder&&values?.name&&list.some(x=>!hit.includes(x)&&same(x.name,values.name)))out={data:null,error:{code:'23505',message:'duplicate key value violates unique constraint'}};
+              else{const renamed=folder&&values?.name?hit.map(h=>[h.name,values.name]):[];hit.forEach(r=>Object.assign(r,structuredClone(values)));
+                if(table==='equipment_families')for(const [from,to] of renamed)finCatalog.forEach(w=>{if(w.applicable_kinds?.includes(from))w.applicable_kinds=w.applicable_kinds.map(k=>k===from?to:k);});
+                syncFolders();out={data:null,error:null};}}
+            if(!out.error)audit.folderWrites.push({table,method,values:structuredClone(values??null)});
+            return Promise.resolve(out).then(a,z);}};return c;};
+        b.insert=v=>write('insert',v);b.update=v=>write('update',v);b.delete=()=>write('delete');
       }
       // Справочник: клиенты пишутся целиком, у точки — только привязка к клиенту.
       if(directoryJourney&&(table==='customers'||table==='clients')){
@@ -2643,6 +2694,14 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
       }
       if(name==='suggest_warranty'){
         return {data:{billable:true,reasons:[]},error:null};
+      }
+      if(name==='equipment_folder_merge'){
+        if(!foldersJourney||role!=='admin')return {data:null,error:{code:'42501',message:'Нет прав'}};
+        ensureFolders();const table=args.p_kind==='family'?'equipment_families':'equipment_manufacturers',col=args.p_kind==='family'?'family_id':'manufacturer_id';
+        const from=tables[table].find(x=>x.id===args.p_from),to=tables[table].find(x=>x.id===args.p_to);if(!from||!to)return {data:null,error:{message:'Папка не найдена'}};
+        let n=0;tables.equipment_models.forEach(m=>{if(m[col]===from.id){m[col]=to.id;n++;}});
+        if(args.p_kind==='family')finCatalog.forEach(w=>{if(w.applicable_kinds?.includes(from.name))w.applicable_kinds=[...new Set(w.applicable_kinds.map(k=>k===from.name?to.name:k))];});
+        tables[table].splice(tables[table].indexOf(from),1);syncFolders();audit.folderWrites.push({rpc:name,args:structuredClone(args)});return {data:n,error:null};
       }
       if(name==='fin_catalog_list'){
         const list=finCatalog.filter(w=>args.p_include_inactive||w.active!==false).sort((a,b)=>Number(b.active)-Number(a.active)||a.name.localeCompare(b.name));

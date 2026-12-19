@@ -390,7 +390,7 @@ $('profileBtn').onclick=()=>openAccountProfile({profile,user:session.user,trigge
   logout:logoutAccount,settings:async()=>{if(await switchTab('settings'))settingsNav('theme');},
   readOrg:async()=>{const {data,error}=await sb.rpc('account_org_read');if(error)throw error;return data;}});
 const modalUI=installModalShell({
-  dirtyIds:['baseOverlay','editOverlay','custOverlay','eqOverlay','catOverlay','stockOverlay','profOverlay','pointOverlay','reschedOverlay','fixOverlay','cfgOverlay','promptOverlay'],
+  dirtyIds:['baseOverlay','editOverlay','custOverlay','eqOverlay','emOverlay','catOverlay','stockOverlay','profOverlay','pointOverlay','reschedOverlay','fixOverlay','cfgOverlay','promptOverlay'],
   canDismiss:id=>id!=='authOverlay' && (id!=='cfgOverlay'||!!session?.user),
   dismiss:{pushOverlay:()=>closePush(),phView:()=>{$('phView').hidden=true;$('phViewImg').src='';},confirmOverlay:()=>_cdDone(false),promptOverlay:()=>_pdDone(false),signOverlay:()=>signDone(SIGNATURE_CANCELLED),pointOverlay:()=>{$('cancelBtn').click();}},
   confirmDiscard:()=>confirmDialog('Изменения в этом окне ещё не сохранены. Закрыть и отменить их?',{title:'Несохранённые изменения',okText:'Отменить изменения',cancelText:'Продолжить ввод',danger:true})
@@ -2128,7 +2128,7 @@ const equipmentModal=createEquipmentModal({
   refreshCustomerPage:()=>customerPage.refresh?.(),
   refreshNotificationsBadge:()=>notifications.refreshBadge(),
   populateEqModelSelect:()=>populateEqModelSelect(),
-  applyEqModel:()=>applyEqModel(),
+  applyEqModel:()=>applyEqModel(),newModel:cb=>eqModelsAdmin.createModel(cb),
   openJob,addCatalogWork,partAdd,geoSearch,
   promptDialog,confirmDialog,notify,showToast,undoToast
 });
@@ -2168,7 +2168,7 @@ function applyEqModel(){ return eqModelsAdmin.applyToEquipForm(); }
 const workCatalogAdmin=createWorkCatalogAdmin({
   db:()=>sb,$,esc,role:()=>role,
   catalog:()=>catalog,setCatalog:list=>{catalog=list;},
-  models:()=>eqModels,loadModels:loadEqModels,modelLabel:emLabel,
+  models:()=>eqModels,loadModels:loadEqModels,modelLabel:emLabel,families:()=>eqModelsAdmin.families(),
   renderCatalogTable,listLoadError,confirmDialog,notify,
   onMutated:()=>serviceOrders.invalidateCaches?.()
 });

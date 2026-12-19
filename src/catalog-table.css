@@ -114,3 +114,4 @@ html#dlight-ui[data-ui-system] .catalog-column-popup .catalog-filter-option{just
 .catalog-table tr.catalog-group-child>td:first-child::before{content:"";position:absolute;left:28px;top:0;bottom:0;border-left:1.5px solid var(--line)}
 .catalog-table tr.catalog-group-child.is-last>td:first-child::before{bottom:50%}
 .catalog-table tr.catalog-group-child>td:first-child::after{content:"";position:absolute;left:28px;top:50%;width:14px;border-top:1.5px solid var(--line)}
+.catalog-table tr.catalog-group-empty>td{padding-top:10px!important;padding-bottom:10px!important}

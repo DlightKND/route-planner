@@ -490,18 +490,12 @@
       <div id="catModels" style="display:none">
       <div class="subtabs"><button type="button" class="subtab" data-csub="customers" data-cat-group="clients">Клиенты</button><button type="button" class="subtab" data-csub="fleet" data-cat-group="clients">Парк техники</button><button type="button" class="subtab" data-csub="models" data-cat-group="catalog">Техника</button><button type="button" class="subtab" data-csub="works" data-cat-group="catalog">Работы</button><button type="button" class="subtab" data-csub="materials" data-cat-group="catalog">Материалы</button><button type="button" class="subtab" data-csub="tariffs" data-cat-group="catalog">Тарифы</button></div>
       <div class="pane-head">
-        <div class="searchbox"><input type="search" id="emSearch" aria-label="Поиск модели техники" placeholder="поиск модели…"></div>
+        <div class="searchbox"><input type="search" id="emSearch" aria-label="Поиск модели техники" placeholder="модель, семейство или производитель…"></div>
+        <span class="seg em-tree" id="emTree" role="group" aria-label="Как собрать дерево"><button type="button" class="on" aria-pressed="true" data-em-tree="family">По семействам</button><button type="button" aria-pressed="false" data-em-tree="maker">По производителям</button></span>
+        <button type="button" class="btn sm" id="emFolderAdd">+ Семейство</button>
         <button class="btn sm amber" id="emShowAdd">+ Модель</button></div>
       
       <div id="emList" style="margin-top: var(--sp-3)"></div>
-      <datalist id="emManuList"></datalist><datalist id="emKindList"></datalist>
-      <div class="card" id="emForm" style="margin-top: var(--sp-3);padding: var(--sp-4);display:none"><h3 id="emFormTitle" style="font-family:var(--mono);font-size: var(--fs-2);color:var(--accent-ink)">Добавить модель</h3>
-        <div class="row"><div class="grow"><label>Производитель</label><input type="text" id="emManu" list="emManuList" placeholder="Bosch"></div><div class="grow"><label>Тип техники</label><input type="text" id="emKind" list="emKindList" placeholder="холодильник"></div><div class="grow"><label>Модель</label><input type="text" id="emModel" placeholder="KGN39…"></div></div>
-        <div class="row"><div class="grow"><label>Гарантия, мес</label><input type="number" id="emWarr"></div><div class="grow"><label>Базовый интервал ТО, мч (если плана ТО нет)</label><input type="number" id="emInt"></div></div>
-        <label>Заметки</label><input type="text" id="emNotes">
-        <div class="row" style="margin-top: var(--sp-3)"><button class="btn amber grow" id="emSave">Сохранить модель</button><button class="btn ghost" id="emCancel">Отмена</button></div>
-        <div class="err" id="emErr"></div>
-      </div>
       </div>
       <div id="catTariffs" style="display:none">
     <div class="card" id="finCostRatesCard" data-fin-surface></div>
@@ -905,9 +899,9 @@
   <p class="hint eq-summary" id="eqSummary"></p>
   <div id="eqList"></div>
   <div id="eqFormPane" hidden><h4 id="eqFormTitle" class="eq-form-title">Добавить технику</h4>
-    <label>Модель из каталога</label><select id="eqModelId"></select>
-    <label style="margin-top: var(--sp-3)">Название модели</label><input type="text" id="eqModel" placeholder="Если модели нет в справочнике">
-    <div class="row"><div class="grow"><label>Тип/бренд</label><input type="text" id="eqKind" placeholder="для навыков инженера"></div><div class="grow"><label>Серийник</label><input type="text" id="eqSerial"></div></div>
+    <label for="eqModelId">Модель из каталога</label><select id="eqModelId"></select>
+    <p class="hint eq-family" id="eqFamily"></p><input type="hidden" id="eqKind">
+    <div class="row"><div class="grow"><label for="eqModel">Название в карточке</label><input type="text" id="eqModel" placeholder="по умолчанию — модель из каталога"></div><div class="grow"><label for="eqSerial">Серийный №</label><input type="text" id="eqSerial"></div></div>
 <details class="modal-group"><summary>Установка, гарантия и заметки</summary>    <div class="row"><div class="grow"><label>Дата установки</label><input type="date" id="eqInstalled"></div><div class="grow"><label>Гарантия до</label><input type="date" id="eqWarranty"></div></div>
     <label>Заметки</label><input type="text" id="eqNotes">
 </details><details class="modal-group"><summary>Положение техники на карте</summary>    <label>Координаты (если отличаются от адреса объекта) <span class="q"><button class="qm" type="button" aria-label="О координатах техники" aria-expanded="false">?</button><span class="qbody">Пусто — техника стоит на объекте. Заполнено — у техники своя отметка на карте, она видна при клике на объект.</span></span></label>
@@ -961,14 +955,25 @@
   <label style="display:flex;align-items:center;gap: var(--sp-3);text-transform:none;letter-spacing:0;color:var(--ink)"><input type="checkbox" id="cwMaint" style="width:auto"> Это ТО / сервис (фиксирует «последнее ТО»)</label>
   <label style="display:flex;align-items:center;gap: var(--sp-3);text-transform:none;letter-spacing:0;color:var(--ink)"><input type="checkbox" id="cwActive" style="width:auto" checked> Доступна в каталоге</label>
   <label>Применимость</label>
-  <div class="seg" id="cwScope"><button data-cs="all" class="on">Общий набор</button><button data-cs="kinds">По типам</button><button data-cs="models">По моделям</button></div>
-  <div id="cwKindsBox" style="display:none;margin-top: var(--sp-3)"><input type="text" id="cwKinds" placeholder="типы через запятую: насос, компрессор"></div>
+  <div class="seg" id="cwScope"><button data-cs="all" class="on">Общий набор</button><button data-cs="kinds">По семействам</button><button data-cs="models">По моделям</button></div>
+  <div id="cwKindsBox" style="display:none;margin-top: var(--sp-3)"><div id="cwKindsList" class="cw-kinds" role="group" aria-label="Семейства техники"></div></div>
   <div id="cwModelsBox" style="display:none;margin-top: var(--sp-3)"><div class="hint" style="margin: 0 0 var(--sp-3)">Отметь модели, к которым применима работа:</div><div id="cwModelsTree" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius: var(--r-sm);padding: var(--sp-3)"></div></div>
 <details class="modal-group"><summary>Материалы, инструкции и примечание</summary>  <label>Материалы (по строке: название;кол-во;ед.)</label><textarea id="cwMaterials" placeholder="фильтр;1;шт"></textarea>
   <label>Порядок проведения</label><textarea id="cwProc"></textarea>
   <label>Мануалы (по строке: название|ссылка)</label><textarea id="cwManuals" placeholder="Инструкция|https://..."></textarea>
 </details>  <div class="row" style="margin-top: var(--sp-4)"><button class="btn amber grow" id="cwSave">Сохранить</button><button class="btn ghost" id="cwCancel">Отмена</button></div>
   <div class="err" id="cwErr" data-fin-error-summary></div>
+</div></div>
+
+<div class="overlay" id="emOverlay"><div class="modal em-modal" id="emForm" style="display:none" role="dialog" aria-modal="true" aria-labelledby="emFormTitle">
+  <h3 id="emFormTitle">Добавить модель</h3>
+  <div class="row"><div class="grow"><label for="emFamily">Семейство</label><select id="emFamily"></select></div><div class="grow"><label for="emMaker">Производитель</label><select id="emMaker"></select></div></div>
+  <label for="emModel">Модель</label><input type="text" id="emModel" maxlength="200" autocomplete="off" placeholder="например, X-CL 16 B-3">
+  <div class="row"><div class="grow"><label for="emWarr">Гарантия, мес</label><input type="number" id="emWarr" min="0" step="1"></div><div class="grow"><label for="emInt">Базовый интервал ТО, мч</label><input type="number" id="emInt" min="0" step="1"></div></div>
+  <p class="hint" id="emIntHint"></p>
+  <label for="emNotes">Заметки</label><input type="text" id="emNotes">
+  <div class="row" style="margin-top:var(--sp-4)"><button class="btn amber grow" id="emSave">Сохранить модель</button><button class="btn ghost" id="emCancel">Отмена</button></div>
+  <div class="err" id="emErr"></div>
 </div></div>
 
 <div class="overlay" id="stockOverlay"><div class="modal">
