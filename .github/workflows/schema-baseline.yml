@@ -1,0 +1,68 @@
+# Базовая схема рабочей базы для сборки окружений с нуля (QA-проект).
+# Таблицы создавались вручную до начала истории миграций, поэтому одних
+# supabase/migrations недостаточно. Workflow снимает схему без данных
+# (pg_dump --schema-only) и кладёт её в ветку chore/schema-baseline;
+# PR открывается вручную после просмотра.
+#
+# Запуск разовый: владелец добавляет секрет SUPABASE_DB_URL, запускает
+# workflow, затем удаляет секрет и сбрасывает пароль базы
+# (Settings → Database → Reset password). Без секрета workflow падает сразу.
+name: schema-baseline
+on: workflow_dispatch
+permissions: { contents: write }
+concurrency: { group: schema-baseline, cancel-in-progress: false }
+jobs:
+  dump:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require the temporary secret
+        env: { DB_URL: '${{ secrets.SUPABASE_DB_URL }}' }
+        run: test -n "$DB_URL" || { echo "Секрет SUPABASE_DB_URL не задан"; exit 1; }
+      - uses: actions/checkout@v4
+      - name: Install pg_dump 17
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt noble-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -q && sudo apt-get install -yq postgresql-client-17
+      - name: Dump public and dlight_private (schema only)
+        env: { DB_URL: '${{ secrets.SUPABASE_DB_URL }}' }
+        run: |
+          mkdir -p supabase/baseline
+          /usr/lib/postgresql/17/bin/pg_dump "$DB_URL" --schema-only --no-owner \
+            --schema=public --schema=dlight_private --file=/tmp/schema.sql
+          {
+            echo "-- Базовая схема рабочей базы (pg_dump --schema-only, public и dlight_private)."
+            echo "-- Снята workflow schema-baseline $(date -u +%Y-%m-%dT%H:%MZ). Данных нет."
+            echo "-- Строки psql-метакоманд (\\restrict и т.п.) убраны, чтобы файл выполнялся как обычный SQL."
+            grep -vE '^\\(restrict|unrestrict|connect|echo)' /tmp/schema.sql
+          } > supabase/baseline/schema.sql
+      - name: Dump platform objects outside public
+        env: { DB_URL: '${{ secrets.SUPABASE_DB_URL }}' }
+        run: |
+          {
+            echo "-- Объекты платформы, которые не попадают в дамп public: бакеты и политики Storage,"
+            echo "-- триггеры на auth.users, состав публикации realtime. Снято вместе с schema.sql."
+            /usr/lib/postgresql/17/bin/psql "$DB_URL" -At -v ON_ERROR_STOP=1 <<'SQL'
+          select format('insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) values (%L, %L, %L, %s, %L) on conflict (id) do nothing;',
+                        id, name, public, coalesce(file_size_limit::text, 'null'), allowed_mime_types)
+          from storage.buckets order by id;
+          select format('drop policy if exists %I on storage.objects; create policy %I on storage.objects as %s for %s to %s%s%s;',
+                        policyname, policyname, permissive, cmd, array_to_string(roles, ', '),
+                        coalesce(' using (' || qual || ')', ''), coalesce(' with check (' || with_check || ')', ''))
+          from pg_policies where schemaname = 'storage' and tablename = 'objects' order by policyname;
+          select pg_get_triggerdef(t.oid) || ';'
+          from pg_trigger t where t.tgrelid = 'auth.users'::regclass and not t.tgisinternal order by t.tgname;
+          select format('alter publication supabase_realtime add table %I.%I;', schemaname, tablename)
+          from pg_publication_tables where pubname = 'supabase_realtime' order by schemaname, tablename;
+          SQL
+          } > supabase/baseline/platform.sql
+      - name: Push branch chore/schema-baseline
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b chore/schema-baseline
+          git add supabase/baseline
+          git commit -m "chore: production schema baseline (pg_dump --schema-only)"
+          git push --force origin chore/schema-baseline
+          wc -c supabase/baseline/*.sql
