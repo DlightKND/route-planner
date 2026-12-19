@@ -120,7 +120,7 @@ export function createReferenceDirectory(ctx){
   const p=(ctx.points()||[]).find(x=>x.id===e.client_id),c=customerOf(p),w=warrantyUntil(e),model=(ctx.models()||[]).find(m=>m.id===e.model_id),f=ctx.forecast(e);
   $('eqCardTitle').textContent=e.model||'Техника';
   $('eqCardFacts').innerHTML=[
-   ['Серийный номер',e.serial||'—'],['Тип',e.kind||model?.kind||'—'],
+   ['Серийный номер',e.serial||'—'],['Семейство',model?.kind||e.kind||'—'],
    ['Объект',p?'<button type="button" class="ref-link inline" data-eqcard-point="'+esc(p.id)+'">'+esc(p.name)+'</button>':'—',true],
    ['Клиент',c?'<button type="button" class="ref-link inline" data-eqcard-customer="'+esc(c.id)+'">'+esc(c.name)+'</button>':'без клиента',!!c],
    ['Установлена',dateText(e.installed_on)||'—'],['Гарантия до',dateText(w)||'—'],

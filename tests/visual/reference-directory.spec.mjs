@@ -142,11 +142,11 @@ test('Каталог: техника, работы, материалы и тар
   expect(errors).toEqual([]);
 });
 
-async function boot(page,info,route,role='admin'){
+async function boot(page,info,route,role='admin',extra={}){
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
   await page.clock.setFixedTime(new Date('2026-10-05T07:00:00Z'));
-  await page.addInitScript(installMockBackend,{role,theme:info.project.metadata.theme,mapWork:true,directoryJourney:true,catalogueJourney:true,maintenanceJourney:true});
+  await page.addInitScript(installMockBackend,{role,theme:info.project.metadata.theme,mapWork:true,directoryJourney:true,catalogueJourney:true,maintenanceJourney:true,...extra});
   await page.goto('/#/'+route);
   // Окно «Сегодня выезд» всплывает чуть позже загрузки — ждём и закрываем.
   await page.locator('#todayLater').waitFor({state:'visible',timeout:5000}).then(()=>page.locator('#todayLater').click()).catch(()=>{});
@@ -200,5 +200,51 @@ test('Инженер видит клиентов и каталог, но не п
   await page.goto('/#/clients');await expect(page.locator('#custList tbody .catalog-record').first()).toBeVisible();
   await expect(page.locator('#custAdd')).toBeHidden();
   await expect(page.locator('#plService')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test('Каталог техники: папки-семейства и производители, модель — из списков',async({page},info)=>{
+  const errors=await boot(page,info,'catalog/models','admin',{foldersJourney:true});
+  const groups=page.locator('#emList tbody tr.catalog-group');
+  const group=name=>groups.filter({has:page.locator('.catalog-group-name',{hasText:new RegExp('^'+name+'$')})});
+  await expect(group('Кран-маніпулятор')).toContainText('3 модели');
+  // Пустая папка видна, в неё можно добавить первую модель.
+  const empty=group('Платформа евакуаторна');await expect(empty).toContainText('0 моделей');
+  await expect(page.locator('#emList .catalog-group-empty')).toContainText('Пусто');
+  // Новое семейство с интервалом ТО.
+  await page.locator('#emFolderAdd').click();await page.locator('#promptFields [data-pf=name]').fill('Евакуатор');await page.locator('#promptFields [data-pf=hours]').fill('500');await page.locator('#promptYes').click();
+  await expect(group('Евакуатор')).toContainText('ТО каждые 500 мч');
+  // Модель в этой папке: семейство и производитель — из списков, интервал подставился из семейства.
+  await group('Евакуатор').locator('summary').click();await page.getByRole('button',{name:'Добавить модель сюда'}).click();
+  await expect(page.locator('#emOverlay')).toHaveClass(/on/);await expect(page.locator('#emFamily option:checked')).toHaveText('Евакуатор');await expect(page.locator('#emInt')).toHaveValue('500');
+  await page.locator('#emMaker').selectOption({label:'HIAB'});await page.locator('#emModel').fill('EV-1');await page.locator('#emSave').click();
+  await expect(page.locator('#emOverlay')).not.toHaveClass(/on/);
+  await expect(group('Евакуатор')).toContainText('1 модель');await expect(page.locator('#emList')).toContainText('EV-1');
+  // Переименование в существующее имя объединяет папки.
+  await group('Евакуатор').locator('summary').click();await page.getByRole('button',{name:'Переименовать, интервал ТО'}).click();
+  await page.locator('#promptFields [data-pf=name]').fill('Платформа евакуаторна');await page.locator('#promptYes').click();
+  await page.locator('#confirmYes').click();
+  await expect(group('Евакуатор')).toHaveCount(0);await expect(group('Платформа евакуаторна')).toContainText('1 модель');
+  // По производителям: модель у HIAB, семейство — колонкой.
+  await page.locator('#emTree [data-em-tree=maker]').click();
+  await expect(group('HIAB')).toContainText('3 модели');await expect(page.locator('#emList thead')).toContainText('Семейство');
+  // Работа со старым типом «Оборудование» помечена: к технике она не применяется.
+  await page.locator('.catalog-main-nav [data-csub=works]').click();
+  const row=page.locator('#catList tbody tr').filter({hasText:'Проверка гидросистемы крана'});await expect(row).toContainText('нет такого семейства');
+  await row.locator('[data-cwedit]').first().click();await expect(page.locator('#cwKindsList')).toContainText('нет такого семейства');
+  await expect(page.locator('#cwKindsList [data-cwk="Кран-маніпулятор"]')).not.toBeChecked();
+  expect(page.evaluate(()=>window.__visualQA.folderWrites.length)).resolves.toBeGreaterThan(2);
+  expect(errors).toEqual([]);
+});
+
+test('Окно техники: новая техника — только с моделью из каталога, семейство из модели',async({page},info)=>{
+  const errors=await boot(page,info,'clients/fleet','admin',{foldersJourney:true});
+  await page.locator('#fleetList [data-fl-open]').first().click();
+  await page.getByRole('button',{name:'Изменить',exact:true}).last().click();
+  await expect(page.locator('#eqFamily')).toContainText('Семейство:');
+  await expect(page.locator('#eqModelId optgroup')).not.toHaveCount(0);
+  await expect(page.locator('#eqModelId option[value="__new"]')).toHaveText('+ Новая модель в каталоге…');
+  await page.locator('#eqFormCancel').click();await page.locator('#eqAdd').click();await page.locator('#eqSave').click();
+  await expect(page.locator('#eqErr')).toContainText('Выберите модель из каталога');
   expect(errors).toEqual([]);
 });

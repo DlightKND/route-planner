@@ -74,3 +74,24 @@
  #fleetQuick,#serviceQuick { flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%; }
  #fleetQuick>button,#serviceQuick>button { flex:none; }
 }
+/* Каталог работ: применимость по семействам — список папок каталога техники. */
+.cw-kinds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;padding:4px 0}
+.cw-kinds .cw-kind:has(.cw-kind-gap){grid-column:1/-1}
+@media (max-width:520px){.cw-kinds{grid-template-columns:1fr}}
+.cw-kinds .cw-kind{display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px;margin:0;font:400 14px/20px var(--sans);text-transform:none;letter-spacing:0;color:var(--ink);cursor:pointer}
+.cw-kinds .cw-kind>input{width:auto;margin:0}
+.cw-kinds .cw-kind-gap{flex-basis:100%;margin-left:26px;color:var(--warning)}
+/* Каталог техники: переключатель дерева рядом с поиском — компактный, высотой с поле. */
+.view-catalog #catModels .seg.seg.em-tree{flex:0 0 auto;width:auto;padding:3px;gap:2px}
+.view-catalog #catModels .seg.seg.em-tree>button{flex:0 0 auto;min-height:32px;padding:4px 14px;font-size:14px;line-height:20px}
+@media (max-width:760px){ .view-catalog #catModels .seg.seg.em-tree{flex:1 0 100%;order:6} .view-catalog #catModels .seg.seg.em-tree>button{flex:1 1 0} }
+/* Окно техники: семейство — из модели каталога, не вписывается вручную. */
+#eqFormPane .eq-family{margin:6px 0 0;min-height:18px}
+#eqFormPane .eq-family.warn{color:var(--warning)}
+@media (max-width:760px){
+ /* Телефон: название модели не рвётся по буквам — колонка шире, таблица прокручивается вбок. */
+ :is(#dlight-ui,html) .view-catalog #emList .catalog-table td:first-child{min-width:170px;overflow-wrap:normal!important;word-break:normal!important}
+ /* Окно модели: списки семейства и производителя — друг под другом, целиком. */
+ .em-modal .row{flex-direction:column;align-items:stretch;gap:0}
+ .em-modal .row>.grow{width:100%;flex:0 0 auto}
+}
