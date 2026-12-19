@@ -324,15 +324,20 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
  .fin-pf .pf-grid .g2 .pg-gl{color:var(--ink);font-weight:600}
  .fin-pf .pf-grid .g2 .pg-gl:before{background:var(--gold)}
  .fin-pf .pf-grid .pg-g.empty{display:none}
- .fin-pf .pf-grid .pg-one :is(.pg-keys,.pg-row){grid-template-columns:minmax(0,1fr) minmax(176px,44%)}
- .fin-pf .pf-grid .pg-one .pg-keys>span:first-child{display:block}
- .fin-pf .pf-grid .pg-one .pg-g{grid-template-columns:repeat(3,minmax(0,1fr));padding-left:0;border-left:1px solid var(--edge)}
- .fin-pf .pf-grid .pg-one .pg-gl{display:none}
- .fin-pf .pf-grid .pg-one .pg-row>.pg-g>span{padding-top:11px;padding-bottom:11px}
- .fin-pf .pf-grid .pg-one .pg-row>.pg-g.g2>span{border-top:0;margin-top:0}
+ /* Таблица одного показателя (блок 01 статистики) — та же схема, что у финансов: название и пояснение
+    сверху на всю ширину, под ними строка «План · Факт · ±» в тех же столбцах. */
+ .fin-pf .pf-grid .pg-one :is(.pg-keys,.pg-row){grid-template-columns:minmax(0,1fr)}
+ .fin-pf .pf-grid .pg-one .pg-keys>span:first-child{display:block;align-self:center}
+ .fin-pf .pf-grid .pg-one .pg-keys>*{grid-area:1/1}
+ .fin-pf .pf-grid .pg-one .pg-row>.pg-g>.pg-gl:before{display:none}
+ .fin-pf .pf-grid .pg-one .pg-row>.pg-g>span{padding-top:2px;padding-bottom:10px}
+ .fin-pf .pf-grid .pg-one .pg-row>.pg-g.g2>span{border-top:0}
  .fin-pf .pf-grid .pg-one .pg-d small{display:block}
- .fin-pf .pf-grid .pg-one :is(.pg-keys,.pg-row){grid-template-columns:minmax(0,1fr) minmax(150px,40%)}
+ .fin-pf .pf-grid .pg-one>:is(.pg-keys,.pg-row){background-image:linear-gradient(to left,transparent var(--sc),var(--tint) var(--sc),var(--tint) calc(2 * var(--sc)),transparent calc(2 * var(--sc)))}
+ .fin-pf .pf-grid .pg-one :is(.pg-keys,.pg-row)>.pg-g>:not(.pg-gl){border-left:1px solid var(--edge)}
  .fin-pf .pf-grid .pg-line>span.pg-tg.icon{display:none}
+ /* Без значка раскрытия ссылка не прилипает к уголку рейки. */
+ .fin-pf .pf-grid .pg-line>span.pg-tg.icon+.pg-link{margin-left:4px}
  .fin-pf .pf-grid .pg-line:has(>span.pg-tg.icon)+.pg-sub{padding-left:0}
  .fin-pf .pf-grid .pg-line>.pg-link{min-height:40px;display:inline-flex;align-items:center}
  .fin-pf .pf-grid .pg-aside{margin-left:0}
