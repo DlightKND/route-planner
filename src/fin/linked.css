@@ -51,7 +51,8 @@ html[data-theme=light] :is(.linked-overview,.linked-modal,.lf-issues){--lf-good:
  display:block;color:var(--accent-line,#ffdd00);text-transform:uppercase;letter-spacing:1px;font:600 12px/16px var(--sans)
 }
 html[data-theme=light] .workflow-overview-state>div:first-child>span{color:#815400}
-.lf-summary .workflow-overview-state h2{font:600 clamp(19px,1.55vw,24px)/1.22 var(--sans);margin:4px 0;letter-spacing:-.3px}
+/* Заголовок «Текущей ситуации» — заголовок раздела по дизайн-системе: 18/25. */
+.lf-summary .workflow-overview-state h2{font:600 18px/25px var(--sans);margin:4px 0;letter-spacing:0}
 .lf-summary .workflow-overview-state p{margin:0;font:400 14px/20px var(--sans);color:var(--ink-dim)}
 .workflow-overview-actions,.fin-overview-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px}
 .fin-overview-actions:empty{display:none}
@@ -69,7 +70,7 @@ html[data-theme=light] .workflow-overview-state>div:first-child>span{color:#8154
 .lf-info .request-context-note{display:block;margin-top:2px;font-size:12px;line-height:18px;color:var(--ink-dim)}
 .lf-info p{font:400 14px/19px var(--sans);color:var(--ink-dim);margin:3px 0 0;white-space:pre-line}
 .lf-summary :is(.lf-grid,.lf-info) :is(h2,h3){font:600 16px/22px var(--sans);margin:0;color:var(--ink)}
-.lf-summary .lf-grid h2{font-size:18px}
+.lf-summary .lf-grid h2{font-size:18px;line-height:25px}
 .lf-grid>div{container-type:inline-size;overflow:clip}
 .lf-links,.lf-groups,.lf-finance{display:flex;flex-direction:column}
 .lf-groups,.lf-groups>section{flex:1 0 auto;display:flex;flex-direction:column;justify-content:center}

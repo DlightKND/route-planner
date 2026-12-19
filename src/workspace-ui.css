@@ -1071,6 +1071,8 @@ html#dlight-ui[data-ui-system] .view-settings .settings-body>.card>h3::after{con
  font-weight:600;
 }
 .workflow-route-marker.is-active { color:var(--on-accent); background:var(--accent); border-color:var(--accent-line); }
+/* Метка маршрута на карте остаётся 24 px, но на касании цель нажатия — 44 px. */
+@media (pointer:coarse) { .workflow-route-marker::after { content:'';position:absolute;inset:-10px;border-radius:50%; } }
 
 .workflow-card .workflow-work-result { margin-bottom:12px; }
 @media(max-width:760px){

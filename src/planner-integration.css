@@ -592,3 +592,14 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-context-body>.pw-quick{
 
 /* Statistics follow the full width of the period controls, including wide screens. */
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen { max-width:none; margin:0; }
+
+/* Дизайн-система 0.7 поверх утверждённого прототипа статистики:
+   значки «О разделе…» — цель 44 px (на касании 48), карточки — радиус 12,
+   подписи не мельче 12 px, кнопки выбора команды на касании — 48 px. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost :is(.stat-info,.stat-card-head .info-hint-trigger){min-width:44px!important;min-height:44px!important;padding:10px!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-card{border-radius:12px!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-kpis dd small,html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-scope-note{font-size:12px!important}
+@media (pointer:coarse),(max-width:760px){
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost :is(.stat-info,.stat-card-head .info-hint-trigger){min-width:48px!important;min-height:48px!important;padding:12px!important}
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-team-person,html#dlight-ui[data-ui-system] #canonicalPlannerHost [data-pw=stats-team-all]{min-height:48px!important}
+}
