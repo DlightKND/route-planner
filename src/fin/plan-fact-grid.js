@@ -41,6 +41,9 @@ function settle(n){
   if(!shows(n,s)||n.neutral)return null;
   const p=n.v?.[s*2],f=n.v?.[s*2+1];
   if(!partial)return f==null||p==null?null:{d:f-p,acc:p};
+  // Нет факта в строке — нет и разницы: иначе ± зависел бы от того, какие
+  // ветки уже раскрыты, и включал бы суммы, которых нет в столбце «Факт».
+  if(f==null)return null;
   const parts=kids.filter(k=>shows(k,s)&&k.g[s]);
   return parts.length?{d:parts.reduce((a,k)=>a+k.g[s].d,0),acc:parts.reduce((a,k)=>a+k.g[s].acc,0)}:null;
  });
@@ -88,8 +91,11 @@ function cells(n){
   const good=known&&(x.kind==='cost'?x.g.d<0:x.g.d>0);
   const tone=!known||Math.round(x.g.d/100)===0?'still':good?'good':'bad';
   const share=known?pct(x.g.d,x.g.acc):'';
+  // «Частично»: разница считается от плана принятой части — показываем его под планом,
+  // чтобы ± сходился с цифрами строки: факт − принятый план.
+  const accepted=known&&x.p!=null&&Math.round(x.g.acc/100)!==Math.round(x.p/100);
   return `<div class="pg-g g${i}"><span class="pg-gl">${label}</span>`+
-   `<span class="pg-p" aria-label="${label}, план ${rub(x.p)}">${rub(x.p)}</span>`+
+   `<span class="pg-p" aria-label="${label}, план ${rub(x.p)}${accepted?', из него принято '+rub(x.g.acc):''}">${rub(x.p)}${accepted?`<small class="pg-acc">принято ${rub(x.g.acc)}</small>`:''}</span>`+
    `<span class="pg-f${x.f==null?' empty':''}" aria-label="${label}, факт ${rub(x.f)}">${rub(x.f)}</span>`+
    `<span class="pg-d ${tone}" aria-label="${label}, разница ${known?signedRub(x.g.d):'нет'}">${known?signedRub(x.g.d):'—'}${share?'<small>'+share+'</small>':''}</span></div>`;
  }).join('');

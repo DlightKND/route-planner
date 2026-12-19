@@ -4,7 +4,7 @@ import {buildTaskPlanFact} from '../src/fin/task-plan-fact.js';
 import {buildTripPlanFact} from '../src/fin/trip-plan-fact.js';
 import {buildRequestPlanFact} from '../src/fin/request-plan-fact.js';
 import {initialTree,renderTree} from '../src/fin/plan-fact-tree.js';
-import {initialGridState,renderPlanFact} from '../src/fin/plan-fact-view.js';
+import {buildPeriodPlanFact,initialGridState,renderPlanFact} from '../src/fin/plan-fact-view.js';
 import {openKeys,treeAction} from '../src/fin/plan-fact-controller.js';
 import {splitDistance,canAccept,measure,requestTask,sum} from '../src/fin/plan-fact-data.js';
 
@@ -161,4 +161,31 @@ it('requires works and an accepted visit, except for depot work',()=>{
  expect(canAccept({...task,jobs:[{status:'cancelled'}],depot:true})).toBe(false);
  expect(canAccept({ready:true,closed:true})).toBe(false);
  expect(canAccept({ready:false})).toBe(false);
+});
+
+describe('± in partial rows',()=>{
+ // Период: одно закрытое задание с фактом и одно открытое без факта в периоде.
+ const fin={from:'2026-11-01',to:'2026-11-30',complete:false,tasks_closed:1,trips_accepted:0,
+  plan:{revenue:15000,cost:9000,work:15000,parts:0,labor:9000,parts_cost:0,road:0,travel_cost:0},
+  fact:{revenue:12000,cost:6000,work:12000,parts:0,labor:6000,parts_cost:0,road:0,travel_cost:0},
+  tasks:[{id:'a',number:1,title:'Закрытое',closed:true,plan:{work:5000,labor:3000,parts:0,parts_cost:0},fact:{work:12000,labor:6000,parts:0,parts_cost:0}},
+   {id:'b',number:2,title:'Открытое',closed:false,plan:{work:10000,labor:6000,parts:0,parts_cost:0},fact:null}],trips:[]};
+ const group=(html,i)=>{const row=html.split('class="pg-row')[1];return row.split(`pg-g g${i}">`)[1].split('</div>')[0].replace(/<[^>]+>/g,' ').replace(/[\s\u00a0]+/g,' ').trim();};
+ it('shows the accepted plan under the plan so that ± equals fact minus it',()=>{
+  const html=renderPlanFact(buildPeriodPlanFact(fin),{branches:branchState(true),metric:0});
+  // План 15 000, принято 5 000, факт 12 000 → ± +7 000 от принятого.
+  expect(group(html,0)).toBe('Приход 15 000 принято 5 000 12 000 +7 000 +140%');
+  expect(group(html,1)).toBe('Расход 9 000 принято 3 000 6 000 +3 000 +100%');
+  expect(group(html,2)).toBe('Результат 6 000 принято 2 000 6 000 +4 000 +200%');
+ });
+ it('keeps the root ± when an open task is expanded and its works have facts',()=>{
+  const unit=buildPeriodPlanFact(fin),state={branches:branchState(true),metric:0};
+  // Открытое задание: факт по работе сохранён, но задание не закрыто — в периоде его факта нет.
+  const open=buildTaskPlanFact({task_id:'b',number:2,closed:false,live:true,
+   economics:{plan:{income:10000,cost:6000,labor_revenue:10000,labor_cost:6000},fact:{income:14000,cost:7000,labor_revenue:14000,labor_cost:7000},unfinished_works:0},
+   plan_fact:{works:[{work_id:'w',title:'Работа',plan:{income:10000,cost:6000,man_hours:4},fact:{income:14000,cost:7000,man_hours:5}}],trips:[],works_without_fact:0}});
+  const before=group(renderPlanFact(unit,state,{details:new Map()}),0);
+  const after=group(renderPlanFact(unit,state,{details:new Map([['b',open]])}),0);
+  expect(after).toBe(before);
+ });
 });

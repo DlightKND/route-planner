@@ -70,6 +70,8 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{
 .fin-pf .pf-grid .pg-d.good{color:var(--good)}
 .fin-pf .pf-grid .pg-d.bad{color:var(--bad)}
 .fin-pf .pf-grid .pg-d small{display:block;font-size:12px;line-height:16px;font-weight:400}
+/* «Частично»: план принятой части — база для ± и процента. */
+.fin-pf .pf-grid .pg-p small.pg-acc{display:block;font-size:12px;line-height:16px;font-weight:400;color:var(--ink-dim);white-space:normal}
 .fin-pf .pf-grid .pg-g.empty>span{visibility:hidden}
 
 /* Название строки и дерево */
