@@ -7,7 +7,7 @@ import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
 const screens=[
  ['dispatcher','planner/orders','admin'],['requests','planner/jobs','admin'],['trips','planner/trips','admin'],
  ['request','job/'+fixtureIDs.job,'admin'],['assignment','order/'+fixtureIDs.activeOrder,'admin'],['trip','trip/'+fixtureIDs.trip,'admin'],
- ['catalog','catalog','admin'],['fleet','settings','admin','fleet'],['people','settings','admin','users'],
+ ['catalog','clients','admin'],['fleet','settings','admin','fleet'],['people','settings','admin','users'],
  ['notifications','notifications','admin'],['schedule','dash','admin'],['engineer','order/'+fixtureIDs.activeOrder,'engineer']
 ];
 for(const [name,route,role,section] of screens)test('workspace review '+name,async({page},info)=>{

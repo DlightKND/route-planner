@@ -72,8 +72,8 @@ test('work catalog displays чел·ч / регламент / норма and sav
   await assertClean(page, errors);
 });
 
-test('settings tariffs mounts cost rates and profiles under data-fin-surface, validates dates, and saves profile', async ({ page }, info) => {
-  const errors = await boot(page, info, 'settings/tariffs');
+test('catalog tariffs mount cost rates and profiles under data-fin-surface, validates dates, and saves profile', async ({ page }, info) => {
+  const errors = await boot(page, info, 'catalog/tariffs');
   const crCard = page.locator('#finCostRatesCard[data-fin-surface]');
   const tpList = page.locator('#tpList[data-fin-surface]');
   await expect(crCard).toBeVisible();

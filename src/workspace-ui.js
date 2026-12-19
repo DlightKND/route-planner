@@ -226,7 +226,7 @@ export function frameMapWorkspace(root=document){
 }
 
 export function setCatalogWorkspace(name,root=document){
- const description=root.querySelector('.view-catalog .design-description');if(description)description.textContent=({customers:'Организации: точки, техника, заявки и план ТО — на странице клиента.',works:'Нормы времени, применимость и стоимость работ.',models:'Модели оборудования, гарантия и сервисные интервалы.',materials:'Материалы, единицы измерения и актуальные цены.'})[name]||'';
+ const description=root.querySelector('.view-catalog .design-description');if(description)description.textContent=({customers:'Организации: объекты, техника, заявки и план ТО — на странице клиента.',works:'Каталог работ: нормы времени и применимость.',models:'Каталог техники: производители и модели, гарантия и план ТО.',materials:'Каталог материалов: единицы измерения и цены.',tariffs:'Тарифы для клиентов и себестоимость выезда.'})[name]||'';
  for(const [section,id,label] of [['customers','custAdd','Добавить клиента'],['works','catAdd','Добавить работу'],['models','emShowAdd','Добавить модель'],['materials','stockAdd','Добавить материал']]){
   const button=root.getElementById(id);if(button?.closest('.catalog-page-actions')){button.hidden=name!==section;button.textContent=label;}
  }

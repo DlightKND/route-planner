@@ -6,17 +6,20 @@ async function open(page,info,section){
   await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
   await page.clock.setFixedTime(new Date('2026-10-05T07:00:00Z'));
   await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,mapWork:true,directoryJourney:true});
-  await page.goto('/#/catalog');
+  await page.goto(section&&section!=='customers'?'/#/catalog':'/#/clients');
   await expect(page.locator('#todayLater')).toBeVisible();await page.locator('#todayLater').click();
   await expect(page.locator('.view-catalog.active')).toBeVisible();
   if(section)await page.locator('.catalog-main-nav [data-csub='+section+']').click();
   return errors;
 }
 
-test('Справочник lists customers; the customer page has points, equipment, jobs and saves requisites',async({page},info)=>{
+test('Клиенты lists customers; the customer page has points, equipment, jobs and saves requisites',async({page},info)=>{
   const errors=await open(page,info);
-  await expect(page.locator('.catalog-main-nav [data-csub]')).toHaveText(['Клиенты','Модели','Работы','Материалы и цены']);
+  // «Клиенты» — отдельный раздел: свои вкладки, свой пункт меню.
+  await expect(page.locator('.catalog-main-nav [data-csub]:visible')).toHaveText(['Клиенты']);
   await expect(page.locator('#catalogTitle')).toHaveText('Клиенты');
+  await expect(page.locator('.nav-i[data-sub=clients]').first()).toHaveClass(/active/);
+  await expect(page.locator('.nav-i[data-sub=catalog]').first()).not.toHaveClass(/active/);
   const rows=page.locator('#custList tbody .catalog-record');await expect(rows).toHaveCount(3);
   await page.locator('#custSearch').fill('агро');await expect(rows).toHaveCount(1);
   await page.locator('#custSearch').fill('4471');await expect(rows).toHaveCount(1);await expect(rows.first()).toContainText('найдено в технике: Grundfos CR 32 · № 4471-22');
@@ -110,5 +113,31 @@ test('the request shows the customer of its point, and the point list names it',
   await expect(page.locator('#jbCustomer')).toHaveText('Клиент: Коммунальное предприятие');
   // Same name as the point — the option does not repeat it.
   await expect(page.locator('#jbClient option[value="client-c"]')).toHaveText('ТОВ «Агро-Схід»');
+  expect(errors).toEqual([]);
+});
+
+test('Каталог: техника, работы, материалы и тарифы — свой раздел; старые адреса ведут куда нужно',async({page},info)=>{
+  const errors=await open(page,info,'models');
+  await expect(page.locator('.catalog-main-nav [data-csub]:visible')).toHaveText(['Техника','Работы','Материалы','Тарифы']);
+  await expect(page.locator('#catalogTitle')).toHaveText('Каталог техники');
+  await expect(page.locator('.nav-i[data-sub=catalog]').first()).toHaveClass(/active/);
+  await expect(page.locator('.nav-i[data-sub=clients]').first()).not.toHaveClass(/active/);
+  await page.locator('.catalog-main-nav [data-csub=tariffs]').click();
+  await expect(page).toHaveURL(/#\/catalog\/tariffs$/);
+  await expect(page.locator('#catalogTitle')).toHaveText('Тарифы и себестоимость');
+  await expect(page.locator('#catTariffs #finCostRatesCard')).toBeVisible();
+  await expect(page.locator('#catTariffs #tpList')).toBeVisible();
+  // В Настройках остались только тарифные сутки.
+  await page.goto('/#/settings/tariffs');
+  await expect(page.locator('#settingsNav [data-sec=tariffs]')).toHaveText(/Тарифные сутки/);
+  await expect(page.locator('.view-settings #finCostRatesCard')).toHaveCount(0);
+  // Старая ссылка на клиентов из «Справочника» открывает раздел «Клиенты».
+  await page.goto('/#/catalog/customers');
+  await expect(page.locator('.catalog-main-nav [data-csub]:visible')).toHaveText(['Клиенты']);
+  await expect(page.locator('.nav-i[data-sub=clients]').first()).toHaveClass(/active/);
+  // Пункт «Каталог» возвращает в последний раздел каталога.
+  if(page.viewportSize().width>760)await page.locator('.rail .nav-i[data-sub=catalog]').click();
+  else{await page.locator('#moreBtn').click();await expect(page.locator('#moreSheet [data-more-destination="catalog:clients"]')).toHaveText(/Клиенты/);await page.locator('#moreSheet [data-more-destination="catalog:catalog"]').click();}
+  await expect(page.locator('#catalogTitle')).toHaveText('Тарифы и себестоимость');
   expect(errors).toEqual([]);
 });

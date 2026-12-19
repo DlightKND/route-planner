@@ -24,7 +24,10 @@
          прыгать туда-обратно и занимали два места в нижней панели, где их
          всего пять. Теперь это один раздел с переключателем внутри. -->
     <button class="nav-i" data-tab="planner" data-sub="disp"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6v3H9z"/><path d="M9 5.5H7a1 1 0 0 0-1 1V20a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V6.5a1 1 0 0 0-1-1h-2"/><path d="M9.5 12h5M9.5 16h3"/></svg><span>Диспетчер</span></button>
-    <button class="nav-i" data-tab="catalog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="1.5" fill="currentColor"/><circle cx="15" cy="12" r="1.5" fill="currentColor"/><circle cx="10" cy="18" r="1.5" fill="currentColor"/></svg><span>Справочник</span></button>
+    <!-- «Справочник» разделён на два раздела: «Клиенты» — живая база (клиенты, объекты, техника),
+         «Каталог» — нормативка для смет (техника, работы, материалы, тарифы). Один экран, две группы вкладок. -->
+    <button class="nav-i" data-tab="catalog" data-sub="clients"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v16"/><path d="M14 10h5a1 1 0 0 1 1 1v10"/><path d="M3 21h18"/><path d="M8 8h2M8 12h2M8 16h2M17 14h0M17 17h0"/></svg><span>Клиенты</span></button>
+    <button class="nav-i" data-tab="catalog" data-sub="catalog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H19v14H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H19v-3"/><path d="M8 8h7M8 11.5h5"/></svg><span>Каталог</span></button>
   </div>
   <div class="rail-foot">
     <!-- Шестерёнка одним контуром: прежняя «звёздочка» из отдельных чёрточек
@@ -471,7 +474,7 @@
         <div id="custList"></div>
       </div>
       <div id="catWorks">
-      <div class="subtabs"><button type="button" class="subtab" data-csub="customers">Клиенты</button><button type="button" class="subtab" data-csub="models">Модели</button><button type="button" class="subtab" data-csub="works">Работы</button><button type="button" class="subtab" data-csub="materials">Материалы и цены</button></div>
+      <div class="subtabs"><button type="button" class="subtab" data-csub="customers" data-cat-group="clients">Клиенты</button><button type="button" class="subtab" data-csub="models" data-cat-group="catalog">Техника</button><button type="button" class="subtab" data-csub="works" data-cat-group="catalog">Работы</button><button type="button" class="subtab" data-csub="materials" data-cat-group="catalog">Материалы</button><button type="button" class="subtab" data-csub="tariffs" data-cat-group="catalog">Тарифы</button></div>
       <div class="pane-head">
         <div class="searchbox"><input type="search" id="catSearch" aria-label="Поиск работы" placeholder="поиск работы…"></div>
         <select id="catFilter" aria-label="Тип работ" style="width:160px"><option value="">все</option><option value="warranty">гарантийные</option><option value="paid">только платные</option><option value="maint">ТО / сервис</option></select>
@@ -479,7 +482,7 @@
       <div id="catList"></div>
       </div>
       <div id="catModels" style="display:none">
-      <div class="subtabs"><button type="button" class="subtab" data-csub="customers">Клиенты</button><button type="button" class="subtab" data-csub="models">Модели</button><button type="button" class="subtab" data-csub="works">Работы</button><button type="button" class="subtab" data-csub="materials">Материалы и цены</button></div>
+      <div class="subtabs"><button type="button" class="subtab" data-csub="customers" data-cat-group="clients">Клиенты</button><button type="button" class="subtab" data-csub="models" data-cat-group="catalog">Техника</button><button type="button" class="subtab" data-csub="works" data-cat-group="catalog">Работы</button><button type="button" class="subtab" data-csub="materials" data-cat-group="catalog">Материалы</button><button type="button" class="subtab" data-csub="tariffs" data-cat-group="catalog">Тарифы</button></div>
       <div class="pane-head">
         <div class="searchbox"><input type="search" id="emSearch" aria-label="Поиск модели техники" placeholder="поиск модели…"></div>
         <button class="btn sm amber" id="emShowAdd">+ Модель</button></div>
@@ -494,8 +497,15 @@
         <div class="err" id="emErr"></div>
       </div>
       </div>
+      <div id="catTariffs" style="display:none">
+    <div class="card" id="finCostRatesCard" data-fin-surface></div>
+    <div class="card"><h3 class="cardhead">Профили тарифов <span class="q"><button class="qm" type="button" aria-label="Пояснение">?</button><span class="qbody">Профиль — это плательщик со своими ставками (схема fin). Две ветки: платно и гарантия; флажки «по умолчанию» задают профиль автоматически. Дорожные ставки применяются при расчёте кругов и выездов.</span></span></h3>
+      <div id="tpList" data-fin-surface style="margin-top: var(--sp-3)"></div>
+      <button class="btn sm amber" id="profCreate" style="margin-top: var(--sp-4)">+ Создать профиль</button>
+    </div>
+      </div>
       <div id="catMaterials" style="display:none">
-        <div class="subtabs"><button type="button" class="subtab" data-csub="customers">Клиенты</button><button type="button" class="subtab" data-csub="models">Модели</button><button type="button" class="subtab" data-csub="works">Работы</button><button type="button" class="subtab" data-csub="materials">Материалы и цены</button></div>
+        <div class="subtabs"><button type="button" class="subtab" data-csub="customers" data-cat-group="clients">Клиенты</button><button type="button" class="subtab" data-csub="models" data-cat-group="catalog">Техника</button><button type="button" class="subtab" data-csub="works" data-cat-group="catalog">Работы</button><button type="button" class="subtab" data-csub="materials" data-cat-group="catalog">Материалы</button><button type="button" class="subtab" data-csub="tariffs" data-cat-group="catalog">Тарифы</button></div>
         <div class="pane-head">
           <div class="searchbox"><input type="search" id="stockSearch" aria-label="Поиск материала по названию или артикулу" placeholder="поиск по названию или артикулу…"></div>
           <label class="stock-state"><input type="checkbox" id="stockShowInactive" style="width:auto">показать архив</label>
@@ -584,7 +594,7 @@
       <div class="settings-nav" id="settingsNav">
         <div class="settings-nav-label" data-settings-admin-group>Работа</div>
         <button type="button" class="son on" data-sec="day">Рабочий день</button>
-        <button type="button" class="son" data-sec="tariffs">Тарифы и себестоимость</button>
+        <button type="button" class="son" data-sec="tariffs">Тарифные сутки</button>
         <button type="button" class="son" data-sec="gps">GPS и маршруты</button>
         <button type="button" class="son" data-sec="fleet">Автопарк</button>
         <button type="button" class="son" data-sec="users">Пользователи и роли</button>
@@ -628,11 +638,6 @@
 </section>
       <div class="settings-savebar" hidden><span class="hint" id="stStatus" role="status"></span><button type="button" class="btn" id="stCancel">Отмена</button><button type="button" class="btn amber" id="stSave">Сохранить</button></div>
 </div>
-    <div class="card" id="finCostRatesCard" data-admin-settings data-sec-panel="tariffs" data-settings-only="tariffs" data-fin-surface></div>
-    <div class="card" data-admin-settings data-sec-panel="tariffs" data-settings-only="tariffs"><h3 class="cardhead">Профили тарифов <span class="q"><button class="qm" type="button" aria-label="Пояснение">?</button><span class="qbody">Профиль — это плательщик со своими ставками (схема fin). Две ветки: платно и гарантия; флажки «по умолчанию» задают профиль автоматически. Дорожные ставки применяются при расчёте кругов и выездов.</span></span></h3>
-      <div id="tpList" data-fin-surface style="margin-top: var(--sp-3)"></div>
-      <button class="btn sm amber" id="profCreate" style="margin-top: var(--sp-4)">+ Создать профиль</button>
-    </div>
     <div class="card" data-admin-settings data-sec-panel="theme" style="display:none"><h3>Тема по умолчанию для новых пользователей</h3>
       <div class="row"><div class="grow"><label>Режим</label><select id="dtMode"><option value="dark">Тёмная</option><option value="light">Светлая</option></select></div></div>
       <button class="btn sm amber" id="dtSave" style="margin-top: var(--sp-3)">Сохранить тему по умолчанию</button><span class="hint" id="dtStatus" style="margin-left: var(--sp-3)"></span>
@@ -887,7 +892,7 @@
   <p class="hint eq-summary" id="eqSummary"></p>
   <div id="eqList"></div>
   <div id="eqFormPane" hidden><h4 id="eqFormTitle" class="eq-form-title">Добавить технику</h4>
-    <label>Модель из справочника</label><select id="eqModelId"></select>
+    <label>Модель из каталога</label><select id="eqModelId"></select>
     <label style="margin-top: var(--sp-3)">Название модели</label><input type="text" id="eqModel" placeholder="Если модели нет в справочнике">
     <div class="row"><div class="grow"><label>Тип/бренд</label><input type="text" id="eqKind" placeholder="для навыков инженера"></div><div class="grow"><label>Серийник</label><input type="text" id="eqSerial"></div></div>
 <details class="modal-group"><summary>Установка, гарантия и заметки</summary>    <div class="row"><div class="grow"><label>Дата установки</label><input type="date" id="eqInstalled"></div><div class="grow"><label>Гарантия до</label><input type="date" id="eqWarranty"></div></div>

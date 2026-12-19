@@ -19,7 +19,7 @@ export function installMoreNavigation(doc=document){
   const list=panel.querySelector('#moreList');list.replaceChildren();
   for(const source of doc.querySelectorAll('.rail .nav-i.nav-sec')){
    if(source.classList.contains('hidden')||source.style.display==='none')continue;
-   const button=doc.createElement('button'),label=doc.createElement('span');button.type='button';button.className='btn ghost sheet-row';button.dataset.moreDestination=source.dataset.tab||source.id;
+   const button=doc.createElement('button'),label=doc.createElement('span');button.type='button';button.className='btn ghost sheet-row';button.dataset.moreDestination=source.dataset.tab?source.dataset.tab+(source.dataset.sub?':'+source.dataset.sub:''):source.id;
    const svg=source.querySelector('svg');if(svg){const icon=svg.cloneNode(true);icon.setAttribute('aria-hidden','true');button.append(icon);}else button.innerHTML=journalIcon('person');
    label.textContent=source.id==='profileBtn'?'Мой профиль':source.querySelector('span')?.textContent||source.getAttribute('aria-label');button.append(label);
    const badge=source.querySelector('.notice-badge,#noticeBadge');

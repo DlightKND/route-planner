@@ -107,7 +107,7 @@ export function createReferenceDirectory(ctx){
   const c=customers.find(x=>x.id===id);if(!c)return false;
   const n=pointsOf(id).length;
   if(n){ctx.notify('Удалить нельзя: у клиента '+n+' '+ctx.plural(n,'точка','точки','точек')+'. Перенесите их другому клиенту или отвяжите.','err');return false;}
-  if(!await ctx.confirmDialog('«'+c.name+'» пропадёт из справочника. Сразу после удаления его можно вернуть.',{title:'Удалить клиента?',danger:true,okText:'Удалить клиента'}))return false;
+  if(!await ctx.confirmDialog('«'+c.name+'» пропадёт из списка клиентов. Сразу после удаления его можно вернуть.',{title:'Удалить клиента?',danger:true,okText:'Удалить клиента'}))return false;
   const {error}=await sb.rpc('soft_delete_customer',{p_id:id});if(error){ctx.notify('Ошибка: '+error.message,'err');return false;}
   await loadCustomers();renderCustomers();
   ctx.undoToast('Клиент удалён',async()=>{const {error:e2}=await sb.from('customers').update({deleted_at:null}).eq('id',id);if(e2){ctx.notify(e2.message,'err');return;}await loadCustomers();renderCustomers();ctx.showToast('Восстановлено');});

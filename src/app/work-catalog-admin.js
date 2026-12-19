@@ -78,7 +78,7 @@ export function createWorkCatalogAdmin(ctx) {
     if (!box) return;
     const eqModels = ctx.models();
     if (!eqModels.length) {
-      box.innerHTML = '<div class="hint">Сначала заведи модели в справочнике техники.</div>';
+      box.innerHTML = '<div class="hint">Сначала заведите модели в каталоге техники.</div>';
       return;
     }
     const tree = {};
@@ -148,7 +148,7 @@ export function createWorkCatalogAdmin(ctx) {
       rows,
       rowClass: 'emrow',
       rowLabel: w => w.name,
-      empty: catalog.length ? 'По запросу ничего не найдено.' : 'Справочник работ пуст. Добавьте нормированную работу.',
+      empty: catalog.length ? 'По запросу ничего не найдено.' : 'Каталог работ пуст. Добавьте нормированную работу.',
       columns: [
         {
           key: 'name',

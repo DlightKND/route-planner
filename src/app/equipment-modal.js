@@ -174,7 +174,7 @@ export function createEquipmentModal(ctx) {
     const w = catalog.find(item => item.is_maintenance && fits(item)) || catalog.find(item => item.is_maintenance);
     if (w && +w.norm_hours > 0 && await ctx.addCatalogWork(w)) ctx.showToast('Заявка на ТО: работа «' + w.name + '» добавлена');
     else if (w) ctx.notify('У работы «' + w.name + '» нет нормы часов — добавьте её в задании.', 'warn');
-    else ctx.notify('В справочнике нет работы с пометкой «ТО / сервис» — добавьте работу в задании.', 'warn');
+    else ctx.notify('В каталоге работ нет работы с пометкой «ТО / сервис» — добавьте работу в задании.', 'warn');
   }
 
   async function recordServiceDialog(e, { jobId = null, title = 'Отметить ТО' } = {}) {

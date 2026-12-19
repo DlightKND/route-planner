@@ -33,7 +33,7 @@ export function createEquipmentModelsAdmin(ctx) {
     const sel = $('eqModelId');
     if (!sel) return;
     const cur = sel.value;
-    sel.innerHTML = '<option value="">— без модели из справочника —</option>'
+    sel.innerHTML = '<option value="">— без модели из каталога —</option>'
       + ctx.models().map(m => '<option value="' + m.id + '">' + esc(emLabel(m)) + '</option>').join('');
     sel.value = cur;
   }
@@ -121,7 +121,7 @@ export function createEquipmentModelsAdmin(ctx) {
   }
 
   async function remove(id) {
-    if (!await ctx.confirmDialog('Удалить модель из справочника?', { danger: true, okText: 'Удалить' })) return;
+    if (!await ctx.confirmDialog('Удалить модель из каталога техники?', { danger: true, okText: 'Удалить' })) return;
     const { error } = await ctx.db().from('equipment_models').delete().eq('id', id);
     if (error) {
       ctx.notify(error.message, 'err');

@@ -775,7 +775,7 @@ function applyTabs(){
 function navKey(b){ return b.id?('#'+b.id):(b.dataset.tab+(b.dataset.sub?(':'+b.dataset.sub):'')); }
 function secondaryNav(){
   const base=['#pushBtn','#cfgBtn','#profileBtn'];
-  return new Set(base.concat(['catalog','settings']));
+  return new Set(base.concat(['catalog:clients','catalog:catalog','settings']));
 }
 function applyMobileNav(){
   const sec=secondaryNav();
@@ -944,7 +944,7 @@ function routeForView(name,sub){
   if(name==='customer'&&customerPage.currentId())return customerPage.path();
   if(name==='trip'&&tripEditId)return 'trip/'+encodeURIComponent(tripEditId)+(tripTabs.value==='overview'?'':'/'+tripTabs.value);
   if(name==='planner'){const section=sub==='disp'?dispCur:(sub||(plannerCur==='trips'&&dispCur==='tracking'?'tracking':plannerCur));return section==='tracking'?'journal':'planner/'+section;}
-  if(name==='catalog')return 'catalog/'+(catCur||'customers');
+  if(name==='catalog')return catGroup(catCur)==='clients'?'clients':'catalog/'+catCur;
   if(name==='settings'){const sec=document.querySelector('#settingsNav .son.on')?.dataset.sec;return sec?'settings/'+sec:'settings';}
   return name;
 }
@@ -995,7 +995,9 @@ async function applyRoute(ev,initialJobs){
     }
     if(p[0]==='planner'&&['mine','jobs','trips','orders','tracking','queue'].includes(p[1])){ await switchTab('planner',p[1]==='trips'&&p[2]==='tracking'?'tracking':p[1]); lastRouteHash=location.hash; return; }
     if(p[0]==='dash'&&role==='engineer'){await switchTab('planner','mine');lastRouteHash=location.hash;return;}
-    if(p[0]==='catalog'){ if(await switchTab('catalog')){ if(p[1]&&CAT_SECTIONS[p[1]])catSub(p[1]); } lastRouteHash=location.hash; return; }
+    // «#/clients» — раздел «Клиенты»; старые «#/catalog/customers» ведут туда же.
+    if(p[0]==='clients'){ if(await switchTab('catalog','clients')) catSub('customers'); lastRouteHash=location.hash; return; }
+    if(p[0]==='catalog'){ const sec=p[1]&&CAT_SECTIONS[p[1]]?p[1]:null; if(await switchTab('catalog',sec?catGroup(sec):'catalog')){ if(sec)catSub(sec); } lastRouteHash=location.hash; return; }
     if(p[0]==='settings'){ if(await switchTab('settings')){ if(p[1])settingsNav(p[1]); } lastRouteHash=location.hash; return; }
     if(['schedule','dash','map','notifications'].includes(p[0])){ await switchTab(p[0]); lastRouteHash=location.hash; return; }
     notify('Ссылка не распознана. Открыта сводка.','warn');
@@ -1054,8 +1056,10 @@ async function switchTab(name, sub,{writeRoute=true}={}){ if(!tabAllowed(name)) 
   if(name!=='customer'&&customerPage.isDirty()&&!await customerPage.leave())return false;
   if(name!=='trip'&&document.querySelector('.view-trip.active')&&(tripPlanDirty||tripPresenceDirty)&&!await leaveTripEditor())return false;
   document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active',t.dataset.tab===name));
+  if(name==='catalog'&&(sub==='clients'||sub==='catalog'))catCur=catLast[sub];
   document.querySelectorAll('.nav-i[data-tab]').forEach(t=>{
-    const hit = t.dataset.tab===name && (!t.dataset.sub || t.dataset.sub===navSub(sub||plannerCur));
+    const want=t.dataset.tab==='catalog'?catGroup(catCur):navSub(sub||plannerCur);
+    const hit = t.dataset.tab===name && (!t.dataset.sub || t.dataset.sub===want);
     t.classList.toggle('active',hit);
   });
   const enteringMap=name==='map'&&!document.querySelector('.view-map.active');
@@ -1064,7 +1068,7 @@ async function switchTab(name, sub,{writeRoute=true}={}){ if(!tabAllowed(name)) 
   // У страницы выезда нет своего пункта в рельсе: она — вложенный экран
   // «Выездов», и подсветка должна остаться на них, иначе непонятно, где ты.
   if(name==='trip'||name==='job'||name==='order') document.querySelectorAll('.nav-i[data-sub="disp"]').forEach(t=>t.classList.add('active'));
-  if(name==='customer') document.querySelectorAll('.nav-i[data-tab="catalog"]').forEach(t=>t.classList.add('active'));
+  if(name==='customer') document.querySelectorAll('.nav-i[data-tab="catalog"][data-sub="clients"]').forEach(t=>t.classList.add('active'));
   // Высота шторки считается от высоты вкладки, а вкладка получает высоту
   // только когда становится активной: пересчитываем при каждом заходе.
   if(name==='map'){ if(sheetIsSheet()) sheetSnapTo(sheetSnap); setTimeout(()=>map.invalidateSize(),60);
@@ -1105,16 +1109,31 @@ const customerPage=createCustomerPage({db:()=>sb,role:()=>role,esc,$,renderCatal
   forecast:e=>eqService(e), warrantyUntil:e=>refDir.warrantyUntil(e), stats:id=>clientStats[id]||null,
   canWrite:()=>canWrite(), canCreateJob:()=>canWriteJob(), currency:()=>appSettings.currency||'грн', telHref,
   notify, showToast, confirmDialog, plural, prompt:promptDialog,
-  show:()=>switchTab('customer'), route:path=>routeSet(path), goCatalog:async()=>{ if(await switchTab('catalog')) catSub('customers'); },
+  show:()=>switchTab('customer'), route:path=>routeSet(path), goCatalog:async()=>{ if(await switchTab('catalog','clients')) catSub('customers'); },
   goMap:()=>switchTab('map'), openPoint:id=>window.editClient(id), openPointEquipment:id=>window.openEquip(id),
   showPoint:async id=>{ if(await switchTab('map')) flyToClient(id,true); },
   openEquipmentCard:id=>refDir.openEquipmentCard(id), openJob:id=>openJob(id), newJob:(pointId,eqId)=>openJob(null,pointId,eqId||null),
   newMaintenanceJob:(pointId,eqId)=>newMaintenanceJob(pointId,eqId)});
 let catCur='customers';
-const CAT_SECTIONS={customers:['catCustomers','Клиенты'],models:['catModels','Модели техники'],works:['catWorks','Работы'],materials:['catMaterials','Материалы и цены']};
-function catSub(name){ if(!CAT_SECTIONS[name]) name='customers'; catCur=name; setCatalogWorkspace(name); if($('catalogTitle'))$('catalogTitle').textContent=CAT_SECTIONS[name][1]; document.querySelectorAll('.view-catalog .subtab').forEach(t=>{t.classList.toggle('active',t.dataset.csub===name);t.setAttribute('aria-pressed',String(t.dataset.csub===name));}); for(const [key,[id]] of Object.entries(CAT_SECTIONS)) if($(id)) $(id).style.display=key===name?'':'none';
-  if(document.querySelector('.view-catalog.active')) routeSet('catalog/'+name);
-  if(name==='works') renderCatalog(); else if(name==='models') renderEqModels(); else if(name==='materials') renderStockCatalog(); else refDir.renderCustomers(); }
+// Два раздела на одном экране: «Клиенты» (живая база) и «Каталог» (нормативка для смет).
+// Группа решает, какие вкладки видны и какой пункт меню подсвечен.
+const CAT_SECTIONS={customers:['catCustomers','Клиенты','clients'],models:['catModels','Каталог техники','catalog'],works:['catWorks','Каталог работ','catalog'],
+ materials:['catMaterials','Каталог материалов','catalog'],tariffs:['catTariffs','Тарифы и себестоимость','catalog']};
+const catLast={clients:'customers',catalog:'models'};
+const catGroup=name=>CAT_SECTIONS[name]?.[2]||'clients';
+function catNav(){ const group=catGroup(catCur); document.querySelectorAll('.nav-i[data-tab="catalog"]').forEach(t=>t.classList.toggle('active',!!document.querySelector('.view-catalog.active,.view-customer.active')&&t.dataset.sub===group)); }
+// На телефоне четыре вкладки каталога не помещаются: активную докручиваем в видимую часть.
+function revealCatTab(){ const nav=document.querySelector('.view-catalog.active .catalog-main-nav'),tab=nav?.querySelector('.subtab.active');
+  if(!tab||nav.scrollWidth<=nav.clientWidth)return; const n=nav.getBoundingClientRect(),t=tab.getBoundingClientRect();
+  if(t.right>n.right)nav.scrollLeft+=t.right-n.right+16; else if(t.left<n.left)nav.scrollLeft-=n.left-t.left+16; }
+function catSub(name){ if(!CAT_SECTIONS[name]) name='customers'; catCur=name; const group=catGroup(name); catLast[group]=name; setCatalogWorkspace(name);
+  document.querySelectorAll('.view-catalog .subtab[data-cat-group]').forEach(t=>{t.hidden=t.dataset.catGroup!==group;});
+  if($('catalogTitle'))$('catalogTitle').textContent=CAT_SECTIONS[name][1]; catNav(); document.querySelectorAll('.view-catalog .subtab').forEach(t=>{t.classList.toggle('active',t.dataset.csub===name);t.setAttribute('aria-pressed',String(t.dataset.csub===name));}); for(const [key,[id]] of Object.entries(CAT_SECTIONS)) if($(id)) $(id).style.display=key===name?'':'none';
+  if(document.querySelector('.view-catalog.active')) routeSet(name==='customers'?'clients':'catalog/'+name);
+  requestAnimationFrame(revealCatTab);
+  if(name==='works') renderCatalog(); else if(name==='models') renderEqModels(); else if(name==='materials') renderStockCatalog();
+  else if(name==='tariffs'){ renderCostRates(); renderProfiles(); void loadFinTariffs().then(()=>{renderCostRates();renderProfiles();}); }
+  else refDir.renderCustomers(); }
 document.querySelectorAll('.view-catalog .subtab').forEach(t=>t.onclick=()=>catSub(t.dataset.csub));
 let plannerCur='jobs';
 let dispCur='jobs';        // последний открытый подраздел «Диспетчера»
@@ -1170,7 +1189,7 @@ document.addEventListener('click',event=>{
   panes.forEach(pane=>pane.addEventListener('scroll',()=>sync(pane),{passive:true}));
 })();
 document.querySelectorAll('.view-planner .subtab').forEach(t=>t.onclick=()=>plannerSub(t.dataset.sub));
-document.querySelectorAll('.view-planner [data-disp-catalog]').forEach(t=>t.onclick=async()=>{if(await switchTab('catalog'))catSub('works');});
+document.querySelectorAll('.view-planner [data-disp-catalog]').forEach(t=>t.onclick=async()=>{if(await switchTab('catalog','catalog'))catSub('works');});
 // Очередь перепроверки — отдельная страница Диспетчера с фильтром по разделу.
 function renderQueue(){
   if(role!=='admin'||!$('queueHost'))return;

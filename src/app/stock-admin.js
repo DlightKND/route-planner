@@ -73,7 +73,7 @@ export function createStockAdmin(ctx) {
     $('stockCost').value = x?.cost ?? 0;
     $('stockActive').checked = x?.active !== false;
     $('stockSourceNote').textContent = x?.legacy_part_id
-      ? 'Эта позиция перенесена из ранее внесённой строки. Изменение справочника не изменит сохранённые значения в заявках.'
+      ? 'Эта позиция перенесена из ранее внесённой строки. Изменение каталога не изменит сохранённые значения в заявках.'
       : '';
     $('stockErr').textContent = '';
     $('stockOverlay').classList.add('on');
