@@ -1,6 +1,7 @@
 import {tripFieldWork} from './field-work.js';
 import {branchState,isOpen,setBranch,toggleAllButtons} from '../ui/branch-state.js';
 import {esc} from './plan-fact-ui.js';
+import {finSpan} from './format.js';
 import {num,plus,measure,difference,labels,travel,sections,overCost,canReview,canAccept} from './plan-fact-data.js';
 
 const icons={
@@ -122,7 +123,7 @@ export function renderTree(unit,state=initialTree(unit),options={}){
   const flag=pending?tag(unit.values[1]==null?'Нет факта':'Частичный факт','wait'):ico(warning?'alert':'info');
   const notes=[];
   if(order&&!unit.closed&&num(unit.hours.remainder)>0){
-   notes.push(ico('info')+'<span>Распределите '+decimal(unit.hours.remainder)+' ч присутствия по работам.</span>');
+   notes.push(ico('info')+'<span>Распределите '+finSpan(unit.hours.remainder)+' присутствия по работам.</span>');
   }
   if(order&&unit.closed){
    const d=new Date(unit.closedAt);
@@ -389,9 +390,9 @@ export function renderTree(unit,state=initialTree(unit),options={}){
   const body=keys('Показатель')+rows.map(r=>item(esc(r.label)+(r.unit==='дн.'||r.unit==='ноч.'?'':', '+esc(r.unit)),[r.plan,r.fact],
    'physical','',r.partial,{fmt:decimal,fmtDiff:numDiff,percent:true})).join('');
   const h=unit.hours;
-  return body+(order?`<div class="staff amounts"><span>Присутствие <b>${decimal(h.presence)} ч</b></span>
-   <span>Распределено <b>${decimal(h.distributed)} ч</b></span>
-   <span>Остаток <b class="${Number(h.remainder)?'accent':''}">${decimal(h.remainder)} ч</b></span></div>`:'');
+  return body+(order?`<div class="staff amounts"><span>Присутствие <b>${finSpan(h.presence)}</b></span>
+   <span>Распределено <b>${finSpan(h.distributed)}</b></span>
+   <span>Остаток <b class="${Number(h.remainder)?'accent':''}">${finSpan(h.remainder)}</b></span></div>`:'');
  }
  function articles(){
   const rows=unit.articles.map((values,i)=>[route?travel[i][1]:sections[i],values,
@@ -411,7 +412,7 @@ export function renderTree(unit,state=initialTree(unit),options={}){
      math([['Доля пробега, км',...t.km,decimal],...labels.map((s,i)=>[s+', '+coin,...measure(t.values,i)])])}`;
   }).join('');
  }
- const account=order&&unit.hours.remainder>0?'Осталось '+decimal(unit.hours.remainder)+' ч':'';
+ const account=order&&unit.hours.remainder>0?'Осталось '+finSpan(unit.hours.remainder):'';
  const volume=()=>more('volume',route?'Пробег и время выезда':'Трудозатраты и пробег',physical,account);
  let content;
  if(job&&!tasks.length)content='<section class="pf-box"><div class="u-cap"><h2>Итоги заявки</h2></div>'+note('План и факт появятся после добавления заданий.')+'</section>';

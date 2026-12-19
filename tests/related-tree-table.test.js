@@ -1,6 +1,6 @@
 import { Window } from 'happy-dom';
 import { afterEach, describe, expect, it } from 'vitest';
-import { RELATED_SEARCH_FROM, relatedStatus, relatedTable, relatedTone, relatedWorkRows, wireRelatedTable } from '../src/workflow-related-table.js';
+import { RELATED_SEARCH_FROM, relatedStatus, relatedTable, relatedTone, relatedTripRows, relatedWorkRows, wireRelatedTable } from '../src/workflow-related-table.js';
 
 const windows = [];
 function mount(options) {
@@ -72,6 +72,30 @@ describe('related tree table', () => {
     input.dispatchEvent(new input.ownerDocument.defaultView.Event('input'));
     expect(box.querySelector('[data-related-empty]').hidden).toBe(false);
     expect(box.querySelectorAll('tr[data-related-child]:not([hidden])')).toHaveLength(0);
+  });
+
+  it('puts plan and fact hours of each work in their columns', () => {
+    const rows = relatedWorkRows({ works: [{ id: 'w', title: 'Осмотр', norm_hours: 2, plan_man_hours: 4, fact_man_hours: 3.5, status: 'done', team_size: 2 }], materials: [] }, { planCell: 3, factCell: 4, statusCell: 5, columns: 6 });
+    expect(rows[0].cells[3]).toBe('4');
+    expect(rows[0].cells[4]).toBe('3,5');
+    const empty = relatedWorkRows({ works: [{ id: 'w', title: 'Осмотр', norm_hours: 2, plan_man_hours: 4, status: 'planned', team_size: 2 }], materials: [] }, { planCell: 3, factCell: 4, columns: 6 });
+    expect(empty[0].cells[4]).toBe('—');
+  });
+
+  it('shows trip km as fact with plan below, and on-site hours from task presence', () => {
+    const trip = { id: 't1', number: 58, status: 'done', date_from: '2026-10-05', date_to: '2026-10-06', engineer_ids: ['a'] };
+    const base = { people: () => 'Анна', status: () => 'Завершён', open: (_, label) => label, openGPS: () => '', report: () => '',
+      linkedTasks: () => [{ link: 'Задание №1', title: 'Осмотр', label: 'Завершено', tone: 'ok', hours: 2.5 }] };
+    const [accepted] = relatedTripRows([trip], { ...base, visits: new Map([['t1', { accepted: true, plan: { km: 128 }, fact: { km: 87.4 } }]]), presence: () => 2.5 });
+    expect(accepted.cells[3]).toBe('87,4<small>план 128</small>');
+    expect(accepted.cells[4]).toBe('2,5');
+    expect(accepted.sums[4]).toBe(2.5);
+    expect(accepted.children[0].cells[3]).toBe('2,5');
+    const [planned] = relatedTripRows([trip], { ...base, visits: new Map([['t1', { accepted: false, plan: { km: 128 }, fact: null }]]) });
+    expect(planned.cells[3]).toBe('128<small>план</small>');
+    expect(planned.cells[4]).toBe('—');
+    const [unknown] = relatedTripRows([trip], { ...base, visits: new Map() });
+    expect(unknown.cells[3]).toBe('—');
   });
 
   it('maps task states to tones', () => {

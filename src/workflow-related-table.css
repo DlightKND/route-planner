@@ -148,3 +148,11 @@ html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr.related-chil
  html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr.related-child>.related-row-actions{display:none}
  html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr.related-child.is-full{display:block;padding:0 16px}
 }
+/* Числовые заголовки переносятся на вторую строку, а не обрезаются: «На объектах, / чел·ч». */
+.related-record-table thead th.related-num{white-space:normal;text-overflow:clip;vertical-align:bottom}
+.related-num small{display:block;color:var(--ink-dim);font-size:12px;line-height:16px;font-weight:400}
+@media(max-width:760px){
+ /* В карточке: «Км · 87,4 · план 128» одной строкой. */
+ .related-record-table>tbody>tr>td.related-num small{display:inline;margin-left:4px}
+ .related-record-table>tbody>tr>td.related-num small::before{content:'· '}
+}

@@ -1,4 +1,5 @@
 import { esc } from './plan-fact-ui.js';
+import { finSpan } from './format.js';
 
 // «Текущая ситуация» по финансовой стадии (макет v17, finOverviewNext):
 // сверка GPS → приёмка факта → закрытие. Резолверы чистые; applySituation
@@ -9,7 +10,8 @@ import { esc } from './plan-fact-ui.js';
 //   native: true — главное действие остаётся за существующей кнопкой записи
 //   (создать задание, закрыть заявку, начать или завершить выезд).
 
-const hoursText = v => Number(v).toLocaleString('ru-RU', { maximumFractionDigits: 3 }) + ' ч';
+// Время присутствия — как в приёмке: «4 ч 08 мин».
+const hoursText = v => finSpan(v);
 const OPEN_TRIP = ['planned', 'assigned', 'in_progress'];
 
 // Historical lifecycle labels can disagree with the financial settlement.

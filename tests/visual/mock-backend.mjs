@@ -2188,10 +2188,20 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
   const buildMockTaskSummaries = (taskIds) => {
     const ids = Array.isArray(taskIds) && taskIds.length ? taskIds : tables.service_orders.map(o => o.id);
     const items = {};
+    // Факт чел·ч и присутствие — как в fin_task_summaries: из приёмки факта и приёмки выездов.
+    const st6 = globalThis.__finStage6, st7 = globalThis.__finStage7;
+    const r3 = n => Math.round(Number(n || 0) * 1000) / 1000;
+    const factOf = (tid, wid) => {
+      const rows = st7 ? [...st7.facts.entries()].filter(([k]) => k.startsWith(tid + '|')).flatMap(([, list]) => list).filter(f => !wid || f.work_id === wid) : [];
+      return rows.length ? r3(rows.reduce((a, f) => a + Object.values(f.hours || {}).reduce((x, y) => x + Number(y), 0), 0)) : null;
+    };
+    const presenceOf = tid => st6 ? [...st6.settlements.entries()].flatMap(([trip, settled]) => (settled.tasks || []).filter(t => t.task_id === tid).map(t => ({ trip_id: trip, hours: r3(t.hours) }))) : [];
     for (const tid of ids) {
       const v = buildMockTaskView(tid);
       if (!v) continue;
       items[tid] = {
+        fact_man_hours: factOf(tid),
+        presence: presenceOf(tid),
         task_id: tid,
         chain_hours: v.chain.hours,
         chain_person_name: v.chain.person_name,
@@ -2212,6 +2222,7 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
           norm_raised: w.norm_raised,
           team_size: w.team_size,
           plan_man_hours: w.plan_man_hours,
+          fact_man_hours: factOf(tid, w.id),
           status: w.status,
           done_hours: w.status === 'done' ? w.plan_man_hours : 0,
           warranty: !!w.terms?.warranty,
@@ -2763,7 +2774,7 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
           closed:source.closed,is_depot:record.work_mode==='depot',depot_accepted:source.depot_accepted,
           economics:{hours:econ.hours},
           plan_fact:{tasks:source.plan_fact.tasks?.map(({task_id,closed,work_fact,trip_fact})=>({task_id,closed,work_fact,trip_fact})),
-            trips:source.plan_fact.trips.map(({trip_id,status,accepted})=>({trip_id,status,accepted})),
+            trips:source.plan_fact.trips.map(({trip_id,status,accepted,plan,fact})=>({trip_id,status,accepted,plan:{km:plan?.km??null},fact:fact?{km:fact.km}:null})),
             work_count:source.plan_fact.works?.length,works_without_fact:source.plan_fact.works_without_fact}
         };
         const who=x=>people.find(p=>p.id===x)?.full_name;

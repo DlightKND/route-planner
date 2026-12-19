@@ -25,7 +25,7 @@ describe('finance situation',()=>{
   it('task follows trips and the hours pool',()=>{
     const econ=(remainder,noFact,works=2)=>({economics:{hours:{remainder}},plan_fact:{works:Array(works).fill({}),works_without_fact:noFact}});
     expect(taskSituation({status:'in_progress',trips:[{id:'r1',status:'finished'}]})).toMatchObject({stage:'gps',action:{key:'gps',value:'r1'}});
-    expect(taskSituation({status:'in_progress',trips:[{id:'r1',status:'done'}],economics:econ(3.5,1)}).title).toBe('Распределите 3,5 ч присутствия по работам');
+    expect(taskSituation({status:'in_progress',trips:[{id:'r1',status:'done'}],economics:econ(3.5,1)}).title).toBe('Распределите 3\u00a0ч 30\u00a0мин присутствия по работам');
     expect(taskSituation({status:'in_progress',trips:[{id:'r1',status:'done'}],economics:econ(0,1)}).title).toBe('Заполните факт работ');
     expect(taskSituation({status:'review',trips:[{id:'r1',status:'done'}],economics:econ(0,0)})).toMatchObject({stage:'close',title:'Закройте задание'});
     expect(taskSituation({status:'assigned',trips:[{id:'r1',status:'planned'}],economics:econ(0,2)}).title).toBe('Дождитесь сверки выезда');

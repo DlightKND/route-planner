@@ -81,25 +81,27 @@ export function createServiceOrders(ctx){
     `<button type="button" data-order-scope="${esc(origin)}" hidden>Канбан заданий заявки</button>`;
   // В заявке — объём: работы и плановые чел·ч; в выезде с планом кругов — «Задания и круги» (км, дни и ночи, доли).
   const request=!trip,wide=trip&&circles;
-  const columns=wide?['Задание / круг','Исполнители','Км к выставлению','Дни и ночи','Доли','Состояние']:request?['Задание','Исполнители','Сроки','Работы','План, чел·ч','Состояние']:['Задание','Исполнители','Сроки','Состояние'];
+  const columns=wide?['Задание / круг','Исполнители','Км к выставлению','Дни и ночи','Доли','Состояние']:request?['Задание','Исполнители','Сроки','Работы','План, чел·ч','Факт, чел·ч','Состояние']:['Задание','Исполнители','Сроки','Состояние'];
   const statusCell=columns.length-2;
   return relatedTable({idPrefix:trip?'trip-linked-task':'request-linked-task',title:trip?(circles?'Задания и круги':'Задания выезда'):'Задания',searchLabel:'Найти задание',placeholder:'Номер, название или исполнитель',
-   columns,actions,empty:'Заданий пока нет.',numeric:request?[3,4]:[],sums:request?{4:'чел·ч'}:{},
+   columns,actions,empty:'Заданий пока нет.',numeric:request?[3,4,5]:[],sums:request?{4:'чел·ч',5:'чел·ч'}:{},
    filter:requestLabel?`<button type="button" class="chip related-review-filter" data-related-clear-request aria-label="Снять фильтр по заявке">${esc(requestLabel)} ×</button>`:'',rows:tasks.map(task=>{
     const summary=task.fin_summary||{works:[],materials:[]},crew=(task.engineer_ids||[]).map(name);
     const works=summary.works_count??(summary.works?.length||0),done=summary.done_works_count??(summary.works||[]).filter(w=>w.status==='done').length;
     const circle=wide?circles.find(c=>c.task_id===task.id&&c.state!=='cancelled'):null;
     const period=`<span class="order-child-period">${esc(planningPeriod(task.date_from,task.date_to))}</span>${request&&task.jobs?.due_date?`<small>SLA заявки ${esc(planningDate(task.jobs.due_date))}</small>`:''}`;
     const plan=summary.plan_man_hours!=null&&works?num(summary.plan_man_hours):'—';
-    return {id:task.id,label:'задание №'+task.number,search:[task.number,task.title,...crew].join(' '),works,sums:{4:works?summary.plan_man_hours??'':''},
+    // Факт — из приёмки факта (сводка задания), у закрытого — из итога заявки.
+    const factHours=summary.fact_man_hours??task.financial?.fact?.man_hours??null;
+    return {id:task.id,label:'задание №'+task.number,search:[task.number,task.title,...crew].join(' '),works,sums:{4:works?summary.plan_man_hours??'':'',5:factHours??''},
      cells:[`${taskButton(task,origin,'Задание №'+task.number)}${ctx.reviewBadge?.('task',task.id)||''}<small>${esc(task.title||'Без названия')}</small>`,
       crew.length?`<span class="related-crew">${crew.map(person=>`<span>${esc(person)}</span>`).join('')}</span>`:esc('Команда не назначена'),
-      ...(wide?circleCells(circle):[period,...(request?[works?`${done} из ${works}`:'—',plan]:[])]),
+      ...(wide?circleCells(circle):[period,...(request?[works?`${done} из ${works}`:'—',plan,factHours==null?'—':num(factHours)]:[])]),
       `${relatedStatus(ORDER_STATUS[task.status]||task.status,relatedTone(task.status))}${historicalClosedDraft(task)?`<small aria-label="${esc(historicalClosedNote)}">${esc(historicalClosedNote)}</small>`:''}`],
      actions:relatedTaskAction(task,trip),
      // Раскрытие — дерево работ; у задания с кругом в выезде — сам круг.
      detail:circle?`<div data-fin-inline-circle="${esc(task.id)}" data-fin-surface></div>`:'',
-     children:circle?[]:relatedWorkRows(summary,{planCell:request?3:null,statusCell,columns:columns.length-1})};
+     children:circle?[]:relatedWorkRows(summary,{planCell:request?3:null,factCell:request?4:null,statusCell,columns:columns.length-1})};
    })});
  }
  function fillTripCircles(root,circles,{hideMoney=false,currency='грн'}={}){
@@ -153,10 +155,16 @@ export function createServiceOrders(ctx){
   const linked=id=>tasks.filter(task=>(task.trip_service_orders||[]).some(link=>(link.trip_id||link.trips?.id)===id));
   const canPlan=task=>task.work_mode==='onsite'&&!['completed','cancelled','review'].includes(task.status);
   const actions=order?'':manager()&&tasks.some(canPlan)?'<button type="button" class="btn amber" data-related-plan>Запланировать выезд</button>':'';
-  const rows=relatedTripRows(trips,{people:name,status:ctx.tripStatus,visits,
+  // Присутствие заданий на объектах по выезду — из сводок заданий (приёмка выезда).
+  const onSite=(trip,list=linked(trip.id))=>{
+   const hours=list.map(task=>(task.fin_summary?.presence||[]).find(p=>p.trip_id===trip.id)?.hours).filter(h=>h!=null);
+   return hours.length?Math.round(hours.reduce((a,h)=>a+Number(h),0)*1000)/1000:null;
+  };
+  const rows=relatedTripRows(trips,{people:name,status:ctx.tripStatus,visits,presence:trip=>onSite(trip),
    open:(trip,label)=>`<button type="button" class="btn ghost related-record-link" data-order-trip="${esc(trip.id)}">${esc(label)}</button>`,
    openGPS:trip=>ctx.openJournalTrip?`<button type="button" class="btn ghost related-record-link" data-related-gps="${esc(trip.id)}">Журнал GPS</button>`:'',
-   linkedTasks:id=>linked(id).map(task=>({link:taskButton(task,origin,'Задание №'+task.number),title:task.title,label:ORDER_STATUS[task.status]||task.status,tone:relatedTone(task.status)})),
+   linkedTasks:id=>linked(id).map(task=>({link:taskButton(task,origin,'Задание №'+task.number),title:task.title,label:ORDER_STATUS[task.status]||task.status,tone:relatedTone(task.status),
+    hours:onSite({id},[task])})),
    // Кнопка строки — только действие: сверить GPS или принять работы. Номер выезда уже ведёт в выезд.
    report:trip=>{
     const visit=visits.get(trip.id);
@@ -170,7 +178,7 @@ export function createServiceOrders(ctx){
     return `<button class="btn" type="button" data-related-trip-result="${esc(trip.id)}"${pending.length===1?` data-related-report-order="${esc(pending[0].id)}"`:''}>${manager()?'К приёмке работ':'Отчитаться о работах'}</button>`;
    }});
   return relatedTable({idPrefix:order?'task-linked-trip':'request-linked-trip',title:'Выезды',searchLabel:'Найти выезд',placeholder:'Номер, техника или инженер',
-   columns:['Выезд','Исполнители','Даты','На объектах, чел·ч','Состояние'],numeric:[3],sums:{3:'чел·ч'},rows,actions,review:rows.some(row=>row.review),kind:'trip',
+   columns:['Выезд','Исполнители','Даты','Км','На объектах, чел·ч','Состояние'],numeric:[3,4],sums:{4:'чел·ч'},rows,actions,review:rows.some(row=>row.review),kind:'trip',
    empty:order?.work_mode&&order.work_mode!=='onsite'?'Для этого задания поездка не требуется.':'Связанных выездов пока нет.'});
  }
  function wireTravel(root,tasks,{origin='',order=null}={}){

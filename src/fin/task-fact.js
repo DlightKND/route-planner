@@ -243,39 +243,59 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
       ? step(1, 'Присутствие из сверки GPS', pending.length ? finEsc(pending.map(sourceLabel).join('; ')) + ' ещё не принят' : 'нет принятых выездов', 'now')
       : step(1, spread ? 'Присутствие распределено' : 'Распределите присутствие', `${finEsc(finSpan(distributed))} из ${finEsc(finSpan(available))} · ${finEsc(sourceLabel(source))}`, spread ? 'done' : 'now');
     const second = step(2, `Работы завершены · ${done} из ${rows.length}`, !source ? 'откроется после приёмки выезда' : rows.length && done === rows.length ? 'все работы отмечены' : 'отметьте завершённые работы', !source ? 'lock' : rows.length && done === rows.length ? 'done' : spread ? 'now' : 'lock');
-    const third = step(3, view.closed ? 'Задание закрыто' : 'Закрыть задание', view.closed ? finEsc(finDate(view.closure?.closed_at)) : 'итог уйдёт в план-факт заявки', view.closed ? 'done' : canCloseFact(view, dirty) && spread && rows.length && done === rows.length ? 'now' : 'lock');
+    const ready = canCloseFact(view, dirty) && !closeIssues().length;
+    const third = view.hide_money ? '' : step(3, view.closed ? 'Задание закрыто' : 'Закрыть задание',
+      view.closed ? finEsc(finDate(view.closure?.closed_at)) : dirty ? 'сначала сохраните факт' : ready ? 'итог уйдёт в план-факт заявки' : finEsc(closeIssues()[0] || 'итог уйдёт в план-факт заявки'),
+      view.closed ? 'done' : ready ? 'now' : 'lock');
     return `<ol class="fin-fact-steps" aria-label="Шаги приёмки">${first}${second}${third}</ol>`;
   }
 
-  function renderClosePanel() {
-    if (view.hide_money) return '';
+  // Что мешает закрыть задание — коротко, по одной причине.
+  function closeIssues() {
+    if (view.hide_money || view.closed) return [];
+    return [
+      !dirty && view.is_depot && !view.depot_accepted ? 'сохраните часы в депо или причину нулевого факта' : '',
+      view.unaccepted_trips ? `не принято выездов: ${view.unaccepted_trips}` : '',
+      !dirty && Number(view.remainder_hours || 0) > 0 ? `не распределено ${finSpan(view.remainder_hours)} присутствия` : '',
+      !dirty && Number(view.unfinished_works || 0) > 0 ? `не завершено работ: ${view.unfinished_works}` : ''
+    ].filter(Boolean);
+  }
+
+  // Низ приёмки — одно главное действие: есть несохранённое — «Сохранить факт»,
+  // сохранено — «Закрыть задание», закрыто — «Переоткрыть». Слева — что мешает.
+  function renderActionBar(editable) {
+    const money = !view.hide_money;
     if (view.closed) {
-      return `<div class="fin-fact-close is-closed" data-fact-close-panel>
-        <p><b>Задание закрыто</b> ${finEsc(finDate(view.closure?.closed_at))}${view.closure?.reason ? ` · ${finEsc(view.closure.reason)}` : ''}</p>
+      if (!money) return '';
+      return `<div class="fin-fact-actionbar is-closed" data-fact-close-panel>
+        <p class="fin-fact-actionbar-note"><b>Задание закрыто</b> ${finEsc(finDate(view.closure?.closed_at))}${view.closure?.reason ? ` · ${finEsc(view.closure.reason)}` : ''}</p>
         ${reopenOpen ? `<form class="fin-inline-form" data-fact-reopen-form>
             <label class="fin-field"><span>Причина переоткрытия</span><input type="text" name="reason" maxlength="500"></label>
             <div class="fin-btn-row"><button type="button" class="fin-btn fin-btn-secondary" data-fact-reopen-cancel>Отмена</button>
-            <button type="submit" class="fin-btn fin-btn-secondary" ${busy ? 'disabled' : ''}>Переоткрыть</button></div></form>`
-          : `<div class="fin-btn-row"><button type="button" class="fin-btn fin-btn-secondary" data-fact-reopen>Переоткрыть задание</button></div>`}
+            <button type="submit" class="fin-btn fin-btn-primary" ${busy ? 'disabled' : ''}>Переоткрыть</button></div></form>`
+          : `<button type="button" class="fin-btn fin-btn-secondary" data-fact-reopen>Переоткрыть задание</button>`}
       </div>`;
     }
-    const issues = [
-      !dirty && view.is_depot && !view.depot_accepted ? 'Сохраните часы в депо или укажите причину нулевого факта.' : '',
-      view.unaccepted_trips ? `Не принято выездов: ${view.unaccepted_trips}. Закрыть можно после приёмки.` : '',
-      !dirty && Number(view.remainder_hours || 0) > 0 ? `Не распределено ${finSpan(view.remainder_hours)} присутствия.` : '',
-      !dirty && Number(view.unfinished_works || 0) > 0 ? `Не завершено работ: ${view.unfinished_works}.` : '',
-      dirty ? 'Сохраните изменения, чтобы обновить итог задания.' : ''
-    ].filter(Boolean);
-    const needsReason = Number(view.remainder_hours || 0) > 0 || (!view.works?.some(w=>w.settlement) && Number(view.unfinished_works || 0) > 0);
-    const blocked = busy || !canCloseFact(view, dirty);
-    return `<div class="fin-fact-close" data-fact-close-panel>
-      ${issues.length ? `<ul class="fin-flag-list">${issues.map(i => `<li>${finEsc(i)}</li>`).join('')}</ul>` : '<p>Всё распределено и завершено — задание готово к закрытию.</p>'}
-      ${closeOpen && !dirty ? `<form class="fin-inline-form" data-fact-close-form>${settlementFields(view)}
+    if (!money && !editable) return '';
+    const issues = closeIssues();
+    const note = dirty ? `<span data-fact-dirty>Есть несохранённые изменения</span>${money ? ' — сохраните, чтобы закрыть задание' : ''}`
+      : issues.length ? `Закрыть пока нельзя: ${finEsc(issues.join(' · '))}`
+      : money ? 'Всё распределено и завершено — задание можно закрыть' : '';
+    if (closeOpen && !dirty && money) {
+      const needsReason = Number(view.remainder_hours || 0) > 0 || (!view.works?.some(w => w.settlement) && Number(view.unfinished_works || 0) > 0);
+      return `<div class="fin-fact-actionbar is-form" data-fact-close-panel>
+        <form class="fin-inline-form" data-fact-close-form><p class="fin-fact-actionbar-note"><b>Закрытие задания</b> · итог уйдёт в план-факт заявки</p>${settlementFields(view)}
           ${needsReason ? '<label class="fin-field"><span>Причина закрытия</span><input type="text" name="reason" maxlength="500"></label>' : ''}
           <div class="fin-btn-row"><button type="button" class="fin-btn fin-btn-secondary" data-fact-close-cancel>Отмена</button>
-          <button type="submit" class="fin-btn fin-btn-primary" ${busy ? 'disabled' : ''}>${busy ? 'Закрываем…' : 'Подтвердить закрытие'}</button></div></form>`
-        : `<div class="fin-btn-row"><button type="button" class="fin-btn fin-btn-primary" data-fact-close ${blocked ? 'disabled' : ''}>Закрыть задание</button></div>`}
-    </div>`;
+          <button type="submit" class="fin-btn fin-btn-primary" ${busy ? 'disabled' : ''}>${busy ? 'Закрываем…' : 'Подтвердить закрытие'}</button></div></form>
+      </div>`;
+    }
+    const button = editable && dirty
+      ? `<button type="button" class="fin-btn fin-btn-primary" data-fact-save ${busy ? 'disabled' : ''}>${busy ? 'Сохраняем…' : 'Сохранить факт'}</button>`
+      : money ? `<button type="button" class="fin-btn fin-btn-primary" data-fact-close ${busy || !canCloseFact(view, dirty) ? 'disabled' : ''}>Закрыть задание</button>`
+      : `<button type="button" class="fin-btn fin-btn-primary" data-fact-save disabled>Сохранить факт</button>`;
+    return `<div class="fin-fact-actionbar${issues.length && !dirty ? ' is-blocked' : ''}" data-fact-close-panel>
+      <p class="fin-fact-actionbar-note" role="status">${note}</p>${button}</div>`;
   }
 
   function render() {
@@ -307,9 +327,9 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
             <small>Нужна: приход изменён вручную или часы назначены вне состава работы.</small></label>` : ''}
           <p class="fin-alert fin-alert-error" role="alert" data-fact-error ${errorText ? '' : 'hidden'}>${finEsc(errorText)}</p>
           ${notice ? `<p class="fin-cell-sub" role="status">${finEsc(notice)}</p>` : ''}
-          ${editable ? `<div class="fin-fact-savebar"><span class="fin-card-sub" data-fact-dirty>${dirty ? 'Есть несохранённые изменения' : ''}</span><button type="button" class="fin-btn fin-btn-primary" data-fact-save ${busy || !dirty ? 'disabled' : ''}>${busy ? 'Сохраняем…' : 'Сохранить факт'}</button></div>` : ''}
-        </section>` : `<p class="fin-card-sub">${sources.length ? '' : 'У задания нет выездов и оно не в депо — факт появится после приёмки выезда.'}</p>`}
-      ${renderClosePanel()}`;
+          ${renderActionBar(editable)}
+        </section>` : `${sources.length ? '' : '<p class="fin-card-sub">У задания нет выездов и оно не в депо — факт появится после приёмки выезда.</p>'}
+        ${view.hide_money ? '' : `<section class="fin-card fin-fact-card" aria-label="Закрытие задания">${renderActionBar(false)}</section>`}`}`;
     bind();
   }
 
@@ -340,13 +360,9 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
       const why = root.querySelector('.fin-fact-change');
       if (why) why.hidden = !needsReason();
     }
-    const save = root.querySelector('[data-fact-save]');
-    if (save) save.disabled = busy || !dirty;
-    const hint = root.querySelector('[data-fact-dirty]');
-    if (hint) hint.textContent = dirty ? 'Есть несохранённые изменения' : '';
     closeOpen = false;
     const panel = root.querySelector('[data-fact-close-panel]');
-    if (panel) panel.outerHTML = renderClosePanel();
+    if (panel) { panel.outerHTML = renderActionBar(!!view.editable && !!source && !busy); bindActions(); }
     const success = root.querySelector('.fin-cell-sub[role="status"]:not([data-fact-progress])');
     if (success) success.remove();
   }
@@ -415,6 +431,11 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
     });
     const norms = root.querySelector('[data-fact-norms]');
     if (norms) norms.onclick = () => { applySuggestion(draft, currentSource()?.suggestion); dirty = true; errorText = ''; notice = 'Часы разложены по нормам — проверьте и сохраните.'; render(); };
+    bindActions();
+  }
+
+  // Кнопки панели действий: перерисовываются при каждом изменении черновика.
+  function bindActions() {
     const save = root.querySelector('[data-fact-save]');
     if (save) save.onclick = async () => {
       const source = currentSource();
