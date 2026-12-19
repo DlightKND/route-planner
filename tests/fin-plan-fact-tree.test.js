@@ -171,12 +171,12 @@ describe('± in partial rows',()=>{
   tasks:[{id:'a',number:1,title:'Закрытое',closed:true,plan:{work:5000,labor:3000,parts:0,parts_cost:0},fact:{work:12000,labor:6000,parts:0,parts_cost:0}},
    {id:'b',number:2,title:'Открытое',closed:false,plan:{work:10000,labor:6000,parts:0,parts_cost:0},fact:null}],trips:[]};
  const group=(html,i)=>{const row=html.split('class="pg-row')[1];return row.split(`pg-g g${i}">`)[1].split('</div>')[0].replace(/<[^>]+>/g,' ').replace(/[\s\u00a0]+/g,' ').trim();};
- it('shows the accepted plan under the plan so that ± equals fact minus it',()=>{
+ it('shows the accepted plan in the plan column and the rest as «+N ждёт», so ± equals fact minus plan',()=>{
   const html=renderPlanFact(buildPeriodPlanFact(fin),{branches:branchState(true),metric:0});
-  // План 15 000, принято 5 000, факт 12 000 → ± +7 000 от принятого.
-  expect(group(html,0)).toBe('Приход 15 000 принято 5 000 12 000 +7 000 +140%');
-  expect(group(html,1)).toBe('Расход 9 000 принято 3 000 6 000 +3 000 +100%');
-  expect(group(html,2)).toBe('Результат 6 000 принято 2 000 6 000 +4 000 +200%');
+  // Весь план 15 000: принятая часть 5 000 в столбце «План», ещё 10 000 ждёт приёмки; факт 12 000 → ± +7 000.
+  expect(group(html,0)).toBe('Приход 5 000 +10 000 ждёт 12 000 +7 000 +140%');
+  expect(group(html,1)).toBe('Расход 3 000 +6 000 ждёт 6 000 +3 000 +100%');
+  expect(group(html,2)).toBe('Результат 2 000 +4 000 ждёт 6 000 +4 000 +200%');
  });
  it('keeps the root ± when an open task is expanded and its works have facts',()=>{
   const unit=buildPeriodPlanFact(fin),state={branches:branchState(true),metric:0};

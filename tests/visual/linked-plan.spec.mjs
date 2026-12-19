@@ -242,8 +242,9 @@ test('plan-fact preserves six-digit amounts and a negative result at every width
  await visible(page,'[data-pf]').click();
  const root=page.locator('.view-order.active .pf-grid .pg-row.root');
  await expect(root.locator('.g2 .pg-f')).toHaveText('−374 719');
- // План строки — первой строкой ячейки; ниже может стоять «принято N», если ± считается по принятой части.
- await expect(root.locator('.g2 .pg-p')).toHaveText(/^312\s462(принято\s.+)?$/);
+ // Весь план 312 462: если ± считается по принятой части, в ячейке — план принятой части и «+N ждёт», вместе 312 462.
+ const plan=await root.locator('.g2 .pg-p').evaluate(el=>[el.firstChild.textContent,el.querySelector('.pg-acc>span')?.textContent??'0'].map(t=>Number(t.replace(/[^\d−-]/g,'').replace('−','-'))));
+ expect(plan[0]+plan[1]).toBe(312462);
  await page.evaluate(()=>document.fonts.ready);
  const stats=await page.locator('.view-order.active .pf-grid .pg-table').evaluate(box=>{
   const bounds=el=>{
