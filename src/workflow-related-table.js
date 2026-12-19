@@ -124,7 +124,7 @@ export function wireRelatedTable(node,key){
 
 // Работы задания строками дерева: работа — объём и состояние, под ней материалы одной строкой.
 const WORK_STATUS={planned:'Запланирована',in_progress:'В работе',done:'Выполнена',cancelled:'Отменена'};
-export function relatedWorkRows(summary,{planCell=null,statusCell=null,columns=0}={}){
+export function relatedWorkRows(summary,{planCell=null,factCell=null,statusCell=null,columns=0}={}){
  const works=summary?.works||[],parts=summary?.materials||[];
  const rows=[];
  works.forEach((work,index)=>{
@@ -134,6 +134,7 @@ export function relatedWorkRows(summary,{planCell=null,statusCell=null,columns=0
   const people=work.team_size?counted(work.team_size,'исполнитель','исполнителя','исполнителей'):'команда не назначена';
   const cells=Array.from({length:columns},()=>'');
   if(planCell!=null)cells[planCell]=work.plan_man_hours!=null?quantity(work.plan_man_hours):'—';
+  if(factCell!=null)cells[factCell]=work.fact_man_hours!=null?quantity(work.fact_man_hours):'—';
   if(statusCell!=null)cells[statusCell]=relatedStatus(WORK_STATUS[work.status]||work.status||'',relatedTone(work.status));
   rows.push({depth:1,more:[!lastWork],name:esc(work.title)+chips,sub:`норма ${quantity(work.norm_hours)} нормо-ч · ${people}${work.understaffed?' · неполная бригада':''}`,cells});
   if(assigned.length)rows.push({depth:2,more:[!lastWork,false],name:'Материалы · '+assigned.length,sub:esc(assigned.map(part=>`${part.title} ${quantity(part.qty_plan)} ${part.unit||''}`.trim()).join(', ')),cells:Array.from({length:columns},()=>'')});
@@ -172,24 +173,28 @@ export function relatedWorkPreview(itemsOrSummary,{open,accepted,tripScoped=fals
  }).join('')+`<div class="related-work-head"><strong>Итого</strong>${pair(total(work.map(plan)),total(work.map(item=>byItem.get(item.id)?.hours)))}</div>`:'<p class="hint">Работы пока не добавлены.</p>'}`;
 }
 
-export function relatedTripRows(trips,{people,status,visits,linkedTasks,open,openGPS,report}){
+export function relatedTripRows(trips,{people,status,visits,linkedTasks,open,openGPS,report,presence:onSite=()=>null}){
  return trips.map(trip=>{
   const visit=visits.get(trip.id),period=planningPeriod(trip.date_from,trip.date_to),crew=(trip.engineer_ids||[]).map(people);
   const vehicle=trip.vehicle_label||visit?.label||'Автомобиль не выбран',review=tripNeedsReview(trip,visit);
   const accepted=visit?.accepted===true,confirmed=trip.status==='finished'&&visit?.presence?.confirmed;
   const label=accepted?'Факт принят':review?'Ждёт сверки':confirmed?'Посещения подтверждены':status(trip.status);
   const tone=accepted||confirmed?'ok':review?'wait':relatedTone(trip.status);
-  const tasks=linkedTasks(trip.id),hours=visit?.presence?.confirmed?visit.presence.base:null;
+  // Часы на объектах — из приёмки выезда (присутствие заданий заявки); км — доля заявки из план-факта.
+  const tasks=linkedTasks(trip.id),hours=onSite(trip)??(visit?.presence?.confirmed?visit.presence.base:null);
+  const planKm=visit?.plan?.km??null,factKm=visit?.fact?.km??null;
+  const km=factKm!=null?`${quantity(factKm)}<small>план ${quantity(planKm)}</small>`:planKm!=null?`${quantity(planKm)}<small>план</small>`:'—';
   const reference=trip.number||String(trip.id).slice(0,8);
   // Задания выезда — строками дерева с номером; ссылки на выезд и журнал GPS — отдельной строкой.
-  const children=tasks.map(task=>({depth:1,more:[true],name:task.link,sub:esc(task.title||''),cells:['','','',relatedStatus(task.label,task.tone)]}));
+  const children=tasks.map(task=>({depth:1,more:[true],name:task.link,sub:esc(task.title||''),cells:['','','',task.hours==null?'':quantity(task.hours),relatedStatus(task.label,task.tone)]}));
   const presence=hours==null?'часы по посещениям появятся после сверки GPS':'на объектах '+quantity(hours)+' чел·ч'+(visit?.presence?.available!=null?' · доступно заданию '+quantity(visit.presence.available)+' чел·ч':'');
-  children.push({depth:1,more:[false],name:`<span class="related-links">${openGPS(trip)}${open(trip,'Открыть выезд №'+reference)}</span>`,sub:esc(presence),cells:['','','','']});
+  children.push({depth:1,more:[false],name:`<span class="related-links">${openGPS(trip)}${open(trip,'Открыть выезд №'+reference)}</span>`,sub:esc(presence),cells:['','','','','']});
   children.push({full:`<div class="related-trip-circle" data-related-trip-circle="${esc(trip.id)}" hidden></div>`});
-  return {id:trip.id,label:'выезд · '+vehicle,search:[reference,vehicle,period,...crew].join(' '),review,hours,sums:{3:hours??''},
+  return {id:trip.id,label:'выезд · '+vehicle,search:[reference,vehicle,period,...crew].join(' '),review,hours,sums:{4:hours??''},
    cells:[`${open(trip,'Выезд №'+reference)}<small>${esc(vehicle)}</small>`,
     crew.length?`<span class="related-crew">${crew.map(person=>`<span>${esc(person)}</span>`).join('')}</span>`:esc('Команда не назначена'),
     `<span class="order-child-period">${esc(period)}</span>`,
+    km,
     hours==null?'—':quantity(hours),
     relatedStatus(label,tone)],
    actions:report(trip,visit),children};

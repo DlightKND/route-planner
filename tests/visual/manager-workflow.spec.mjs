@@ -91,7 +91,10 @@ test('M7: related record tables keep search, work details and trip actions in th
  await expect(works.first()).toBeVisible();
  await expect(works.first().locator('.related-rails')).toBeAttached();
  await expect(page.locator('#jobOrders [data-related-search]')).toBeHidden();
- await expect(taskTable.locator('tfoot [data-related-sum]')).toContainText('чел·ч');
+ // Итоги плана и факта чел·ч.
+ await expect(taskTable.locator('tfoot [data-related-sum]')).toHaveCount(2);
+ await expect(taskTable.locator('tfoot [data-related-sum="4"]')).toContainText('чел·ч');
+ await expect(taskTable.locator('thead th').nth(5)).toHaveText('Факт, чел·ч');
  await shot(page,info,'request-task-table');
  await page.locator('#jobTabTrips').click();
  const trips=page.locator('#jobLinkedTrips').getByRole('table',{name:'Выезды',exact:true});

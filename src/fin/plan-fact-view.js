@@ -3,6 +3,7 @@
 // в «Себестоимость · на нас» и «Приход · клиенту».
 import {branchState,isOpen,setBranch,toggleAllButtons} from '../ui/branch-state.js';
 import {esc} from './plan-fact-ui.js';
+import {finSpan} from './format.js';
 import {num,plus,sum,minus,money,travel,canReview,canAccept} from './plan-fact-data.js';
 import {gridTable,hotKeys,calcCard,routeLine,volumeTable,warrantyRings,kop,chip} from './plan-fact-grid.js';
 import {tripFieldWork} from './field-work.js';
@@ -260,7 +261,7 @@ function status(u){
  }else if(warning)text='Расход превышает фактический приход на '+kop(u.values[3]-u.values[1])+' '+'грн.';
  else if(route&&u.links.length>1)text='Итог по всему выезду. Каждое задание несёт свою долю.';
  else if(u.level==='request'&&trips.length)text='В транспорте учтена только доля этой заявки.';
- if(order&&!u.closed&&num(u.hours?.remainder)>0)notes.push(ico('info')+'<span>Распределите '+decimal(u.hours.remainder)+' ч присутствия по работам.</span>');
+ if(order&&!u.closed&&num(u.hours?.remainder)>0)notes.push(ico('info')+'<span>Распределите '+finSpan(u.hours.remainder)+' присутствия по работам.</span>');
  if(order&&u.closed){
   const d=new Date(u.closedAt),when=u.closedAt&&!isNaN(+d)?d.toLocaleDateString('ru-RU'):'';
   notes.push(ico('lock')+'<span>'+esc(join(['Задание закрыто '+when,u.reason]))+' · цифры зафиксированы.</span>');
@@ -338,7 +339,7 @@ function volume(u,state,ctx){
  const ring=(title,unit,row,w)=>w==null||!row?null:{title,unit,plan:[w[0],row.plan],fact:row.fact==null||w[1]==null?null:[w[1],row.fact]};
  const rings=money?[u.level==='trip'?null:ring('Нормочасы',u.level==='request'?'чел·ч':'чел·ч',rows[0],hours),ring('Километры','км',u.level==='trip'?rows[0]:rows[1],km)].filter(Boolean):[];
  const h=u.hours;
- const staff=u.level==='task'&&h?`<div class="pg-vol-note"><span>Присутствие · <b>${decimal(h.presence)} ч</b></span><span>Распределено · <b>${decimal(h.distributed)} ч</b></span><span>Остаток · <b class="${Number(h.remainder)?'accent':''}">${decimal(h.remainder)} ч</b></span></div>`:'';
+ const staff=u.level==='task'&&h?`<div class="pg-vol-note"><span>Присутствие · <b>${finSpan(h.presence)}</b></span><span>Распределено · <b>${finSpan(h.distributed)}</b></span><span>Остаток · <b class="${Number(h.remainder)?'accent':''}">${finSpan(h.remainder)}</b></span></div>`:'';
  return `<section class="pg-more" id="pf-${u.level}-volume"><button type="button" class="pg-more-head" data-tree="more:volume" aria-expanded="${open}"><i class="pg-chev${open?' down':''}" aria-hidden="true"></i><b>${u.level==='trip'?'Пробег и время выезда':'Трудозатраты и пробег'}</b></button>${open?body+warrantyRings(rings)+staff:''}</section>`;
 }
 

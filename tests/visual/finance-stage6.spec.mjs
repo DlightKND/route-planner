@@ -167,9 +167,11 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  await expect(factHost.locator('.fin-fact-steps')).toContainText('Присутствие распределено');
  const workRevenue=entry.locator('[data-fact-revenue]');
  await expect(entry).not.toContainText('вне состава работы');
- await expect(factHost.locator('[data-fact-close-panel]')).toContainText('Сохраните изменения');
- await expect(factHost.locator('[data-fact-close-panel]')).not.toContainText(/Не распределено|Не завершено/);
- await expect(factHost.locator('[data-fact-close]')).toBeDisabled();
+ // Одно главное действие: пока есть несохранённое — «Сохранить факт», закрытия нет.
+ await expect(factHost.locator('[data-fact-close-panel]')).toContainText('сохраните, чтобы закрыть задание');
+ await expect(factHost.locator('[data-fact-close-panel]')).not.toContainText(/не распределено|не завершено/);
+ await expect(factHost.locator('[data-fact-close]')).toHaveCount(0);
+ await expect(factHost.locator('.fin-fact-steps')).toContainText('сначала сохраните факт');
  await expect(factHost.locator('[data-fact-error]')).toBeHidden();
  await expect(workRevenue).toHaveValue('');
  await expect(workRevenue).toHaveAttribute('placeholder','По ставке');
@@ -179,6 +181,8 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  await page.screenshot({path:info.outputPath('stage7-task-input.png')});
  await factHost.locator('[data-fact-save]').click();
  await expect(factHost).toContainText('Факт сохранён');
+ await expect(factHost.locator('[data-fact-save]')).toHaveCount(0);
+ await expect(factHost.locator('[data-fact-close]')).toBeEnabled();
  await auditApplicationDesign(page);
  await factHost.screenshot({path:info.outputPath('stage7-task-fact.png')});
  // Закрыть задание: всё распределено и завершено — без причины.
