@@ -29,10 +29,13 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{
 .fin-pf .pf-grid .pg-bar-note svg{flex:none}
 .fin-pf .pf-grid .pg-bar-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .fin-pf .pf-grid .pg-bar-acts .cmds{display:flex;flex-wrap:wrap;gap:8px}
-.fin-pf .pf-grid .command{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:7px 14px;border:1px solid var(--line);border-radius:9px;background:var(--panel);font-weight:500;font-size:14px}
-.fin-pf .pf-grid .command.primary{background:var(--gold);border-color:var(--gold);color:#141414;font-weight:600}
+/* Кнопки — как во всём приложении (design-system: Button): secondary — panel и контур input-line,
+   primary — accent с контуром accent-line (в светлой теме тёмно-золотой). */
+.fin-pf .pf-grid :is(.command,.branch-actions button,.pg-queue-act){border:1px solid var(--input-line,#9a8e7c);border-radius:8px;background:var(--panel);color:var(--ink)}
+.fin-pf .pf-grid .command{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:9px 16px;font-weight:500;font-size:14px;line-height:20px}
+.fin-pf .pf-grid .command.primary{background:var(--accent,#ffe100);border-color:var(--accent-line,#806900);color:var(--on-accent,#141414);font-weight:600}
 .fin-pf .pf-grid .branch-actions{display:inline-flex;gap:6px}
-.fin-pf .pf-grid .branch-actions button{min-height:40px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:13px;font-weight:500}
+.fin-pf .pf-grid .branch-actions button{min-height:40px;padding:9px 16px;font-size:14px;line-height:20px;font-weight:500}
 
 /* Таблица */
 .fin-pf .pf-grid .pg-table{border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:clip;min-width:0}
@@ -258,13 +261,34 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 .fin-pf .pf-grid .pg-queue-h{padding:10px var(--pad) 2px;border-top:1px solid var(--line);font-size:12px;font-weight:600;color:var(--ink-dim)}
 .fin-pf .pf-grid .pg-queue-row{display:grid;grid-template-columns:minmax(150px,auto) minmax(0,1fr) auto;align-items:center;gap:6px 16px;padding:6px var(--pad) 6px calc(var(--pad) + 22px);font-size:14px}
 .fin-pf .pf-grid .pg-queue-row>span{color:var(--ink-dim);min-width:0;overflow-wrap:anywhere}
-.fin-pf .pf-grid .pg-queue-act{min-height:40px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;font-size:13px;font-weight:500}
+.fin-pf .pf-grid .pg-queue-act{min-height:40px;padding:9px 16px;font-size:14px;line-height:20px;font-weight:500}
 
-/* Узкая карточка: стопка. Название строки сверху, под ним три строки сумм. */
+/* Средняя карточка (800–959 px): таблица остаётся широкой — девять столбцов и рейки дерева;
+   длинное название и метки переносятся на вторую строку, а не наезжают на суммы. */
 @container pf (max-width:959px){
  .fin-pf .pf-grid .pg-load-body{grid-template-columns:minmax(0,1fr);gap:14px}
  .fin-pf .pf-grid .pg-load-vr{display:none}
  .fin-pf .pf-grid .pg-load-rings{gap:12px}
+ .fin-pf .pf-grid .pg-line{flex-wrap:wrap;row-gap:2px}
+ .fin-pf .pf-grid .pg-t{white-space:normal}
+ .fin-pf .pf-grid .pg-sub{margin-top:0}
+}
+/* Только широкая средняя таблица: перенесённая метка встаёт под текстом названия, а не под стрелкой. */
+@container pf (min-width:800px) and (max-width:959px){
+ .fin-pf .pf-grid .pg-line{padding-left:22px}
+ .fin-pf .pf-grid .pg-line>:first-child{margin-left:-22px}
+ .fin-pf .pf-grid .pg-line:has(>.pg-tg.icon){padding-left:30px}
+ .fin-pf .pf-grid .pg-line:has(>.pg-tg.icon)>:first-child{margin-left:-30px}
+ .fin-pf .pf-grid .pg-card-cols{grid-template-columns:1fr}
+ .fin-pf .pf-grid .pg-route{flex-wrap:wrap;row-gap:6px}
+ .fin-pf .pf-grid .pg-pt:is(.obj,.mark){white-space:normal;overflow:visible}
+ .fin-pf .pf-grid .pg-leg{flex:0 0 20px}
+ .fin-pf .pf-grid .pg-vol-row{grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr))}
+ .fin-pf .pf-grid .pg-queue-row{grid-template-columns:minmax(0,1fr) auto;padding-left:var(--pad)}
+ .fin-pf .pf-grid .pg-queue-row>span{grid-column:1/-1;order:3}
+}
+/* Узкая карточка (до 799 px): стопка. Название строки сверху, под ним три строки сумм. */
+@container pf (max-width:799px){
  .fin-pf .pf-grid{--c:minmax(0,1fr)}
  .fin-pf .pf-grid :is(.pg-head,.pg-row){grid-template-columns:minmax(0,1fr)}
  .fin-pf .pf-grid .pg-head .pg-gh{display:none}
@@ -272,11 +296,16 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
  .fin-pf .pf-grid .pg-keys{grid-template-columns:minmax(0,1fr);padding-top:4px}
  .fin-pf .pf-grid .pg-keys>span:first-child,.fin-pf .pf-grid .pg-keys .g0,.fin-pf .pf-grid .pg-keys .g1{display:none}
  .fin-pf .pf-grid .pg-keys .g2{background:none}
- .fin-pf .pf-grid .pg-g{grid-template-columns:minmax(84px,1.2fr) repeat(3,minmax(0,1fr));border-left:0;padding-left:calc(var(--pad) + var(--lv,0) * var(--step) + 22px)}
+ /* Столбцы сумм одной ширины на всех уровнях: «План · Факт · ±» стоят друг под другом,
+    отступ уровня забирает подпись строки. */
+ .fin-pf .pf-grid .pg-table{--sc:clamp(60px,calc((100cqi - 2 * var(--pad)) * .2),132px)}
+ .fin-pf .pf-grid .pg-g{grid-template-columns:minmax(0,1fr) repeat(3,var(--sc));border-left:0;padding-left:var(--pad)}
+ .fin-pf .pf-grid .pg-row>.pg-g>.pg-gl{margin-left:calc(var(--lv,0) * var(--step) + 22px)}
+ /* Столбец «Факт» выделен полосой, как средняя группа в широкой таблице; итоговая строка — без полосы. */
+ .fin-pf .pf-grid .pg-table:not(.pg-one)>:is(.pg-keys,.pg-row:not(.root)){background-image:linear-gradient(to left,transparent var(--sc),var(--tint) var(--sc),var(--tint) calc(2 * var(--sc)),transparent calc(2 * var(--sc)))}
  .fin-pf .pf-grid .pg-keys .pg-g{padding-left:var(--pad)}
  .fin-pf .pf-grid .pg-keys .pg-gl:before{display:none}
- /* В стопке дерево держится отступами: рейки пересекали бы строки сумм. */
- .fin-pf .pf-grid :is(.pg-rail,.pg-elbow){display:none}
+ /* Рейки дерева остаются и в стопке: они идут левее строк сумм своего уровня. */
  .fin-pf .pf-grid .pg-row .g1{background:none}
  .fin-pf .pf-grid .pg-row>.pg-g>span{padding-top:1px;padding-bottom:1px;font-size:13px}
  .fin-pf .pf-grid .pg-row>.pg-g:last-of-type>span{padding-bottom:10px}
@@ -300,18 +329,10 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
  .fin-pf .pf-grid .pg-line>.pg-link{min-height:40px;display:inline-flex;align-items:center}
  .fin-pf .pf-grid .pg-aside{margin-left:0}
  .fin-pf .pf-grid .pg-name{padding-bottom:4px}
- .fin-pf .pf-grid .pg-line{flex-wrap:wrap;row-gap:2px}
- .fin-pf .pf-grid .pg-t{white-space:normal}
  .fin-pf .pf-grid .pg-sub{margin-top:0}
  .fin-pf .pf-grid .pg-d small{display:inline;margin-left:4px}
- .fin-pf .pf-grid .pg-card-cols{grid-template-columns:1fr}
- .fin-pf .pf-grid .pg-route{flex-wrap:wrap;row-gap:6px}
- .fin-pf .pf-grid .pg-pt:is(.obj,.mark){white-space:normal;overflow:visible}
- .fin-pf .pf-grid .pg-leg{flex:0 0 20px}
- .fin-pf .pf-grid .pg-card{margin-left:calc(var(--pad) + 10px);margin-right:10px}
- .fin-pf .pf-grid .pg-vol-row{grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr))}
- .fin-pf .pf-grid .pg-queue-row{grid-template-columns:minmax(0,1fr) auto;padding-left:var(--pad)}
- .fin-pf .pf-grid .pg-queue-row>span{grid-column:1/-1;order:3}
+ /* Блок «Как посчитано», «Маршрут машины» и т. п. начинается правее реек своей строки. */
+ .fin-pf .pf-grid .pg-card{margin-left:calc(var(--pad) + var(--lv,0) * var(--step));margin-right:10px}
 }
 @container pf (max-width:520px){
  .fin-pf .pf-grid .pg-load-rings .pg-ring{width:140px;height:140px}
@@ -319,8 +340,10 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
  .fin-pf .pf-grid .pg-ring{width:96px;height:96px}
  .fin-pf .pf-grid .pg-ring-card{padding:12px}
  .fin-pf .pf-grid{--pad:12px;--step:14px}
- .fin-pf .pf-grid .pg-g{padding-left:calc(var(--pad) + min(var(--lv,0),3) * 8px + 8px)}
- .fin-pf .pf-grid .pg-g{grid-template-columns:minmax(72px,1.1fr) repeat(3,minmax(0,1fr))}
+ /* На телефоне шаг дерева мельче: подпись строки и три столбца сумм помещаются и на глубоких уровнях. */
+ .fin-pf .pf-grid .pg-table{--step:14px}
+ .fin-pf .pf-grid .pg-table .pg-elbow{width:6px}
+ .fin-pf .pf-grid .pg-row>.pg-g>.pg-gl{margin-left:calc(var(--lv,0) * var(--step) + 10px)}
  .fin-pf .pf-grid .pg-d small{display:none}
  .fin-pf .pf-grid .pg-bar-acts,.fin-pf .pf-grid .branch-actions{width:100%}
  .fin-pf .pf-grid .branch-actions button{flex:1}
