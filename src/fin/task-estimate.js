@@ -1,5 +1,10 @@
 import { mountTaskFact } from './task-fact.js';
-import { finEsc, finHours, finMoneySummary, finMoneyTable, finInt } from './format.js';
+import { finEsc, finHours, finMoneyExact, finMoneySummary, finMoneyTable, finInt } from './format.js';
+
+const icon = path => `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+const ICON_EDIT = icon('<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>');
+const ICON_TRASH = icon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>');
+const ICON_PLUS = icon('<path d="M12 5v14M5 12h14"/>');
 import { clearFinErrors, finOperationId, showFinError } from './errors.js';
 
 function normMatch(value, search) {
@@ -144,7 +149,7 @@ export function mountTaskEstimate({
             <option value="">Выберите работу…</option>
             ${items.map(w => {
               const norm = w.norm_hours != null ? w.norm_hours : (Number(w.labor_hours) / Math.max(1, Number(w.crew_size || 1)));
-              return `<option value="${finEsc(w.id)}">${finEsc(w.name)} · ${finEsc(finHours(norm, 'н/ч'))} · ${finEsc(finInt(w.crew_size || 1, 'чел.'))}</option>`;
+              return `<option value="${finEsc(w.id)}">${finEsc(w.name)} · ${finEsc(finHours(norm, 'нормо-ч'))} · ${finEsc(finInt(w.crew_size || 1, 'чел.'))}</option>`;
             }).join('')}
           </select>
           <p class="fin-field-error" data-fin-error="catalog_id" hidden></p>
@@ -256,16 +261,16 @@ export function mountTaskEstimate({
       ? `<div class="fin-warning" role="status">
           <div class="fin-warning-text">
             <span class="fin-status-badge is-attention">Недостаточно исполнителей</span>
-            <span>Назначено ${finEsc(String(work.team_size))} из ${finEsc(String(work.crew_size))} по регламенту.${work.can_raise_norm ? ` Увеличить норму до ${finEsc(finHours(work.raise_norm_to, 'н/ч'))}?` : ''}</span>
+            <span>Назначено ${finEsc(String(work.team_size))} из ${finEsc(String(work.crew_size))} по регламенту.${work.can_raise_norm ? ` Увеличить норму до ${finEsc(finHours(work.raise_norm_to, 'нормо-ч'))}?` : ''}</span>
           </div>
-          ${editable && work.can_raise_norm ? `<div class="fin-btn-row"><button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-action="raise-norm" data-fin-work="${finEsc(work.id)}">Увеличить норму до ${finEsc(finHours(work.raise_norm_to, 'н/ч'))}</button></div>` : ''}
+          ${editable && work.can_raise_norm ? `<div class="fin-btn-row"><button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-action="raise-norm" data-fin-work="${finEsc(work.id)}">Увеличить норму до ${finEsc(finHours(work.raise_norm_to, 'нормо-ч'))}</button></div>` : ''}
         </div>`
       : '';
 
     const resetNormBar = editable && (work.norm_raised || catalogChanged)
       ? `<div class="fin-btn-row">
           <span class="fin-tag is-manual">Изменено вручную</span>
-          <button type="button" class="fin-btn fin-btn-ghost fin-btn-xs" data-fin-action="reset-norm" data-fin-work="${finEsc(work.id)}">Вернуть норму ${finEsc(finHours(work.catalog_norm_hours, 'н/ч'))}</button>
+          <button type="button" class="fin-btn fin-btn-ghost fin-btn-xs" data-fin-action="reset-norm" data-fin-work="${finEsc(work.id)}">Вернуть норму ${finEsc(finHours(work.catalog_norm_hours, 'нормо-ч'))}</button>
         </div>`
       : '';
 
@@ -274,15 +279,15 @@ export function mountTaskEstimate({
       : `<dl class="fin-terms-summary fin-work-money-stats">
           <div class="fin-summary-item">
             <span class="fin-summary-label">Тариф работы</span>
-            <strong class="fin-summary-value">${finEsc(finMoneyTable(work.effective_work_rate, currency))}/ч</strong>
+            <strong class="fin-summary-value">${finEsc(finMoneyExact(work.effective_work_rate, currency))}/ч</strong>
           </div>
           <div class="fin-summary-item">
             <span class="fin-summary-label">Плановый приход</span>
-            <strong class="fin-summary-value">${finEsc(finMoneyTable(work.plan_revenue, currency))}</strong>
+            <strong class="fin-summary-value">${finEsc(finMoneyExact(work.plan_revenue, currency))}</strong>
           </div>
           <div class="fin-summary-item">
             <span class="fin-summary-label">Плановая себестоимость</span>
-            <strong class="fin-summary-value">${finEsc(finMoneyTable(work.plan_cost, currency))}</strong>
+            <strong class="fin-summary-value">${finEsc(finMoneyExact(work.plan_cost, currency))}</strong>
           </div>
         </dl>`;
 
@@ -299,7 +304,7 @@ export function mountTaskEstimate({
               <span>${finEsc(p.full_name)}</span>
             </label>`).join('')}
           </div>
-          ${editable ? `<div class="fin-btn-row"><button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-action="crew-save" data-fin-work="${finEsc(work.id)}" ${crewDisabled ? 'disabled' : ''}>Сохранить команду</button></div>` : ''}`
+`
         : '<p class="fin-card-sub">В задании пока не выбраны исполнители. Назначьте команду задания в «Изменить».</p>'}
       <p class="fin-field-error" data-fin-error="profile_ids" hidden></p>
     </section>`;
@@ -321,9 +326,6 @@ export function mountTaskEstimate({
               <input type="number" name="crew_size" data-fin-field="crew_size" min="1" max="100" step="1" value="${finEsc(work.crew_size)}">
             </div>
           </div>
-          <div class="fin-btn-row">
-            <button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-action="work-save-params" data-fin-work="${finEsc(work.id)}">Сохранить параметры</button>
-          </div>
         </section>`
       : '';
 
@@ -332,10 +334,10 @@ export function mountTaskEstimate({
     const curRate = loc.special_rate != null ? String(loc.special_rate) : '';
     const curReason = loc.reason || '';
     const termsSection = !hideMoney && editable
-      ? `<details class="fin-work-terms-box" data-fin-work-terms="${finEsc(work.id)}">
-          <summary>Условия оплаты работы · ${finEsc(termsLabel(terms))}${terms.payer_name ? ' · ' + finEsc(terms.payer_name) : ''}</summary>
+      ? `<section class="fin-work-subpanel fin-work-terms-box" data-fin-work-terms="${finEsc(work.id)}">
+          <div class="fin-inline-head"><h5>Условия оплаты</h5><span class="fin-tag">${finEsc(termsLabel(terms))}${terms.payer_name ? ' · ' + finEsc(terms.payer_name) : ''}</span></div>
           <div class="fin-terms-form">
-            <div class="fin-grid-2">
+            <div class="fin-grid-4">
               <div class="fin-field">
                 <label>Режим</label>
                 <select name="warranty" data-fin-field="warranty">
@@ -360,36 +362,33 @@ export function mountTaskEstimate({
                 <input type="text" name="reason" data-fin-field="reason" maxlength="300" value="${finEsc(curReason)}">
               </div>
             </div>
-            <div class="fin-btn-row">
-              <button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-action="work-terms-save" data-fin-work="${finEsc(work.id)}">Сохранить условия</button>
-              ${terms.is_overridden ? `<button type="button" class="fin-btn fin-btn-ghost fin-btn-xs" data-fin-action="work-terms-reset" data-fin-work="${finEsc(work.id)}">Вернуть условия задания</button>` : ''}
-            </div>
+            ${terms.is_overridden ? `<div class="fin-btn-row"><button type="button" class="fin-btn fin-btn-ghost fin-btn-xs" data-fin-action="work-terms-reset" data-fin-work="${finEsc(work.id)}">Вернуть условия задания</button></div>` : ''}
           </div>
-        </details>`
+        </section>`
       : '';
 
     const materialsSection = `<section class="fin-work-subpanel fin-work-materials">
       <div class="fin-inline-head">
-        <h5>Материалы работы (${mats.length})</h5>
-        ${editable ? `<button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-action="mat-new" data-fin-work="${finEsc(work.id)}">+ Добавить материал</button>` : ''}
+        <h5>Материалы работы · ${mats.length}</h5>
+        ${editable ? `<button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-action="mat-new" data-fin-work="${finEsc(work.id)}">${ICON_PLUS}<span>Добавить материал</span></button>` : ''}
       </div>
       ${renderMaterialEditor(work)}
       ${mats.length
         ? `<div class="fin-table-wrap"><table class="fin-table fin-materials-table">
             <thead><tr>
               <th>Материал</th>
-              <th>Количество</th>
-              ${hideMoney ? '' : '<th>Продажа за ед.</th><th>Себест. за ед.</th><th>План продажа / себест.</th>'}
-              ${editable ? '<th>Действия</th>' : ''}
+              <th class="fin-num">Количество</th>
+              ${hideMoney ? '' : '<th class="fin-num">Продажа за ед.</th><th class="fin-num">Себестоимость за ед.</th><th class="fin-num">Продажа</th><th class="fin-num">Себестоимость</th>'}
+              ${editable ? '<th><span class="sr-only">Действия</span></th>' : ''}
             </tr></thead>
             <tbody>
               ${mats.map(m => `<tr>
                 <td><strong>${finEsc(m.title)}</strong></td>
-                <td>${finEsc(finHours(m.qty_plan, m.unit))}</td>
-                ${hideMoney ? '' : `<td>${finEsc(finMoneyTable(m.effective_unit_sale, currency))}</td><td>${finEsc(finMoneyTable(m.unit_cost, currency))}</td><td>${finEsc(finMoneyTable(m.plan_sale, currency))} / ${finEsc(finMoneyTable(m.plan_cost, currency))}</td>`}
-                ${editable ? `<td class="fin-row-actions">
-                  <button type="button" class="fin-btn fin-btn-ghost fin-btn-xs" data-fin-action="mat-edit" data-fin-work="${finEsc(work.id)}" data-fin-material="${finEsc(m.id)}">Изм.</button>
-                  <button type="button" class="fin-btn fin-btn-ghost fin-btn-xs" data-fin-action="mat-remove" data-fin-material="${finEsc(m.id)}" data-fin-rev="${finEsc(String(m.revision))}">Удал.</button>
+                <td class="fin-num" data-label="Количество">${finEsc(finHours(m.qty_plan, m.unit))}</td>
+                ${hideMoney ? '' : `<td class="fin-num" data-label="Продажа за ед.">${finEsc(finMoneyExact(m.effective_unit_sale, currency))}</td><td class="fin-num" data-label="Себестоимость за ед.">${finEsc(finMoneyExact(m.unit_cost, currency))}</td><td class="fin-num" data-label="Продажа"><strong>${finEsc(finMoneyExact(m.plan_sale, currency))}</strong></td><td class="fin-num" data-label="Себестоимость">${finEsc(finMoneyExact(m.plan_cost, currency))}</td>`}
+                ${editable ? `<td class="fin-row-actions fin-icon-actions">
+                  <button type="button" class="fin-btn fin-btn-ghost fin-btn-icon" data-fin-action="mat-edit" data-fin-work="${finEsc(work.id)}" data-fin-material="${finEsc(m.id)}" aria-label="Изменить ${finEsc(m.title)}" title="Изменить">${ICON_EDIT}</button>
+                  <button type="button" class="fin-btn fin-btn-ghost fin-btn-icon" data-fin-action="mat-remove" data-fin-material="${finEsc(m.id)}" data-fin-rev="${finEsc(String(m.revision))}" aria-label="Удалить ${finEsc(m.title)}" title="Удалить">${ICON_TRASH}</button>
                 </td>` : ''}
               </tr>`).join('')}
             </tbody>
@@ -397,9 +396,16 @@ export function mountTaskEstimate({
         : '<p class="fin-card-sub">Материалы для этой работы не запланированы.</p>'}
     </section>`;
 
-    const removeFooter = editable && !work.has_fact
-      ? `<div class="fin-btn-row fin-work-remove-row">
-          <button type="button" class="fin-btn fin-btn-ghost fin-btn-xs" data-fin-action="work-remove" data-carried="${!!work.carry_from}" data-fin-work="${finEsc(work.id)}" data-fin-rev="${finEsc(String(work.revision))}">${work.carry_from?'Вернуть в остаток':'Удалить работу из сметы'}</button>
+    // Один черновик работы: команда, параметры и условия сохраняются одной кнопкой.
+    const canSave = editable && (!crewDisabled || !!manualParamsSection || (!hideMoney && editable));
+    const removeFooter = editable
+      ? `<div class="fin-work-footer">
+          ${!work.has_fact ? `<button type="button" class="fin-btn fin-btn-danger-ghost" data-fin-action="work-remove" data-carried="${!!work.carry_from}" data-fin-work="${finEsc(work.id)}" data-fin-rev="${finEsc(String(work.revision))}">${ICON_TRASH}<span>${work.carry_from?'Вернуть в остаток':'Удалить работу из сметы'}</span></button>` : '<span></span>'}
+          ${canSave ? `<div class="fin-work-save">
+            <span class="fin-card-sub" data-fin-work-dirty="${finEsc(work.id)}" role="status"></span>
+            <button type="button" class="fin-btn fin-btn-secondary" data-fin-action="work-cancel" data-fin-work="${finEsc(work.id)}" disabled>Отменить</button>
+            <button type="button" class="fin-btn fin-btn-primary" data-fin-action="work-save" data-fin-work="${finEsc(work.id)}" disabled>Сохранить работу</button>
+          </div>` : ''}
         </div>`
       : '';
 
@@ -479,12 +485,12 @@ export function mountTaskEstimate({
 
     // Макет v17: одна строка «Длительность · Плановый объём · Материалы».
     const summaryStrip = `<dl class="fin-estimate-totals fin-estimate-line">
-      <div><dt>Длительность задания</dt><dd data-fin-metric="duration">${finEsc(finHours(chain.hours ?? totals.duration_hours ?? 0, 'н/ч'))}</dd></div>
+      <div><dt>Длительность задания</dt><dd data-fin-metric="duration">${finEsc(finHours(chain.hours ?? totals.duration_hours ?? 0, 'нормо-ч'))}</dd></div>
       <div><dt>Плановый объём</dt><dd data-fin-metric="man-hours">${finEsc(finHours(totals.plan_man_hours ?? 0, 'чел·ч'))}</dd></div>
       <div><dt>Материалы</dt><dd data-fin-metric="materials">${finEsc(String(totals.materials_count ?? 0))} поз.${hideMoney ? '' : ` · ${finEsc(finMoneySummary(totals.materials_plan_sale ?? 0, currency))}`}</dd></div>
     </dl>`;
 
-    const searchBox = works.length
+    const searchBox = works.length > 6
       ? `<div class="fin-search-row">
           <input type="search" class="fin-search-input" data-fin-search placeholder="Найти работу или исполнителя…" aria-label="Найти работу" value="${finEsc(search)}">
           <span class="fin-card-sub">${finEsc(String(visibleWorks.length))} из ${finEsc(String(works.length))}</span>
@@ -506,8 +512,9 @@ export function mountTaskEstimate({
           <tbody>
             ${visibleWorks.map(w => {
               const isOpen = expandedWorks.has(w.id);
-              const crewChips = (w.team || []).length
-                ? `<div class="fin-crew-chips">${w.team.map(p => `<span>${finEsc(p.full_name)}</span>`).join('')}</div>`
+              const crewNames = [...new Set((w.team || []).map(p => p.full_name))];
+              const crewChips = crewNames.length
+                ? `<div class="fin-crew-chips">${crewNames.map(name => `<span>${finEsc(name)}</span>`).join('')}</div>`
                 : '<span class="fin-card-sub">—</span>';
               const normManual = w.norm_raised || Math.abs(Number(w.norm_hours) - Number(w.catalog_norm_hours)) > 0.0005;
               const termTag = `<div class="fin-work-term-tags">
@@ -518,16 +525,15 @@ export function mountTaskEstimate({
                 <td data-label="Работа"><strong>${finEsc(w.title)}</strong>${w.carry_from?`<small>Остаток из задания №${finEsc(w.carry_from)}</small>`:''}${termTag}</td>
                 <td data-label="Исполнители">${crewChips}</td>
                 <td data-label="Норма / регламент">
-                  <strong>${finEsc(finHours(w.norm_hours, 'н/ч'))}</strong>
+                  <strong>${finEsc(finHours(w.norm_hours, 'нормо-ч'))}</strong>
                   <div class="fin-card-sub">Регламент · ${finEsc(finInt(w.crew_size, 'чел.'))}</div>
                   ${normManual ? '<span class="fin-tag is-manual">Изменено вручную</span>' : ''}
                 </td>
                 <td data-label="Трудозатраты"><strong>${finEsc(finHours(w.plan_man_hours, 'чел·ч'))}</strong></td>
-                ${hideMoney ? '' : `<td data-label="Плановый приход"><strong>${finEsc(finMoneyTable(w.plan_revenue, currency))}</strong></td>`}
+                ${hideMoney ? '' : `<td data-label="Плановый приход"><strong>${finEsc(finMoneyExact(w.plan_revenue, currency))}</strong></td>`}
                 <td data-label="Состояние">${workStatusBadge(w)}</td>
                 <td class="fin-row-actions">
-                  <button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-work-toggle="${finEsc(w.id)}" aria-expanded="${isOpen}">${d.editable ? 'Команда и условия' : (isOpen ? 'Свернуть' : 'Подробнее')}</button>
-                  <button type="button" class="fin-btn fin-btn-secondary fin-btn-xs fin-work-disclose" data-fin-work-disclose="${finEsc(w.id)}" aria-expanded="${isOpen}" aria-label="${isOpen ? 'Свернуть' : 'Раскрыть'} работу ${finEsc(w.title)}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+                  <button type="button" class="fin-btn fin-btn-secondary fin-btn-xs fin-work-disclose" data-fin-work-toggle="${finEsc(w.id)}" data-fin-work-disclose="${finEsc(w.id)}" aria-expanded="${isOpen}" aria-label="${isOpen ? 'Свернуть' : 'Раскрыть'} работу ${finEsc(w.title)}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
                 </td>
               </tr>` + (isOpen ? `<tr class="fin-detail-row"><td colspan="${colSpan}">${renderWorkDetails(w, termProfiles)}</td></tr>` : '');
             }).join('')}
@@ -550,9 +556,7 @@ export function mountTaskEstimate({
       ${searchBox}
       ${tableHtml}
     </section>
-    ${works.length && !['completed', 'cancelled', 'paused'].includes(d.task?.status)
-      ? '<footer class="fin-works-footer" data-fin-works-footer><button type="button" class="fin-btn fin-btn-primary" data-fin-works-fact>К приёмке факта <span aria-hidden="true">→</span></button></footer>'
-      : ''}`;
+`;
 
     wireHandlers(termProfiles);
   }
@@ -674,6 +678,105 @@ export function mountTaskEstimate({
         }, () => {
           statusNotice = 'Команда работы обновлена';
         });
+      });
+    });
+
+    // Черновик работы: что изменено — подсказка у кнопки; «Сохранить работу» отправляет всё по очереди.
+    const workDraft = (wId, detail) => {
+      const work = findWork(wId);
+      if (!work || !detail) return null;
+      const crewBoxes = [...detail.querySelectorAll(`[data-fin-crew-check="${wId}"]`)].filter(el => !el.disabled);
+      const crew = crewBoxes.filter(el => el.checked).map(el => el.value);
+      const sameSet = (a, b) => { const x = new Set(a), y = new Set(b); return x.size === y.size && [...x].every(v => y.has(v)); };
+      const crewChanged = crewBoxes.length > 0 && !sameSet(crew, (work.team_ids || []).map(String));
+      const box = detail.querySelector(`[data-fin-manual-edit="${wId}"]`);
+      const params = box ? {
+        title: box.querySelector('[name="title"]')?.value?.trim() || '',
+        labor_hours: Number(box.querySelector('[name="labor_hours"]')?.value),
+        crew_size: Number(box.querySelector('[name="crew_size"]')?.value)
+      } : null;
+      const paramsChanged = !!params && (params.title !== work.title || params.labor_hours !== Number(work.labor_hours) || params.crew_size !== Number(work.crew_size));
+      const tbox = detail.querySelector(`[data-fin-work-terms="${wId}"]`);
+      const loc = work.terms?.local || {};
+      const terms = tbox ? {
+        warranty: tbox.querySelector('[name="warranty"]')?.value ?? '',
+        payer: tbox.querySelector('[name="payer_profile_id"]')?.value || '',
+        rate: tbox.querySelector('[name="special_rate"]')?.value?.trim() || '',
+        reason: tbox.querySelector('[name="reason"]')?.value?.trim() || ''
+      } : null;
+      const termsChanged = !!terms && (
+        terms.warranty !== (loc.warranty === true ? 'true' : loc.warranty === false ? 'false' : '') ||
+        terms.payer !== (loc.payer_profile_id || '') ||
+        terms.rate !== (loc.special_rate != null ? String(loc.special_rate) : '') ||
+        terms.reason !== (loc.reason || ''));
+      return { work, crew, crewChanged, params, paramsChanged, terms, termsChanged };
+    };
+    root.querySelectorAll('[data-fin-work-detail]').forEach(detail => {
+      const wId = detail.dataset.finWorkDetail;
+      const update = () => {
+        const draft = workDraft(wId, detail);
+        if (!draft) return;
+        const parts = [draft.crewChanged && 'команда', draft.paramsChanged && 'параметры', draft.termsChanged && 'условия'].filter(Boolean);
+        const hint = detail.querySelector(`[data-fin-work-dirty="${wId}"]`);
+        if (hint) hint.textContent = parts.length ? 'Изменены: ' + parts.join(', ') : '';
+        detail.querySelectorAll('[data-fin-action="work-save"],[data-fin-action="work-cancel"]').forEach(b => { b.disabled = !parts.length || busy; });
+      };
+      detail.addEventListener('input', update);
+      detail.addEventListener('change', update);
+      update();
+    });
+    root.querySelectorAll('[data-fin-action="work-cancel"]').forEach(btn => btn.addEventListener('click', () => render()));
+    root.querySelectorAll('[data-fin-action="work-save"]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const wId = btn.dataset.finWork;
+        const detail = root.querySelector(`[data-fin-work-detail="${wId}"]`);
+        const draft = workDraft(wId, detail);
+        if (!draft || busy || !(draft.crewChanged || draft.paramsChanged || draft.termsChanged)) return;
+        clearFinErrors(detail);
+        busy = true;
+        const refresh = async () => {
+          const res = await db.rpc('fin_task_view', { p_task_id: taskId });
+          if (res.error) throw res.error;
+          view = res.data;
+          return findWork(wId);
+        };
+        try {
+          let work = draft.work;
+          if (draft.paramsChanged) {
+            const { error } = await db.rpc('fin_work_save', { p_operation_id: finOperationId('work-edit'), p_task_id: taskId, p_work_id: wId, p_revision: work.revision, p_data: draft.params });
+            if (error) throw error;
+            work = await refresh();
+          }
+          if (draft.crewChanged) {
+            const { error } = await db.rpc('fin_work_crew_set', { p_operation_id: finOperationId('work-crew'), p_work_id: wId, p_revision: work.revision, p_profile_ids: draft.crew });
+            if (error) throw error;
+            work = await refresh();
+          }
+          if (draft.termsChanged) {
+            const t = draft.terms;
+            const { error } = await db.rpc('fin_terms_set', {
+              p_operation_id: finOperationId('work-terms'), p_scope_kind: 'work', p_scope_id: wId,
+              p_revision: Number(work.terms?.local?.revision || 0),
+              p_warranty: t.warranty === 'true' ? true : t.warranty === 'false' ? false : null,
+              p_payer_profile_id: t.payer || null,
+              p_special_rate: t.rate === '' ? null : Number(t.rate),
+              p_reason: t.reason
+            });
+            if (error) throw error;
+            await refresh();
+          }
+          statusNotice = 'Работа сохранена';
+          if (!view?.hide_money) await ensureProfiles();
+          busy = false;
+          render();
+          onViewChange?.(view);
+          onTermsChanged?.();
+        } catch (err) {
+          busy = false;
+          showFinError(detail, err);
+        } finally {
+          busy = false;
+        }
       });
     });
 

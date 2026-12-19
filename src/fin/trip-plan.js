@@ -1,6 +1,8 @@
 import {planLaunch} from './linked-actions.js';
 import {
+  finClock,
   finDate,
+  finDecimal,
   finEsc,
   finHours,
   finInt,
@@ -8,6 +10,7 @@ import {
   finMoneySummary,
   finMoneyTable,
   finPercent,
+  finSpan,
   finWindow
 } from './format.js';
 import {
@@ -204,6 +207,8 @@ export function mountTripPlan({
   let statusNotice = '';
   let panelMode = null; // null | 'attach-draft' | 'add-running' | 'replan' | 'edit-trip-plan'
   const expandedCircles = new Set();
+  // Какие разделы круга открыты: пользовательский выбор переживает перерисовку.
+  const openSections = new Set(), touchedSections = new Set();
   let expandOnLoad = false;
   const mountedCircleTerms = new Map();
 
@@ -399,6 +404,17 @@ export function mountTripPlan({
     </section>`;
   }
 
+  // Круг задания: сверху сводка (дата, км, путь, деньги), ниже разделы, которые раскрываются по одному.
+  // Что нельзя менять — текстом в форматах приложения; поля ввода — только у черновика круга.
+  function circleSection(circle, key, title, summary, body, open) {
+    const id = String(circle.id) + ':' + key;
+    const isOpen = openSections.has(id) || (!touchedSections.has(id) && open);
+    return `<details class="fin-circle-sec" data-fin-circle-sec="${finEsc(id)}"${isOpen ? ' open' : ''}>
+      <summary><svg class="fin-circle-chev" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M6 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="fin-circle-sec-title">${title}</span><span class="fin-circle-sec-sum">${summary}</span></summary>
+      <div class="fin-circle-sec-body">${body}</div>
+    </details>`;
+  }
+
   function renderCircleDetail(circle) {
     const canEditCircle = !!view?.editable && circle.state === 'draft';
     const canCancelCircle = (!!view?.editable || !!view?.can_replan) && circle.state !== 'cancelled';
@@ -407,49 +423,67 @@ export function mountTripPlan({
     const works = Array.isArray(circle.works) ? circle.works : [];
     const selectedSet = new Set((circle.work_ids || []).map(String));
     const pieces = Array.isArray(circle.layout_pieces) ? circle.layout_pieces : [];
+    const chosen = works.filter(w => w.selected === true || selectedSet.has(String(w.id)));
+    const kpi = (label, value, sub = '') => `<div class="fin-circle-kpi"><dt>${finEsc(label)}</dt><dd>${finEsc(value)}${sub ? `<small>${finEsc(sub)}</small>` : ''}</dd></div>`;
+    const field = (label, value) => `<div><dt>${finEsc(label)}</dt><dd>${finEsc(value)}</dd></div>`;
 
-    const moneySection = hideMoney
-      ? ''
-      : `<div class="fin-circle-money-grid">
-          <section class="fin-work-subpanel">
-            <h5>Плановый приход и себестоимость круга</h5>
-            <dl class="fin-terms-summary">
-              <div class="fin-summary-item">
-                <span class="fin-summary-label">Км приход</span>
-                <strong class="fin-summary-value">${finEsc(finMoneyTable(circle.income?.km, currency))}</strong>
-              </div>
-              <div class="fin-summary-item">
-                <span class="fin-summary-label">Суточные приход</span>
-                <strong class="fin-summary-value">${finEsc(finMoneyTable(circle.income?.per_diem, currency))}</strong>
-              </div>
-              <div class="fin-summary-item">
-                <span class="fin-summary-label">Ночёвки приход</span>
-                <strong class="fin-summary-value">${finEsc(finMoneyTable(circle.income?.lodging, currency))}</strong>
-              </div>
-              <div class="fin-summary-item">
-                <span class="fin-summary-label">Итого приход</span>
-                <strong class="fin-summary-value">${finEsc(finMoneyTable(circle.income?.total, currency))}</strong>
-              </div>
-              <div class="fin-summary-item">
-                <span class="fin-summary-label">Доля себестоимости</span>
-                <strong class="fin-summary-value">${finEsc(finMoneyTable(circle.plan_cost_split?.total, currency))}</strong>
-              </div>
-            </dl>
-          </section>
-          <section class="fin-work-subpanel">
-            <div class="fin-circle-terms-host" data-fin-circle-terms="${finEsc(circle.id)}"></div>
-          </section>
-        </div>`;
+    const worksBody = works.length
+      ? (canEditCircle
+        ? `<div class="fin-crew-picker">${works.map(w => {
+            const checked = w.selected === true || selectedSet.has(String(w.id));
+            return `<label class="fin-check-chip">
+              <input type="checkbox" data-fin-circle-work="${finEsc(circle.id)}" value="${finEsc(w.id)}" ${checked ? 'checked' : ''} ${busy ? 'disabled' : ''}>
+              <span>${finEsc(w.title)} · ${finEsc(finDecimal(w.norm_hours, 2))} нормо-ч</span>
+            </label>`;
+          }).join('')}</div>`
+        : `<ul class="fin-circle-works">${works.map(w => `<li${chosen.includes(w) ? '' : ' class="is-off"'}><span>${finEsc(w.title)}</span><span>${finEsc(finDecimal(w.norm_hours, 2))} нормо-ч${chosen.includes(w) ? '' : ' · не в круге'}</span></li>`).join('')}</ul>`)
+      : '<p class="fin-card-sub">В задании пока нет работ в смете.</p>';
+
+    const routeBody = canEditCircle
+      ? `<div class="fin-grid-cr">
+          <div class="fin-field">
+            <label>Дата работы</label>
+            <input type="date" name="work_date" data-fin-field="work_date" value="${finEsc(toDateInputValue(circle.work_date))}"${busy ? ' disabled' : ''}>
+            <p class="fin-field-error" data-fin-error="work_date" hidden></p>
+          </div>
+          <div class="fin-field">
+            <label>К выставлению, км (туда и обратно)</label>
+            <span class="fin-cell-sub">По маршруту · ${circle.router_km == null ? 'нет расчёта' : finEsc(finKm(circle.router_km))}</span>
+            ${circle.route_needs_review ? '<span class="fin-tag is-attention">Проверить маршрут</span>' : ''}
+            <input type="number" step="0.01" min="0" required name="route_km" data-fin-field="route_km" value="${finEsc(circle.route_km ?? 0)}"${busy ? ' disabled' : ''}>
+            <p class="fin-field-error" data-fin-error="route_km" hidden></p>
+          </div>
+          <div class="fin-field">
+            <label>В пути в одну сторону, ч</label>
+            <input type="number" step="0.001" min="0" required name="drive_hours" data-fin-field="drive_hours" value="${finEsc(circle.drive_hours ?? 0)}"${busy ? ' disabled' : ''}>
+            <p class="fin-field-error" data-fin-error="drive_hours" hidden></p>
+          </div>
+        </div>
+        <div class="fin-btn-row">
+          <button type="button" class="fin-btn fin-btn-primary fin-btn-xs" data-fin-action="circle-save" data-fin-circle="${finEsc(circle.id)}"${busy ? ' disabled' : ''}>Сохранить круг</button>
+          ${circle.router_km > 0 && (circle.route_source === 'manual' || Math.abs(circle.route_km - circle.router_km) > 0.005)
+            ? `<button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-action="circle-reset" data-fin-circle="${finEsc(circle.id)}"${busy ? ' disabled' : ''}>Вернуть км маршрутизатора</button>` : ''}
+          ${circleRouter ? `<button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-action="circle-route-ors" data-fin-circle="${finEsc(circle.id)}"${busy ? ' disabled' : ''}>Пересчитать ORS</button>` : ''}
+        </div>`
+      : `<dl class="fin-circle-fields">${field('Дата работы', finDate(circle.work_date))}${field('К выставлению, туда и обратно', finKm(circle.route_km) + ' · ' + routeSourceLabel(circle.route_source).toLowerCase())}${field('По маршрутизатору', circle.router_km == null ? 'нет расчёта' : finKm(circle.router_km))}${field('В пути в одну сторону', finSpan(circle.drive_hours))}</dl>`;
+
+    const daysBody = pieces.length
+      ? `<ul class="fin-layout-list">${pieces.map(p => `<li>
+          <strong>${finEsc(finDate(p.date))}</strong>
+          <span>${finEsc(LAYOUT_KIND_LABELS[p.kind] || p.kind)}</span>
+          <span class="fin-layout-time">${finEsc(finClock(p.start_h))}–${finEsc(finClock(p.end_h))}</span>
+          <span class="fin-layout-hours">${finEsc(finSpan(p.hours))}</span>
+        </li>`).join('')}</ul>`
+      : '<p class="fin-card-sub">Нет интервалов раскладки.</p>';
+
+    const moneyBody = `<dl class="fin-circle-fields is-five">${field('Км, приход', finMoneySummary(circle.income?.km, currency))}${field('Суточные, приход', finMoneySummary(circle.income?.per_diem, currency))}${field('Ночёвки, приход', finMoneySummary(circle.income?.lodging, currency))}${field('Итого приход', finMoneySummary(circle.income?.total, currency))}${field('Доля себестоимости', finMoneySummary(circle.plan_cost_split?.total, currency))}</dl>`;
 
     const cancelSection = canCancelCircle
-      ? `<section class="fin-work-subpanel fin-circle-cancel-box">
-          <h5>Отмена круга</h5>
-          <div class="fin-circle-cancel-row">
-            <input type="text" maxlength="300" data-fin-cancel-reason="${finEsc(circle.id)}" placeholder="Причина отмены круга"${busy ? ' disabled' : ''}>
+      ? circleSection(circle, 'cancel', 'Отмена круга', 'круг уйдёт из плана выезда', `<div class="fin-circle-cancel-row">
+            <input type="text" maxlength="300" data-fin-cancel-reason="${finEsc(circle.id)}" placeholder="Причина отмены круга" aria-label="Причина отмены круга"${busy ? ' disabled' : ''}>
             <button type="button" class="fin-btn fin-btn-danger fin-btn-xs" data-fin-action="circle-cancel" data-fin-circle="${finEsc(circle.id)}"${busy ? ' disabled' : ''}>Отменить круг</button>
           </div>
-          <p class="fin-field-error" data-fin-error="reason" hidden></p>
-        </section>`
+          <p class="fin-field-error" data-fin-error="reason" hidden></p>`, false)
       : (circle.state === 'cancelled'
         ? `<div class="fin-alert fin-alert-muted">
             <span>Круг отменён${circle.cancel_reason ? `: ${finEsc(circle.cancel_reason)}` : ''}${circle.cancelled_at ? ` · ${finEsc(finDate(circle.cancelled_at))}` : ''}.</span>
@@ -458,71 +492,22 @@ export function mountTripPlan({
 
     return `<div class="fin-circle-detail" data-fin-circle-detail="${finEsc(circle.id)}">
       <div class="fin-alert fin-alert-error" data-fin-error-summary role="alert" hidden></div>
-
-      <section class="fin-work-subpanel">
-        <div class="fin-inline-head">
-          <h5>Работы в круге (${works.filter(w => w.selected || selectedSet.has(String(w.id))).length}/${works.length})</h5>
-          ${circle.state === 'fixed' ? '<span class="fin-tag">Зафиксирован в версии плана</span>' : ''}
-        </div>
-        ${works.length
-          ? `<div class="fin-crew-picker">
-              ${works.map(w => {
-                const checked = w.selected === true || selectedSet.has(String(w.id));
-                return `<label class="fin-check-chip">
-                  <input type="checkbox" data-fin-circle-work="${finEsc(circle.id)}" value="${finEsc(w.id)}" ${checked ? 'checked' : ''} ${canEditCircle && !busy ? '' : 'disabled'}>
-                  <span>${finEsc(w.title)} · ${finEsc(finHours(w.norm_hours, 'н/ч'))}</span>
-                </label>`;
-              }).join('')}
-            </div>`
-          : '<p class="fin-card-sub">В задании пока нет работ в смете.</p>'}
-      </section>
-
-      <section class="fin-work-subpanel">
-        <div class="fin-inline-head">
-          <h5>Маршрут и дата круга</h5>
-          <span class="fin-tag">${finEsc(routeSourceLabel(circle.route_source))}</span>
-        </div>
-        <div class="fin-grid-cr">
-          <div class="fin-field">
-            <label>Дата работы</label>
-            <input type="date" name="work_date" data-fin-field="work_date" value="${finEsc(toDateInputValue(circle.work_date))}"${canEditCircle && !busy ? '' : ' disabled'}>
-            <p class="fin-field-error" data-fin-error="work_date" hidden></p>
-          </div>
-          <div class="fin-field">
-            <label>К выставлению, км (туда и обратно)</label>
-            <span class="fin-cell-sub">По маршруту · ${circle.router_km == null ? 'нет расчёта' : finEsc(finKm(circle.router_km))}</span>
-            ${circle.route_needs_review ? '<span class="fin-tag is-attention">Проверить маршрут</span>' : ''}
-            <input type="number" step="0.01" min="0" required name="route_km" data-fin-field="route_km" value="${finEsc(circle.route_km ?? 0)}"${canEditCircle && !busy ? '' : ' disabled'}>
-            <p class="fin-field-error" data-fin-error="route_km" hidden></p>
-          </div>
-          <div class="fin-field">
-            <label>В пути в одну сторону, ч</label>
-            <input type="number" step="0.001" min="0" required name="drive_hours" data-fin-field="drive_hours" value="${finEsc(circle.drive_hours ?? 0)}"${canEditCircle && !busy ? '' : ' disabled'}>
-            <p class="fin-field-error" data-fin-error="drive_hours" hidden></p>
-          </div>
-        </div>
-        ${canEditCircle ? `<div class="fin-btn-row">
-          <button type="button" class="fin-btn fin-btn-primary fin-btn-xs" data-fin-action="circle-save" data-fin-circle="${finEsc(circle.id)}"${busy ? ' disabled' : ''}>Сохранить круг</button>
-          ${circle.router_km > 0 && (circle.route_source === 'manual' || Math.abs(circle.route_km - circle.router_km) > 0.005)
-            ? `<button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-action="circle-reset" data-fin-circle="${finEsc(circle.id)}"${busy ? ' disabled' : ''}>Вернуть км маршрутизатора</button>` : ''}
-          ${circleRouter ? `<button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-action="circle-route-ors" data-fin-circle="${finEsc(circle.id)}"${busy ? ' disabled' : ''}>Пересчитать ORS</button>` : ''}
-        </div>` : ''}
-      </section>
-
-      <section class="fin-work-subpanel">
-        <h5>Раскладка круга по дням (${pieces.length})</h5>
-        ${pieces.length
-          ? `<ul class="fin-layout-list">
-              ${pieces.map(p => `<li>
-                <strong>${finEsc(finDate(p.date))}</strong>
-                <span>${finEsc(LAYOUT_KIND_LABELS[p.kind] || p.kind)}</span>
-                <span class="fin-layout-hours">${finEsc(String(p.start_h ?? '—'))}–${finEsc(String(p.end_h ?? '—'))} ч (${finEsc(finHours(p.hours, 'ч'))})</span>
-              </li>`).join('')}
-            </ul>`
-          : '<p class="fin-card-sub">Нет интервалов раскладки.</p>'}
-      </section>
-
-      ${moneySection}
+      <div class="fin-circle-head">
+        <h5>Круг${circle.ordinal != null ? ' ' + finEsc(circle.ordinal) : ' задания'}${circle.task_number != null ? ' · Задание №' + finEsc(circle.task_number) : ''}</h5>
+        ${circle.state === 'fixed' ? '<span class="fin-tag">Зафиксирован в версии плана</span>' : circle.state === 'draft' ? '<span class="fin-tag">Черновик круга</span>' : ''}
+      </div>
+      <dl class="fin-circle-kpis">
+        ${kpi('Дата работы', finDate(circle.work_date))}
+        ${kpi('К выставлению', finKm(circle.route_km), routeSourceLabel(circle.route_source).toLowerCase())}
+        ${kpi('В пути в одну сторону', finSpan(circle.drive_hours))}
+        ${hideMoney ? '' : kpi('Приход круга', finMoneySummary(circle.income?.total, currency))}
+        ${hideMoney ? '' : kpi('Себестоимость', finMoneySummary(circle.plan_cost_split?.total, currency))}
+      </dl>
+      ${circleSection(circle, 'works', 'Работы в круге', `${chosen.length} из ${works.length}${chosen.length ? ' · ' + finEsc(chosen.map(w => w.title).join(', ')) : ''}`, worksBody, canEditCircle)}
+      ${circleSection(circle, 'days', 'Раскладка по дням', pieces.length ? `${pieces.length} ${pieces.length === 1 ? 'запись' : pieces.length < 5 ? 'записи' : 'записей'} · ${finEsc(finDate(pieces[0].date).slice(0, 5))} — ${finEsc(finDate(pieces[pieces.length - 1].date).slice(0, 5))}` : 'нет записей', daysBody, !canEditCircle)}
+      ${hideMoney ? '' : circleSection(circle, 'money', 'Деньги круга', `приход ${finEsc(finMoneySummary(circle.income?.total, currency))} · себестоимость ${finEsc(finMoneySummary(circle.plan_cost_split?.total, currency))}`, moneyBody, false)}
+      ${circleSection(circle, 'route', 'Маршрут и дата', `${finEsc(routeSourceLabel(circle.route_source).toLowerCase())} · в пути в одну сторону ${finEsc(finSpan(circle.drive_hours))}`, routeBody, canEditCircle)}
+      ${hideMoney ? '' : circleSection(circle, 'terms', 'Платёжные условия', 'условия оплаты круга', `<div class="fin-circle-terms-host" data-fin-circle-terms="${finEsc(circle.id)}"></div>`, false)}
       ${cancelSection}
     </div>`;
   }
@@ -835,6 +820,14 @@ export function mountTripPlan({
 
   function bindHandlers() {
     if (!root) return;
+
+    for (const sec of root.querySelectorAll('details[data-fin-circle-sec]')) {
+      sec.addEventListener('toggle', () => {
+        const id = sec.dataset.finCircleSec;
+        touchedSections.add(id);
+        if (sec.open) openSections.add(id); else openSections.delete(id);
+      });
+    }
 
     root.querySelector('[data-fin-action="confirm-vehicle"]')?.addEventListener('click', async () => {
       const sel = root.querySelector('[data-fin-field="trip_vehicle_id"]');

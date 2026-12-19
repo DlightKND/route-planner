@@ -84,6 +84,8 @@ test('Trip #58 golden circles lifecycle: draft KPIs, confirm vehicle, launch, ad
   const addedCircleId = await addedRow.getAttribute('data-fin-circle-row');
   await addedRow.locator('[data-fin-action="toggle-circle"]').click();
   const addedDetail = host.locator(`[data-fin-circle-detail="${addedCircleId}"]`);
+  // Отмена — отдельный свёрнутый раздел круга.
+  await addedDetail.locator(`[data-fin-circle-sec="${addedCircleId}:cancel"] > summary`).click();
   await addedDetail.locator(`[data-fin-cancel-reason="${addedCircleId}"]`).fill('Клиент перенёс визит');
   await addedDetail.locator('[data-fin-action="circle-cancel"]').click();
   await expect(addedRow).toContainText('Отменён');

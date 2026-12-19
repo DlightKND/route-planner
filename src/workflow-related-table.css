@@ -1,4 +1,6 @@
-.related-records{min-width:0;margin-inline:1px 16px;overflow:hidden;container-type:inline-size;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-md)}
+.related-records{--related-rail:color-mix(in srgb,var(--ink-dim) 45%,transparent);--related-sub:color-mix(in srgb,var(--ink) 2.5%,var(--panel));
+ --tone-wait:#f0c66e;--tone-waitbg:#3d321e;--tone-ok:#a9d5af;--tone-okbg:#29372b;--tone-part:#f2b783;--tone-partbg:#3d2c1e;--tone-war:#ffe100;--tone-warbg:#38331a;
+ min-width:0;margin-inline:1px 16px;overflow:hidden;container-type:inline-size;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-md)}
 .related-table-head{display:grid;gap:16px;padding:16px 24px}
 .related-table-head>div,.related-header-actions,.related-row-actions>div,.related-work-head{
  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px
@@ -38,10 +40,15 @@ html#dlight-ui[data-ui-system] .related-row-actions .related-disclose{
 }
 .related-disclose svg{width:18px;height:18px;transform:rotate(90deg)}
 .related-disclose[aria-expanded=true] svg{transform:rotate(-90deg)}
-.related-status{display:inline-block;border:1px solid var(--line);border-radius:var(--r-pill);padding:2px 8px;background:var(--panel-2);font-weight:400}
-.related-status.is-review{background:var(--warning-bg);color:var(--warning)}
+.related-status{display:inline-flex;align-items:center;min-height:24px;border-radius:var(--r-pill);padding:2px 8px;background:var(--panel-2);color:var(--ink-dim);font-size:12px;line-height:20px;font-weight:500;white-space:nowrap}
+/* Состояние цветом, как метки план-факта. */
+.related-status.tone-wait{background:var(--tone-waitbg);color:var(--tone-wait)}
+.related-status.tone-ok{background:var(--tone-okbg);color:var(--tone-ok)}
+.related-status.tone-part{background:var(--tone-partbg);color:var(--tone-part)}
+.related-status.tone-war{background:var(--tone-warbg);color:var(--tone-war)}
+.related-status.tone-off{opacity:.7}
 .related-empty{margin:16px 20px}
-.related-record-table>tbody>tr:has(.related-disclose[aria-expanded=true]),.related-detail>td{background:var(--panel-2)}
+.related-detail>td{background:var(--related-sub)}
 .related-detail>td>div[data-related-work-details]{padding:12px 16px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--panel)}
 .related-work-head h4{margin:0}
 .related-work-preview{margin-top:8px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--bg)}
@@ -91,3 +98,53 @@ html#dlight-ui[data-ui-system] .related-work-preview>summary{min-height:64px!imp
  html#dlight-ui[data-ui-system] .view .related-record-table .related-parts-table :is(th,td){padding:8px}
 }
 .related-crew{display:flex;flex-direction:column;gap:2px}
+
+html[data-theme=light] .related-records,[data-theme=light] .related-records{--related-rail:#cfc7b6;--related-sub:#fbf9f3;
+ --tone-wait:#1f4b8f;--tone-waitbg:#e6eefb;--tone-ok:#22603a;--tone-okbg:#e3f1e6;--tone-part:#7a3f06;--tone-partbg:#fdecd3;--tone-war:#806900;--tone-warbg:#fdf6d8}
+/* Числа — вправо; столбец действий узкий, если кнопок нет. */
+.related-record-table .related-num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.related-record-table.is-wide .related-num-col{width:calc(var(--related-data-width) * .1)}
+.related-record-table:not(.has-actions){--related-action-width:76px}
+.related-record-table.is-wide.has-actions{--related-action-width:232px}
+/* Раскрытие строки — дерево: дочерние строки с рейками, как в план-факте. */
+.related-record-table>tbody>tr.is-open>:is(th,td){border-block-end:0}
+.related-record-table>tbody>tr.related-child>:is(th,td){background:var(--related-sub)}
+html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr.related-child>th{position:relative;padding-inline-start:calc(16px + var(--lv,1) * 24px);font-weight:500}
+.related-child>th .related-child-name{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.related-child>th small{display:block}
+.related-rails i{position:absolute;inset-inline-start:calc(16px + var(--k) * 24px + 8px);top:0;bottom:0;border-inline-start:1.5px solid var(--related-rail)}
+.related-rails i:not(.own):not(.more){display:none}
+.related-rails i.own:not(.more){bottom:auto;height:24px}
+.related-rails i.own::after{content:'';position:absolute;inset-inline-start:-1.5px;top:24px;width:12px;border-block-start:1.5px solid var(--related-rail)}
+.related-links{display:inline-flex;flex-wrap:wrap;gap:4px 20px}
+html#dlight-ui[data-ui-system] .related-records .related-links .related-record-link{font:400 14px/20px var(--sans)!important}
+html#dlight-ui[data-ui-system] .related-records .related-child .related-record-link{font:500 14px/20px var(--sans)!important}
+.related-child.is-full:has(>td>[data-related-trip-circle][hidden]:only-child){display:none}
+html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr.related-child.is-full>td{padding-block:0}
+.related-child.is-full .related-trip-circle:not([hidden]){padding:12px 0 16px}
+@media(max-width:760px){
+ /* Телефон: строка — компактная карточка. Номер и состояние сверху, ниже название, люди и сроки, объём; стрелка — справа внизу. */
+ html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr[data-related-row]{grid-template-columns:minmax(0,1fr) auto;row-gap:0;column-gap:12px}
+ html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr[data-related-row]>th{grid-column:1;grid-row:1}
+ html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr[data-related-row]>td{grid-column:1;padding:2px 0!important;font-size:14px;line-height:20px}
+ html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr[data-related-row]>td:nth-last-child(2){grid-column:2;grid-row:1;justify-self:end;align-self:start;padding-top:4px!important}
+ html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr[data-related-row]>.related-row-actions{grid-column:2;grid-row:2/span 8;align-self:end;margin:0}
+ html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr[data-related-row]>.related-row-actions>div{flex-direction:column;align-items:flex-end}
+ .related-record-table>tbody>tr>td[data-label]:not(.related-num)::before{content:none}
+ .related-record-table>tbody>tr>td.related-num[data-label]::before{content:attr(data-label) ' · ';color:var(--ink-dim)}
+ .related-record-table>tbody>tr[data-related-row]>td.related-num{text-align:left}
+ html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr>td:empty{display:none}
+ .related-crew{flex-direction:row;flex-wrap:wrap;gap:0}
+ .related-crew>span:not(:last-child)::after{content:','}
+ .related-crew>span:not(:last-child){margin-inline-end:.3em}
+ /* Строка с кнопкой действия: кнопка и стрелка — отдельной строкой внизу карточки. */
+ html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr[data-related-row]>.related-row-actions:has(.related-action-buttons){grid-column:1/-1;grid-row:auto;margin-top:8px}
+ html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr[data-related-row]>.related-row-actions:has(.related-action-buttons)>div{flex-direction:row;justify-content:flex-end}
+ html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr.related-child>td.related-num{text-align:left}
+ html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr.related-child{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:10px 16px 10px 0;border-block-start:1px solid var(--line);background:var(--related-sub)}
+ html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr.related-child>th{grid-column:1;grid-row:1;padding:0 0 0 calc(16px + var(--lv,1) * 24px)!important;border:0}
+ html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr.related-child>td{grid-column:1;padding:2px 0 0 calc(16px + var(--lv,1) * 24px)!important;border:0;font-size:14px}
+ html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr.related-child>td:nth-last-child(2){grid-column:2;grid-row:1;justify-self:end;padding:0!important}
+ html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr.related-child>.related-row-actions{display:none}
+ html#dlight-ui[data-ui-system] .view .related-record-table>tbody>tr.related-child.is-full{display:block;padding:0 16px}
+}

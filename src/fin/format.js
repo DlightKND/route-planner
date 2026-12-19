@@ -97,3 +97,33 @@ export function finWindow(from, to) {
   const right = b ? (a && a[1] === b[1] && a[2] === b[2] && a[3] === b[3] ? `${b[4]}:${b[5]}` : `${b[3]}.${b[2]} ${b[4]}:${b[5]}`) : '—';
   return `${left} → ${right}`;
 }
+
+// Время суток из десятичных часов: 15.96 → «15:58».
+export function finClock(value) {
+  const n = toFinite(value);
+  if (n === null) return '—';
+  let minutes = Math.round(n * 60);
+  const h = Math.floor(minutes / 60) % 24;
+  minutes -= Math.floor(minutes / 60) * 60;
+  return String(h).padStart(2, '0') + ':' + String(minutes).padStart(2, '0');
+}
+
+// Длительность из десятичных часов: 0.04 → «2 мин», 9 → «9 ч», 4.133 → «4 ч 08 мин».
+export function finSpan(value) {
+  const n = toFinite(value);
+  if (n === null) return '—';
+  const total = Math.round(Math.abs(n) * 60);
+  const h = Math.floor(total / 60), m = total % 60;
+  const sign = n < 0 && total ? '−' : '';
+  if (!h) return sign + m + NBSP + 'мин';
+  return sign + h + NBSP + 'ч' + (m ? ' ' + String(m).padStart(2, '0') + NBSP + 'мин' : '');
+}
+
+// Деньги без лишних копеек: 30 000 грн, но 12,50 грн.
+export function finMoneyExact(value, currency = 'грн') {
+  const n = toFinite(value);
+  if (n === null) return '—';
+  const cents = Math.round(n * 100);
+  if (cents % 100 === 0) return finMoneySummary(n, currency);
+  return finMoneyTable(n, currency);
+}

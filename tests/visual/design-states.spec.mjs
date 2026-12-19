@@ -38,7 +38,7 @@ test('design state: assignment travel and crew-aware trip selection',async({page
  expect(Math.abs(pane.width-tableCard.width-17)).toBeLessThanOrEqual(1);
  await expect(trips.getByRole('columnheader',{name:'Исполнители'})).toBeAttached();
  await trips.getByRole('button',{name:/Раскрыть выезд/}).click();
- await expect(trips.getByRole('heading',{name:'Задания выезда'})).toBeVisible();
+ await expect(trips.locator('tr[data-related-child]:not([hidden])').first()).toBeVisible();
  await capture(page,info,'assignment-travel',errors);await page.locator('#orderMore').click();
  await page.getByRole('button',{name:'Добавить в существующий выезд',exact:true}).filter({visible:true}).click();
  const dialog=page.locator('dialog.entity-trip-picker-dialog');await expect(dialog).toBeVisible();await expect(dialog.locator('.trip-choice-card')).toHaveCount(2);
