@@ -186,7 +186,8 @@ describe('src/fin/task-estimate UI', () => {
       await vi.waitFor(() => expect(host.querySelector('[data-fin-work-detail="w-seal"]')).toBeTruthy());
       const checks = host.querySelectorAll('[data-fin-crew-check="w-seal"]');
       checks[1].checked = false;
-      host.querySelector('[data-fin-action="crew-save"]').click();
+      checks[1].dispatchEvent(new win.Event('change', { bubbles: true }));
+      host.querySelector('[data-fin-action="work-save"]').click();
       await vi.waitFor(() => expect(host.textContent).toContain('Недостаточно исполнителей'));
 
       host.querySelector('[data-fin-action="raise-norm"]').click();
@@ -235,7 +236,7 @@ describe('src/fin/task-estimate UI', () => {
       expect(host.querySelector('[data-fin-action="open-add-manual"]')).toBeNull();
       host.querySelector('[data-fin-work-toggle="w-seal"]').click();
       await vi.waitFor(() => expect(host.querySelector('[data-fin-work-detail="w-seal"]')).toBeTruthy());
-      expect(host.querySelector('[data-fin-action="crew-save"]')).toBeNull();
+      expect(host.querySelector('[data-fin-action="work-save"]')).toBeNull();
       expect(host.querySelector('[data-fin-action="work-remove"]')).toBeNull();
       expect(host.querySelector('[data-fin-work-terms]')).toBeNull();
       expect(host.querySelectorAll('[data-fin-crew-check][disabled]').length).toBe(2);

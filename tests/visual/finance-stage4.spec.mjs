@@ -34,7 +34,7 @@ test('Demo Task #202 estimate displays golden numbers, handles crew/norm/materia
   await expect(host).toBeVisible();
 
   await expect(host.locator('[data-fin-metric="duration"]')).toContainText('9');
-  await expect(host.locator('[data-fin-metric="duration"]')).toContainText('н/ч');
+  await expect(host.locator('[data-fin-metric="duration"]')).toContainText('нормо-ч');
   await expect(host).toContainText('Иван Коваленко');
   await expect(host.locator('[data-fin-metric="man-hours"]')).toContainText('15');
   await expect(host.locator('[data-fin-metric="man-hours"]')).toContainText('чел·ч');
@@ -51,7 +51,8 @@ test('Demo Task #202 estimate displays golden numbers, handles crew/norm/materia
   const crewChecks = sealDetail.locator('[data-fin-crew-check="w-202-seal"]');
   await expect(crewChecks).toHaveCount(2);
   await crewChecks.nth(1).uncheck();
-  await sealDetail.locator('[data-fin-action="crew-save"]').click();
+  await expect(sealDetail.locator('[data-fin-work-dirty]')).toContainText('команда');
+  await sealDetail.locator('[data-fin-action="work-save"]').click();
 
   await expect(sealDetail).toContainText('Недостаточно исполнителей');
   await expect(sealDetail.locator('[data-fin-action="raise-norm"]')).toBeVisible();
@@ -66,7 +67,7 @@ test('Demo Task #202 estimate displays golden numbers, handles crew/norm/materia
   await expect(host.locator('[data-fin-metric="duration"]')).toContainText('6');
 
   await sealDetail.locator('[data-fin-crew-check="w-202-seal"]').nth(1).check();
-  await sealDetail.locator('[data-fin-action="crew-save"]').click();
+  await sealDetail.locator('[data-fin-action="work-save"]').click();
   await expect(host.locator('[data-fin-metric="duration"]')).toContainText('9');
 
   // Add material from stock catalog & remove it
@@ -117,7 +118,7 @@ test('engineer sees Task #202 works, crew, norms, and materials read-only with m
   await expect(host).toContainText('Анна Смирнова');
   await expect(host).toContainText('Иван Коваленко');
   await expect(host.locator('[data-fin-metric="duration"]')).toContainText('9');
-  await expect(host).toContainText('н/ч');
+  await expect(host).toContainText('нормо-ч');
 
   await host.locator('[data-fin-work-toggle="w-202-seal"]').click();
   await expect(host).toContainText('Кольцо уплотнительное');
@@ -125,7 +126,7 @@ test('engineer sees Task #202 works, crew, norms, and materials read-only with m
   await expect(host).not.toContainText('грн');
   await expect(host.locator('[data-fin-work-terms]')).toHaveCount(0);
 
-  for (const action of ['open-add-catalog', 'open-add-manual', 'crew-save', 'mat-new', 'work-remove']) {
+  for (const action of ['open-add-catalog', 'open-add-manual', 'work-save', 'mat-new', 'work-remove']) {
     await expect(host.locator(`[data-fin-action="${action}"]`)).toHaveCount(0);
   }
 

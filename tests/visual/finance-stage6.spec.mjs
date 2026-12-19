@@ -147,14 +147,14 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  const pool=factHost.locator('.fin-fact-pool');
  await expect(pool).toContainText('осталось');
  // Больше присутствия — сервер отклоняет.
- const entry=factHost.locator('.fin-fact-entry').first();
- await expect(entry.locator('[data-fact-hours]').first()).toBeHidden();
- await entry.locator('summary').click();
+ const entry=factHost.locator('tr[data-fact-work]').first();
+ await expect(factHost.locator('.fin-fact-steps')).toContainText('Распределите присутствие');
+ await expect(entry.locator('[data-fact-hours]').first()).toBeVisible();
  await expect(entry.locator('[data-fact-revenue]')).toBeVisible();
  await entry.locator('[data-fact-revenue]').fill('0');
  await entry.locator('[data-fact-revenue]').clear();
  const firstHours=factHost.locator('[data-fact-hours]').first();
- const available=Number((await pool.locator('li').first().textContent()).match(/из\s+([\d,]+)/)?.[1].replace(',','.'));
+ const available=Number(await pool.locator('li').first().getAttribute('data-available'));
  expect(available).toBeGreaterThan(0);
  await firstHours.fill((available+0.001).toFixed(3));
  await expect(pool.locator('li').first()).toHaveClass(/is-over/);
@@ -163,10 +163,8 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  // Разложить по нормам, отметить работы завершёнными, сохранить.
  await factHost.locator('[data-fact-norms]').click();
  await expect(pool).toContainText('всё распределено');
- for(const item of await factHost.locator('.fin-fact-entry').all()){
-  if(!await item.evaluate(el=>el.open))await item.locator('summary').click();
-  await item.locator('[data-fact-done]').check();
- }
+ for(const box of await factHost.locator('[data-fact-done]').all())await box.check();
+ await expect(factHost.locator('.fin-fact-steps')).toContainText('Присутствие распределено');
  const workRevenue=entry.locator('[data-fact-revenue]');
  await expect(entry).not.toContainText('вне состава работы');
  await expect(factHost.locator('[data-fact-close-panel]')).toContainText('Сохраните изменения');
@@ -175,7 +173,8 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  await expect(factHost.locator('[data-fact-error]')).toBeHidden();
  await expect(workRevenue).toHaveValue('');
  await expect(workRevenue).toHaveAttribute('placeholder','По ставке');
- await expect(factHost.locator('[data-fact-change-reason]')).toBeVisible();
+ // Причина не нужна: приход по ставке, часы — в составе работ.
+ await expect(factHost.locator('[data-fact-change-reason]')).toBeHidden();
  await workRevenue.evaluate(el=>el.scrollIntoView({block:'center'}));
  await page.screenshot({path:info.outputPath('stage7-task-input.png')});
  await factHost.locator('[data-fact-save]').click();

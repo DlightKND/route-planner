@@ -86,20 +86,19 @@ test('M7: related record tables keep search, work details and trip actions in th
  await expect(taskTable.locator('thead th').first()).toHaveText('Задание');
  const disclosure=taskTable.getByRole('button',{name:/Раскрыть задание №/}).first();
  await disclosure.click();
- await expect(taskTable.getByRole('heading',{name:'Работы задания'})).toBeVisible();
- const search=page.locator('#jobOrders').getByRole('searchbox',{name:'Найти задание'});
- await search.fill('Нет такого задания');
- await expect(disclosure).toBeHidden();
- await expect(page.locator('#jobOrders [data-related-empty]')).toBeVisible();
- await search.fill('');
- await expect(taskTable.getByRole('heading',{name:'Работы задания'})).toBeVisible();
+ // Раскрытие — строки дерева работ под заданием; поиск появляется только в длинных списках.
+ const works=taskTable.locator('tr[data-related-child]:not([hidden])');
+ await expect(works.first()).toBeVisible();
+ await expect(works.first().locator('.related-rails')).toBeAttached();
+ await expect(page.locator('#jobOrders [data-related-search]')).toBeHidden();
+ await expect(taskTable.locator('tfoot [data-related-sum]')).toContainText('чел·ч');
  await shot(page,info,'request-task-table');
  await page.locator('#jobTabTrips').click();
  const trips=page.locator('#jobLinkedTrips').getByRole('table',{name:'Выезды',exact:true});
- await expect(trips.locator('thead th').nth(2)).toHaveText('Сроки');
- await expect(page.locator('#jobLinkedTrips').getByRole('searchbox',{name:'Найти выезд'})).toBeVisible();
+ await expect(trips.locator('thead th').nth(2)).toHaveText('Даты');
+ await expect(page.locator('#jobLinkedTrips [data-related-search]')).toBeHidden();
  await trips.getByRole('button',{name:/Раскрыть выезд/}).first().click();
- const status=trips.locator('.related-task-reference .related-status').first();
+ const status=trips.locator('tr[data-related-child]:not([hidden]) .related-status').first();
  await expect(status).toHaveText('В работе');
  expect(await status.evaluate(node=>{const text=node.ownerDocument.createRange();text.selectNodeContents(node);return text.getClientRects().length;})).toBe(1);
  await shot(page,info,'request-trip-table');
@@ -107,7 +106,7 @@ test('M7: related record tables keep search, work details and trip actions in th
  // Макет v17: у выезда с планом кругов — «Задания и круги», привязка заданий — в меню ⋯.
  await expect(page.locator('#tpLinkedOrders').getByRole('table',{name:'Задания и круги',exact:true})).toBeVisible();
  await expect(page.locator('#tpLinkedOrders')).toContainText('Км к выставлению');
- await expect(page.locator('#tpLinkedOrders').getByRole('button',{name:'Открыть задание'}).first()).toBeVisible();
+ await expect(page.locator('#tpLinkedOrders').getByRole('button',{name:/^Задание №/}).first()).toBeVisible();
  await expect(page.locator('#tpTaskPicker')).toBeHidden();
  await shot(page,info,'trip-task-table');
  await clean(page,errors);
