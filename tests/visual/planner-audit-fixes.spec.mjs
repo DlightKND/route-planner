@@ -55,7 +55,7 @@ test('planner overview offers the map route editor when a trip route lost its ta
 test('planner overview lists the maintenance plan and starts a service request from it',async({page},info)=>{
  await boot(page,info,{maintenanceJourney:true});const overview=tool(page,'Открыть рабочий обзор');
  if(await overview.getAttribute('aria-expanded')!=='true')await overview.click();
- const plan=page.locator('.pw-context .pw-maintenance');await expect(plan).toContainText('План ТО');
+ const plan=page.locator('.pw-context .pw-maintenance');await expect(plan).toContainText('Пора на ТО');
  await expect(plan.locator('.pw-tp-row')).toHaveCount(2);
  await expect(plan.locator('.pw-tp-row').first()).toContainText('Заявка №101 уже открыта');
  await plan.getByRole('button',{name:/^Просрочено · 1$/}).click();await expect(plan.locator('.pw-tp-row')).toHaveCount(1);

@@ -33,7 +33,7 @@ export function createEquipmentModal(ctx) {
     const last = rs.length ? rs[rs.length - 1] : null;
     if (last) bits.push('счётчик ' + Math.round(+last.moto_hours) + ' мч (' + last.taken_on + ')');
     if (sv && sv.rate > 0) {
-      bits.push('темп ' + sv.rate.toFixed(1) + ' мч/сут' + (sv.src === 'client' ? ' (по клиенту)' : ''));
+      bits.push('темп ' + sv.rate.toFixed(1) + ' мч/сут' + (sv.src === 'client' ? ' (по объекту)' : ''));
     } else if (sv) {
       bits.push('темп не измерен (нужно 2 замера) — грубая оценка');
     } else if (rs.length < 2) {
@@ -291,7 +291,7 @@ export function createEquipmentModal(ctx) {
       ctx.notify('Удалить нельзя: на технику открыты ' + open.map(j => ctx.requestLabel(j, j.id)).join(', ') + '. Закройте или отмените их.', 'err');
       return;
     }
-    if (!await ctx.confirmDialog('«' + (e.model || 'Техника') + '» пропадёт из списка клиента. Закрытые заявки и замеры останутся. Сразу после удаления его можно отменить.', { title: 'Удалить технику?', danger: true, okText: 'Удалить технику' })) return;
+    if (!await ctx.confirmDialog('«' + (e.model || 'Техника') + '» пропадёт из списка техники объекта. Закрытые заявки и замеры останутся. Сразу после удаления его можно отменить.', { title: 'Удалить технику?', danger: true, okText: 'Удалить технику' })) return;
     const { data, error } = await ctx.db().rpc('soft_delete_equipment', { p_id: id });
     if (error) {
       ctx.notify('Ошибка: ' + error.message, 'err');

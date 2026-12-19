@@ -16,7 +16,7 @@ export function createTrashModal(ctx) {
 
   function label(row) {
     if (row._kind === 'orders') return row.title || 'Задание без названия';
-    if (row._kind === 'jobs') return (row.clients && row.clients.name) || 'Заявка без клиента';
+    if (row._kind === 'jobs') return (row.clients && row.clients.name) || 'Заявка без объекта';
     const pts = (row.route_stops || []).filter(s => s && s.name && !['start', 'place', 'wp'].includes(s.type));
     return pts.length
       ? pts.map(s => String(s.name).split(' · ')[0]).slice(0, 2).join(', ')

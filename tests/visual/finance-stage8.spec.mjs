@@ -26,7 +26,7 @@ test('stage 8: review queue lists legacy items in order and resolves data checks
  await summary.locator('[data-review-open-queue]').click();
  await expect(page).toHaveURL(/#\/planner\/queue$/);
  await expect(page.locator('#plQueue .subtab[data-sub="queue"]')).toHaveAttribute('aria-pressed','true');
- await expect(page.locator('#plQueue [data-disp-catalog]')).toBeVisible();
+ await expect(page.locator('#plQueue [data-sub="service"]')).toBeVisible();
  const queue=page.locator('#queueHost [data-fin-review]');
  await expect(queue).toBeVisible();
  await expect(queue).toContainText('Осталось 3 из 3');

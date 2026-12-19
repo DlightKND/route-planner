@@ -69,7 +69,7 @@ export function createCustomerPage(ctx) {
   async function open(id, { pane } = {}) {
     if (!await leave()) return false;
     let customer = null;
-    if (id === NO_CUSTOMER) customer = { id: NO_CUSTOMER, name: 'Точки без клиента' };
+    if (id === NO_CUSTOMER) customer = { id: NO_CUSTOMER, name: 'Объекты без клиента' };
     else {
       try { await ctx.ensureCustomers(); } catch (e) { ctx.notify('Клиенты недоступны: ' + (e.message || e), 'err'); return false; }
       customer = ctx.customers().find(c => c.id === id) || null;
@@ -118,13 +118,13 @@ export function createCustomerPage(ctx) {
     tabs?.destroy(); tabs = null;
     const c = current, real = c.id !== NO_CUSTOMER, tel = real && c.phone ? ctx.telHref(c.phone) : '';
     const pts = points(), eqs = equipment();
-    const facts = real ? [c.tax_id && ['ЕДРПОУ', c.tax_id], ['Контакт', c.contact_person || 'Не указан'], ['Телефон', c.phone || 'Не указан'], ['Точки и техника', pts.length + ' · ' + eqs.length + ' ед.']] : [['Точки', String(pts.length)], ['Техника', eqs.length + ' ед.']];
+    const facts = real ? [c.tax_id && ['ЕДРПОУ', c.tax_id], ['Контакт', c.contact_person || 'Не указан'], ['Телефон', c.phone || 'Не указан'], ['Объекты и техника', pts.length + ' · ' + eqs.length + ' ед.']] : [['Объекты', String(pts.length)], ['Техника', eqs.length + ' ед.']];
     const tab = (key, label, count) => `<button type="button" id="customerTab-${key}" role="tab" data-entity-tab="${key}" aria-controls="customerPane-${key}" aria-label="${label}">${label}${count != null ? ` <span class="tab-count">${count}</span>` : ''}</button>`;
     host().innerHTML = `<header class="workspace-masthead"><div class="workspace-header-inner">
      <div class="crumbs"><button type="button" class="crumb btn workflow-back" id="customerBack" aria-label="К списку клиентов">${journalIcon('back')}</button><span>Клиенты</span>
       <div class="acts entity-header-actions">${tel ? `<a class="btn" id="customerCall" href="${esc(tel)}">Позвонить</a>` : ''}${may() ? `<button type="button" class="btn workflow-edit" id="customerEdit" aria-label="Изменить реквизиты">${journalIcon('edit')}<span>Изменить</span></button><button type="button" class="btn" id="customerMore">⋯</button>` : ''}${ctx.canCreateJob() ? '<button type="button" class="btn amber" id="customerNewJob">Создать заявку</button>' : ''}</div></div>
      <div class="trip-head"><div><h2 id="customerTitle">${esc(c.name)}</h2>${real && c.legal_name && c.legal_name !== c.name ? `<div class="workflow-subject">${esc(c.legal_name)}</div>` : ''}<div class="entity-head-meta workflow-head-facts">${metadataList(facts.filter(Boolean))}</div></div></div>
-     <div class="entity-toolbar customer-toolbar"><nav class="entity-tabs" role="tablist" aria-label="Разделы клиента">${tab('overview', 'Обзор')}${tab('points', 'Точки', pts.length)}${tab('equipment', 'Техника', eqs.length)}${tab('jobs', 'Заявки и задания', '…')}${real ? tab('details', 'Договор и реквизиты') : ''}</nav></div>
+     <div class="entity-toolbar customer-toolbar"><nav class="entity-tabs" role="tablist" aria-label="Разделы клиента">${tab('overview', 'Обзор')}${tab('points', 'Объекты', pts.length)}${tab('equipment', 'Техника', eqs.length)}${tab('jobs', 'Заявки и задания', '…')}${real ? tab('details', 'Договор и реквизиты') : ''}</nav></div>
     </div></header>
     <main class="workspace-main customer-main">
      <section class="entity-tab-panel" id="customerPane-overview" data-entity-panel="overview" role="tabpanel" aria-labelledby="customerTab-overview"></section>
@@ -139,7 +139,7 @@ export function createCustomerPage(ctx) {
     $('customerNewJob') && ($('customerNewJob').onclick = () => createJob());
     if ($('customerMore')) mountEntityActions({ trigger: $('customerMore'), items: [
       { label: 'Позвонить · ' + (c.phone || ''), hidden: !tel, onSelect: () => { location.href = tel; } },
-      { label: 'Поставить точку на карте', onSelect: async () => { if (await leave()) ctx.goMap(); } },
+      { label: 'Поставить объект на карте', onSelect: async () => { if (await leave()) ctx.goMap(); } },
       { label: 'Удалить клиента', danger: true, onSelect: () => remove() }
     ] });
     tabs = createEntityTabs(host(), { initial: pane, scrollOnChange: false, onChange: value => { ctx.route(path(value)); } });
@@ -175,14 +175,14 @@ export function createCustomerPage(ctx) {
     const real = current.id !== NO_CUSTOMER, rows = points().map(p => ({ ...p, equipment: equipment().filter(e => e.client_id === p.id).length, open: (ctx.stats(p.id)?.open) || 0 }));
     const free = real && may() ? (ctx.points() || []).filter(p => !p.is_base && !p.deleted_at && p.customer_id !== current.id).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ru')) : [];
     const others = id => ctx.customers().find(c => c.id === id)?.name;
-    box.innerHTML = `<div class="customer-pane-head">${free.length ? `<label class="customer-attach"><span class="sr-only">Точка, которую привязать к клиенту</span><select id="customerAttachPoint"><option value="">Привязать существующую точку…</option>${free.map(p => `<option value="${esc(p.id)}">${esc(p.name)}${p.customer_id ? ' · сейчас: ' + esc(others(p.customer_id) || 'другой клиент') : ' · без клиента'}</option>`).join('')}</select></label><button type="button" class="btn" id="customerAttach">Привязать</button>` : ''}<span class="grow"></span>${ctx.canWrite() ? '<button type="button" class="btn" id="customerPointMap">Поставить точку на карте</button>' : ''}</div><div id="customerPointList"></div>`;
-    ctx.renderCatalogTable($('customerPointList'), { label: 'Точки клиента', scope: 'customer-points', rows, rowClass: 'emrow', rowLabel: p => p.name,
-      empty: real ? 'Точек нет. Привяжите существующую или поставьте новую на карте.' : 'Все точки привязаны к клиентам.', columns: [
-        { key: 'name', label: 'Точка', value: p => p.name, render: p => `<button type="button" class="catalog-record-link" data-cp-open="${esc(p.id)}">${esc(p.name)}</button>${p.address ? `<small class="ref-sub">${esc(p.address)}</small>` : ''}` },
+    box.innerHTML = `<div class="customer-pane-head">${free.length ? `<label class="customer-attach"><span class="sr-only">Объект, который привязать к клиенту</span><select id="customerAttachPoint"><option value="">Привязать существующий объект…</option>${free.map(p => `<option value="${esc(p.id)}">${esc(p.name)}${p.customer_id ? ' · сейчас: ' + esc(others(p.customer_id) || 'другой клиент') : ' · без клиента'}</option>`).join('')}</select></label><button type="button" class="btn" id="customerAttach">Привязать</button>` : ''}<span class="grow"></span>${ctx.canWrite() ? '<button type="button" class="btn" id="customerPointMap">Поставить объект на карте</button>' : ''}</div><div id="customerPointList"></div>`;
+    ctx.renderCatalogTable($('customerPointList'), { label: 'Объекты клиента', scope: 'customer-points', rows, rowClass: 'emrow', rowLabel: p => p.name,
+      empty: real ? 'Объектов нет. Привяжите существующий или поставьте новый на карте.' : 'Все объекты привязаны к клиентам.', columns: [
+        { key: 'name', label: 'Объект', value: p => p.name, render: p => `<button type="button" class="catalog-record-link" data-cp-open="${esc(p.id)}">${esc(p.name)}</button>${p.address ? `<small class="ref-sub">${esc(p.address)}</small>` : ''}` },
         { key: 'contact', label: 'Контакт', value: p => [p.contact_person, p.phone].filter(Boolean).join(' · ') || null },
         { key: 'equipment', label: 'Техника', type: 'number', value: p => p.equipment },
         { key: 'open', label: 'Открытые заявки', type: 'number', value: p => p.open }
-      ], actions: [{ attribute: 'data-cp-open', label: 'Открыть точку', run: async id => { if (await leave()) ctx.openPoint(id); } }, { attribute: 'data-cp-map', label: 'Показать на карте', run: async id => { if (await leave()) ctx.showPoint(id); } }, { attribute: 'data-cp-eq', label: 'Техника точки', run: async id => { if (await leave()) ctx.openPointEquipment(id); } }, ...(real && may() ? [{ attribute: 'data-cp-unlink', label: 'Отвязать от клиента', danger: true, run: id => link(id, null) }] : [])] });
+      ], actions: [{ attribute: 'data-cp-open', label: 'Открыть объект', run: async id => { if (await leave()) ctx.openPoint(id); } }, { attribute: 'data-cp-map', label: 'Показать на карте', run: async id => { if (await leave()) ctx.showPoint(id); } }, { attribute: 'data-cp-eq', label: 'Техника объекта', run: async id => { if (await leave()) ctx.openPointEquipment(id); } }, ...(real && may() ? [{ attribute: 'data-cp-unlink', label: 'Отвязать от клиента', danger: true, run: id => link(id, null) }] : [])] });
     $('customerAttach') && ($('customerAttach').onclick = () => { const v = $('customerAttachPoint').value; if (v) link(v, current.id); });
     $('customerPointMap') && ($('customerPointMap').onclick = async () => { if (await leave()) ctx.goMap(); });
   }
@@ -190,7 +190,7 @@ export function createCustomerPage(ctx) {
     const { error } = await sb.from('clients').update({ customer_id: customerId }).eq('id', pointId);
     if (error) { ctx.notify('Ошибка: ' + error.message, 'err'); return; }
     const p = (ctx.points() || []).find(x => x.id === pointId); if (p) p.customer_id = customerId;
-    ctx.showToast(customerId ? 'Точка привязана' : 'Точка отвязана');
+    ctx.showToast(customerId ? 'Объект привязан' : 'Объект отвязан');
     render(tabs?.value || 'points'); void load();
   }
 
@@ -201,9 +201,9 @@ export function createCustomerPage(ctx) {
       .sort((a, b) => (a.nextDays ?? 1e9) - (b.nextDays ?? 1e9));
     box.innerHTML = `<div class="customer-pane-head"><span class="grow"></span>${ctx.canWrite() && points().length ? '<button type="button" class="btn" id="customerAddEquipment">Добавить технику</button>' : ''}</div><div id="customerEquipmentList"></div>`;
     ctx.renderCatalogTable($('customerEquipmentList'), { label: 'Техника клиента', scope: 'customer-equipment', rows, rowClass: 'emrow', rowLabel: e => eqLabel(e),
-      empty: 'Техники на точках клиента нет.', columns: [
+      empty: 'Техники на объектах клиента нет.', columns: [
         { key: 'model', label: 'Техника', value: e => e.model || null, render: e => `<button type="button" class="catalog-record-link" data-ce-open="${esc(e.id)}">${esc(e.model || 'Техника')}</button>${e.serial || e.kind ? `<small class="ref-sub">${esc([e.serial ? '№ ' + e.serial : '', e.kind].filter(Boolean).join(' · '))}</small>` : ''}` },
-        { key: 'point', label: 'Точка', value: e => e.point },
+        { key: 'point', label: 'Объект', value: e => e.point },
         { key: 'next', label: 'Следующее ТО', type: 'date', value: e => e.next, render: e => `<span class="customer-service" data-state="${e.nextState}">${esc(e.nextText)}</span>` },
         { key: 'service', label: 'Последнее ТО', type: 'date', value: e => e.last_service || null, render: e => e.last_service ? esc(metaDate(e.last_service)) : '<span class="hint">не было</span>' },
         { key: 'warranty', label: 'Гарантия до', type: 'date', value: e => e.warranty || null, render: e => e.warranty ? esc(metaDate(e.warranty)) : '—' }
@@ -221,9 +221,9 @@ export function createCustomerPage(ctx) {
     const rows = data.jobs.map(j => ({ ...j, point: pointName(j.client_id), eq: eqs.find(e => e.id === j.equipment_id)?.model || null, statusText: JOB_STATUS[j.status] || j.status, tasks: (byJob.get(j.id) || []).length }));
     box.innerHTML = '<div id="customerJobList"></div>';
     ctx.renderCatalogTable($('customerJobList'), { label: 'Заявки клиента', scope: 'customer-jobs', rows, rowClass: 'emrow', rowLabel: j => requestLabel(j),
-      empty: 'Заявок по точкам клиента нет.', columns: [
+      empty: 'Заявок по объектам клиента нет.', columns: [
         { key: 'number', label: 'Заявка', value: j => requestLabel(j), render: j => `<button type="button" class="catalog-record-link" data-cj-open="${esc(j.id)}">${esc(requestLabel(j))}</button>${j.notes ? `<small class="ref-sub">${esc(String(j.notes).slice(0, 120))}</small>` : ''}` },
-        { key: 'point', label: 'Точка', value: j => j.point },
+        { key: 'point', label: 'Объект', value: j => j.point },
         { key: 'eq', label: 'Техника', value: j => j.eq },
         { key: 'status', label: 'Статус', value: j => j.statusText },
         { key: 'due', label: 'Срок', type: 'date', value: j => j.due_date || null, render: j => j.due_date ? esc(metaDate(j.due_date)) : '—' },
@@ -259,19 +259,19 @@ export function createCustomerPage(ctx) {
   }
   async function remove() {
     const n = points().length;
-    if (n) { ctx.notify('Удалить нельзя: у клиента ' + n + ' ' + ctx.plural(n, 'точка', 'точки', 'точек') + '. Перенесите их другому клиенту или отвяжите.', 'err'); return; }
+    if (n) { ctx.notify('Удалить нельзя: у клиента ' + n + ' ' + ctx.plural(n, 'объект', 'объекта', 'объектов') + '. Перенесите их другому клиенту или отвяжите.', 'err'); return; }
     if (await ctx.deleteCustomer(current.id)) { current = null; formDirty = false; ctx.goCatalog(); }
   }
 
   // ---------- Действия ----------
   async function pickPoint(title) {
     const pts = points();
-    if (!pts.length) { ctx.notify('У клиента нет точек. Сначала привяжите точку.', 'warn'); tabs?.select('points', { focus: true }); return null; }
+    if (!pts.length) { ctx.notify('У клиента нет объектов. Сначала привяжите объект.', 'warn'); tabs?.select('points', { focus: true }); return null; }
     if (pts.length === 1) return pts[0].id;
-    const r = await ctx.prompt(title, [{ key: 'point', label: 'Точка', type: 'select', value: pts[0].id, options: pts.map(p => ({ value: p.id, label: p.name })) }], { okText: 'Продолжить' });
+    const r = await ctx.prompt(title, [{ key: 'point', label: 'Объект', type: 'select', value: pts[0].id, options: pts.map(p => ({ value: p.id, label: p.name })) }], { okText: 'Продолжить' });
     return r?.point || null;
   }
-  async function createJob() { const id = await pickPoint('Для какой точки заявка?'); if (id && await leave()) ctx.newJob(id, null); }
+  async function createJob() { const id = await pickPoint('Для какого объекта заявка?'); if (id && await leave()) ctx.newJob(id, null); }
   async function openJob(id) { if (await leave()) ctx.openJob(id); }
   async function leave() {
     if (!formDirty || !document.querySelector('.view-customer.active')) return true;

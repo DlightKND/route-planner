@@ -38,7 +38,7 @@ export function createStockAdmin(ctx) {
     const since = x => x.current_since ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Kyiv' }).format(new Date(x.current_since)) : null;
 
     ctx.renderCatalogTable(box, {
-      label: 'Материалы и цены',
+      label: 'Каталог материалов',
       stackRows: true,
       scope: role,
       rows,
@@ -50,10 +50,11 @@ export function createStockAdmin(ctx) {
           key: 'name',
           label: 'Материал / артикул',
           value: x => [x.name, x.sku || null],
-          render: x => '<button type="button" class="catalog-record-link" data-stock-edit="' + esc(x.id) + '">' + esc(x.name) + '</button><small>' + esc(x.sku || 'Без артикула') + '</small>'
+          render: x => (mayManage ? '<button type="button" class="catalog-record-link" data-stock-edit="' + esc(x.id) + '">' + esc(x.name) + '</button>' : '<b>' + esc(x.name) + '</b>') + '<small>' + esc(x.sku || 'Без артикула') + '</small>'
         },
         { key: 'unit', label: 'Ед.', value: x => x.unit || null },
-        { key: 'cost', label: 'Себестоимость, ' + currency, type: 'number', value: x => x.cost, render: x => money(x.cost) },
+        // Себестоимость — внутренняя цифра: инженеру видна только цена продажи.
+        ...(mayManage ? [{ key: 'cost', label: 'Себестоимость, ' + currency, type: 'number', value: x => x.cost, render: x => money(x.cost) }] : []),
         { key: 'price', label: 'Продажа, ' + currency, type: 'number', value: x => x.price, render: x => money(x.price) },
         { key: 'since', label: 'Цены с', type: 'date', value: since, render: x => since(x) ? since(x).split('-').reverse().join('.') : '—' },
         { key: 'active', label: 'Статус', value: x => x.active ? 'Активен' : 'В архиве', render: x => x.active ? 'Активен' : '<span class="catalog-archived">В архиве</span>' }

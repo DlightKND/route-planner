@@ -190,17 +190,31 @@ export function createEquipmentModelsAdmin(ctx) {
     if ($('emManuList')) $('emManuList').innerHTML = manus.map(x => '<option value="' + esc(x) + '">').join('');
     if ($('emKindList')) $('emKindList').innerHTML = kinds.map(x => '<option value="' + esc(x) + '">').join('');
     const list = models.filter(m => !q || emLabel(m).toLowerCase().includes(q) || (m.kind || '').toLowerCase().includes(q));
+    const write = ctx.canWrite();
+    const units = id => ctx.equipmentCount(id);
+    // Каталог техники — деревом: производитель → его модели.
     ctx.renderCatalogTable(box, {
-      label: 'Модели техники',
+      label: 'Каталог техники',
+      group: {
+        key: m => (m.manufacturer || '').trim(), empty: 'Без производителя', expandAll: !!q,
+        meta: (key, rows) => {
+          const kinds = [...new Set(rows.map(m => m.kind).filter(Boolean))], fleet = rows.reduce((n, m) => n + units(m.id), 0);
+          return esc([rows.length + ' ' + ctx.plural(rows.length, 'модель', 'модели', 'моделей'), kinds.join(', '), fleet ? 'в парке ' + fleet + ' ед.' : ''].filter(Boolean).join(' · '));
+        },
+        actions: write ? [
+          { attribute: 'data-em-maker-add', label: 'Добавить модель', run: addFor },
+          { attribute: 'data-em-maker-rename', label: 'Переименовать производителя', hidden: key => !key, run: renameMaker }
+        ] : []
+      },
       scope: ctx.role(),
       rows: list,
       rowClass: 'emrow',
       rowLabel: m => emLabel(m),
       empty: models.length ? 'По запросу ничего не найдено.' : 'Моделей пока нет. Добавьте первую модель.',
       columns: [
-        { key: 'manufacturer', label: 'Производитель', value: m => m.manufacturer || null },
+        { key: 'model', label: 'Модель', value: m => m.model, render: m => write ? '<button type="button" class="catalog-record-link" data-emedit="' + esc(m.id) + '">' + esc(m.model) + '</button>' : '<b>' + esc(m.model) + '</b>' },
         { key: 'kind', label: 'Тип техники', value: m => m.kind || null },
-        { key: 'model', label: 'Модель', value: m => m.model, render: m => '<button type="button" class="catalog-record-link" data-emedit="' + esc(m.id) + '">' + esc(m.model) + '</button>' },
+        { key: 'fleet', label: 'В парке', type: 'number', value: m => units(m.id), render: m => units(m.id) ? esc(units(m.id) + ' ед.') : '<span class="hint">нет</span>' },
         { key: 'warranty', label: 'Гарантия, мес', type: 'number', value: m => m.warranty_months },
         { key: 'service', label: 'ТО, моточасы', type: 'number', value: m => maintLevels[m.id]?.length ? Math.min(...maintLevels[m.id].map(l => l.interval_hours)) : m.service_interval_hours },
         {
@@ -209,16 +223,44 @@ export function createEquipmentModelsAdmin(ctx) {
           value: m => ctx.planSummary(maintLevels[m.id], m) || null,
           render: m => {
             const t = ctx.planSummary(maintLevels[m.id], m);
+            if (!write) return t ? esc(t) : '<span class="hint">нет плана</span>';
             return '<button type="button" class="catalog-record-link mp-open" data-emplan="' + esc(m.id) + '">' + (t ? esc(t) : '<span class="hint">задать план</span>') + '</button>';
           }
         }
       ],
-      actions: [
+      actions: write ? [
         { attribute: 'data-emedit', label: 'Редактировать', run: edit },
         { attribute: 'data-emplan', label: 'План ТО', run: id => planEditor.open(ctx.models().find(m => m.id === id), document.activeElement) },
         { attribute: 'data-emdel', label: 'Удалить модель', danger: true, run: remove }
-      ]
+      ] : []
     });
+  }
+
+  // Новая модель сразу у нужного производителя.
+  function addFor(maker) {
+    reset();
+    $('emForm').style.display = '';
+    $('emManu').value = maker || '';
+    $('emModel').focus();
+  }
+
+  // Одно название у всех моделей производителя. Совпало с другим — модели
+  // объединяются под одним производителем (например, «Hiab» и «Hiab (Cargotec)»).
+  async function renameMaker(from) {
+    if (!from) return;
+    const names = [...new Set(ctx.models().map(m => (m.manufacturer || '').trim()).filter(Boolean))];
+    const r = await ctx.prompt('Переименовать производителя', [{ key: 'name', label: 'Новое название', value: from, required: true, list: names.filter(n => n !== from) }]);
+    const to = String(r?.name || '').trim();
+    if (!to || to === from) return;
+    const n = ctx.models().filter(m => (m.manufacturer || '').trim() === from).length;
+    const merge = names.some(x => x !== from && x.toLowerCase() === to.toLowerCase());
+    if (merge && !await ctx.confirmDialog('«' + to + '» уже есть в каталоге. ' + n + ' ' + ctx.plural(n, 'модель', 'модели', 'моделей') + ' «' + from + '» перейдут к нему.', { title: 'Объединить производителей?', okText: 'Объединить' })) return;
+    const target = merge ? names.find(x => x.toLowerCase() === to.toLowerCase()) : to;
+    const { error } = await ctx.db().from('equipment_models').update({ manufacturer: target }).eq('manufacturer', from);
+    if (error) { ctx.notify(error.message, 'err'); return; }
+    await load();
+    render();
+    ctx.showToast(merge ? 'Производители объединены' : 'Производитель переименован');
   }
 
   function bind() {

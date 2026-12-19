@@ -15,7 +15,7 @@ const groupBy=(rows,key)=>{
  return [...groups.values()];
 };
 function choices(rows,selected=[],single=false){
- return rows.map(e=>`<label class="linked-check"><input type="${single?'radio':'checkbox'}" name="machine" value="${esc(e.id)}" ${selected.includes(e.id)?'checked':''}><span>${esc(machineLabel(e))}</span></label>`).join('')||'<p>Добавьте технику этой точки в справочник.</p>';
+ return rows.map(e=>`<label class="linked-check"><input type="${single?'radio':'checkbox'}" name="machine" value="${esc(e.id)}" ${selected.includes(e.id)?'checked':''}><span>${esc(machineLabel(e))}</span></label>`).join('')||'<p>Добавьте технику этого объекта на странице клиента.</p>';
 }
 function picked(d){
  const ids=Array.from(d.querySelectorAll('[name=machine]:checked'),el=>el.value);

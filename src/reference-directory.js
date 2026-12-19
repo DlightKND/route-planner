@@ -51,11 +51,11 @@ export function createReferenceDirectory(ctx){
    const hit=q&&![c.name,c.legal_name,c.tax_id,c.phone,c.contact_person].some(v=>String(v||'').toLowerCase().includes(q))?(eqs.find(e=>[e.model,e.serial,e.kind].some(v=>String(v||'').toLowerCase().includes(q)))||null):null;
    const pointHit=q&&!hit&&![c.name,c.legal_name,c.tax_id,c.phone,c.contact_person].some(v=>String(v||'').toLowerCase().includes(q))?(pts.find(p=>[p.name,p.address].some(v=>String(v||'').toLowerCase().includes(q)))||null):null;
    return {...c,points:pts.length,equipment:eqs.length,open,overdue:plans.filter(f=>f.state==='overdue').length,soon:plans.filter(f=>f.state==='soon').length,visit:visits.at(-1)||null,
-    match:hit?'найдено в технике: '+eqLabel(hit):pointHit?'найдено в точках: '+pointHit.name:null,
+    match:hit?'найдено в технике: '+eqLabel(hit):pointHit?'найдено в объектах: '+pointHit.name:null,
     hidden:!!q&&!hit&&!pointHit&&![c.name,c.legal_name,c.tax_id,c.phone,c.contact_person].some(v=>String(v||'').toLowerCase().includes(q))};};
   const rows=customers.map(c=>row(c,pointsOf(c.id)));
   const loose=all.filter(p=>!p.customer_id||!customers.some(c=>c.id===p.customer_id));
-  if(loose.length)rows.push(row({id:NONE,name:'Точки без клиента',legal_name:'',none:true},loose));
+  if(loose.length)rows.push(row({id:NONE,name:'Объекты без клиента',legal_name:'',none:true},loose));
   return rows.filter(r=>!r.hidden);
  }
  async function renderCustomers(){
@@ -70,7 +70,7 @@ export function createReferenceDirectory(ctx){
   renderCatalogTable(box,{label:'Клиенты',scope:'customers',rows,rowClass:'emrow',rowLabel:c=>c.name,
    empty:customers.length?'По запросу ничего не найдено.':'Клиентов пока нет. Добавьте первого клиента.',columns:[
     {key:'name',label:'Клиент',value:c=>c.name,render:c=>'<button type="button" class="catalog-record-link" data-cust-open="'+esc(c.id)+'">'+esc(c.name)+'</button>'+(c.match?'<small class="ref-sub ref-match">'+esc(c.match)+'</small>':c.none?'<small class="ref-sub">ещё не привязаны к клиенту</small>':(c.legal_name&&c.legal_name!==c.name)||c.tax_id?'<small class="ref-sub">'+esc([c.legal_name!==c.name?c.legal_name:'',c.tax_id?'ЕДРПОУ '+c.tax_id:''].filter(Boolean).join(' · '))+'</small>':'')},
-    {key:'points',label:'Точки',type:'number',value:c=>c.points},
+    {key:'points',label:'Объекты',type:'number',value:c=>c.points},
     {key:'equipment',label:'Техника',type:'number',value:c=>c.equipment},
     {key:'open',label:'Заявки',type:'number',value:c=>c.open,render:c=>c.open?esc(c.open+' '+ctx.plural(c.open,'открыта','открыты','открыто')):'<span class="hint">нет</span>'},
     {key:'overdue',label:'ТО',type:'number',value:c=>c.overdue,render:service},
@@ -106,7 +106,7 @@ export function createReferenceDirectory(ctx){
  async function deleteCustomer(id){
   const c=customers.find(x=>x.id===id);if(!c)return false;
   const n=pointsOf(id).length;
-  if(n){ctx.notify('Удалить нельзя: у клиента '+n+' '+ctx.plural(n,'точка','точки','точек')+'. Перенесите их другому клиенту или отвяжите.','err');return false;}
+  if(n){ctx.notify('Удалить нельзя: у клиента '+n+' '+ctx.plural(n,'объект','объекта','объектов')+'. Перенесите их другому клиенту или отвяжите.','err');return false;}
   if(!await ctx.confirmDialog('«'+c.name+'» пропадёт из списка клиентов. Сразу после удаления его можно вернуть.',{title:'Удалить клиента?',danger:true,okText:'Удалить клиента'}))return false;
   const {error}=await sb.rpc('soft_delete_customer',{p_id:id});if(error){ctx.notify('Ошибка: '+error.message,'err');return false;}
   await loadCustomers();renderCustomers();
@@ -121,7 +121,7 @@ export function createReferenceDirectory(ctx){
   $('eqCardTitle').textContent=e.model||'Техника';
   $('eqCardFacts').innerHTML=[
    ['Серийный номер',e.serial||'—'],['Тип',e.kind||model?.kind||'—'],
-   ['Точка',p?'<button type="button" class="ref-link inline" data-eqcard-point="'+esc(p.id)+'">'+esc(p.name)+'</button>':'—',true],
+   ['Объект',p?'<button type="button" class="ref-link inline" data-eqcard-point="'+esc(p.id)+'">'+esc(p.name)+'</button>':'—',true],
    ['Клиент',c?'<button type="button" class="ref-link inline" data-eqcard-customer="'+esc(c.id)+'">'+esc(c.name)+'</button>':'без клиента',!!c],
    ['Установлена',dateText(e.installed_on)||'—'],['Гарантия до',dateText(w)||'—'],
    ['Следующее ТО',serviceText(f)],['Моточасы',f?.nowMh!=null?'≈ '+num(Math.round(f.nowMh))+' мч':'замеров нет'],['Последнее ТО',dateText(e.last_service)||'не было'],['Последний визит',dateText(e.last_visit)||'—'],
@@ -203,7 +203,7 @@ export function createReferenceDirectory(ctx){
   if(!select)return;
   try{await ensureCustomers();}catch{select.innerHTML='<option value="">— клиенты недоступны —</option>';select.disabled=true;return;}
   select.disabled=false;
-  select.innerHTML=(offerNew?'<option value="__new">+ Новый клиент с названием точки</option>':'')+'<option value="">— без клиента —</option>'
+  select.innerHTML=(offerNew?'<option value="__new">+ Новый клиент с названием объекта</option>':'')+'<option value="">— без клиента —</option>'
    +customers.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.name)+'</option>').join('');
   select.value=selected||(offerNew?'__new':'');
  }

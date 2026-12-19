@@ -88,7 +88,7 @@
       <div class="side-tabs2" id="sideTabs">
         <button type="button" class="on" data-sb="points"><span id="sideTitle" class="tab-label">Задания</span> <span class="cnt" id="cliCount">0</span></button>
         <button type="button" data-sb="route"><span class="tab-label">Маршрут</span> <span class="cnt" id="rCount">0</span></button>
-        <button type="button" data-sb="directory"><span class="tab-label">Справочник</span> <span class="cnt" id="directoryCount">0</span></button>
+        <button type="button" data-sb="directory"><span class="tab-label">Объекты</span> <span class="cnt" id="directoryCount">0</span></button>
         <button type="button" data-sb="track" hidden><span class="tab-label">Трек</span></button>
       </div>
       <div class="scroll">
@@ -111,16 +111,16 @@
                те же самые кнопки, только по размеру содержимого и в одну
                строку с прокруткой вбок. -->
           <div id="sideTools">
-          <input type="search" id="search" aria-label="Поиск клиента или точки" placeholder="искать по названию…">
+          <input type="search" id="search" aria-label="Поиск объекта или депо" placeholder="искать по названию…">
           <div class="chiprow">
             <div class="seg chipseg" id="mapScope"><button class="on" data-ms="work">в работе</button><button data-ms="all">весь справочник</button></div>
             <span class="chipsep"></span>
-            <div class="seg chipseg" id="typeFilter"><button class="on" data-tf="all">все</button><button data-tf="client">клиенты</button><button data-tf="base">депо</button></div>
+            <div class="seg chipseg" id="typeFilter"><button class="on" data-tf="all">все</button><button data-tf="client">объекты</button><button data-tf="base">депо</button></div>
           </div>
           <!-- На широком экране создание точки живёт в панели: круглая
                кнопка поверх карты нужна там, где панель занимает пол-экрана
                и до неё не дотянуться, — то есть на телефоне. -->
-          <div id="pointTools"><button class="btn amber js-point-create" type="button" style="width:100%;margin-top: var(--gap-block)">+ Создать точку</button></div>
+          <div id="pointTools"><button class="btn amber js-point-create" type="button" style="width:100%;margin-top: var(--gap-block)">+ Создать объект</button></div>
           </div>
           <!-- Свернуть список — не то же самое, что свернуть панель.
                Шторкой прячут всё сразу; здесь остаются поиск и фильтры,
@@ -146,7 +146,7 @@
              ушло под раскрытие. -->
         <h3 class="route-panel-title">План маршрута</h3>
         <p class="hint" id="rTripRouteContext" hidden></p>
-        <div id="rStops" style="margin-top: var(--sp-3)"><p class="hint">Добавьте минимум две точки — по адресу, на карте или из карточки клиента.</p></div>
+        <div id="rStops" style="margin-top: var(--sp-3)"><p class="hint">Добавьте минимум две точки — по адресу, на карте или из карточки объекта.</p></div>
 
         <div class="row route-address" style="margin-top: var(--sp-3)">
           <input type="text" id="rWp" placeholder="или адрес…" class="grow">
@@ -241,7 +241,7 @@
            жёлтая кнопка во всю ширину панели весила больше самого списка
            и стояла ровно между фильтрами и результатом. Живёт у правого
            нижнего края и поднимается над шторкой ровно на её высоту. -->
-      <div id="pointToolsFab"><button class="fab-add js-point-create" type="button" title="Создать точку" aria-label="Создать точку">+</button></div>
+      <div id="pointToolsFab"><button class="fab-add js-point-create" type="button" title="Создать объект" aria-label="Создать объект">+</button></div>
       <!-- Легенда шла сплошной строкой в пять пунктов через точку и рвалась
            по словам, а пояснение под флажком висело постоянно. Легенда стала
            столбиком, пояснение уехало под «?». -->
@@ -252,11 +252,11 @@
         <div class="lay-t">Подложка</div>
         <div class="seg" id="mapStyleSeg"><button class="on" data-mstyle="map">обычная</button><button data-mstyle="sat">спутник</button></div>
         <div class="hint" id="mapStyleHint" style="display:none">Спутниковая карта сейчас недоступна. Используйте обычную подложку.</div>
-        <div class="lay-t">Цвет точек</div>
+        <div class="lay-t">Цвет объектов</div>
         <div class="seg" id="colorMode"><button class="on" data-cm="urgency">срочность</button><button data-cm="own">свой</button></div>
         <div class="lay-legend" id="profitLegend"></div>
         <div class="lay-t">Фильтр</div>
-        <label class="lay lay-filter"><input type="checkbox" id="ptAlert"><span class="lay-x">Только требующие внимания<small>просрочен контакт или подходит ТО; остальные точки гаснут</small></span><b class="cnt" id="alertCnt"></b></label>
+        <label class="lay lay-filter"><input type="checkbox" id="ptAlert"><span class="lay-x">Только требующие внимания<small>просрочен контакт или подходит ТО; остальные объекты гаснут</small></span><b class="cnt" id="alertCnt"></b></label>
       </div><div class="mode-tag" id="modeTag">● Кликни по карте</div><div id="map"></div></div>
   </div>
 
@@ -298,7 +298,7 @@
       <div class="job-ref" id="jobRef">
       <div class="card"><h3>О заявке</h3>
         <div class="row"><div class="grow"><label for="jbTitle">Название</label><input type="text" id="jbTitle" maxlength="200" placeholder="Например, ремонт гидросистемы"></div></div>
-        <div class="row"><div class="grow"><label for="jbClient">Точка</label><select id="jbClient"></select><p class="hint job-customer" id="jbCustomer" hidden></p></div></div>
+        <div class="row"><div class="grow"><label for="jbClient">Объект</label><select id="jbClient"></select><p class="hint job-customer" id="jbCustomer" hidden></p></div></div>
         <div class="row"><div class="grow"><label for="jbMachines">Техника заявки</label><select id="jbEquip" multiple hidden></select><button type="button" class="btn eq-picker" id="jbMachines" aria-haspopup="dialog">Укажите технику</button></div></div>
         <div class="row" style="margin-top: var(--sp-3);align-items:center"><label style="display:flex;align-items:center;gap: var(--sp-3);cursor:pointer;margin: 0"><input type="checkbox" id="jbDepot" style="width:auto">Выполняется в депо</label><div class="grow" id="jbDepotWrap" style="display:none"><select id="jbDepotSel"></select></div></div>
         <span class="q" id="jbDepotHint" style="display:none"><button class="qm" type="button" aria-label="Пояснение">?</button><span class="qbody">Технику привозит и забирает клиент. Заявка не попадёт в выезд, дорога и суточные не считаются. Ставка — «в депо» у плательщика.</span></span>
@@ -468,13 +468,19 @@
            больше нигде нет. -->
       <div id="catCustomers" style="display:none">
         <div class="pane-head">
-          <div class="searchbox"><input type="search" id="custSearch" aria-label="Поиск клиента" placeholder="клиент, ЕДРПОУ, точка, техника или серийный номер…"></div>
+          <div class="searchbox"><input type="search" id="custSearch" aria-label="Поиск клиента" placeholder="клиент, ЕДРПОУ, объект, техника или серийный номер…"></div>
           <div class="customer-quick" id="custQuick" role="group" aria-label="Быстрые фильтры клиентов"></div>
           <button class="btn sm amber" id="custAdd">Добавить клиента</button></div>
         <div id="custList"></div>
       </div>
+      <div id="catFleet" style="display:none">
+        <div class="pane-head">
+          <div class="searchbox"><input type="search" id="fleetSearch" aria-label="Поиск техники" placeholder="модель, серийный №, клиент или объект…"></div>
+          <div class="customer-quick" id="fleetQuick" role="group" aria-label="Быстрые фильтры парка техники"></div></div>
+        <div id="fleetList"></div>
+      </div>
       <div id="catWorks">
-      <div class="subtabs"><button type="button" class="subtab" data-csub="customers" data-cat-group="clients">Клиенты</button><button type="button" class="subtab" data-csub="models" data-cat-group="catalog">Техника</button><button type="button" class="subtab" data-csub="works" data-cat-group="catalog">Работы</button><button type="button" class="subtab" data-csub="materials" data-cat-group="catalog">Материалы</button><button type="button" class="subtab" data-csub="tariffs" data-cat-group="catalog">Тарифы</button></div>
+      <div class="subtabs"><button type="button" class="subtab" data-csub="customers" data-cat-group="clients">Клиенты</button><button type="button" class="subtab" data-csub="fleet" data-cat-group="clients">Парк техники</button><button type="button" class="subtab" data-csub="models" data-cat-group="catalog">Техника</button><button type="button" class="subtab" data-csub="works" data-cat-group="catalog">Работы</button><button type="button" class="subtab" data-csub="materials" data-cat-group="catalog">Материалы</button><button type="button" class="subtab" data-csub="tariffs" data-cat-group="catalog">Тарифы</button></div>
       <div class="pane-head">
         <div class="searchbox"><input type="search" id="catSearch" aria-label="Поиск работы" placeholder="поиск работы…"></div>
         <select id="catFilter" aria-label="Тип работ" style="width:160px"><option value="">все</option><option value="warranty">гарантийные</option><option value="paid">только платные</option><option value="maint">ТО / сервис</option></select>
@@ -482,7 +488,7 @@
       <div id="catList"></div>
       </div>
       <div id="catModels" style="display:none">
-      <div class="subtabs"><button type="button" class="subtab" data-csub="customers" data-cat-group="clients">Клиенты</button><button type="button" class="subtab" data-csub="models" data-cat-group="catalog">Техника</button><button type="button" class="subtab" data-csub="works" data-cat-group="catalog">Работы</button><button type="button" class="subtab" data-csub="materials" data-cat-group="catalog">Материалы</button><button type="button" class="subtab" data-csub="tariffs" data-cat-group="catalog">Тарифы</button></div>
+      <div class="subtabs"><button type="button" class="subtab" data-csub="customers" data-cat-group="clients">Клиенты</button><button type="button" class="subtab" data-csub="fleet" data-cat-group="clients">Парк техники</button><button type="button" class="subtab" data-csub="models" data-cat-group="catalog">Техника</button><button type="button" class="subtab" data-csub="works" data-cat-group="catalog">Работы</button><button type="button" class="subtab" data-csub="materials" data-cat-group="catalog">Материалы</button><button type="button" class="subtab" data-csub="tariffs" data-cat-group="catalog">Тарифы</button></div>
       <div class="pane-head">
         <div class="searchbox"><input type="search" id="emSearch" aria-label="Поиск модели техники" placeholder="поиск модели…"></div>
         <button class="btn sm amber" id="emShowAdd">+ Модель</button></div>
@@ -505,7 +511,7 @@
     </div>
       </div>
       <div id="catMaterials" style="display:none">
-        <div class="subtabs"><button type="button" class="subtab" data-csub="customers" data-cat-group="clients">Клиенты</button><button type="button" class="subtab" data-csub="models" data-cat-group="catalog">Техника</button><button type="button" class="subtab" data-csub="works" data-cat-group="catalog">Работы</button><button type="button" class="subtab" data-csub="materials" data-cat-group="catalog">Материалы</button><button type="button" class="subtab" data-csub="tariffs" data-cat-group="catalog">Тарифы</button></div>
+        <div class="subtabs"><button type="button" class="subtab" data-csub="customers" data-cat-group="clients">Клиенты</button><button type="button" class="subtab" data-csub="fleet" data-cat-group="clients">Парк техники</button><button type="button" class="subtab" data-csub="models" data-cat-group="catalog">Техника</button><button type="button" class="subtab" data-csub="works" data-cat-group="catalog">Работы</button><button type="button" class="subtab" data-csub="materials" data-cat-group="catalog">Материалы</button><button type="button" class="subtab" data-csub="tariffs" data-cat-group="catalog">Тарифы</button></div>
         <div class="pane-head">
           <div class="searchbox"><input type="search" id="stockSearch" aria-label="Поиск материала по названию или артикулу" placeholder="поиск по названию или артикулу…"></div>
           <label class="stock-state"><input type="checkbox" id="stockShowInactive" style="width:auto">показать архив</label>
@@ -534,7 +540,7 @@
     </div>
     <div id="plJobs">
       <div class="stickyhead">
-        <div class="subtabs"><div class="subtab" data-sub="mine" style="display:none">График</div><button class="subtab" data-sub="jobs">Заявки</button><button class="subtab" data-sub="orders">Задания</button><button class="subtab" data-sub="trips">Выезды</button><button class="subtab" data-sub="tracking">Журнал GPS</button><button class="subtab" data-disp-catalog data-disp-admin hidden>Каталог</button><button class="subtab" data-sub="queue" data-disp-admin hidden>Очередь</button></div>
+        <div class="subtabs"><div class="subtab" data-sub="mine" style="display:none">График</div><button class="subtab" data-sub="jobs">Заявки</button><button class="subtab" data-sub="orders">Задания</button><button class="subtab" data-sub="trips">Выезды</button><button class="subtab" data-sub="tracking">Журнал GPS</button><button class="subtab" data-sub="service" data-disp-admin hidden>Пора на ТО <span class="tab-count" data-service-count hidden></span></button><button class="subtab" data-sub="queue" data-disp-admin hidden>Очередь</button></div>
         <div class="pane-head planner-toolbar dispatcher-toolbar">
           <div class="searchbox"><input type="search" id="jobSearch" aria-label="Поиск заявки" placeholder="поиск по клиенту…"></div>
           <div class="dispatcher-actions"><details class="dispatcher-more"><summary class="btn sm ghost" aria-label="Дополнительные действия">⋯</summary><div class="dispatcher-menu"><details class="planner-filter-menu"><summary class="btn sm ghost" aria-label="Фильтры заявок">Фильтры</summary><div class="planner-filter-panel">
@@ -548,20 +554,27 @@
     </div>
     <div id="plQueue" style="display:none">
       <div class="stickyhead">
-        <div class="subtabs"><button class="subtab" data-sub="jobs">Заявки</button><button class="subtab" data-sub="orders">Задания</button><button class="subtab" data-sub="trips">Выезды</button><button class="subtab" data-sub="tracking">Журнал GPS</button><button class="subtab" data-disp-catalog data-disp-admin hidden>Каталог</button><button class="subtab" data-sub="queue" data-disp-admin hidden>Очередь</button></div>
+        <div class="subtabs"><button class="subtab" data-sub="jobs">Заявки</button><button class="subtab" data-sub="orders">Задания</button><button class="subtab" data-sub="trips">Выезды</button><button class="subtab" data-sub="tracking">Журнал GPS</button><button class="subtab" data-sub="service" data-disp-admin hidden>Пора на ТО <span class="tab-count" data-service-count hidden></span></button><button class="subtab" data-sub="queue" data-disp-admin hidden>Очередь</button></div>
         <div class="pane-head dispatcher-toolbar queue-toolbar"><h2 class="queue-title">Очередь перепроверки</h2></div>
       </div>
       <div id="queueHost"></div>
     </div>
+    <div id="plService" style="display:none">
+      <div class="stickyhead">
+        <div class="subtabs"><button class="subtab" data-sub="jobs">Заявки</button><button class="subtab" data-sub="orders">Задания</button><button class="subtab" data-sub="trips">Выезды</button><button class="subtab" data-sub="tracking">Журнал GPS</button><button class="subtab" data-sub="service" data-disp-admin hidden>Пора на ТО <span class="tab-count" data-service-count hidden></span></button><button class="subtab" data-sub="queue" data-disp-admin hidden>Очередь</button></div>
+        <div class="pane-head dispatcher-toolbar queue-toolbar service-toolbar"><h2 class="queue-title">Пора на ТО</h2><div class="customer-quick" id="serviceQuick" role="group" aria-label="Фильтр очереди ТО"></div><p class="hint service-fleet-hint">Весь парк и пробелы в данных — <button type="button" class="ref-link inline" data-service-fleet>Клиенты → Парк техники</button></p></div>
+      </div>
+      <div id="serviceList"></div>
+    </div>
     <div id="plOrders" style="display:none"><div class="stickyhead">
-      <div class="subtabs"><button class="subtab" data-sub="jobs">Заявки</button><button class="subtab" data-sub="orders">Задания</button><button class="subtab" data-sub="trips">Выезды</button><button class="subtab" data-sub="tracking">Журнал GPS</button><button class="subtab" data-disp-catalog data-disp-admin hidden>Каталог</button><button class="subtab" data-sub="queue" data-disp-admin hidden>Очередь</button></div>
+      <div class="subtabs"><button class="subtab" data-sub="jobs">Заявки</button><button class="subtab" data-sub="orders">Задания</button><button class="subtab" data-sub="trips">Выезды</button><button class="subtab" data-sub="tracking">Журнал GPS</button><button class="subtab" data-sub="service" data-disp-admin hidden>Пора на ТО <span class="tab-count" data-service-count hidden></span></button><button class="subtab" data-sub="queue" data-disp-admin hidden>Очередь</button></div>
       <div class="pane-head order-board-toolbar dispatcher-toolbar"><div class="searchbox"><input type="search" id="orderSearch" aria-label="Поиск заданий" placeholder="Название, номер или клиент…"></div><div class="dispatcher-actions"><details class="dispatcher-more"><summary class="btn sm ghost" aria-label="Дополнительные действия">⋯</summary><div class="dispatcher-menu"><details class="planner-filter-menu order-board-options"><summary class="btn sm ghost" id="orderBoardOptionsSummary" aria-label="Фильтры заданий">Фильтры</summary><div class="planner-filter-panel"><label>Представление заданий<select id="orderViewMode" aria-label="Представление заданий"><option value="kanban">Канбан</option><option value="list">Список</option></select></label><label>Инженер<select id="orderEngineer" aria-label="Фильтр по инженеру"></select></label><label><input type="checkbox" id="orderClosed" style="width:auto"> Показать завершённые и отменённые</label><label><input type="checkbox" id="orderHistorical" style="width:auto"> Исторические черновики закрытых заявок</label><p class="hint" id="orderHistoricalNote" role="status"></p></div></details><button class="btn sm ghost" id="orderTrash" title="Удалённые задания">Корзина</button></div></details><button class="btn sm amber" id="orderAdd" aria-label="Создать задание"><span aria-hidden="true">+</span><span class="dispatcher-add-label">Задание</span></button></div></div>
       <div id="orderScope" hidden><span id="orderScopeText"></span><button class="btn sm ghost" id="orderScopeClear">Все задания</button></div>
       <div class="chips" id="orderStatusChips" role="group" aria-label="Видимые статусы заданий"></div>
     </div><div id="orderList"></div></div>
     <div id="plTrips" style="display:none">
       <div class="stickyhead">
-        <div class="subtabs"><button class="subtab" data-sub="jobs">Заявки</button><button class="subtab" data-sub="orders">Задания</button><span class="subtab-group" role="group" aria-label="Выезды и их GPS-записи"><button class="subtab" data-sub="trips" data-trip-section="board">Выезды</button><button class="subtab subtab-linked" data-sub="tracking">Журнал GPS</button></span><button class="subtab" data-disp-catalog data-disp-admin hidden>Каталог</button><button class="subtab" data-sub="queue" data-disp-admin hidden>Очередь</button></div>
+        <div class="subtabs"><button class="subtab" data-sub="jobs">Заявки</button><button class="subtab" data-sub="orders">Задания</button><span class="subtab-group" role="group" aria-label="Выезды и их GPS-записи"><button class="subtab" data-sub="trips" data-trip-section="board">Выезды</button><button class="subtab subtab-linked" data-sub="tracking">Журнал GPS</button></span><button class="subtab" data-sub="service" data-disp-admin hidden>Пора на ТО <span class="tab-count" data-service-count hidden></span></button><button class="subtab" data-sub="queue" data-disp-admin hidden>Очередь</button></div>
         <div class="pane-head planner-toolbar trip-list-toolbar dispatcher-toolbar">
           <div class="searchbox" data-trip-board-only><input type="search" id="tripSearch" aria-label="Поиск выезда" placeholder="поиск по авто/датам…"></div>
           <div id="tripJournalPeriod" class="dispatcher-period" data-trip-journal-only style="display:none"></div>
@@ -617,8 +630,8 @@
       <label style="margin-top: var(--sp-4)">Период регулярного контакта, дней (0 — выкл)</label><input type="number" id="stContact" placeholder="0">
 </section>
 <section class="card settings-param-section" data-settings-section="gps" hidden>      <h3>GPS и маршруты</h3>
-      <div class="meta" style="margin: var(--sp-4) 0 var(--sp-2)">Стоянки → факт-часы <span class="q"><button class="qm" type="button" aria-label="Пояснение">?</button><span class="qbody">Стоянка засчитывается в работу, только если попала в радиус точки заявки. Обед на трассе и ночёвка не попадут. Идёт только в себестоимость — нормочасы не трогаются.</span></span></div>
-      <div class="row"><div class="grow"><label>Радиус вокруг точки, м</label><input type="number" id="stStayRad" step="10"></div><div class="grow"><label>Короче этого не считать, мин</label><input type="number" id="stStayMin" step="1"></div></div>
+      <div class="meta" style="margin: var(--sp-4) 0 var(--sp-2)">Стоянки → факт-часы <span class="q"><button class="qm" type="button" aria-label="Пояснение">?</button><span class="qbody">Стоянка засчитывается в работу, только если попала в радиус объекта заявки. Обед на трассе и ночёвка не попадут. Идёт только в себестоимость — нормочасы не трогаются.</span></span></div>
+      <div class="row"><div class="grow"><label>Радиус вокруг объекта, м</label><input type="number" id="stStayRad" step="10"></div><div class="grow"><label>Короче этого не считать, мин</label><input type="number" id="stStayMin" step="1"></div></div>
       <div class="meta" style="margin: var(--sp-4) 0 var(--sp-2)">Проверка факт-трека <span class="q"><button class="qm" type="button" aria-label="Пояснение">?</button><span class="qbody">Два порога, по которым выезд признаётся достоверным. Скорость — грубый отсев: быстрее неё по прямой техника не ездит, такая точка выбрасывается сразу и бесплатно. Запас времени — точная проверка: после сбоя связи спрашиваем у ORS, сколько ехать по дорогам до следующей точки, и сравниваем с тем временем, которое реально было. Запас 1,5 значит «принимаем, если уложился в полтора раза дольше доступного». Меньше — строже и больше ложных срабатываний, больше — мягче.</span></span></div>
       <div class="row"><div class="grow"><label>Предельная скорость, км/ч</label><input type="number" id="stTrkKmh" step="10"></div><div class="grow"><label>Запас времени, ×</label><input type="number" id="stTrkSlack" step="0.1"></div></div>
       <div class="meta" style="margin: var(--sp-4) 0 var(--sp-2)">Геозона депо <span class="q"><button class="qm" type="button" aria-label="Пояснение">?</button><span class="qbody">Машина считается покинувшей депо только после непрерывного нахождения вне радиуса. Нейтральный пояс защищает от GPS-дрожания на границе.</span></span></div>
@@ -808,11 +821,11 @@
 
 
 <div class="overlay" id="pointOverlay"><div class="modal pane-modal client-modal">
-  <h3>Новая точка</h3>
+  <h3>Новый объект</h3>
   <div class="pane-body" id="form">
   <!-- Та же раскладка, что у окна клиента: тип, контакты, место на карте.
        Место — вторичными кнопками в своём разделе, а не жёлтой кнопкой над формой. -->
-  <div class="client-kind"><div class="seg point-type" id="pointType" role="radiogroup" aria-label="Тип точки"><button type="button" role="radio" aria-checked="true" class="on" data-point-type="client">Клиент</button><button type="button" role="radio" aria-checked="false" data-point-type="base">Депо</button></div></div>
+  <div class="client-kind"><div class="seg point-type" id="pointType" role="radiogroup" aria-label="Объект или депо"><button type="button" role="radio" aria-checked="true" class="on" data-point-type="client">Объект</button><button type="button" role="radio" aria-checked="false" data-point-type="base">Депо</button></div></div>
   <section class="modal-section" aria-labelledby="fContactsH"><h4 id="fContactsH">Контакты</h4>
     <label for="fName">Название</label><input type="text" id="fName" placeholder="Напр. ТОВ «Назва»">
     <div class="form-grid point-client-only">
@@ -851,7 +864,7 @@
   <p class="hint client-summary" id="eSummary"></p>
   <!-- Тип точки — тот же выбор, что при создании. Клиента с заявками или
        техникой в депо не превратить: это проверяет и база. -->
-  <div class="client-kind"><div class="seg point-type" id="eKind" role="radiogroup" aria-label="Тип точки"><button type="button" role="radio" data-edit-kind="client">Клиент</button><button type="button" role="radio" data-edit-kind="base">Депо</button></div><span class="hint" id="eKindHint"></span></div>
+  <div class="client-kind"><div class="seg point-type" id="eKind" role="radiogroup" aria-label="Объект или депо"><button type="button" role="radio" data-edit-kind="client">Объект</button><button type="button" role="radio" data-edit-kind="base">Депо</button></div><span class="hint" id="eKindHint"></span></div>
   <section class="modal-section" aria-labelledby="eContactsH"><h4 id="eContactsH">Контакты</h4>
     <label for="eName">Название</label><input type="text" id="eName" required>
     <div class="form-grid">
@@ -861,7 +874,7 @@
       <div><label for="eAddress">Адрес</label><input type="text" id="eAddress" placeholder="Город, улица, дом"></div>
       <div><label for="eAccess">Доступ на объект</label><input type="text" id="eAccess" placeholder="Пропуск, часы работы"></div>
     </div>
-    <p class="hint">Телефон и доступ инженер видит в карточке остановки и в попапе точки.</p>
+    <p class="hint">Телефон и доступ инженер видит в карточке остановки и в попапе объекта.</p>
     <label for="eDesc">Описание</label><textarea id="eDesc"></textarea>
   </section>
   <section class="modal-section" aria-labelledby="eContractH"><h4 id="eContractH">Договор</h4>
@@ -878,12 +891,12 @@
     <div class="client-color-row"><label>Цвет на карте</label><div class="point-swatches" role="radiogroup" aria-label="Цвет на карте"><button type="button" role="radio" data-swatch="#9aa1ad" style="--sw:#9aa1ad" aria-label="Серый"></button><button type="button" role="radio" data-swatch="#3e9bdc" style="--sw:#3e9bdc" aria-label="Синий"></button><button type="button" role="radio" data-swatch="#8e6bd8" style="--sw:#8e6bd8" aria-label="Фиолетовый"></button><button type="button" role="radio" data-swatch="#d86ba8" style="--sw:#d86ba8" aria-label="Розовый"></button><button type="button" role="radio" data-swatch="#e08a3c" style="--sw:#e08a3c" aria-label="Оранжевый"></button><label class="point-swatch-own" title="Свой цвет"><span class="sr-only">Свой цвет</span><input type="color" id="eColor" value="#9aa1ad"></label></div></div>
   </section>
   </div>
-  <div class="row modal-actions client-actions"><button type="button" class="btn ghost red" id="eDelete">Удалить клиента</button><span class="grow"></span><button class="btn ghost" id="eCancel">Отмена</button><button class="btn amber" id="eSave">Сохранить</button></div>
+  <div class="row modal-actions client-actions"><button type="button" class="btn ghost red" id="eDelete">Удалить объект</button><span class="grow"></span><button class="btn ghost" id="eCancel">Отмена</button><button class="btn amber" id="eSave">Сохранить</button></div>
 </div></div>
 
-<!-- Перестановка точки клиента на карте: окно клиента прячется, точку
+<!-- Перестановка объекта клиента на карте: окно клиента прячется, точку
      тянут мышью или пальцем, «Готово» возвращает в окно. -->
-<div class="map-move-bar" id="moveBar" role="region" aria-label="Перестановка точки" hidden><span id="moveMsg">Перетащите точку клиента на новое место</span><button type="button" class="btn ghost" id="moveCancel">Отмена</button><button type="button" class="btn amber" id="moveDone">Готово</button></div>
+<div class="map-move-bar" id="moveBar" role="region" aria-label="Перестановка объекта" hidden><span id="moveMsg">Перетащите объект на новое место</span><button type="button" class="btn ghost" id="moveCancel">Отмена</button><button type="button" class="btn amber" id="moveDone">Готово</button></div>
 
 <!-- equipment of a client -->
 <div class="overlay" id="eqOverlay"><div class="modal pane-modal eq-modal">
@@ -897,7 +910,7 @@
     <div class="row"><div class="grow"><label>Тип/бренд</label><input type="text" id="eqKind" placeholder="для навыков инженера"></div><div class="grow"><label>Серийник</label><input type="text" id="eqSerial"></div></div>
 <details class="modal-group"><summary>Установка, гарантия и заметки</summary>    <div class="row"><div class="grow"><label>Дата установки</label><input type="date" id="eqInstalled"></div><div class="grow"><label>Гарантия до</label><input type="date" id="eqWarranty"></div></div>
     <label>Заметки</label><input type="text" id="eqNotes">
-</details><details class="modal-group"><summary>Положение техники на карте</summary>    <label>Координаты (если отличаются от адреса клиента) <span class="q"><button class="qm" type="button" aria-label="О координатах техники" aria-expanded="false">?</button><span class="qbody">Пусто — техника в точке клиента. Заполнено — появится своя точка при клике на клиента.</span></span></label>
+</details><details class="modal-group"><summary>Положение техники на карте</summary>    <label>Координаты (если отличаются от адреса объекта) <span class="q"><button class="qm" type="button" aria-label="О координатах техники" aria-expanded="false">?</button><span class="qbody">Пусто — техника стоит на объекте. Заполнено — у техники своя отметка на карте, она видна при клике на объект.</span></span></label>
     <div class="row"><input type="text" id="eqGeo" placeholder="найти по адресу" class="grow"><button class="btn sm" id="eqGeoBtn">Найти</button></div>
     <div id="eqGeoRes"></div>
     <div class="row"><div class="grow"><label>Широта</label><input type="text" inputmode="decimal" id="eqLat"></div><div class="grow"><label>Долгота</label><input type="text" inputmode="decimal" id="eqLng"></div></div>

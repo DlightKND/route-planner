@@ -16,7 +16,7 @@ async function open(page,info,section){
 test('Клиенты lists customers; the customer page has points, equipment, jobs and saves requisites',async({page},info)=>{
   const errors=await open(page,info);
   // «Клиенты» — отдельный раздел: свои вкладки, свой пункт меню.
-  await expect(page.locator('.catalog-main-nav [data-csub]:visible')).toHaveText(['Клиенты']);
+  await expect(page.locator('.catalog-main-nav [data-csub]:visible')).toHaveText(['Клиенты','Парк техники']);
   await expect(page.locator('#catalogTitle')).toHaveText('Клиенты');
   await expect(page.locator('.nav-i[data-sub=clients]').first()).toHaveClass(/active/);
   await expect(page.locator('.nav-i[data-sub=catalog]').first()).not.toHaveClass(/active/);
@@ -65,11 +65,11 @@ test('a new customer opens its page, takes a point from another customer and giv
   await page.locator('#customerPointList [data-cp-unlink="client-b"]').click();
   await expect(page.locator('#customerPointList tbody .catalog-record')).toHaveCount(0);
   writes=await page.evaluate(()=>window.__visualQA.directoryWrites);expect(writes.at(-1)).toMatchObject({table:'clients',values:{customer_id:null}});
-  // The freed point is listed under «Точки без клиента».
+  // The freed point is listed under «Объекты без клиента».
   await page.locator('#customerBack').click();await expect(page.locator('.view-catalog.active')).toBeVisible();
   await expect(page.locator('#custList tbody .catalog-record')).toHaveCount(5);
   await page.locator('[data-cust-open="none"]').first().click();
-  await expect(page.locator('#customerTitle')).toHaveText('Точки без клиента');await expect(page.locator('#customerTab-details')).toHaveCount(0);
+  await expect(page.locator('#customerTitle')).toHaveText('Объекты без клиента');await expect(page.locator('#customerTab-details')).toHaveCount(0);
   await page.locator('#customerTab-points').click();await expect(page.locator('#customerPointList')).toContainText('ФГ «Колос»');
   expect(errors).toEqual([]);
 });
@@ -133,11 +133,72 @@ test('Каталог: техника, работы, материалы и тар
   await expect(page.locator('.view-settings #finCostRatesCard')).toHaveCount(0);
   // Старая ссылка на клиентов из «Справочника» открывает раздел «Клиенты».
   await page.goto('/#/catalog/customers');
-  await expect(page.locator('.catalog-main-nav [data-csub]:visible')).toHaveText(['Клиенты']);
+  await expect(page.locator('.catalog-main-nav [data-csub]:visible')).toHaveText(['Клиенты','Парк техники']);
   await expect(page.locator('.nav-i[data-sub=clients]').first()).toHaveClass(/active/);
   // Пункт «Каталог» возвращает в последний раздел каталога.
   if(page.viewportSize().width>760)await page.locator('.rail .nav-i[data-sub=catalog]').click();
   else{await page.locator('#moreBtn').click();await expect(page.locator('#moreSheet [data-more-destination="catalog:clients"]')).toHaveText(/Клиенты/);await page.locator('#moreSheet [data-more-destination="catalog:catalog"]').click();}
   await expect(page.locator('#catalogTitle')).toHaveText('Тарифы и себестоимость');
+  expect(errors).toEqual([]);
+});
+
+async function boot(page,info,route,role='admin'){
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
+  await page.clock.setFixedTime(new Date('2026-10-05T07:00:00Z'));
+  await page.addInitScript(installMockBackend,{role,theme:info.project.metadata.theme,mapWork:true,directoryJourney:true,catalogueJourney:true,maintenanceJourney:true});
+  await page.goto('/#/'+route);
+  // Окно «Сегодня выезд» всплывает чуть позже загрузки — ждём и закрываем.
+  await page.locator('#todayLater').waitFor({state:'visible',timeout:5000}).then(()=>page.locator('#todayLater').click()).catch(()=>{});
+  return errors;
+}
+
+test('Парк техники: вся техника клиентов, фильтры «Пора на ТО» и пробелы в данных',async({page},info)=>{
+  const errors=await boot(page,info,'clients/fleet');
+  await expect(page.locator('.catalog-main-nav [data-csub]:visible')).toHaveText(['Клиенты','Парк техники']);
+  await expect(page.locator('#catalogTitle')).toHaveText('Парк техники');
+  const rows=page.locator('#fleetList tbody .catalog-record');await expect(rows.first()).toBeVisible();
+  const total=await rows.count();expect(total).toBeGreaterThan(2);
+  // Первыми — просроченные: у них ТО раньше всех.
+  await expect(rows.first().locator('.customer-service')).toHaveAttribute('data-state','overdue');
+  const due=page.locator('#fleetQuick [data-fleet-quick=due]');await expect(due).toHaveText(/^Пора на ТО · \d+$/);
+  await due.click();await expect(due).toHaveAttribute('aria-pressed','true');
+  const n=Number((await due.textContent()).match(/\d+$/)[0]);await expect(rows).toHaveCount(n);
+  await due.click();await expect(rows).toHaveCount(total);
+  await page.locator('#fleetSearch').fill('Агро');for(const row of await rows.all())await expect(row).toContainText('Агро');
+  await page.locator('#fleetSearch').fill('');
+  // Клиент в строке ведёт на его страницу.
+  await page.locator('#fleetList [data-fl-customer]').first().click();await expect(page).toHaveURL(/#\/customer\//);
+  await expect(page.locator('#customerTab-points')).toContainText('Объекты');
+  expect(errors).toEqual([]);
+});
+
+test('Диспетчер → «Пора на ТО»: очередь со счётчиком и заявкой на ТО',async({page},info)=>{
+  const errors=await boot(page,info,'planner/service');
+  const tab=page.locator('#plService .subtab[data-sub=service]');await expect(tab).toHaveAttribute('aria-pressed','true');
+  const count=tab.locator('[data-service-count]');await expect(count).toHaveText(/^\d+$/);
+  const rows=page.locator('#serviceList tbody .catalog-record');await expect(rows).toHaveCount(Number(await count.textContent()));
+  for(const row of await rows.all())await expect(row.locator('.customer-service')).toHaveAttribute('data-state',/overdue|soon/);
+  await expect(page.locator('#serviceList')).toContainText('Заявка №101 открыта');
+  await expect(page.locator('#serviceList [data-fl-job]').first()).toHaveText('Создать заявку на ТО');
+  // Ссылка на весь парк открывает «Клиенты → Парк техники» с тем же фильтром.
+  await page.locator('#plService [data-service-fleet]').click();
+  await expect(page).toHaveURL(/#\/clients\/fleet$/);await expect(page.locator('#fleetQuick [data-fleet-quick=due]')).toHaveAttribute('aria-pressed','true');
+  expect(errors).toEqual([]);
+});
+
+test('Инженер видит клиентов и каталог, но не правит их и не видит тарифы',async({page},info)=>{
+  const errors=await boot(page,info,'catalog/models','engineer');
+  await expect(page.locator('.view-catalog.active')).toBeVisible();
+  await expect(page.locator('.catalog-main-nav [data-csub]:visible')).toHaveText(['Техника','Работы','Материалы']);
+  await expect(page.locator('#emShowAdd')).toBeHidden();
+  await expect(page.locator('#emList .catalog-row-actions')).toHaveCount(0);
+  await expect(page.locator('#emList tbody tr.catalog-group').first()).toBeVisible();
+  await page.locator('.catalog-main-nav [data-csub=materials]').click();
+  await expect(page.locator('#stockAdd')).toBeHidden();await expect(page.locator('#stockList [data-column=cost]')).toHaveCount(0);
+  await page.goto('/#/catalog/tariffs');await expect(page.locator('#catalogTitle')).toHaveText('Каталог техники');
+  await page.goto('/#/clients');await expect(page.locator('#custList tbody .catalog-record').first()).toBeVisible();
+  await expect(page.locator('#custAdd')).toBeHidden();
+  await expect(page.locator('#plService')).toBeHidden();
   expect(errors).toEqual([]);
 });

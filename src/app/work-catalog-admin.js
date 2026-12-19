@@ -141,8 +141,9 @@ export function createWorkCatalogAdmin(ctx) {
       && (!fil || (fil === 'warranty' && w.warranty_eligible) || (fil === 'paid' && !w.warranty_eligible) || (fil === 'maint' && isMaint(w)))
     );
 
+    const write = ctx.role() === 'admin';
     ctx.renderCatalogTable(box, {
-      label: 'Нормированные работы',
+      label: 'Каталог работ',
       stackRows: true,
       scope: ctx.role(),
       rows,
@@ -154,7 +155,7 @@ export function createWorkCatalogAdmin(ctx) {
           key: 'name',
           label: 'Работа',
           value: w => w.name,
-          render: w => '<button type="button" class="catalog-record-link" data-cwedit="' + esc(w.id) + '">' + esc(w.name) + '</button>'
+          render: w => (write ? '<button type="button" class="catalog-record-link" data-cwedit="' + esc(w.id) + '">' + esc(w.name) + '</button>' : '<b>' + esc(w.name) + '</b>')
             + (w.active === false ? ' <small>в архиве</small>' : '')
         },
         {
@@ -191,10 +192,10 @@ export function createWorkCatalogAdmin(ctx) {
           render: w => esc((w.warranty_eligible ? 'Гарантийная' : 'Платная') + (isMaint(w) ? ' · ТО / сервис' : ''))
         }
       ],
-      actions: [
+      actions: write ? [
         { attribute: 'data-cwedit', label: 'Редактировать', run: open },
         { attribute: 'data-cwdel', label: 'Архив / вернуть', danger: true, run: toggleArchive }
-      ]
+      ] : []
     });
   }
 
