@@ -4,7 +4,7 @@ import {toggleAllButtons} from './ui/branch-state.js';
 import {canReview} from './fin/plan-fact-data.js';
 import {plannerWarrantyLoad,plannerFactOvertime} from './core/planner-statistics.js';
 import {measureTable} from './fin/plan-fact-grid.js';
-import {statBulletsSection} from './fin/stat-bullets.js';
+import {statBulletsSection,statKpiTiles} from './fin/stat-bullets.js';
 import {loadChronology,overNominal} from './fin/load-chart.js';
 import {plannerCapacity,plannerLocalTime} from './core/planner-workspace.js';
 
@@ -197,11 +197,16 @@ function operations(data,state,actor,summary,people,rows){
  const roadGpsGap=summary.road.unknown>0?`без полного GPS: ${summary.road.unknown} из ${summary.road.known+summary.road.unknown} выездов`:'';
  const normSub=!m.tasks?'заданий за период нет':warrantyOn?`гарантия ${hh(m.warrantyNormPlan)} → ${hh(m.warrantyNormFact)} нормо-ч`:'объём заданий за период';
  const kmSub=!m.trips?'выездов за период нет':warrantyOn?(kmWar?`гарантия ${hh(kmWar[0])} (${pct0(kmWar[0],m.kmPlan)}) → ${kmWar[1]==null?'—':`${hh(kmWar[1])} (${pct0(kmWar[1],m.kmFact)})`} км`:(state.warrantyKm?.error?'план выездов недоступен':'гарантия: загружаем…')):'пробег выездов за период';
- const visuals=statBulletsSection({
-  load:{title:personal?'Моя загрузка (чел·ч и % фонда)':'Загрузка отдела (чел·ч и % фонда)',
+ const loadData={title:personal?'Моя загрузка (чел·ч и % фонда)':'Загрузка отдела (чел·ч и % фонда)',
    cap:capacity,plan:summary.plan,fact:summary.known?summary.fact:null,complete:summary.complete,
    war:withWar?{plan:warLoad.plan,fact:warLoad.fact}:null,warLoading:warrantyOn&&!warLoad&&!state.warrantyKm?.error,
-   overPlan:overNominal(chronoDays),overFact,chart,period:short(state.from)+' — '+short(state.to)},
+   overPlan:overNominal(chronoDays),overFact};
+ // Плитки итогов — первыми, над графиками и таблицей.
+ const tiles=statKpiTiles(loadData);
+ const visuals=statBulletsSection({warFirst:!!state.statsWarFirst,
+  load:loadData,
+  chrono:{chart,period:short(state.from)+' — '+short(state.to),workDays:chronoDays.filter(d=>d.cap>0).length,
+   war:withWar,ot:overNominal(chronoDays)>0.05||(overFact?.total||0)>0,cap:capacity},
   metrics:[
    {key:'norm',title:personal?'Нормочасы (мои задания)':'Нормочасы (оплаченные работы)',unit:'нормо-ч',dec:1,polarity:'volume',
     plan:m.normPlan,fact:m.normFact,complete:volumeReady,
@@ -239,7 +244,7 @@ function operations(data,state,actor,summary,people,rows){
   'Нормочасы показывают оплаченный объём заданий, человекочасы — фактическое время команды (факт выше плана — перерасход). Выезд относится к периоду по дате начала. Прочерк означает, что данных для сравнения пока нет. '+
   'Эффективность для затрат — план / факт × 100%. Сверхурочные считаются за день по каждому инженеру, сверх фонда — по команде за период. '+
   (personal?'Черта на хронологии — смена по графику; выше неё — сверх номинала.':'Загрузка инженеров — в п.п. фонда отдела, поэтому строки складываются; своя загрузка — в подписи. Черта на хронологии — сумма смен выбранных инженеров; «сверх номинала» считается по каждому отдельно: его часы сверх его смены.'),actions)}
-  <div class="fin-pf stat-pf"><div class="pf-tree pf-grid"><div id="stat-work-table"${state.statsTableHidden?' hidden':''}>${table}</div>${visuals}</div></div>
+  <div class="fin-pf stat-pf"><div class="pf-tree pf-grid">${tiles}${visuals}<div class="pg-b-tablehead">Все показатели таблицей</div><div id="stat-work-table"${state.statsTableHidden?' hidden':''}>${table}</div></div></div>
   ${note(`Принято заданий ${m.accepted} из ${m.tasks}. Подтверждено выездов ${m.completed} из ${m.trips}.${summary.complete?'':' Для расчёта фактической загрузки не хватает данных.'}`)}
   ${personal?note('Объём общих заданий указан целиком. Время и загрузка учитывают только ваше участие.'):''}</section>`;
 }

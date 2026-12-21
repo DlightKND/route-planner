@@ -27,6 +27,15 @@ const badge=(cls,text)=>`<span class="pg-b-chip ${cls}" data-ui="badge" data-ui-
 
 // У всех шести пар полос один ноль и одна шкала внутри карточки.
 // Значения ставим в конце полос, оставляя справа место для самого длинного числа.
+// Число внутри сегмента — только у сплошной заливки; узкий сегмент прячет его сам
+// (контейнерный запрос по ширине сегмента, порог — по длине числа).
+const SOLID=new Set(['paid-plan','war-plan','paid-fact','war-fact','trip-road','trip-wait']);
+const segNum=(s,dec)=>{
+ if(!SOLID.has(s.cls))return '';
+ const t=fmt(s.v,dec),n=t.replace(/\s/g,'').length;
+ return `<b class="pg-b-num n${n<=2?'s':n<=4?'m':'l'}" aria-hidden="true">${esc(t)}</b>`;
+};
+
 function plot({title,plan,fact,complete,planSegs,factSegs,unit,dec=1,tone,hero=false,cap=null,ot=0,deltaText=''}){
  const hasCap=cap>0,hasPlan=Number.isFinite(plan),hasFact=Number.isFinite(fact);
  const max=Math.max(hasCap?cap:0,plan||0,fact||0,1)*(hero?1.12:1.15);
@@ -51,7 +60,10 @@ function plot({title,plan,fact,complete,planSegs,factSegs,unit,dec=1,tone,hero=f
     const help=[s.label||label,hasCap?pct1(s.v,cap)+' фонда':'',pct1(s.v,v)+(side==='plan'?' плана':' факта')].filter(Boolean).join(' · ');
     return `<span class="pg-b-seg ${s.cls}" style="flex:${s.v} 1 0" tabindex="0" role="img" aria-label="${esc(help)}"><span class="pg-b-tip" aria-hidden="true">${esc(help)}</span></span>`;
    }).join('');
-   bar=`<div class="pg-b-bar" style="width:${x(v)}">${parts}</div>`;
+   // Числа — отдельным слоем поверх полосы с теми же долями: подсказки сегментов остаются как были.
+   const live=segs.filter(s=>s.v>0),nums=live.some(s=>SOLID.has(s.cls))?
+    `<span class="pg-b-nums" style="width:${x(v)}" aria-hidden="true">${live.map(s=>`<span class="pg-b-numbox" data-seg="${s.cls}" style="flex:${s.v} 1 0">${segNum(s,dec)}</span>`).join('')}</span>`:'';
+   bar=`<div class="pg-b-bar" style="width:${x(v)}">${parts}</div>${nums}`;
   }
   return `<div class="pg-b-lane ${side}"><span class="pg-b-rl">${label}</span>${bar}`+
    `<span class="pg-b-vl${present?'':' absent'}" style="left:${present?x(v):'100%'}">${esc(value(v))}<em>${percent(v)}</em></span></div>`;
@@ -74,67 +86,102 @@ function plot({title,plan,fact,complete,planSegs,factSegs,unit,dec=1,tone,hero=f
   axis+'</div></div>';
 }
 
+// Четыре плитки над графиками: эффективность, загрузка фонда, сверхурочные, гарантия.
+// Пока факт неполный, сравнения с планом нет — плитка честно говорит «итог после подтверждения».
+export function statKpiTiles({cap=0,plan=0,fact=null,complete=false,war=null,warLoading=false,overFact=null}){
+ const hasFact=Number.isFinite(fact),hasCap=cap>0;
+ const ot=hasFact?Math.min(fact,Math.max(0,overFact?.total||0)):0;
+ const factWar=war&&hasFact?Math.min(fact,Math.max(0,war.fact||0)):null;
+ const otWar=war?Math.min(factWar||0,ot,Math.max(0,overFact?.war||0,ot-(fact-(factWar||0)))):0;
+ const compared=complete&&hasFact&&plan>0&&fact>0,diff=hasFact?fact-plan:0;
+ const tile=(key,name,hint,value,tone,sub)=>`<div class="pg-b-tile ${tone}" data-stat-kpi="${key}"><span class="pg-b-tname">${esc(name)}<em>${esc(hint)}</em></span>`+
+  `<b class="pg-b-tval">${value}</b><span class="pg-b-tsub">${esc(sub)}</span></div>`;
+ const eff=compared?tile('eff','Эффективность','план / факт',esc(pct1(plan,fact)),Math.abs(diff)<0.05?'still':diff>0?'bad':'good',
+   Math.abs(diff)<0.05?'Точно в план':(diff>0?'Перерасход ':'Экономия ')+signed(diff)+' ч')
+  :tile('eff','Эффективность','план / факт','—','still',!hasFact?'нет факта':complete?'нет плана':'итог после подтверждения');
+ const load=hasFact?fact:plan,beyond=hasCap&&hasFact&&fact-cap>=0.05;
+ const fund=tile('fund','Загрузка фонда',hasFact?(complete?'факт / фонд':'измерено / фонд'):'план / фонд',hasCap?esc(pct1(load,cap)):'—',beyond?'war':'still',
+  !hasCap?'фонд не задан':beyond?'Сверх фонда +'+fmt(fact-cap)+' ч':'Свободно '+fmt(Math.max(0,cap-load))+' ч');
+ const over=tile('ot','Сверхурочные','% от факта',hasFact&&fact>0?esc(pct1(ot,fact)):'—','still',
+  hasFact?fmt(ot)+' ч'+(war&&ot>0?' · осн. '+fmt(ot-otWar)+' / гар. '+fmt(otWar):''):'нет факта');
+ // Гарантию видят не все роли: без данных о ней плитки нет совсем.
+ const warTile=!war?(warLoading?tile('war','Гарантия','факт / план','…','still','загружаем…'):'')
+  :tile('war','Гарантия','факт / план',`${esc(factWar==null?'—':fmt(factWar))} <i>/</i> ${esc(fmt(war.plan||0))} <small>ч</small>`,'gold',
+   factWar==null?'нет факта':signed(factWar-(war.plan||0))+' ч · '+pct1(factWar,fact)+' от факта');
+ const n=warTile?4:3;
+ return `<div class="pg-b-tiles" style="--n:${n}" role="group" aria-label="Итоги периода">${eff}${fund}${over}${warTile}</div>`;
+}
+
 export function loadBulletCard({
  title='Загрузка отдела (чел·ч и % фонда)',cap=0,plan=0,fact=null,complete=false,
- war=null,warLoading=false,overPlan=0,overFact=null,chart='',period=''
+ war=null,warLoading=false,overPlan=0,overFact=null,warFirst=false
 }){
  const hasCap=cap>0,hasFact=Number.isFinite(fact),hasPlan=Number.isFinite(plan);
  const planWar=Math.min(plan||0,Math.max(0,war?.plan||0)),factWar=Math.min(fact||0,Math.max(0,war?.fact||0));
  const ot=Math.min(fact||0,Math.max(0,overFact?.total||0));
  const otWar=war?Math.min(factWar,ot,Math.max(0,overFact?.war||0,ot-(fact-factWar))):0;
  const planSegs=[
-  {v:planWar,cls:'war-plan',label:'План, гарантия '+fmt(planWar)+' ч'},
-  {v:plan-planWar,cls:'paid-plan',label:'План, основные '+fmt(plan-planWar)+' ч'}
+  {v:plan-planWar,cls:'paid-plan',label:'План, основные '+fmt(plan-planWar)+' ч'},
+  {v:planWar,cls:'war-plan',label:'План, гарантия '+fmt(planWar)+' ч'}
  ];
  const reg=complete?'fact':'part',side=complete?'Факт':'Измерено';
  const factSegs=[
-  {v:factWar-otWar,cls:'war-'+reg,label:side+', гарантия '+fmt(factWar-otWar)+' ч'},
   {v:fact-factWar-ot+otWar,cls:'paid-'+reg,label:side+', основные '+fmt(fact-factWar-ot+otWar)+' ч'},
-  {v:otWar,cls:'war-ot',label:'Сверхурочные по гарантии '+fmt(otWar)+' ч'},
-  {v:ot-otWar,cls:'paid-ot',label:'Сверхурочные, основные '+fmt(ot-otWar)+' ч'}
+  {v:factWar-otWar,cls:'war-'+reg,label:side+', гарантия '+fmt(factWar-otWar)+' ч'},
+  {v:ot-otWar,cls:'paid-ot',label:'Сверхурочные, основные '+fmt(ot-otWar)+' ч'},
+  {v:otWar,cls:'war-ot',label:'Сверхурочные по гарантии '+fmt(otWar)+' ч'}
  ];
  const compared=complete&&hasFact&&hasPlan&&plan>0;
- const diff=fact-plan,beyond=hasCap&&hasFact&&fact-cap>=0.05;
+ const diff=fact-plan;
  const tone=compared?(diff>=0.05?'bad':'good'):'still';
  const eff=compared&&fact>0?pct1(plan,fact):'—';
  const delta=compared&&Math.abs(diff)>=0.05?(diff>0?'Перерасход ':'Экономия ')+signed(diff)+' ч':'';
- const status=!hasFact?badge('none','Нет факта'):!complete?badge('part','Частично'):!compared?badge('still',plan===0?'Вне плана':'Нет плана'):badge(tone,delta||'В план');
- const summary=[
-  hasCap?'фонд '+fmt(cap)+' ч':'',
-  hasPlan?'план '+fmt(plan)+' ч'+(hasCap?' ('+pct1(plan,cap)+')':''):'',
-  hasFact?side.toLowerCase()+' '+fmt(fact)+' ч'+(hasCap?' ('+pct1(fact,cap)+')':''):'факт —',
-  ot?'сверхурочные '+fmt(ot)+' ч':'',
-  overPlan>0.05?'сверх нормы по плану '+fmt(overPlan)+' ч':'',
-  warLoading?'загружаем гарантию…':''
- ].filter(Boolean).join(' · ');
- const load=hasFact?fact:plan;
  const graph=plot({title,hero:true,plan,fact,complete,planSegs,factSegs,cap,ot,unit:'ч',tone,
-  deltaText:delta+(eff==='—'?'':' · эфф. '+eff)});
- const partial=hasFact&&!complete?`<div class="pg-b-note part">Измерено ${fmt(fact)}${plan>0?' из '+fmt(plan)+' ч плана':' ч'} · итог после подтверждения</div>`:'';
+  deltaText:delta+(eff==='—'?'':' · эффективность '+eff)});
+ // Под графиком — одной фразой то, что не видно по полосам: резерв смен, сверхурочные, выход за фонд.
+ const regular=hasFact?fact-ot:null;
+ const said=!hasFact?['Факта ещё нет: показан только план'+(hasCap?' — '+pct1(plan,cap)+' фонда':'')+'.']
+  :!complete?['Измерено '+fmt(fact)+(plan>0?' из '+fmt(plan)+' ч плана':' ч')+' — итог после подтверждения факта.']
+  :[hasCap?(regular<cap?'В сменах осталось <b>'+fmt(cap-regular)+' ч</b> резерва.':'Смены заняты полностью.'):'',
+    ot>0?'Сверхурочно отработано <b>'+fmt(ot)+' ч</b>.':'',
+    hasCap&&fact>cap?'Сверх фонда — <b class="war">'+fmt(fact-cap)+' ч</b>.':''];
+ if(overPlan>0.05)said.push('По плану сверх нормы — '+fmt(overPlan)+' ч.');
+ if(warLoading)said.push('Загружаем гарантию…');
  const legend=[
-  war?swatch('war','гарантия'):'',
-  swatch('plan-paid','план'),swatch('fact-solid','факт'),
-  ot?swatch('ot','сверхурочные'):'',
-  !complete&&hasFact?swatch('hatch','неполный факт'):'',hasCap?swatch('free','фонд'):'',
-  swatch('line','отметка плана'),
-  chart&&(overPlan>0.05||ot)?swatch('over','сверх нормы за день'):''
+  swatch('fact-solid','основные'),war?swatch('war','гарантия'):'',
+  ot?swatch('ot','сверхурочные · осн.'):'',ot&&war?swatch('war-ot','сверхурочные · гар.'):'',
+  !complete&&hasFact?swatch('hatch','неполный факт'):'',
+  swatch('plan-paid','план'),hasCap?swatch('fundline','граница фонда'):'',swatch('line','отметка плана'),
+  compared&&delta?swatch('delta '+tone,'к плану'):''
  ].join('');
- const chrono=chart?`<div class="pg-load-ch"><span><b>Хронология загрузки</b> · ч в день <span class="pg-b-context">(пунктир — номинал смены)</span></span><span>${esc(period)}</span></div>${chart}`:'';
+ const order=war&&(planWar>0||factWar>0)?`<span class="summary-view-switch pg-b-order" role="group" aria-label="Порядок сегментов">`+
+  `<button type="button" data-pw="stats-war-order" data-value="paid" aria-pressed="${!warFirst}" class="${warFirst?'':'on'}">Основные слева</button>`+
+  `<button type="button" data-pw="stats-war-order" data-value="war" aria-pressed="${warFirst}" class="${warFirst?'on':''}">Гарантия слева</button></span>`:'';
+ const [name,unitHint]=title.includes(' (')?[title.split(' (')[0],'чел·ч']:[title,''];
  return `<div class="pg-ring-card pg-b-card pg-b-hero" data-stat-bullet="load">
   <div class="pg-b-head">
-   <div class="pg-b-title">
-    <div class="pg-b-title-row"><b>${chartTitle(title)}</b>${status}${beyond?badge('war','Сверх фонда +'+fmt(fact-cap)+' ч'):''}</div>
-    <span class="pg-b-sub"><span class="pg-b-long">${esc(summary)}</span><span class="pg-b-short">${esc(summary.split(' · ').slice(0,2).join(' · '))}</span></span>
-   </div>
-   <div class="pg-b-kpis">
-    <div class="pg-b-kpi"><small>${hasFact?'Загрузка':'Загрузка по плану'}</small><b class="${beyond?'war':''}">${pct1(load,cap)}<span>${load==null?'':'('+fmt(load)+' ч)'}</span></b></div>
-    <div class="pg-b-kpi" title="План / факт × 100%"><small>Эффективность</small><b class="${tone}">${eff}</b></div>
-   </div>
+   <div class="pg-b-title"><div class="pg-b-title-row"><b>${esc(name)}</b>${unitHint?`<span class="pg-b-unit">· ${esc(unitHint)}</span>`:''}</div></div>
+   ${order}
   </div>
-  ${graph}${partial}
-  <div class="pg-b-chrono">${chrono}<div class="pg-chrono-leg">${legend}</div></div>
+  ${graph}
+  <p class="pg-b-said">${said.filter(Boolean).join(' ')}</p>
+  <div class="pg-chrono-leg pg-b-leg">${legend}</div>
  </div>`;
 }
+
+// Хронология — своей карточкой под «Загрузкой», как на макете.
+export function chronoCard({chart='',period='',workDays=0,war=false,ot=false,cap=0}){
+ if(!chart)return '';
+ const legend=[swatch('line plan-dot','план'),swatch('line fact-dash','факт'),
+  cap>0?swatch('line nominal','номинал смены'):'',war?swatch('war','гарантия в плане'):'',
+  ot?swatch('over','сверх номинала'):''].join('');
+ return `<div class="pg-ring-card pg-b-card pg-b-wide pg-b-chrono-card" data-stat-bullet="chrono">
+  <div class="pg-b-mhead"><div class="pg-b-mtitle"><b>Хронология загрузки</b><span class="pg-b-sub">${esc([period,workDays?workDays+' '+plural(workDays,'рабочий день','рабочих дня','рабочих дней'):''].filter(Boolean).join(' · '))}</span></div></div>
+  ${chart}
+  <div class="pg-chrono-leg pg-b-leg">${legend}</div>
+ </div>`;
+}
+const plural=(n,a,b,c)=>{const m=n%10,h=n%100;return m===1&&h!==11?a:m>=2&&m<=4&&(h<12||h>14)?b:c;};
 
 export function metricBulletCard({
  key,title,unit='',dec=1,polarity='cost',plan=null,fact=null,complete=false,sub='',wide=false,
@@ -142,24 +189,24 @@ export function metricBulletCard({
 }){
  const hasPlan=Number.isFinite(plan),hasFact=Number.isFinite(fact),volume=polarity==='volume';
  const diff=fact-plan,matched=Math.abs(diff)<0.5*10**(-dec);
- let chipText,chipCls='none',note;
+ let status,tone='none',note;
  if(!hasFact){
-  chipText=hasPlan?'Нет факта':'Нет данных';
+  status=hasPlan?'Нет факта':'Нет данных';
   note=hasPlan?'Ожидает подтверждения факта':'Нет данных за период';
  }else if(!complete){
-  chipCls='part';chipText='Частично';
-  note=plan>0?'По принятой части ('+pct0(fact,plan)+' плана)':'По принятой части';
+  tone='part';status='Частично';
+  note=plan>0?'Принято '+pct0(fact,plan)+' плана':'По принятой части';
  }else if(!hasPlan||plan<=0){
-  chipText=plan===0&&fact>0?'Вне плана':'Без оценки';
+  status=plan===0&&fact>0?'Вне плана':'Без оценки';
   note=hasPlan?'План равен нулю':'План не задан';
  }else if(volume){
-  chipCls=diff>=0||matched?'good':'bad';
-  chipText=matched?'В план':signed(diff,dec)+' '+unit+' ('+signed(diff/plan*100)+'%)';
-  note='Оплаченный объём · '+pct0(fact,plan)+' от плана';
+  tone=diff>=0||matched?'good':'bad';
+  status=matched?'В план':signed(diff,dec)+' '+unit;
+  note='Выполнено '+pct1(fact,plan)+' плана';
  }else{
-  chipCls=diff>0&&!matched?'bad':'good';
-  chipText=matched?'В план':(diff>0?'Перерасход ':'Экономия ')+signed(diff,dec)+' '+unit;
-  note=matched?'Точно в план (100%)':'Эффективность '+pct1(plan,fact)+' · '+chipText.toLowerCase();
+  tone=diff>0&&!matched?'bad':'good';
+  status=matched?'В план':(diff>0?'Перерасход ':'Экономия ')+signed(diff,dec)+' '+unit;
+  note='Эффективность '+pct1(plan,fact);
  }
  const parts=(segs,value,side)=>{
   const label=side==='plan'?'План':complete?'Факт':'Измерено';
@@ -167,23 +214,26 @@ export function metricBulletCard({
    ...s,cls:s.kind==='road'||s.kind==='wait'?'trip-'+s.kind:(s.kind==='war'?'war':'paid')+'-'+side
   }));
  };
- const graph=plot({title,plan,fact,complete,unit,dec,tone:chipCls,
+ const graph=plot({title,plan,fact,complete,unit,dec,tone,
   planSegs:parts(planSegs,plan,'plan'),factSegs:parts(factSegs,fact,complete?'fact':'part')});
  const legHtml=legend?.length?'<div class="pg-chrono-leg pg-b-mleg">'+legend.map(x=>swatch(x.cls,x.label)).join('')+'</div>':'';
+ const [name,hint]=title.includes(' (')?[title.split(' (')[0],title.slice(title.indexOf(' (')+2).replace(/\)$/,'')]:[title,''];
  return `<div class="pg-ring-card pg-b-card${wide?' pg-b-wide':''}" data-stat-bullet="${esc(key)}">
   <div class="pg-b-mhead">
-   <div class="pg-b-mtitle"><b>${chartTitle(title)}</b>${sub?'<span class="pg-b-sub">'+esc(sub)+'</span>':''}</div>
-   ${badge(chipCls,chipText)}
+   <div class="pg-b-mtitle"><b title="${esc(title)}">${esc(name)}</b>${hint?`<span class="pg-b-hint">${esc(hint)}</span>`:''}</div>
+   <span class="pg-b-status ${tone}">${esc(status)}</span>
   </div>
   ${graph}
-  <div class="pg-b-foot"><span class="pg-b-note ${chipCls}">${esc(bottomNote??note)}</span>${legHtml}</div>
+  <div class="pg-b-foot"><span class="pg-b-fsub">${esc(sub)}</span><span class="pg-b-note ${tone}">${esc(bottomNote??note)}</span></div>
+  ${legHtml}
  </div>`;
 }
 
-// Сборка всего визуального блока 01 (главная карточка Загрузки + сетка 5 карточек).
-export function statBulletsSection({load=null,metrics=[]}){
- const loadHtml=load?loadBulletCard(load):'';
+// Сборка визуального блока 01: «Загрузка», хронология и сетка карточек показателей.
+export function statBulletsSection({load=null,chrono=null,metrics=[],warFirst=false}){
+ const loadHtml=load?loadBulletCard({...load,warFirst}):'';
+ const chronoHtml=chrono?chronoCard(chrono):'';
  const gridHtml=metrics.length?`<div class="pg-b-grid">${metrics.map(metricBulletCard).join('')}</div>`:'';
- if(!loadHtml&&!gridHtml)return '';
- return `<div class="pg-rings pg-bullets" role="group" aria-label="Показатели выполнения работ">${loadHtml}${gridHtml}</div>`;
+ if(!loadHtml&&!gridHtml&&!chronoHtml)return '';
+ return `<div class="pg-rings pg-bullets"${warFirst?' data-war-first':''} role="group" aria-label="Показатели выполнения работ">${loadHtml}${chronoHtml}${gridHtml}</div>`;
 }

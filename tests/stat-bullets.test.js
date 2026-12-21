@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {plannerStatistics,plannerWarrantyLoad,plannerFactOvertime} from '../src/core/planner-statistics.js';
 import {dashboardMetrics,roadPersonHours,resolveStayWarrantyShare} from '../src/core/dashboard-metrics.js';
-import {loadBulletCard,metricBulletCard,statBulletsSection} from '../src/fin/stat-bullets.js';
+import {loadBulletCard,metricBulletCard,statBulletsSection,statKpiTiles,chronoCard} from '../src/fin/stat-bullets.js';
 import {plannerStatisticsHTML} from '../src/planner-statistics-view.js';
 import {branchState} from '../src/ui/branch-state.js';
 
@@ -84,54 +84,61 @@ describe('factual overtime and decomposed trip metrics',()=>{
 
 describe('Variant A Stacked Bullet Bar components',()=>{
  it('renders loadBulletCard with over-fund zone, factual overtime, and Plan/Fact overrun efficiency',()=>{
-  const html=loadBulletCard({
-   cap:450,plan:418,fact:486,complete:true,
-   war:{plan:54,fact:88},overFact:{total:62,paid:42,war:20},
-   chart:'<div id="ch"></div>',period:'01.10 — 31.10',
-  });
+  const load={cap:450,plan:418,fact:486,complete:true,war:{plan:54,fact:88},overFact:{total:62,paid:42,war:20}};
+  const html=loadBulletCard(load),tiles=statKpiTiles(load);
+  const chrono=chronoCard({chart:'<div id="ch"></div>',period:'01.10 — 31.10',workDays:22,war:true,ot:true,cap:450});
   expect(html).toContain('data-stat-bullet="load"');
-  expect(html).toContain('data-ui="badge"');
-  expect(html).toContain('data-ui-tone="danger"');
-  expect(html).toContain('Перерасход +68 ч');
-  expect(html).toContain('Сверх фонда +36 ч');
+  // Итоги — в плитках над графиком: эффективность, загрузка фонда, сверхурочные, гарантия.
+  expect(tiles).toContain('data-stat-kpi="eff"');
+  expect(tiles).toContain('pg-b-tile bad');
+  expect(tiles).toContain('Перерасход +68 ч');
+  expect(tiles).toContain('Сверх фонда +36 ч');
+  expect(tiles).toContain('86%');
+  expect(tiles).toContain('108%');
+  expect(tiles).toContain('88 <i>/</i> 54');
   expect(html).toContain('Сверхурочные 62 ч');
-  expect(html).toContain('86%');
-  expect(html).toContain('108%');
-  expect(html).toContain('id="ch"');
+  expect(html).toContain('Сверх фонда — <b class="war">36 ч</b>');
+  expect(html).toContain('Гарантия слева');
+  expect(chrono).toContain('id="ch"');
+  expect(chrono).toContain('22 рабочих дня');
   expect(html).not.toContain('<svg');
   expect(html).not.toMatch(/NaN|undefined|Infinity/);
  });
 
  it('renders savings in green and partial/missing states neutrally without false overrun',()=>{
-  const eco=loadBulletCard({cap:450,plan:400,fact:360,complete:true,war:null,overFact:{total:0,paid:0,war:0}});
-  expect(eco).toContain('pg-b-chip good');
+  const ecoData={cap:450,plan:400,fact:360,complete:true,war:null,overFact:{total:0,paid:0,war:0}};
+  const eco=loadBulletCard(ecoData)+statKpiTiles(ecoData);
+  expect(eco).toContain('pg-b-tile good');
   expect(eco).toContain('Экономия −40 ч');
   expect(eco).toContain('111,1%');
-  expect(eco).not.toContain('гарантия');
+  expect(eco.toLowerCase()).not.toContain('гарантия');
+  expect(eco).not.toContain('Гарантия слева');
 
-  const part=loadBulletCard({cap:450,plan:203,fact:119.5,complete:false,war:{plan:24,fact:15}});
-  expect(part).toContain('pg-b-chip part');
-  expect(part).toContain('Частично');
+  const partData={cap:450,plan:203,fact:119.5,complete:false,war:{plan:24,fact:15}};
+  const part=loadBulletCard(partData)+statKpiTiles(partData);
+  expect(part).toContain('итог после подтверждения');
+  expect(part).toContain('Измерено 119,5 из 203 ч плана');
   expect(part).not.toContain('Перерасход');
   expect(part).not.toContain('Экономия');
 
-  const empty=loadBulletCard({cap:450,plan:203,fact:null,complete:false});
-  expect(empty).toContain('Нет факта');
+  const emptyData={cap:450,plan:203,fact:null,complete:false};
+  const empty=loadBulletCard(emptyData)+statKpiTiles(emptyData);
+  expect(empty).toContain('нет факта');
   expect(empty).toContain('факта ещё нет');
  });
 
  it('applies volume polarity to norm-hours and cost polarity to man-hours and km',()=>{
   const normUp=metricBulletCard({key:'norm',title:'Нормочасы',unit:'нормо-ч',dec:0,polarity:'volume',plan:100,fact:120,complete:true});
-  expect(normUp).toContain('pg-b-chip good');
+  expect(normUp).toContain('pg-b-status good');
   expect(normUp).toContain('+20 нормо-ч');
 
   const presUp=metricBulletCard({key:'presence',title:'Присутствие',unit:'чел.-ч',dec:1,polarity:'cost',plan:100,fact:120,complete:true});
-  expect(presUp).toContain('pg-b-chip bad');
+  expect(presUp).toContain('pg-b-status bad');
   expect(presUp).toContain('Перерасход +20 чел.-ч');
   expect(presUp).toContain('Эффективность 83,3%');
 
   const kmDown=metricBulletCard({key:'km',title:'Километраж',unit:'км',dec:0,polarity:'cost',plan:1000,fact:900,complete:true});
-  expect(kmDown).toContain('pg-b-chip good');
+  expect(kmDown).toContain('pg-b-status good');
   expect(kmDown).toContain('Экономия −100 км');
  });
 

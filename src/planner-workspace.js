@@ -29,7 +29,7 @@ export function createPlannerWorkspace(ctx){
  const moveChanges=(group,part,date,start)=>state.selecting&&selectionParts().length?movePlannerSelection(data().groups,state.multiParts,{source_key:group.source_key,part_id:part.id},date,start,data().settings):[movePlannerPart(group,part.id,date,start,data().settings)];
  const notify=message=>ctx.notify?.(message,'warn');
  const stateKey=()=>`dlight:planner-view:${ctx.project?.()||'project'}:${actor().id}`;
- function persist(){try{window.localStorage.setItem(stateKey(),JSON.stringify({from:state.from,to:state.to,people:state.people,status:state.status,workMode:state.workMode,warranty:state.warranty,scale:state.scale,zoom:state.zoom,showFact:state.showFact,hideOffHours:state.hideOffHours,showLegend:state.showLegend,colleagues:state.colleagues,mode:state.mode,durationMin:state.durationMin,durationMax:state.durationMax}));}catch{ /* Viewing does not depend on local preference storage. */ }}
+ function persist(){try{window.localStorage.setItem(stateKey(),JSON.stringify({from:state.from,to:state.to,people:state.people,status:state.status,workMode:state.workMode,warranty:state.warranty,scale:state.scale,zoom:state.zoom,showFact:state.showFact,hideOffHours:state.hideOffHours,showLegend:state.showLegend,colleagues:state.colleagues,mode:state.mode,durationMin:state.durationMin,durationMax:state.durationMax,statsWarFirst:!!state.statsWarFirst}));}catch{ /* Viewing does not depend on local preference storage. */ }}
  function initialize(){const id=actor().id;if(user===id&&state)return;user=id;workdayUndo=null;workdayAnchor=null;const today=plannerLocalTime(new Date()).date;let saved={};try{saved=JSON.parse(window.localStorage.getItem(stateKey())||'{}');}catch{}
   state={durationMin:null,durationMax:null,from:today,to:plannerDate(today,6),people:[],status:'',workMode:'',warranty:'any',scale:45,showFact:true,hideOffHours:false,showLegend:false,colleagues:false,mode:'graph',mobile:false,collapsed:false,contextOpen:null,contextKind:'overview',dayControlsDate:null,selection:null,multiParts:[],selecting:false,...saved,statsBranches:branchState(),statsMetric:0,financeKey:null,zoom:saved.zoom??(saved.scale?null:18)};
   if(!/^\d{4}-\d{2}-\d{2}$/.test(state.from)||!/^\d{4}-\d{2}-\d{2}$/.test(state.to)||state.to<state.from||(Date.parse(state.to)-Date.parse(state.from))/86400000>366){state.from=today;state.to=plannerDate(today,6);}state.scale=Math.max(10,Math.min(120,Number(state.scale)||45));state.people=Array.isArray(state.people)?state.people:[];
@@ -312,11 +312,12 @@ export function createPlannerWorkspace(ctx){
  function toggleStats(button){
   const {pw,key,metric,value}=button.dataset,container=q('.pw-statistics'),top=container.scrollTop;
   if(pw==='stats-table')state.statsTableHidden=!state.statsTableHidden;
+  else if(pw==='stats-war-order'){state.statsWarFirst=button.dataset.value==='war';persist();}
   else if(pw==='stats-branch')state.statsBranches=setBranch(state.statsBranches,key);
   else if(pw==='stats-bulk'){if(value==='all')state.statsTableHidden=false;state.statsBranches=branchState(value==='all');finance?.tree.act(value==='all'?'all':'reset');}
   else state.statsMetric=Number(metric);
   paintStats(true);
-  const selector=pw==='stats-table'?'':key?'[data-key="'+window.CSS.escape(key)+'"]':value?'[data-value="'+value+'"]':'[data-metric="'+metric+'"]';
+  const selector=pw==='stats-table'?'':pw==='stats-war-order'?'[data-value="'+button.dataset.value+'"]':key?'[data-key="'+window.CSS.escape(key)+'"]':value?'[data-value="'+value+'"]':'[data-metric="'+metric+'"]';
   container.scrollTop=pw==='stats-bulk'?0:top;
   q('[data-pw="'+pw+'"]'+selector,container)?.focus({preventScroll:true});
  }
@@ -369,7 +370,7 @@ export function createPlannerWorkspace(ctx){
  async function click(event){const button=event.target.closest('[data-pw]');if(!button||button.disabled||!state)return;const a=button.dataset.pw;if(['sheet-expand','dialog-expand'].includes(a)&&Date.now()<sheetSuppress)return;if(Date.now()<planDragClick&&['part','pick-plan','choose-part'].includes(a))return;if(Date.now()<suppressClick&&a==='part'&&button.dataset.key===state.selection?.source_key&&button.dataset.part===state.selection?.part_id)return;try{
   if(dialog?.dataset.busy==='true'&&button.closest('.pw-dialog'))return;if(dialog?.open&&a!=='workday-notice-close'&&!button.closest('.pw-dialog')){const current=dialog;await current.requestDiscard();if(current.open)return;}
   if(button.closest('.pw-statistics')||state.mode==='stats'&&['full','journal'].includes(a))state.statsScroll=q('.pw-statistics')?.scrollTop||0;
-  if(['stats-table','stats-branch','stats-bulk','stats-metric'].includes(a))return toggleStats(button);
+  if(['stats-table','stats-branch','stats-bulk','stats-metric','stats-war-order'].includes(a))return toggleStats(button);
   if(a==='stats-open'||a==='stats-accept'){
    if(actor().role!=='admin')return;
    const {kind,id,metric,trip}=button.dataset;
