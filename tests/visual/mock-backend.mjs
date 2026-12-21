@@ -2195,12 +2195,21 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
       const rows = st7 ? [...st7.facts.entries()].filter(([k]) => k.startsWith(tid + '|')).flatMap(([, list]) => list).filter(f => !wid || f.work_id === wid) : [];
       return rows.length ? r3(rows.reduce((a, f) => a + Object.values(f.hours || {}).reduce((x, y) => x + Number(y), 0), 0)) : null;
     };
+    const factByPersonOf = tid => {
+      const rows = st7 ? [...st7.facts.entries()].filter(([k]) => k.startsWith(tid + '|')).flatMap(([, list]) => list) : [];
+      const acc = {};
+      for (const f of rows) for (const [pid, h] of Object.entries(f.hours || {})) acc[pid] = r3((acc[pid] || 0) + Number(h || 0));
+      return acc;
+    };
     const presenceOf = tid => st6 ? [...st6.settlements.entries()].flatMap(([trip, settled]) => (settled.tasks || []).filter(t => t.task_id === tid).map(t => ({ trip_id: trip, hours: r3(t.hours) }))) : [];
     for (const tid of ids) {
       const v = buildMockTaskView(tid);
       if (!v) continue;
+      const byPerson = factByPersonOf(tid);
       items[tid] = {
         fact_man_hours: factOf(tid),
+        depot_accepted: !!st7?.depotAccepted?.has(tid) || !!st7?.facts?.has(tid + '|null'),
+        fact_hours_by_person: byPerson,
         presence: presenceOf(tid),
         task_id: tid,
         chain_hours: v.chain.hours,

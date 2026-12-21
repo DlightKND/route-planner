@@ -1,6 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {plannerStatistics,plannerWarrantyLoad,plannerFactOvertime} from '../src/core/planner-statistics.js';
-import {dashboardMetrics} from '../src/core/dashboard-metrics.js';
+import {dashboardMetrics,roadPersonHours,resolveStayWarrantyShare} from '../src/core/dashboard-metrics.js';
 import {loadBulletCard,metricBulletCard,statBulletsSection} from '../src/fin/stat-bullets.js';
 import {plannerStatisticsHTML} from '../src/planner-statistics-view.js';
 import {branchState} from '../src/ui/branch-state.js';
@@ -182,5 +182,209 @@ describe('Variant A Stacked Bullet Bar components',()=>{
   expect(engHtml).toContain('Моё время в дороге');
   expect(engHtml).not.toMatch(/Выручка|Прибыль/);
   expect(statBulletsSection({load:null,metrics:[]})).toBe('');
+ });
+});
+
+describe('Block 01 data completeness (Items 1-4)',()=>{
+ it('Item 1: computes planned trip duration from earliest to latest scheduled block across days and Kyiv DST',()=>{
+  const dstTrip={
+   id:'t-dst',number:601,status:'done',date_from:'2026-10-24',date_to:'2026-10-25',
+   engineer_ids:['e1'],fact_km:100,route_plan:{km:100,drive_h:4,work_h:8},
+   started_at:'2026-10-24T05:00:00Z',finished_at:'2026-10-25T14:00:00Z',
+  };
+  const groups=[
+   {trip_id:'t-dst',kind:'road',booking:false,parts:[
+    {date:'2026-10-24',start:8,end:10},
+    {date:'2026-10-25',start:14,end:16},
+   ]},
+   {trip_id:'t-dst',kind:'work',booking:false,parts:[
+    {date:'2026-10-24',start:10,end:15},
+    {date:'2026-10-25',start:9,end:14},
+   ]},
+   // Booking bars must not extend planned trip duration.
+   {trip_id:'t-dst',kind:'work',booking:true,parts:[{date:'2026-10-26',start:8,end:18}]},
+  ];
+  // 2026-10-24 08:00 Kyiv (UTC+3 = 05:00Z) -> 2026-10-25 16:00 Kyiv (UTC+2 = 14:00Z) = 33 real hours (DST fall-back).
+  const m=dashboardMetrics({
+   trips:[dstTrip],orders:[],links:[],tracks:[],stays:[],groups,
+   period:{from:'2026-10-24',to:'2026-10-25'},engineerIds:['e1'],factHours:{'t-dst':8},
+  });
+  expect(m.tripDurationPlan).toBeCloseTo(33,4);
+
+  // Without scheduled blocks, falls back to drive_h + work_h / crew.length (4 + 8/1 = 12).
+  const fallback=dashboardMetrics({
+   trips:[dstTrip],orders:[],links:[],tracks:[],stays:[],groups:[],
+   period:{from:'2026-10-24',to:'2026-10-25'},engineerIds:['e1'],factHours:{'t-dst':8},
+  });
+  expect(fallback.tripDurationPlan).toBeCloseTo(12,4);
+ });
+
+ it('Item 2: includes accepted manual depot/remote actuals proportionally across days and rejects unaccepted/empty remote as unknown',()=>{
+  const profiles=[
+   {id:'adm',role:'admin',full_name:'Менеджер',active:true},
+   {id:'e1',role:'engineer',full_name:'Инженер 1',active:true},
+   {id:'e2',role:'engineer',full_name:'Инженер 2',active:true},
+  ];
+  const depotOrder={
+   id:'d1',number:201,title:'Ремонт в депо',job_id:'jd1',status:'completed',work_mode:'depot',
+   date_from:'2026-10-05',date_to:'2026-10-06',engineer_ids:['e1','e2'],
+   fin_summary:{
+    depot_accepted:true,
+    fact_man_hours:15,
+    fact_hours_by_person:{e1:12,e2:3},
+    works:[{id:'dw1',plan_man_hours:6,norm_hours:6,done_hours:6,warranty:true,status:'done'},
+           {id:'dw2',plan_man_hours:6,norm_hours:6,done_hours:6,warranty:false,status:'done'}],
+   },
+  };
+  const depotRows=[
+   {kind:'work',person:'e1',date:'2026-10-05',start:8,end:12,order_id:'d1',order:depotOrder},
+   {kind:'work',person:'e1',date:'2026-10-06',start:8,end:10,order_id:'d1',order:depotOrder},
+   {kind:'work',person:'e2',date:'2026-10-05',start:8,end:12,order_id:'d1',order:depotOrder},
+  ];
+  const state={from:'2026-10-05',to:'2026-10-06',warranty:'any',statsBranches:branchState(true),warrantyKm:{key:'',data:new Map(),error:false}};
+  const data={orders:[depotOrder],trips:[],links:[],stays:[],tracks:[],groups:[],profiles,settings,notices:[]};
+
+  const sum=plannerStatistics(data,state,['e1','e2'],depotRows);
+  expect(sum.nonField.known).toBe(1);
+  expect(sum.nonFieldUnknown).toBe(0);
+  expect(sum.known).toBe(true);
+  expect(sum.complete).toBe(true);
+  expect(sum.fact).toBeCloseTo(15,4);
+  expect(sum.workFact).toBeCloseTo(15,4);
+  // e1 planned 4h on Oct 5 + 2h on Oct 6 (2:1 ratio) -> 12h actual splits into 8h + 4h; e2 has 3h on Oct 5 -> Oct 5 total 11h, Oct 6 total 4h.
+  expect(sum.daily.find(d=>d.date==='2026-10-05').f).toBeCloseTo(11,4);
+  expect(sum.daily.find(d=>d.date==='2026-10-06').f).toBeCloseTo(4,4);
+
+  // Warranty load & factual overtime include manual depot hours (50% warranty on d1; e1 on Oct 5 has 8h vs 9h cap -> 0 ot).
+  const war=plannerWarrantyLoad(data,depotRows,sum.nonField.daily,[],()=>0);
+  expect(war.workFact).toBeCloseTo(7.5,4);
+  const ot=plannerFactOvertime(data,['e1','e2'],sum.nonField.daily,[],()=>0);
+  expect(ot.total).toBeCloseTo(0,4);
+
+  const html=plannerStatisticsHTML(data,state,profiles[0],sum,['e1','e2'],depotRows);
+  expect(html).toContain('Невыездная');
+  expect(html).toContain('факт 12 ч');
+  expect(html).not.toContain('Для расчёта фактической загрузки не хватает данных');
+
+  // Confirmed zero-hour depot acceptance (zero_reason) is complete=true with 0h fact.
+  const zeroDepot={...depotOrder,id:'d0',fin_summary:{...depotOrder.fin_summary,depot_accepted:true,fact_man_hours:null,fact_hours_by_person:{}}};
+  const zeroRows=depotRows.map(r=>({...r,order_id:'d0',order:zeroDepot}));
+  const zeroSum=plannerStatistics({...data,orders:[zeroDepot]},state,['e1','e2'],zeroRows);
+  expect(zeroSum.nonField.known).toBe(1);
+  expect(zeroSum.nonFieldUnknown).toBe(0);
+  expect(zeroSum.complete).toBe(true);
+  expect(zeroSum.fact).toBe(0);
+  const zeroHtml=plannerStatisticsHTML({...data,orders:[zeroDepot]},state,profiles[0],zeroSum,['e1','e2'],zeroRows);
+  expect(zeroHtml).toContain('факт 0 ч');
+
+  // Completed remote order without recorded manual hours (depot_accepted=false, fact_hours_by_person={}) MUST stay unknown.
+  const emptyRemote={...depotOrder,id:'r1',work_mode:'remote',status:'completed',fin_summary:{...depotOrder.fin_summary,depot_accepted:false,fact_man_hours:null,fact_hours_by_person:{}}};
+  const remSum=plannerStatistics({...data,orders:[emptyRemote]},state,['e1'],depotRows.filter(r=>r.person==='e1').map(r=>({...r,order_id:'r1',order:emptyRemote})));
+  expect(remSum.nonFieldUnknown).toBe(1);
+  expect(remSum.complete).toBe(false);
+
+  // Pre-migration fallback: fact_hours_by_person absent, single engineer, fact_man_hours present.
+  const legacyDepot={...depotOrder,id:'d-leg',engineer_ids:['e1'],fin_summary:{depot_accepted:true,fact_man_hours:5,works:depotOrder.fin_summary.works}};
+  const legSum=plannerStatistics({...data,orders:[legacyDepot]},state,['e1'],depotRows.filter(r=>r.person==='e1').map(r=>({...r,order_id:'d-leg',order:legacyDepot})));
+  expect(legSum.nonFieldUnknown).toBe(0);
+  expect(legSum.fact).toBeCloseTo(5,4);
+ });
+
+ it('Item 3: resolves presence warranty via fin_summary.presence and job_id fallback when stay.service_order_id is null',()=>{
+  const oWar={
+   id:'ow',number:301,title:'Гарантийное',job_id:'j-shared',status:'completed',work_mode:'onsite',date_from:'2026-10-05',engineer_ids:['e1'],
+   fin_summary:{presence:[{trip_id:'t1',hours:6}],works:[{id:'ww',plan_man_hours:6,norm_hours:6,done_hours:6,warranty:true,status:'done'}]},
+  };
+  const oPaid={
+   id:'op',number:302,title:'Платное',job_id:'j-shared',status:'completed',work_mode:'onsite',date_from:'2026-10-05',engineer_ids:['e1'],
+   fin_summary:{presence:[{trip_id:'t1',hours:12}],works:[{id:'wp',plan_man_hours:12,norm_hours:12,done_hours:12,warranty:false,status:'done'}]},
+  };
+  const nullOrderStay=[{
+   id:'s-null',trip_id:'t1',job_id:'j-shared',service_order_id:null,status:'approved',
+   crew_ids:['e1','e2'],crew_source:'snapshot',stay_from:'2026-10-05T07:00:00Z',stay_to:'2026-10-05T16:00:00Z',minutes_mgr:540,
+  }];
+  const links=[{trip_id:'t1',order_id:'ow'},{trip_id:'t1',order_id:'op'}];
+  // 1) Canonical fin_summary.presence gives exact 6h warranty out of 18h total even when stay.service_order_id is null.
+  const mCanon=dashboardMetrics({
+   trips:[trip],orders:[oWar,oPaid],links,tracks,stays:nullOrderStay,
+   period:{from:'2026-10-05',to:'2026-10-05'},engineerIds:['e1','e2'],factHours:{t1:18},
+  });
+  expect(mCanon.presenceWarFact).toBeCloseTo(6,4);
+
+  // 2) Fallback without fin_summary.presence weights by planned hours (6 / (6+12) = 1/3 -> 6h warranty).
+  const noPresOrders=[
+   {...oWar,fin_summary:{works:oWar.fin_summary.works}},
+   {...oPaid,fin_summary:{works:oPaid.fin_summary.works}},
+  ];
+  expect(resolveStayWarrantyShare({orderId:null,jobId:'j-shared',tripId:'t1',orders:noPresOrders,links})).toBeCloseTo(1/3,4);
+  const mFall=dashboardMetrics({
+   trips:[trip],orders:noPresOrders,links,tracks,stays:nullOrderStay,
+   period:{from:'2026-10-05',to:'2026-10-05'},engineerIds:['e1','e2'],factHours:{t1:18},
+  });
+  expect(mFall.presenceWarFact).toBeCloseTo(6,4);
+
+  // 3) plannerWarrantyLoad and plannerFactOvertime resolve stay entries that carry jobId with null orderId.
+  const data={orders:noPresOrders,links,settings};
+  const confirmed=[{engineer:'e1',date:'2026-10-05',hours:12,tripId:'t1',orderId:null,jobId:'j-shared'}];
+  const wl=plannerWarrantyLoad(data,[],confirmed,[],()=>0);
+  expect(wl.workFact).toBeCloseTo(4,4);
+  const ot=plannerFactOvertime(data,['e1'],confirmed,[],()=>0);
+  expect(ot.total).toBeCloseTo(3,4);
+  expect(ot.war).toBeCloseTo(1,4);
+ });
+
+ it('Item 4a & 4b: allows sequential crew changes on roadPersonHours, rejects overlapping crew conflicts, and shows GPS gap in road card',()=>{
+  const seqTrip={id:'t-seq',status:'done',date_from:'2026-10-05',engineer_ids:['e1','e2'],fact_km:200};
+  // Stay 1 (08:00..10:00Z): crew [e1, e2]; Stay 2 (12:00..14:00Z): crew [e1].
+  const seqStays=[
+   {trip_id:'t-seq',job_id:'j1',status:'approved',crew_ids:['e1','e2'],crew_source:'snapshot',minutes_mgr:120,stay_from:'2026-10-05T08:00:00Z',stay_to:'2026-10-05T10:00:00Z'},
+   {trip_id:'t-seq',job_id:'j2',status:'approved',crew_ids:['e1'],crew_source:'snapshot',minutes_mgr:120,stay_from:'2026-10-05T12:00:00Z',stay_to:'2026-10-05T14:00:00Z'},
+  ];
+  // Leg 1 (06:00..08:00Z, 2h) -> crew [e1, e2] = 4 man-h;
+  // Leg 2 (10:00..12:00Z, 2h) -> crew [e1] = 2 man-h;
+  // Leg 3 (14:00..15:00Z, 1h) -> crew [e1] = 1 man-h. Total = 7 man-h.
+  const seqTracks=[{trip_id:'t-seq',segments:[
+   {kind:'track',km:80,fromTs:'2026-10-05T06:00:00Z',toTs:'2026-10-05T08:00:00Z'},
+   {kind:'track',km:80,fromTs:'2026-10-05T10:00:00Z',toTs:'2026-10-05T12:00:00Z'},
+   {kind:'track',km:40,fromTs:'2026-10-05T14:00:00Z',toTs:'2026-10-05T15:00:00Z'},
+  ]}];
+  const res=roadPersonHours({trips:[seqTrip],tracks:seqTracks,presence:seqStays,period:{from:'2026-10-05',to:'2026-10-05'},engineerIds:['e1','e2']});
+  expect(res.complete).toBe(true);
+  expect(res.known).toBe(1);
+  expect(res.hours).toBeCloseTo(7,4);
+
+  // Overlapping stays with conflicting crews (even enclosed non-adjacent stay!) must still be rejected.
+  const conflictStays=[
+   {trip_id:'t-seq',job_id:'j1',status:'approved',crew_ids:['e1','e2'],crew_source:'snapshot',minutes_mgr:360,stay_from:'2026-10-05T08:00:00Z',stay_to:'2026-10-05T14:00:00Z'},
+   {trip_id:'t-seq',job_id:'j1',status:'approved',crew_ids:['e1','e2'],crew_source:'snapshot',minutes_mgr:60,stay_from:'2026-10-05T09:00:00Z',stay_to:'2026-10-05T10:00:00Z'},
+   {trip_id:'t-seq',job_id:'j2',status:'approved',crew_ids:['e1'],crew_source:'snapshot',minutes_mgr:60,stay_from:'2026-10-05T11:00:00Z',stay_to:'2026-10-05T12:00:00Z'},
+  ];
+  const bad=roadPersonHours({trips:[seqTrip],tracks:seqTracks,presence:conflictStays,period:{from:'2026-10-05',to:'2026-10-05'},engineerIds:['e1','e2']});
+  expect(bad.complete).toBe(false);
+  expect(bad.unknown).toBe(1);
+
+  // Item 4a: GPS gap note appears on the Road card when one of two trips lacks full GPS.
+  const profiles=[
+   {id:'adm',role:'admin',full_name:'Менеджер',active:true},
+   {id:'e1',role:'engineer',full_name:'Инженер 1',active:true},
+   {id:'e2',role:'engineer',full_name:'Инженер 2',active:true},
+  ];
+  const tripNoGps={...trip,id:'t2',number:502,fact_km:120};
+  const data={
+   orders,
+   trips:[trip,tripNoGps],
+   links:[{trip_id:'t1',order_id:'o1'},{trip_id:'t2',order_id:'o1'}],
+   stays:[...stays,{...stays[0],id:'s2',trip_id:'t2'}],
+   tracks, // no track for t2
+   groups:[],profiles,settings,notices:[],
+  };
+  const state={from:'2026-10-05',to:'2026-10-05',warranty:'any',statsBranches:branchState(),
+   warrantyKm:{key:'t1,t2',data:new Map([['t1',{share:0.25}],['t2',{share:0}]]),error:false}};
+  const rows=[{kind:'road',person:'e1',date:'2026-10-05',start:6,end:8,trip_id:'t1'}];
+  const sum=plannerStatistics(data,state,['e1','e2'],rows);
+  expect(sum.road.known).toBe(1);
+  expect(sum.road.unknown).toBe(1);
+  const html=plannerStatisticsHTML(data,state,profiles[0],sum,['e1','e2'],rows);
+  expect(html).toContain('без полного GPS: 1 из 2 выездов');
  });
 });

@@ -58,12 +58,71 @@ function tripPlannedWarrantyWorkHours(trip, orders = [], links = []) {
   return total;
 }
 
-function tripPlannedDurationHours(trip, orders = [], links = []) {
+const kyivPartsFmt = new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Kyiv',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+function kyivTimestamp(date, hour) {
+  if (!date || !Number.isFinite(hour)) return NaN;
+  const target = Date.parse(date + 'T00:00:00Z') + Math.round(hour * 3600000);
+  let guess = target;
+  for (let i = 0; i < 4; i++) {
+    const p = Object.fromEntries(kyivPartsFmt.formatToParts(guess).map(x => [x.type, x.value]));
+    const seen = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
+    if (seen === target) break;
+    guess += target - seen;
+  }
+  return guess;
+}
+
+// Плановая длительность выезда по графику: от старта первого бруска до конца последнего
+// (включая дорогу, работы и ночёвки, в той же календарной шкале, что и finished_at − started_at).
+function tripScheduledDurationHours(trip, groups = []) {
+  const parts = groups
+    .filter(g => g.trip_id === trip.id && !g.booking)
+    .flatMap(g => g.parts || [])
+    .filter(p => p?.date && Number.isFinite(Number(p.start)) && Number.isFinite(Number(p.end)) && Number(p.end) > Number(p.start));
+  if (!parts.length) return null;
+  const starts = parts.map(p => kyivTimestamp(p.date, Number(p.start))).filter(Number.isFinite);
+  const ends = parts.map(p => kyivTimestamp(p.date, Number(p.end))).filter(Number.isFinite);
+  if (!starts.length || !ends.length) return null;
+  const span = (Math.max(...ends) - Math.min(...starts)) / 3600000;
+  return span > 0 ? span : null;
+}
+
+function tripPlannedDurationHours(trip, orders = [], links = [], groups = []) {
+  const scheduled = tripScheduledDurationHours(trip, groups);
+  if (scheduled != null) return scheduled;
   const driveH = number(trip.route_plan?.drive_h);
   const workH = tripPlannedWorkHours(trip, orders, links);
   const crew = [...new Set([trip.lead_engineer, ...(trip.engineer_ids || [])].filter(Boolean))];
   if (driveH == null || workH == null || !crew.length) return null;
   return driveH + workH / crew.length;
+}
+
+// Доля гарантии для стоянки, когда service_order_id не заполнен:
+// выводим по job_id среди заданий выезда (как fin.stay_split), взвешивая по fin_summary.presence или плану.
+export function resolveStayWarrantyShare({ orderId = null, jobId = null, tripId = null, orders = [], links = [] }) {
+  const byId = new Map(orders.map(o => [o.id, o]));
+  if (orderId && byId.has(orderId)) return orderWarrantyShare(byId.get(orderId)).fact;
+  if (!jobId) return 0;
+  const linkedIds = tripId ? new Set(links.filter(l => l.trip_id === tripId).map(l => l.order_id)) : null;
+  let candidates = orders.filter(o => !o.deleted_at && o.status !== 'cancelled' && o.job_id === jobId && (!linkedIds || !linkedIds.size || linkedIds.has(o.id)));
+  if (!candidates.length) candidates = orders.filter(o => !o.deleted_at && o.status !== 'cancelled' && o.job_id === jobId);
+  if (!candidates.length) return 0;
+  if (candidates.length === 1) return orderWarrantyShare(candidates[0]).fact;
+  if (tripId) {
+    let pSum = 0, pWar = 0;
+    for (const o of candidates) {
+      const h = (o.fin_summary?.presence || []).filter(p => p.trip_id === tripId).reduce((a, p) => a + (Number(p.hours) || 0), 0);
+      if (h > 0) { pSum += h; pWar += h * orderWarrantyShare(o).fact; }
+    }
+    if (pSum > 0) return pWar / pSum;
+  }
+  let wSum = 0, wWar = 0;
+  for (const o of candidates) {
+    const h = sum(orderWorks(o), workPlanHours) ?? 0;
+    if (h > 0) { wSum += h; wWar += h * orderWarrantyShare(o).fact; }
+  }
+  if (wSum > 0) return wWar / wSum;
+  return candidates.reduce((a, o) => a + orderWarrantyShare(o).fact, 0) / candidates.length;
 }
 
 export function statisticsPlanBlocks(trips=[],orders=[],period,links=[]) {
@@ -105,13 +164,36 @@ export function roadPersonHours({trips=[],tracks=[],presence=[],period,engineerI
     const segments=tracks.find(t=>t.trip_id===trip.id)?.segments||tracks.find(t=>t.trip_id===trip.id)?.data?.segments;
     const km=number(trip.fact_km);
     if(km===0&&trip.status==='done'){known++;continue;}
-    const crews=stays.filter(s=>s.status==='approved'&&s.job_id&&['snapshot','manager'].includes(s.crew_source)).map(s=>[...new Set(s.crew_ids||[])].sort());
-    if(km==null||!Array.isArray(segments)||!segments.length||!crews.length||!summary.complete||crews.some(c=>JSON.stringify(c)!==JSON.stringify(crews[0]))){unknown++;continue;}
+    const approvedStays=stays
+      .filter(s=>s.status==='approved'&&s.job_id&&['snapshot','manager'].includes(s.crew_source))
+      .map(s=>({from:Date.parse(s.stay_from),to:Date.parse(s.stay_to),crew:[...new Set((s.crew_ids||[]).filter(Boolean))].sort()}))
+      .filter(s=>s.crew.length);
+    if(km==null||!Array.isArray(segments)||!segments.length||!approvedStays.length||!summary.complete){unknown++;continue;}
+    const allSameCrew=approvedStays.every(s=>JSON.stringify(s.crew)===JSON.stringify(approvedStays[0].crew));
+    let orderedStays=approvedStays;
+    if(!allSameCrew){
+      // Последовательная смена экипажа между стоянками допускается; пересекающиеся стоянки с разным экипажем — конфликт.
+      if(approvedStays.some(s=>!Number.isFinite(s.from)||!Number.isFinite(s.to)||s.to<=s.from)){unknown++;continue;}
+      orderedStays=[...approvedStays].sort((a,b)=>a.from-b.from||a.to-b.to);
+      let conflict=false;
+      for(let i=0;i<orderedStays.length&&!conflict;i++){
+        for(let j=i+1;j<orderedStays.length;j++){
+          if(orderedStays[j].from<orderedStays[i].to&&JSON.stringify(orderedStays[j].crew)!==JSON.stringify(orderedStays[i].crew)){conflict=true;break;}
+        }
+      }
+      if(conflict){unknown++;continue;}
+    }
+    const lastStay=orderedStays.reduce((best,s)=>s.to>best.to?s:best,orderedStays[0]);
+    const crewForInterval=(fromMs,toMs)=>{
+      if(allSameCrew)return approvedStays[0].crew;
+      const next=orderedStays.find(s=>s.from>=toMs-60000)||orderedStays.find(s=>s.from>=fromMs);
+      return (next||lastStay).crew;
+    };
     const rebuilt=tracks.find(t=>t.trip_id===trip.id)?.data?.presence||tracks.find(t=>t.trip_id===trip.id)?.presence;
     if(rebuilt?.version===1&&rebuilt.usable&&rebuilt.drive_complete!==false&&Array.isArray(rebuilt.motion_intervals)){
       const intervals=rebuilt.motion_intervals;
       if(intervals.some(s=>!Number.isFinite(Date.parse(s.from))||!Number.isFinite(Date.parse(s.to))||Date.parse(s.to)<=Date.parse(s.from))){unknown++;continue;}
-      const roadStays=intervals.map(s=>({trip_id:trip.id,job_id:'road',status:'approved',crew_ids:crews[0],crew_source:'snapshot',stay_from:s.from,stay_to:s.to,minutes_mgr:(Date.parse(s.to)-Date.parse(s.from))/60000}));
+      const roadStays=intervals.map(s=>{const a=Date.parse(s.from),b=Date.parse(s.to);return {trip_id:trip.id,job_id:'road',status:'approved',crew_ids:crewForInterval(a,b),crew_source:'snapshot',stay_from:s.from,stay_to:s.to,minutes_mgr:(b-a)/60000};});
       daily.push(...presenceDaily(roadStays,period.from,period.to,selected));known++;continue;
     }
     const motion=trackMotion(segments);
@@ -119,13 +201,13 @@ export function roadPersonHours({trips=[],tracks=[],presence=[],period,engineerI
     const intervals=segments.map(s=>({from:Date.parse(s.fromTs),to:Date.parse(s.toTs)})).sort((a,b)=>a.from-b.from);
     if(intervals.some((s,i)=>!Number.isFinite(s.from)||!Number.isFinite(s.to)||s.to<=s.from||(i&&s.from<intervals[i-1].to)||stays.some(p=>p.status==='approved'&&s.from<Date.parse(p.stay_to)&&s.to>Date.parse(p.stay_from)))){unknown++;continue;}
     // Frozen, reviewed crew rather than today's editable trip assignment.
-    const roadStays=intervals.map(s=>({trip_id:trip.id,job_id:'road',status:'approved',crew_ids:crews[0],crew_source:'snapshot',stay_from:new Date(s.from).toISOString(),stay_to:new Date(s.to).toISOString(),minutes_mgr:(s.to-s.from)/60000}));
+    const roadStays=intervals.map(s=>({trip_id:trip.id,job_id:'road',status:'approved',crew_ids:crewForInterval(s.from,s.to),crew_source:'snapshot',stay_from:new Date(s.from).toISOString(),stay_to:new Date(s.to).toISOString(),minutes_mgr:(s.to-s.from)/60000}));
     daily.push(...presenceDaily(roadStays,period.from,period.to,selected));known++;
   }
   return {daily,hours:daily.reduce((n,r)=>n+r.hours,0),known,unknown,complete:unknown===0};
 }
 
-export function dashboardMetrics({trips = [], orders = [], links = [], tracks = [], stays = [], period, engineerIds = [], factHours = {}}) {
+export function dashboardMetrics({trips = [], orders = [], links = [], tracks = [], stays = [], groups = [], period, engineerIds = [], factHours = {}}) {
   const ids = new Set(engineerIds.map(String));
   const team = row => [row.lead_engineer, ...(row.engineer_ids || [])].some(id => ids.has(String(id)));
   const scoped = trips.filter(t => !t.deleted_at && t.status !== 'cancelled' && inPeriod(t.date_from, period) && team(t));
@@ -157,14 +239,23 @@ export function dashboardMetrics({trips = [], orders = [], links = [], tracks = 
   }
   const elapsed = completed.map(t => tripTimeSummary(t, tracks.find(x => x.trip_id === t.id), staysByTrip.get(t.id) || []));
   const hasStopped = elapsed.some(x => x.stopped != null);
-  const orderById = new Map(orders.map(o => [o.id, o]));
   const presenceFact = sum(completed, t => factHours[t.id]);
-  const presenceWarFact = presenceFact != null && stays.length
+  const hasCanonicalPresence = orders.some(o => Array.isArray(o.fin_summary?.presence) && o.fin_summary.presence.length > 0);
+  const presenceWarFact = presenceFact != null && (hasCanonicalPresence || stays.length)
     ? sum(completed, t => {
+        // 1) Канонический источник из приёмки выезда (fin.task_presence -> fin_summary.presence).
+        let canonicalSum = 0, canonicalWar = 0;
+        for (const o of orders) {
+          if (o.deleted_at || o.status === 'cancelled') continue;
+          const h = (o.fin_summary?.presence || []).filter(p => p.trip_id === t.id).reduce((a, p) => a + (Number(p.hours) || 0), 0);
+          if (h > 0) { canonicalSum += h; canonicalWar += h * orderWarrantyShare(o).fact; }
+        }
+        if (canonicalSum > 0) return Math.min(number(factHours[t.id]) ?? canonicalWar, canonicalWar);
+        // 2) Фоллбэк по подтверждённым стоянкам (service_order_id или вывод по job_id).
         const list = (staysByTrip.get(t.id) || []).filter(s => s.status === 'approved' && s.job_id && ['snapshot', 'manager'].includes(s.crew_source) && s.minutes_mgr != null);
         return list.reduce((acc, s) => {
           const crew = [...new Set((s.crew_ids || []).filter(Boolean))];
-          const share = s.service_order_id ? orderWarrantyShare(orderById.get(s.service_order_id)).fact : 0;
+          const share = resolveStayWarrantyShare({ orderId: s.service_order_id, jobId: s.job_id, tripId: t.id, orders, links });
           return acc + (Number(s.minutes_mgr) / 60) * crew.length * share;
         }, 0);
       })
@@ -180,7 +271,7 @@ export function dashboardMetrics({trips = [], orders = [], links = [], tracks = 
         presencePlan:tripPlannedWorkHours(t,orders,links),presenceFact:t.status==='done'?number(factHours[t.id]):null,
         kmPlan:number(t.route_plan?.km),kmFact:t.status==='done'?number(t.fact_km):null}))
     },
-    tripDurationPlan: sum(scoped, t => tripPlannedDurationHours(t, orders, links)),
+    tripDurationPlan: sum(scoped, t => tripPlannedDurationHours(t, orders, links, groups)),
     roadDurationPlan: sum(scoped, t => t.route_plan?.drive_h),
     tripDuration: sum(elapsed, x => x.total == null ? null : x.total / 60),
     roadDuration: sum(elapsed, x => x.road == null ? null : x.road / 60),
