@@ -86,3 +86,5 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen .fin-pf .pf-gr
 }
 /* Заголовок таблицы план-факта в статистике — как в карточках заявки, задания и выезда: 16/22. */
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-pf h3.pg-ht{font-size:16px!important;line-height:22px}
+.pw-root .stat-work-controls{margin-left:auto;display:inline-flex;align-items:center;gap:6px 12px;flex-wrap:wrap}
+.pw-root .stat-work-controls .stat-text-action{margin:0;font-size:13px}

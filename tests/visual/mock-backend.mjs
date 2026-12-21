@@ -1003,6 +1003,19 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
     stays.splice(0,stays.length);stays.push({id:'planner-stay',trip_id:trip,job_id:job,service_order_id:order,status:'detected',crew_source:'snapshot',crew_ids:[engineer,other],minutes_raw:120,stay_from:'2026-10-05T07:30:00Z',stay_to:'2026-10-05T10:30:00Z',presence_evidence:{gps_intervals:[{from:'2026-10-05T07:30:00Z',to:'2026-10-05T09:30:00Z'}],recovery_parts:[{key:'extension',from:'2026-10-05T09:30:00Z',to:'2026-10-05T10:30:00Z',side:'after',minutes:60}]}});
   }
 
+  if(canonicalPlanner==='stats-bullets'){
+    // Один экипаж, 14 ч выезда, 9 ч на объекте, 4,5 ч в пути, 0,5 ч ожидания.
+    task.status='completed';
+    const time=h=>'2026-10-05T'+h+':00Z';
+    Object.assign(ride,{status:'done',fact_km:220,started_at:time('05:00'),finished_at:time('19:00')});
+    stays.splice(0,stays.length,{id:'stats-stay',trip_id:trip,job_id:job,service_order_id:order,status:'approved',
+      crew_source:'snapshot',crew_ids:[engineer,other],minutes_mgr:540,stay_from:time('07:00'),stay_to:time('16:00')});
+    const segments=[['05:00','07:00'],['16:30','19:00']].map(([from,to])=>({kind:'track',km:110,fromTs:time(from),toTs:time(to)}));
+    const presence={version:1,usable:true,drive_complete:true,drive_minutes:270,
+      motion_intervals:segments.map(x=>({from:x.fromTs,to:x.toTs,source:'gps'}))};
+    tables.trip_tracks.push({trip_id:trip,segments,presence,data:{segments,presence}});
+  }
+
   const task202Id = '20000000-0000-4000-8000-000000000202';
   if (finGolden) {
     const task202 = {

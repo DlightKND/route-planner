@@ -117,3 +117,55 @@ test('plan-fact tree controls trip circles; the circle plan lives in the tasks t
  await expect(planner.locator('[data-fin-trip-plan]')).toContainText('Версия плана');
  expect(errors).toEqual([]);
 });
+
+test('statistics variant A keeps six readable graphs, real segment proportions and independent branches',async({page},info)=>{
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
+ await page.clock.setFixedTime(new Date('2026-10-05T10:00:00Z'));
+ await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,canonicalPlanner:'stats-bullets'});
+ await page.goto('/#/schedule');
+ if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
+ await page.locator('[data-pw=mode][data-mode=stats]:visible').first().click();
+ const work=page.locator('.stat-work'),cards=work.locator('[data-stat-bullet]');
+ await expect(cards).toHaveCount(6);
+ await expect(work.locator('.pg-b-hero .pg-b-bracket')).toContainText('Сверхурочные 9 ч');
+ await expect(work.locator('.pg-b-hero .pg-b-kpi').first()).toContainText('75%');
+ await expect(work.locator('.pg-chrono-bars .actual-over')).toHaveCount(1);
+ await page.evaluate(()=>document.fonts.ready);
+ const toggle=k=>work.locator('[data-key="'+k+'"]');
+ for(const key of ['duration','road'])await toggle(key).click();
+ const table=work.locator('[data-pw=stats-table]');
+ await table.click();
+ await expect(work.locator('.pg-one')).toBeHidden();
+ await expect(cards.first()).toBeVisible();
+ await table.click();
+ for(const key of ['duration','road'])await expect(toggle(key)).toHaveAttribute('aria-expanded','true');
+ const trip=work.locator('[data-stat-bullet=trip] .pg-b-lane.fact');
+ await trip.scrollIntoViewIfNeeded();
+ const segments=await trip.locator('.pg-b-seg').evaluateAll(els=>els.map(el=>{
+  const b=el.getBoundingClientRect(),bar=el.parentElement.getBoundingClientRect();
+  return {width:b.width,share:b.width/bar.width,left:b.left,right:b.right,height:b.height};
+ }));
+ expect(segments).toHaveLength(3);
+ for(const [i,hours] of [9,4.5,0.5].entries()){
+  expect(segments[i].height).toBeGreaterThan(14);
+  expect(Math.abs(segments[i].share-hours/14)).toBeLessThan(0.014);
+  if(i)expect(Math.abs(segments[i].left-segments[i-1].right)).toBeLessThan(1);
+ }
+ expect(await cards.evaluateAll(nodes=>nodes.flatMap(card=>{
+  const {left,right}=card.getBoundingClientRect();
+  return [...card.querySelectorAll('.pg-b-vl,.pg-b-rl,.pg-b-tick,.pg-b-bracket b,.pg-b-fundhead span,.pg-b-readout b')].filter(el=>{
+   const b=el.getBoundingClientRect();
+   return b.width&&(b.left<left||b.right>right);
+  }).map(el=>el.textContent);
+ }))).toEqual([]);
+ const road=trip.locator('.trip-road');
+ await road.focus();
+ await expect(road.locator('.pg-b-tip')).toBeVisible();
+ await expect(road.locator('.pg-b-tip')).toContainText('4,5 ч');
+ await widthCheck(page,info,'stat-bullets');
+ await work.locator('.pg-chrono-day').first().click();
+ await expect(page.locator('#pw-dialog')).toContainText('измерено 27 ч');
+ expect(errors).toEqual([]);
+});

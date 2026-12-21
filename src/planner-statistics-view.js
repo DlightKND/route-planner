@@ -51,7 +51,15 @@ function dailyRows(plan,actual,complete,{fund=0,shift=null}={}){
 }
 // Блок 01 — то же дерево, что у финансов: рейки, чипы, «План · Факт · ±».
 function operations(data,state,actor,summary,people,rows){
- const m=summary.metrics,{tasks,trips}=m.sources,personal=actor.role==='engineer';
+ const source=summary.metrics,{tasks,trips}=source.sources,personal=actor.role==='engineer';
+ // Для графиков показываем известную часть, для производных показателей блока 03
+ // сохраняем строгую полноту исходных сумм. Нет измерений — прочерк, не ноль.
+ const measured=key=>{
+  const values=trips.map(t=>t[key]).filter(Number.isFinite);
+  return values.length?sum(values):null;
+ };
+ const m={...source,kmFact:measured('kmFact'),presenceFact:measured('presenceFact'),
+  durationPlan:source.tripDurationPlan,durationFact:measured('durationFact')};
  const available=!data.notices?.length,reviewed=m.trips>0&&m.trips===m.completed&&available;
  const volumeReady=m.tasks===m.accepted&&available&&tasks.every(t=>t.fact!=null);
  const hoursReady=available&&!summary.presenceUnknown&&!summary.nonFieldUnknown&&(m.trips>0?reviewed:(summary.nonField?.known||0)>0);
@@ -69,7 +77,7 @@ function operations(data,state,actor,summary,people,rows){
  const byTrip=(key,label,unit,ready)=>top(key,label,unit,m[key+'Plan'],m[key+'Fact'],trips.map(t=>({
   link:entity('trip',t.id,'Выезд №'+(t.number??'—')),plain:'Выезд №'+(t.number??'—'),sub:esc([short(t.date),t.title,key==='km'&&tripWar(t)?.circles?tripWar(t).circles:''].filter(Boolean).join(' · ')),
   chips:[tripChip(t),...(key==='km'&&tripWar(t)?.share?[warChip]:[])],extra:actor.role==='admin'&&canReview(t)?aside(`data-pw="journal" data-id="${esc(t.id)}"`,'Сверка GPS →'):'',
-  m:measure(t[key+'Plan'],t[key+'Fact'],t.status==='done')})),{complete:ready});
+  m:measure(t[key+'Plan'],t[key+'Fact'],t.status==='done'&&t[key+'Fact']!=null)})),{complete:ready});
  const dayHours=(kind,label,plan,actual,entries,complete)=>top(kind,label,'ч',plan,actual,dailyRows(rows.filter(r=>r.kind===kind),entries,complete),{complete});
  const nonFieldDaily=summary.nonField?.daily||[],allWorkActual=[...summary.confirmed,...nonFieldDaily];
  const fieldActual=[...summary.confirmed,...summary.road.daily],capacity=summary.capacity.hours;
@@ -111,9 +119,15 @@ function operations(data,state,actor,summary,people,rows){
     m:{...lm,pct:[rel(warLoad.plan,summary.plan),summary.complete?rel(warLoad.fact,summary.fact):''].filter(Boolean).join(' → ')}};
   }else load.war={label:'Из них по гарантии',sub:state.warrantyKm?.error?'план выездов недоступен':'загружаем круги выездов…',m:{p:'…',f:'…',d:''}};
  }
+ const roadFact=summary.road.known>0?summary.road.hours:null,roadReady=reviewed&&summary.road.complete&&!summary.category;
+ const tripReady=reviewed&&m.durationKnown===m.trips;
+ const roadVehicleParts=[m.roadDurationPlan!=null?`план ${hh(m.roadDurationPlan)} ч`:'',m.roadDuration!=null?`факт ${hh(m.roadDuration)} ч`:''].filter(Boolean).join(' · ');
+ const roadNode=dayHours('road',personal?'Моя дорога':'Время в дороге',summary.roadPlan,roadFact,summary.road.daily,roadReady);
+ roadNode.sub=[personal?'ч':'чел.-ч команды',roadVehicleParts?'машина · '+roadVehicleParts:''].filter(Boolean).join(' · ');
+ const tripNode=byTrip('duration',personal?'Продолжительность моих выездов':'Продолжительность выездов',
+  `ч без умножения на экипаж · подтверждено ${m.completed} из ${m.trips}`,tripReady);
  const hours=personal?
-  [dayHours('work','Моё время работы',summary.workPlan,summary.workFact,allWorkActual,hoursReady),
-   dayHours('road','Моя дорога',summary.roadPlan,summary.road.known?summary.road.hours:null,summary.road.daily,reviewed&&summary.road.complete&&!summary.category)]:
+  [dayHours('work','Моё время работы',summary.workPlan,summary.workFact,allWorkActual,hoursReady)]:
   [byTrip('presence','На объектах','чел.-ч',reviewed&&m.hoursKnown===m.trips)];
  const kmNode=byTrip('km',personal?'Пробег моих выездов':'Пробег','км',reviewed&&m.kmKnown===m.trips);
  // Км по гарантии: доля машины по кругам с флагом гарантии (план выезда).
@@ -122,7 +136,7 @@ function operations(data,state,actor,summary,people,rows){
   trips.some(t=>t.kmFact!=null)?sum(trips.filter(t=>t.kmFact!=null).map(t=>t.kmFact*(wkm.get(t.id).share||0))):null]:null;
  if(warrantyOn)kmNode.war=kmWar?warRow(kmWar[0],kmWar[1],m.kmPlan,m.kmFact,reviewed&&m.kmKnown===m.trips,'доли машины по гарантийным кругам'):
   {label:'Из них по гарантии',sub:state.warrantyKm?.error?'план выездов недоступен':'загружаем круги выездов…',m:{p:'…',f:'…',d:''}};
- const root={kids:[norm,...hours,kmNode,load]};
+ const root={kids:[norm,...hours,roadNode,kmNode,tripNode,load]};
  const table=measureTable(root,{branches:state.statsBranches,title:'Показатель',
   toggle:key=>`data-pw="stats-branch" data-key="${esc(key)}"`});
  // Визуальный блок 01 (Вариант A): главная карточка «Загрузка» (чел·ч + % фонда + хронология)
@@ -139,10 +153,11 @@ function operations(data,state,actor,summary,people,rows){
    if(over>0.005){const o=overtime.get(date)||{hours:0,who:[]};o.hours+=over;o.who.push([plannerPersonName(data,id),over]);overtime.set(date,o);}
   }
  }
+ const actualOver=new Map();
+ const overFact=summary.known?plannerFactOvertime(data,people,allWorkActual,summary.road.daily,withWar?id=>wkm.get(id)?.share??0:null,actualOver):null;
  const chronoDays=summary.daily.map(d=>({date:d.date,plan:d.v,fact:d.f,known:d.known,cap:d.cap,war:withWar?warLoad.daily.get(d.date)?.plan??0:0,
-  over:overtime.get(d.date)?.hours||0,overWho:people.length>1?(overtime.get(d.date)?.who||[]):[]}));
- const chart=loadChronology(chronoDays,{complete:summary.complete,warranty:withWar,today:plannerLocalTime(Date.now()).date});
- const overFact=summary.known?plannerFactOvertime(data,people,allWorkActual,summary.road.daily,withWar?id=>wkm.get(id)?.share??0:null):null;
+  actualOver:actualOver.get(d.date)||0,over:overtime.get(d.date)?.hours||0,overWho:people.length>1?(overtime.get(d.date)?.who||[]):[]}));
+ const chart=loadChronology(chronoDays,{complete:summary.complete,warranty:withWar,breakUnknown:true,today:plannerLocalTime(Date.now()).date});
  const splitSegs=(total,warVal,unit,side,paidLabel)=>{
   if(total==null||!(total>0))return [];
   if(warrantyOn&&warVal!=null&&warVal>0){
@@ -157,34 +172,30 @@ function operations(data,state,actor,summary,people,rows){
  const presReady=personal?hoursReady:reviewed&&m.hoursKnown===m.trips;
  const presWarP=!warrantyOn?null:personal?(withWar?warLoad.workPlan:null):m.presenceWarPlan;
  const presWarF=!warrantyOn?null:personal?(withWar?warLoad.workFact:null):m.presenceWarFact;
- const roadFact=summary.road.known>0?summary.road.hours:null,roadReady=reviewed&&summary.road.complete&&!summary.category;
- const tripReady=reviewed&&m.durationKnown===m.trips;
  // Разложение длительности выездов на объектах / дорога / ожидание (ч машины без умножения на команду).
- let tripFactSegs=null,tripLegend=null,tripSub=m.trips?`от первого до последнего бруска · подтверждено выездов ${m.completed} из ${m.trips}`:'выездов за период нет';
- if(m.tripDuration!=null&&m.tripDuration>0&&m.roadDuration!=null){
-  if(m.tripStoppedDuration!=null){
-   const rawS=Math.max(0,m.tripStoppedDuration),rawR=Math.max(0,m.roadDuration),rawW=Math.max(0,m.tripWaitDuration??0);
-   const rawSum=rawS+rawR+rawW,k=rawSum>m.tripDuration&&rawSum>0?m.tripDuration/rawSum:1;
+ let tripFactSegs=null,tripLegend=null;
+ const tripInfo=`подтверждено ${m.completed} из ${m.trips}`;
+ let tripSub=m.trips?'без умножения на экипаж · '+tripInfo:'выездов за период нет';
+ if(m.durationFact>0&&m.tripDuration!=null&&m.roadDuration!=null){
+  const road=m.roadDuration,stops=m.tripStoppedDuration,wait=m.tripWaitDuration;
+  // Не растягиваем неполную или пересекающуюся расшифровку до длины выезда.
+  if(stops!=null&&wait!=null&&Math.abs(stops+road+wait-m.tripDuration)<0.001){
    tripFactSegs=[
-    ...(rawS>0?[{v:rawS*k,kind:'paid',label:`На объектах: ${hh(rawS)} ч`}]:[]),
-    ...(rawR>0?[{v:rawR*k,fill:'var(--paid)',label:`В дороге (GPS): ${hh(rawR)} ч`}]:[]),
-    ...(rawW>0?[{v:rawW*k,fill:'var(--rest)',label:`Ожидание / прочее: ${hh(rawW)} ч`}]:[]),
+    {v:stops,kind:'paid',label:`На объектах: ${hh(stops)} ч`},
+    {v:road,kind:'road',label:`В дороге: ${hh(road)} ч`},
+    {v:wait,kind:'wait',label:`Ожидание / прочее: ${hh(wait)} ч`}
    ];
-   tripLegend=[{cls:'fact-solid',label:'на объектах'},{cls:'',label:'дорога'},{cls:'rest',label:'ожидание'}];
-   tripSub=`на объектах ${hh(rawS)} ч + дорога ${hh(rawR)} ч + ожидание ${hh(rawW)} ч · подтверждено ${m.completed} из ${m.trips}`;
-  }else{
-   const rawR=Math.min(m.tripDuration,Math.max(0,m.roadDuration)),rawO=Math.max(0,m.tripDuration-rawR);
-   tripFactSegs=[
-    ...(rawO>0?[{v:rawO,kind:'paid',label:`На объектах и прочее: ${hh(rawO)} ч`}]:[]),
-    ...(rawR>0?[{v:rawR,fill:'var(--paid)',label:`В дороге (GPS): ${hh(rawR)} ч`}]:[]),
-   ];
+   tripLegend=[{cls:'fact-solid',label:'на объектах'},{cls:'',label:'дорога'},{cls:'trip-wait',label:'ожидание / прочее'}];
+   tripSub=`без умножения на экипаж · на объектах ${hh(stops)} ч + дорога ${hh(road)} ч + ожидание / прочее ${hh(wait)} ч`;
+  }else if(stops==null&&road<=m.tripDuration){
+   const other=m.tripDuration-road;
+   tripFactSegs=[{v:other,kind:'paid',label:`На объектах и прочее: ${hh(other)} ч`},{v:road,kind:'road',label:`В дороге: ${hh(road)} ч`}];
    tripLegend=[{cls:'fact-solid',label:'на объектах и прочее'},{cls:'',label:'дорога'}];
-   tripSub=`дорога ${hh(rawR)} ч · подтверждено ${m.completed} из ${m.trips}`;
+   tripSub=`без умножения на экипаж · дорога ${hh(road)} ч · ${tripInfo}`;
   }
  }
- const roadVehicleParts=[m.roadDurationPlan!=null?`план ${hh(m.roadDurationPlan)} ч`:'',m.roadDuration!=null?`факт ${hh(m.roadDuration)} ч`:''].filter(Boolean).join(' · ');
  const roadGpsGap=summary.road.unknown>0?`без полного GPS: ${summary.road.unknown} из ${summary.road.known+summary.road.unknown} выездов`:'';
- const normSub=!m.tasks?'заданий за период нет':warrantyOn?`гарантия ${hh(m.warrantyNormPlan??0)} (${pct0(m.warrantyNormPlan??0,m.normPlan)}) → ${m.normFact==null?'—':`${hh(m.warrantyNormFact??0)} (${pct0(m.warrantyNormFact??0,m.normFact)})`} нормо-ч`:'объём заданий за период';
+ const normSub=!m.tasks?'заданий за период нет':warrantyOn?`гарантия ${hh(m.warrantyNormPlan)} → ${hh(m.warrantyNormFact)} нормо-ч`:'объём заданий за период';
  const kmSub=!m.trips?'выездов за период нет':warrantyOn?(kmWar?`гарантия ${hh(kmWar[0])} (${pct0(kmWar[0],m.kmPlan)}) → ${kmWar[1]==null?'—':`${hh(kmWar[1])} (${pct0(kmWar[1],m.kmFact)})`} км`:(state.warrantyKm?.error?'план выездов недоступен':'гарантия: загружаем…')):'пробег выездов за период';
  const visuals=statBulletsSection({
   load:{title:personal?'Моя загрузка (чел·ч и % фонда)':'Загрузка отдела (чел·ч и % фонда)',
@@ -196,12 +207,14 @@ function operations(data,state,actor,summary,people,rows){
     plan:m.normPlan,fact:m.normFact,complete:volumeReady,
     planSegs:splitSegs(m.normPlan,m.warrantyNormPlan,'нормо-ч','План','платные'),
     factSegs:splitSegs(m.normFact,m.warrantyNormFact,'нормо-ч',volumeReady?'Факт':'Измерено','платные'),
-    sub:normSub},
+    sub:normSub,
+    bottomNote:warrantyOn&&m.normPlan>0&&m.normFact>0?
+     `${volumeReady?'Оплаченный объём':'По принятой части'} · гарантия ${pct0(m.warrantyNormPlan,m.normPlan)} → ${pct0(m.warrantyNormFact,m.normFact)}`:null},
    {key:'presence',title:personal?'Человекочасы (моя работа)':'Человекочасы (фактическое присутствие)',unit:'чел.-ч',dec:1,polarity:'cost',
     plan:presPlan,fact:presFact,complete:presReady,
     planSegs:splitSegs(presPlan,presWarP,'чел.-ч','План','прочие'),
     factSegs:splitSegs(presFact,presWarF,'чел.-ч',presReady?'Факт':'Измерено','прочие'),
-    sub:[personal?'время работы (объекты и депо)':'присутствие команды на объектах',warrantyOn&&presWarP!=null?`гарантия ${hh(presWarP)} → ${presWarF==null?'—':hh(presWarF)} ч`:''].filter(Boolean).join(' · ')},
+    sub:[personal?'объекты, депо и удалённо':'на объектах',warrantyOn&&presWarP!=null?`гарантия ${hh(presWarP)} → ${presWarF==null?'—':hh(presWarF)} ч`:''].filter(Boolean).join(' · ')},
    {key:'road',title:personal?'Моё время в дороге':'Время в дороге',unit:'чел.-ч',dec:1,polarity:'cost',
     plan:summary.roadPlan,fact:roadFact,complete:roadReady,
     planSegs:splitSegs(summary.roadPlan,withWar?warLoad.roadPlan:null,'чел.-ч','План','прочие'),
@@ -213,14 +226,20 @@ function operations(data,state,actor,summary,people,rows){
     factSegs:splitSegs(m.kmFact,kmWar?.[1]??null,'км',kmReady?'Факт':'Измерено','платные'),
     sub:kmSub},
    {key:'trip',title:personal?'Продолжительность моих выездов':'Продолжительность выездов',unit:'ч',dec:1,polarity:'cost',wide:true,
-    plan:m.tripDurationPlan,fact:m.tripDuration,complete:tripReady,
+    plan:m.durationPlan,fact:m.durationFact,complete:tripReady,
     factSegs:tripFactSegs,legend:tripLegend,sub:tripSub},
   ],
  });
+ const hasMeasures=summary.known||[m.normFact,presFact,roadFact,m.kmFact,m.durationFact].some(Number.isFinite);
+ const ready=summary.complete&&(!m.tasks||volumeReady)&&(!m.trips||presReady&&roadReady&&kmReady&&tripReady);
+ const status=ready?'Факт подтверждён':hasMeasures?'Факт неполный':'Нет факта';
+ const actions=`<span class="stat-work-controls"><span data-ui="badge" data-ui-tone="${ready?'success':hasMeasures?'warning':'neutral'}">${status}</span>
+  <button type="button" class="stat-text-action" data-pw="stats-table" aria-expanded="${!state.statsTableHidden}" aria-controls="stat-work-table">${state.statsTableHidden?'Показать':'Свернуть'} таблицу</button></span>`;
  return `<section class="stat-card stat-work">${heading('01',personal?'Моя работа':'Выполнение работ',
   'Нормочасы показывают оплаченный объём заданий, человекочасы — фактическое время команды (факт выше плана — перерасход). Выезд относится к периоду по дате начала. Прочерк означает, что данных для сравнения пока нет. '+
-  (personal?'Черта на хронологии — смена по графику; выше неё — сверх номинала.':'Загрузка инженеров — в п.п. фонда отдела, поэтому строки складываются; своя загрузка — в подписи. Черта на хронологии — сумма смен выбранных инженеров; «сверх номинала» считается по каждому отдельно: его часы сверх его смены.'))}
-  <div class="fin-pf stat-pf"><div class="pf-tree pf-grid">${table}${visuals}</div></div>
+  'Эффективность для затрат — план / факт × 100%. Сверхурочные считаются за день по каждому инженеру, сверх фонда — по команде за период. '+
+  (personal?'Черта на хронологии — смена по графику; выше неё — сверх номинала.':'Загрузка инженеров — в п.п. фонда отдела, поэтому строки складываются; своя загрузка — в подписи. Черта на хронологии — сумма смен выбранных инженеров; «сверх номинала» считается по каждому отдельно: его часы сверх его смены.'),actions)}
+  <div class="fin-pf stat-pf"><div class="pf-tree pf-grid"><div id="stat-work-table"${state.statsTableHidden?' hidden':''}>${table}</div>${visuals}</div></div>
   ${note(`Принято заданий ${m.accepted} из ${m.tasks}. Подтверждено выездов ${m.completed} из ${m.trips}.${summary.complete?'':' Для расчёта фактической загрузки не хватает данных.'}`)}
   ${personal?note('Объём общих заданий указан целиком. Время и загрузка учитывают только ваше участие.'):''}</section>`;
 }

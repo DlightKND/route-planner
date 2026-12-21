@@ -90,12 +90,15 @@ describe('Variant A Stacked Bullet Bar components',()=>{
    chart:'<div id="ch"></div>',period:'01.10 — 31.10',
   });
   expect(html).toContain('data-stat-bullet="load"');
+  expect(html).toContain('data-ui="badge"');
+  expect(html).toContain('data-ui-tone="danger"');
   expect(html).toContain('Перерасход +68 ч');
   expect(html).toContain('Сверх фонда +36 ч');
   expect(html).toContain('Сверхурочные 62 ч');
   expect(html).toContain('86%');
   expect(html).toContain('108%');
   expect(html).toContain('id="ch"');
+  expect(html).not.toContain('<svg');
   expect(html).not.toMatch(/NaN|undefined|Infinity/);
  });
 
@@ -386,5 +389,64 @@ describe('Block 01 data completeness (Items 1-4)',()=>{
   expect(sum.road.unknown).toBe(1);
   const html=plannerStatisticsHTML(data,state,profiles[0],sum,['e1','e2'],rows);
   expect(html).toContain('без полного GPS: 1 из 2 выездов');
+ });
+});
+
+describe('Variant A · читаемые итоги и границы периода',()=>{
+ const day='2026-10-05',state={from:day,to:day,warranty:'any',statsBranches:branchState(true)};
+ const profiles=[{id:'e1',role:'engineer',full_name:'Инженер 1'},{id:'e2',role:'engineer',full_name:'Инженер 2'}];
+ const data={settings,profiles,orders,stays,tracks,trips:[trip],links:[{trip_id:trip.id,order_id:'o1'}],notices:[]};
+ const people=['e1','e2'];
+ it('shows two additional independent branches and separates time on the vehicle from team hours',()=>{
+  const s=plannerStatistics(data,state,people,[]);
+  expect(s.metrics.sources.trips[0]).toMatchObject({durationPlan:12,durationFact:14});
+  const html=plannerStatisticsHTML(data,state,{role:'admin'},s,people,[]);
+  expect(html).toContain('data-key="road"');
+  expect(html).toContain('data-key="duration"');
+  expect(html).toContain('pg-b-seg trip-road');
+  expect(html).toContain('pg-b-seg trip-wait');
+  expect(html).toContain('на объектах 9 ч + дорога 4,5 ч + ожидание / прочее 0,5 ч');
+  expect(s.road.hours).toBe(9);
+  expect(html).toContain('pg-b-bracket');
+  expect(html).toContain('Сверхурочные 9 ч');
+  expect(html).toContain('class="actual-over"');
+ });
+ it('cannot report savings while one of the trips is still planned',()=>{
+  const mixed={...data,trips:[trip,{...trip,id:'future',status:'assigned',started_at:null,finished_at:null,fact_km:null}]};
+  const s=plannerStatistics(mixed,state,people,[]);
+  expect(s.known).toBe(true);
+  expect(s.complete).toBe(false);
+  const html=plannerStatisticsHTML(mixed,state,{role:'admin'},s,people,[]);
+  expect(html).toContain('Факт неполный');
+  expect(html).not.toContain('Экономия');
+  expect(html).toContain('измерено 14 ч');
+ });
+ it('does not lose a known duration or distance if another completed trip lacks measurements',()=>{
+  const mixed={...data,trips:[trip,{...trip,id:'unknown',fact_km:null,started_at:null,finished_at:null}]};
+  const s=plannerStatistics(mixed,state,people,[]);
+  expect(s.metrics.kmFact).toBeNull();
+  expect(s.metrics.averageTripKm).toBeNull();
+  const html=plannerStatisticsHTML(mixed,state,{role:'admin'},s,people,[]);
+  expect(html).toContain('измерено 220 км');
+  expect(html).toContain('измерено 14 ч');
+  expect(html).not.toContain('Экономия');
+ });
+ it('does not turn another crew’s GPS gap into a missing track for the selected team',()=>{
+  const other={...trip,id:'other',engineer_ids:['e3'],fact_km:null};
+  const s=plannerStatistics({...data,trips:[trip,other]},state,people,[]);
+  expect(s.road).toMatchObject({known:1,unknown:0,complete:true,hours:9});
+ });
+ it('apportions accepted office time once across the entire assignment before filtering by day',()=>{
+  const next='2026-10-06';
+  const office={...orders[0],date_to:next,work_mode:'depot',fin_summary:{depot_accepted:true,fact_hours_by_person:{e1:12}}};
+  const group={order_id:office.id,kind:'work',people:['e1'],parts:[{date:day,start:8,end:12},{date:next,start:8,end:10}]};
+  const officeData={...data,trips:[],stays:[],tracks:[],links:[],orders:[office],groups:[group]};
+  const hours=date=>plannerStatistics(officeData,{...state,from:date,to:date},['e1'],[]).fact;
+  expect(hours(day)).toBeCloseTo(8);
+  expect(hours(next)).toBeCloseTo(4);
+ });
+ it('keeps a zero fact distinct from 100% efficiency and a missing plan distinct from a saving',()=>{
+  expect(metricBulletCard({key:'km',title:'Пробег',plan:125,fact:0,complete:true})).toContain('Эффективность —');
+  expect(loadBulletCard({plan:null,fact:12,cap:16,complete:true})).not.toContain('Экономия');
  });
 });

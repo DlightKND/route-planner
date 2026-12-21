@@ -161,6 +161,11 @@ export function roadPersonHours({trips=[],tracks=[],presence=[],period,engineerI
   for(const trip of trips){
     if(!['done','finished','in_progress'].includes(trip.status)||!inPeriod(trip.date_from,period))continue;
     const stays=presence.filter(s=>s.trip_id===trip.id),summary=presenceSummary(stays);
+    // Отсутствие трека у чужого экипажа не делает выбранную команду неполной.
+    // Если есть снимок приёмки, учитываем его даже после замены инженера в плане.
+    const crew=stays.filter(s=>s.status==='approved'&&['snapshot','manager'].includes(s.crew_source)).flatMap(s=>s.crew_ids||[]);
+    const relevant=crew.length?crew:[trip.lead_engineer,...(trip.engineer_ids||[])].filter(Boolean);
+    if(relevant.length&&!relevant.some(id=>selected.has(id)))continue;
     const segments=tracks.find(t=>t.trip_id===trip.id)?.segments||tracks.find(t=>t.trip_id===trip.id)?.data?.segments;
     const km=number(trip.fact_km);
     if(km===0&&trip.status==='done'){known++;continue;}
@@ -238,6 +243,8 @@ export function dashboardMetrics({trips = [], orders = [], links = [], tracks = 
     staysByTrip.get(s.trip_id).push(s);
   }
   const elapsed = completed.map(t => tripTimeSummary(t, tracks.find(x => x.trip_id === t.id), staysByTrip.get(t.id) || []));
+  const durations = new Map(completed.map((t,i) => [t.id,elapsed[i]]));
+  const planned = new Map(scoped.map(t => [t.id,tripPlannedDurationHours(t,orders,links,groups)]));
   const hasStopped = elapsed.some(x => x.stopped != null);
   const presenceFact = sum(completed, t => factHours[t.id]);
   const hasCanonicalPresence = orders.some(o => Array.isArray(o.fin_summary?.presence) && o.fin_summary.presence.length > 0);
@@ -268,10 +275,11 @@ export function dashboardMetrics({trips = [], orders = [], links = [], tracks = 
         warrantyPlan:sum(orderWorks(o),w=>w?.warranty?workPlanHours(w):0),
         warrantyFact:o.status==='completed'?sum(orderWorks(o),w=>w?.warranty?workDoneHours(w):0):null})),
       trips:scoped.map(t=>({id:t.id,number:t.number,date:t.date_from,title:t.vehicle_label,status:t.status,
+        durationPlan:planned.get(t.id),durationFact:durations.get(t.id)?.total==null?null:durations.get(t.id).total/60,
         presencePlan:tripPlannedWorkHours(t,orders,links),presenceFact:t.status==='done'?number(factHours[t.id]):null,
         kmPlan:number(t.route_plan?.km),kmFact:t.status==='done'?number(t.fact_km):null}))
     },
-    tripDurationPlan: sum(scoped, t => tripPlannedDurationHours(t, orders, links, groups)),
+    tripDurationPlan: sum(scoped, t => planned.get(t.id)),
     roadDurationPlan: sum(scoped, t => t.route_plan?.drive_h),
     tripDuration: sum(elapsed, x => x.total == null ? null : x.total / 60),
     roadDuration: sum(elapsed, x => x.road == null ? null : x.road / 60),
