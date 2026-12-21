@@ -171,7 +171,7 @@ export function loadBulletCard({
 // Хронология — своей карточкой под «Загрузкой», как на макете.
 export function chronoCard({chart='',period='',workDays=0,war=false,ot=false,cap=0}){
  if(!chart)return '';
- const legend=[swatch('plan-paid','план'),swatch('fact-solid','факт'),
+ const legend=[swatch('plan-paid','план'),swatch('fact-solid','факт'),swatch('line plan-dot','линия плана'),swatch('line fact-line','линия факта'),
   cap>0?swatch('line nominal','номинал смены'):'',war?swatch('war','гарантия в плане'):'',
   ot?swatch('over','сверх номинала'):''].join('');
  return `<div class="pg-ring-card pg-b-card pg-b-wide pg-b-chrono-card" data-stat-bullet="chrono">

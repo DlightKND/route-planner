@@ -657,5 +657,9 @@ html#dlight-ui[data-ui-system] :is(#canonicalPlannerHost,body) .fin-pf .pf-grid 
 .fin-pf .pf-grid .pg-bullets .pg-b-seg.war-part{background:var(--war);outline:0}
 .fin-pf .pf-grid .pg-b-numbox[data-seg=paid-part]>.pg-b-num{color:var(--on-fact)}
 .fin-pf .pf-grid .pg-b-numbox[data-seg=war-part]>.pg-b-num{color:var(--on-war)}
-.fin-pf .pf-grid .pg-b-chrono-card :is(.pg-chrono-lines path:is(.plan,.fact),.pg-chrono-bars>:is(.cap,.dot)){display:none}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>.cap{display:none}
+/* Сглаженные линии плана и факта поверх столбиков; факт сплошной. */
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-lines .fact{stroke-dasharray:none;stroke-width:2}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-lines .plan{stroke-width:1.6}
+.fin-pf .pf-grid .pg-chrono-leg i.line.fact-line{border-top:2px solid var(--fact);background:none}
 .fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>.fact.part{background:var(--fact)}

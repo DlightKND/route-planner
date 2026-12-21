@@ -157,7 +157,7 @@ function operations(data,state,actor,summary,people,rows){
  const overFact=summary.known?plannerFactOvertime(data,people,allWorkActual,summary.road.daily,withWar?id=>wkm.get(id)?.share??0:null,actualOver):null;
  const chronoDays=summary.daily.map(d=>({date:d.date,plan:d.v,fact:d.f,known:d.known,cap:d.cap,war:withWar?warLoad.daily.get(d.date)?.plan??0:0,
   actualOver:actualOver.get(d.date)||0,over:overtime.get(d.date)?.hours||0,overWho:people.length>1?(overtime.get(d.date)?.who||[]):[]}));
- const chart=loadChronology(chronoDays,{complete:summary.complete,warranty:withWar,breakUnknown:true,today:plannerLocalTime(Date.now()).date});
+ const chart=loadChronology(chronoDays,{complete:summary.complete,warranty:withWar,breakUnknown:true,skipOff:true,today:plannerLocalTime(Date.now()).date});
  const splitSegs=(total,warVal,unit,side,paidLabel)=>{
   if(total==null||!(total>0))return [];
   if(warrantyOn&&warVal!=null&&warVal>0){
