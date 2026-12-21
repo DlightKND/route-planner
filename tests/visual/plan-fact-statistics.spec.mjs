@@ -194,6 +194,7 @@ test('statistics variant A keeps six readable graphs, real segment proportions a
  }))).toEqual([]);
  const road=trip.locator('.trip-road');
  await road.focus();
+ await page.evaluate(()=>document.dispatchEvent(new Event('scroll')));
  await expect(road.locator('.pg-b-tip')).toBeVisible();
  await expect(road.locator('.pg-b-tip')).toContainText('4,5 ч');
  await road.click();

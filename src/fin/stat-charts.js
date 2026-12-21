@@ -100,12 +100,22 @@ export function mountStatCharts(root){
    }
   }
   popup.hidden=false;
-  const box=target.getBoundingClientRect(),width=popup.offsetWidth,height=popup.offsetHeight;
-  popup.style.left=Math.max(8,Math.min(window.innerWidth-width-8,box.left+(box.width-width)/2))+'px';
-  popup.style.top=Math.max(8,Math.min(window.innerHeight-height-8,box.top>height+16?box.top-height-8:box.bottom+8))+'px';
+  const width=popup.offsetWidth,height=popup.offsetHeight;
+  function position(box){
+   popup.style.left=Math.max(8,Math.min(window.innerWidth-width-8,box.left+(box.width-width)/2))+'px';
+   popup.style.top=Math.max(8,Math.min(window.innerHeight-height-8,box.top>height+16?box.top-height-8:box.bottom+8))+'px';
+  }
+  position(target.getBoundingClientRect());
   controller=new window.AbortController();
   const options={signal:controller.signal,capture:true};
-  document.addEventListener('scroll',hide,options);
+  // Браузер может докрутить карточку в область видимости уже после focusin.
+  document.addEventListener('scroll',()=>{
+   if(!pin&&document.activeElement===target&&target.matches('.pg-b-seg')){
+    const box=target.getBoundingClientRect();
+    if(box.bottom>0&&box.top<window.innerHeight)return position(box);
+   }
+   hide();
+  },options);
   window.addEventListener('resize',hide,options);
   document.addEventListener('pointerdown',event=>{
    if(!bubble.contains(event.target)&&!active.contains(event.target))hide();
