@@ -41,6 +41,31 @@ export function tripPlannedWorkHours(trip, orders = [], links = []) {
   return number(trip.route_plan?.work_h);
 }
 
+function tripPlannedWarrantyWorkHours(trip, orders = [], links = []) {
+  const orderIds = links.filter(l => l.trip_id === trip.id).map(l => l.order_id);
+  if (!orderIds.length) return null;
+  const byId = new Map(orders.map(o => [o.id, o]));
+  let total = 0;
+  for (const orderId of orderIds) {
+    const order = byId.get(orderId);
+    if (!order || order.deleted_at || order.status === 'cancelled') return null;
+    const works = orderWorks(order);
+    if (!works.length) return null;
+    const hrs = sum(works, w => w?.warranty ? workPlanHours(w) : 0);
+    if (hrs == null) return null;
+    total += hrs;
+  }
+  return total;
+}
+
+function tripPlannedDurationHours(trip, orders = [], links = []) {
+  const driveH = number(trip.route_plan?.drive_h);
+  const workH = tripPlannedWorkHours(trip, orders, links);
+  const crew = [...new Set([trip.lead_engineer, ...(trip.engineer_ids || [])].filter(Boolean))];
+  if (driveH == null || workH == null || !crew.length) return null;
+  return driveH + workH / crew.length;
+}
+
 export function statisticsPlanBlocks(trips=[],orders=[],period,links=[]) {
   const blocks=[];let unknown=0;
   const crew=row=>[...new Set([row.lead_engineer,...(row.engineer_ids||[])].filter(Boolean))];
@@ -100,7 +125,7 @@ export function roadPersonHours({trips=[],tracks=[],presence=[],period,engineerI
   return {daily,hours:daily.reduce((n,r)=>n+r.hours,0),known,unknown,complete:unknown===0};
 }
 
-export function dashboardMetrics({trips = [], orders = [], links = [], tracks = [], period, engineerIds = [], factHours = {}}) {
+export function dashboardMetrics({trips = [], orders = [], links = [], tracks = [], stays = [], period, engineerIds = [], factHours = {}}) {
   const ids = new Set(engineerIds.map(String));
   const team = row => [row.lead_engineer, ...(row.engineer_ids || [])].some(id => ids.has(String(id)));
   const scoped = trips.filter(t => !t.deleted_at && t.status !== 'cancelled' && inPeriod(t.date_from, period) && team(t));
@@ -125,7 +150,25 @@ export function dashboardMetrics({trips = [], orders = [], links = [], tracks = 
     const taskIds=[...new Set(links.filter(l=>l.trip_id===t.id).map(l=>l.order_id))];
     return taskIds.length>0 && taskIds.every(id => accepted.some(o => o.id===id && !outside.has(id) && orderWorks(o).length>0));
   });
-  const elapsed=completed.map(t=>tripTimeSummary(t,tracks.find(x=>x.trip_id===t.id),[]));
+  const staysByTrip = new Map();
+  for (const s of stays) {
+    if (!staysByTrip.has(s.trip_id)) staysByTrip.set(s.trip_id, []);
+    staysByTrip.get(s.trip_id).push(s);
+  }
+  const elapsed = completed.map(t => tripTimeSummary(t, tracks.find(x => x.trip_id === t.id), staysByTrip.get(t.id) || []));
+  const hasStopped = elapsed.some(x => x.stopped != null);
+  const orderById = new Map(orders.map(o => [o.id, o]));
+  const presenceFact = sum(completed, t => factHours[t.id]);
+  const presenceWarFact = presenceFact != null && stays.length
+    ? sum(completed, t => {
+        const list = (staysByTrip.get(t.id) || []).filter(s => s.status === 'approved' && s.job_id && ['snapshot', 'manager'].includes(s.crew_source) && s.minutes_mgr != null);
+        return list.reduce((acc, s) => {
+          const crew = [...new Set((s.crew_ids || []).filter(Boolean))];
+          const share = s.service_order_id ? orderWarrantyShare(orderById.get(s.service_order_id)).fact : 0;
+          return acc + (Number(s.minutes_mgr) / 60) * crew.length * share;
+        }, 0);
+      })
+    : null;
   return {
     // The visible detail uses the very same cohorts as the totals above.
     sources:{
@@ -137,13 +180,20 @@ export function dashboardMetrics({trips = [], orders = [], links = [], tracks = 
         presencePlan:tripPlannedWorkHours(t,orders,links),presenceFact:t.status==='done'?number(factHours[t.id]):null,
         kmPlan:number(t.route_plan?.km),kmFact:t.status==='done'?number(t.fact_km):null}))
     },
-    tripDuration:sum(elapsed,x=>x.total==null?null:x.total/60),roadDuration:sum(elapsed,x=>x.road==null?null:x.road/60),durationKnown:elapsed.filter(x=>x.total!=null&&x.road!=null).length,
+    tripDurationPlan: sum(scoped, t => tripPlannedDurationHours(t, orders, links)),
+    roadDurationPlan: sum(scoped, t => t.route_plan?.drive_h),
+    tripDuration: sum(elapsed, x => x.total == null ? null : x.total / 60),
+    roadDuration: sum(elapsed, x => x.road == null ? null : x.road / 60),
+    tripStoppedDuration: hasStopped ? sum(elapsed, x => x.total == null || x.road == null ? null : (x.stopped ?? 0) / 60) : null,
+    tripWaitDuration: hasStopped ? sum(elapsed, x => x.unallocated == null ? null : x.unallocated / 60) : null,
+    durationKnown: elapsed.filter(x => x.total != null && x.road != null).length,
     trips: scoped.length, completed: completed.length, hoursKnown: completed.filter(t => number(factHours[t.id]) != null).length,
     kmKnown: kmDone.length, tasks: tasks.length, accepted: accepted.length,
     normPlan: sum(works, workPlanHours), normFact: doneNorm,
     // Гарантийные нормочасы — по условиям работ («гарантийная»), та же когорта.
     warrantyNormPlan: sum(works, w => w?.warranty ? workPlanHours(w) : 0), warrantyNormFact: warranty,
-    presencePlan: sum(scoped, t => tripPlannedWorkHours(t, orders, links)), presenceFact: sum(completed, t => factHours[t.id]),
+    presencePlan: sum(scoped, t => tripPlannedWorkHours(t, orders, links)), presenceFact,
+    presenceWarPlan: sum(scoped, t => tripPlannedWarrantyWorkHours(t, orders, links)), presenceWarFact,
     kmPlan: sum(scoped, t => t.route_plan?.km), kmFact: sum(completed, t => t.fact_km),
     // The distance cohort and the work cohort must both be complete; no partial ratio.
     distancePerNorm: normCoverage && fieldNorm > 0 ? ratio(sum(completed, t => t.fact_km), fieldNorm) : null,
