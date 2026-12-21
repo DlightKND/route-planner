@@ -4,6 +4,7 @@ import {plannerAssignments,plannerFilter,plannerFacts,plannerClock,plannerDate,p
 import {plannerShellHTML,plannerPeople,plannerPersonName,plannerEscape as esc,plannerShort as short,plannerNumber as num,plannerTripTitle,plannerHitClusters,plannerScaleLabel,plannerIcon,plannerPending,plannerTimelineHTML,plannerDayZonesHTML,plannerFactAppearance,plannerDurationMinutes} from './planner-view.js';
 import {ORDER_STATUS,nextOrderStates,orderTransitionBlocker} from './service-orders.js';
 import {plannerStatistics} from './core/planner-statistics.js';
+import {mountStatCharts} from './fin/stat-charts.js';
 import {plannerStatisticsHTML} from './planner-statistics-view.js';
 import {mountPeriodPlanFact} from './fin/period-plan-fact.js';
 import {dayWindow} from './core/schedule.js';
@@ -40,6 +41,7 @@ export function createPlannerWorkspace(ctx){
  async function refresh(){if(!state)return open();state.financeKey=null;state.warrantyKm=null;try{await store.load({from:state.from,to:state.to});render();}catch{paintFailure();}}
  function paintFailure(){if(!host())return;host().innerHTML=`<div class="pw-empty"><h1>График</h1><p role="alert">${esc(store.state.error||'Не удалось загрузить данные.')}</p><button type="button" class="btn" data-pw="refresh">Повторить</button></div>`;}
  function render(keepPosition=true){
+  unmountCharts?.();unmountCharts=null;
   if(gesture?.kind==='workday')gesture.cancel();
   if(!data()||!state)return;factCache=null;const previous={top:q('.pw-calendar')?.scrollTop||0,left:q('.pw-calendar')?.scrollLeft||0,stats:q('.pw-statistics')?.scrollTop||0};
   state.width=host().clientWidth||window.innerWidth;state.mobile=state.width<=760;state.viewDays=state.zoom==null?Math.max(.08,((q('.pw-calendar')?.clientHeight||host().clientHeight||600)-88)/(24*state.scale)):Math.pow(84,state.zoom/100)/3;if(state.contextOpen===null)state.contextOpen=!state.mobile&&actor().role!=='engineer';host().classList.toggle('pw-mobile',state.mobile);host().dataset.collapsed=String(state.collapsed);host().dataset.mode=state.mode;host().dataset.eventScheme='combined';host().dataset.theme=document.documentElement.dataset.theme||'dark';if(dialog?.open)document.body.append(dialog);delete host().dataset.docked;host().innerHTML=plannerShellHTML(data(),state,actor(),rows(),facts());
@@ -290,11 +292,13 @@ export function createPlannerWorkspace(ctx){
   tpl.innerHTML=plannerStatisticsHTML(data(),state,actor(),summary,people,workRows);
   const next=tpl.content.querySelector('.stat-work');if(!next)return;
   const active=old.contains(document.activeElement)?document.activeElement.dataset.key:null;
+  unmountCharts?.();
   old.replaceWith(next);
+  unmountCharts=mountStatCharts(q('.pg-bullets',next));
   if(active)q('[data-key="'+window.CSS.escape(active)+'"]',next)?.focus({preventScroll:true});
  }
  function statsRows(){return actor().role==='engineer'?rows().filter(r=>r.person===actor().id):rows();}
- let statsView;
+ let statsView,unmountCharts;
  function paintStats(reuse=false){
   const node=q('.pw-statistics');if(!node||!data()||state.mode!=='stats')return;
   if(!reuse||!statsView){
@@ -305,7 +309,9 @@ export function createPlannerWorkspace(ctx){
    loadWarrantyKm([...sm.metrics.sources.trips.map(t=>t.id),...workRows.filter(r=>r.kind==='road').map(r=>r.trip_id),...sm.road.daily.map(e=>e.tripId)]);
   }
   const {summary,people,workRows}=statsView;
+  unmountCharts?.();
   node.innerHTML=plannerStatisticsHTML(data(),state,actor(),summary,people,workRows);
+  unmountCharts=mountStatCharts(q('.pg-bullets',node));
   const slot=q('[data-stat-finance]',node),root=slot&&financeRoot(people);
   if(root)slot.replaceWith(root);
  }

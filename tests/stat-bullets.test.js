@@ -83,6 +83,16 @@ describe('factual overtime and decomposed trip metrics',()=>{
 });
 
 describe('Variant A Stacked Bullet Bar components',()=>{
+ it('orders labels, keyboard targets and end caps together, with overtime at the end',()=>{
+  const load={cap:180,plan:167,fact:174,complete:true,war:{plan:27,fact:30},overFact:{total:18,war:6}};
+  for(const warFirst of [true,false]){
+   const html=statBulletsSection({load,warFirst});
+   const order=warFirst?['war','paid']:['paid','war'];
+   const expected=['plan','fact','ot'].flatMap(side=>order.map(k=>k+'-'+side));
+   expect([...html.matchAll(/class="pg-b-seg ([^"]+)"/g)].map(m=>m[1])).toEqual(expected);
+   expect([...html.matchAll(/data-seg="([^"]+)"/g)].map(m=>m[1])).toEqual(expected);
+  }
+ });
  it('renders loadBulletCard with over-fund zone, factual overtime, and Plan/Fact overrun efficiency',()=>{
   const load={cap:450,plan:418,fact:486,complete:true,war:{plan:54,fact:88},overFact:{total:62,paid:42,war:20}};
   const html=loadBulletCard(load),tiles=statKpiTiles(load);

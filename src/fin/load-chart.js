@@ -77,7 +77,7 @@ export function loadChronology(days,{complete=false,warranty=false,today=null,br
   factSegs.filter(s=>s.length>1).map(s=>`<path class="fact" d="${line(s)}"/>`).join('')+'</svg>';
  const cols=days.map((d,i)=>{
   const [,mm,dd]=d.date.split('-'),first=i===0||dd==='01';
-  const war=warranty&&d.war>0?`<i class="war" style="height:${h(d.war)}%"></i>`:'';
+  const war=warranty&&d.plan>0&&d.war>0?`<i class="war" style="height:${Math.min(100,100*d.war/d.plan)}%"></i>`:'';
   const over=Math.min(dayOver(d),d.plan),who=(d.overWho||[]).map(([name,h])=>name+' '+hours(h)+' ч').join(', ');
   const actualOver=d.known?Math.min(d.fact,d.actualOver||0):0;
   const label=`${dd}.${mm}: план ${hours(d.plan)} ч${warranty&&d.war>0?', из них гарантия '+hours(d.war)+' ч':''}, ${d.known?'измерено '+hours(d.fact)+' ч':'факт неизвестен'}, номинал смены ${hours(d.cap)} ч${over>0?', сверх номинала '+hours(over)+' ч'+(who?' ('+who+')':''):''}${actualOver?', сверхурочно по факту '+hours(actualOver)+' ч':''}`;

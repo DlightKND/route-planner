@@ -185,12 +185,12 @@ function operations(data,state,actor,summary,people,rows){
     {v:road,kind:'road',label:`В дороге: ${hh(road)} ч`},
     {v:wait,kind:'wait',label:`Ожидание / прочее: ${hh(wait)} ч`}
    ];
-   tripLegend=[{cls:'fact-solid',label:'на объектах'},{cls:'',label:'дорога'},{cls:'trip-wait',label:'ожидание / прочее'}];
+   tripLegend=[{cls:'fact-solid',label:'на объектах'},{cls:'trip-road',label:'дорога'},{cls:'trip-wait',label:'ожидание / прочее'}];
    tripSub=`без умножения на экипаж · на объектах ${hh(stops)} ч + дорога ${hh(road)} ч + ожидание / прочее ${hh(wait)} ч`;
   }else if(stops==null&&road<=m.tripDuration){
    const other=m.tripDuration-road;
    tripFactSegs=[{v:other,kind:'paid',label:`На объектах и прочее: ${hh(other)} ч`},{v:road,kind:'road',label:`В дороге: ${hh(road)} ч`}];
-   tripLegend=[{cls:'fact-solid',label:'на объектах и прочее'},{cls:'',label:'дорога'}];
+   tripLegend=[{cls:'fact-solid',label:'на объектах и прочее'},{cls:'trip-road',label:'дорога'}];
    tripSub=`без умножения на экипаж · дорога ${hh(road)} ч · ${tripInfo}`;
   }
  }

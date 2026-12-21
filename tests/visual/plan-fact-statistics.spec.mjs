@@ -137,6 +137,23 @@ test('statistics variant A keeps six readable graphs, real segment proportions a
  await expect(work.locator('[data-stat-bullet=load] .pg-b-numbox[data-seg=paid-fact]')).toContainText('18');
  await expect(work.locator('.pg-chrono-bars .actual-over')).toHaveCount(1);
  await page.evaluate(()=>document.fonts.ready);
+ const load=work.locator('.pg-b-hero'),solid=load.locator('.pg-b-seg.paid-fact');
+ await expect(solid).toHaveAttribute('data-ui','geometry');
+ await expect(solid).not.toHaveCSS('background-color','rgba(0, 0, 0, 0)');
+ await expect(load.locator('.paid-plan')).toHaveCSS('outline-width','1px');
+ await expect(load.locator('.pg-b-delta')).toHaveCSS('height','4px');
+ await expect(cards.locator('.pg-b-bg')).toHaveCount(6);
+ expect(await cards.locator('.pg-b-bg').evaluateAll(bgs=>bgs.every(el=>{
+  const s=getComputedStyle(el);
+  return s.backgroundColor==='rgba(0, 0, 0, 0)'&&s.backgroundImage==='none';
+ }))).toBe(true);
+ const dotOffset=()=>work.locator('.pg-chrono-plot').evaluate(plot=>{
+  const path=plot.querySelector('path.plan:not(.under)'),dot=plot.querySelector('.dot.plan').getBoundingClientRect();
+  const bar=plot.querySelector('.pg-chrono-bars>.plan:not(.dot)').getBoundingClientRect();
+  const first=path.getPointAtLength(0).matrixTransform(path.getScreenCTM());
+  return Math.max(Math.abs(first.x-bar.left-bar.width/2),Math.abs(first.y-bar.top),Math.abs(first.x-dot.left-dot.width/2));
+ });
+ await expect.poll(dotOffset).toBeLessThan(1);
  const toggle=k=>work.locator('[data-key="'+k+'"]');
  for(const key of ['duration','road'])await toggle(key).click();
  const table=work.locator('[data-pw=stats-table]');
@@ -168,6 +185,16 @@ test('statistics variant A keeps six readable graphs, real segment proportions a
  await road.focus();
  await expect(road.locator('.pg-b-tip')).toBeVisible();
  await expect(road.locator('.pg-b-tip')).toContainText('4,5 ч');
+ await road.click();
+ const popup=work.locator('.pg-b-popup');
+ await expect(popup).toContainText('4,5 ч');
+ await popup.getByRole('button',{name:'Следующий сегмент'}).click();
+ await expect(popup).toContainText('0,5 ч');
+ const bounds=await popup.boundingBox();
+ expect(bounds.x).toBeGreaterThanOrEqual(0);
+ expect(bounds.x+bounds.width).toBeLessThanOrEqual(page.viewportSize().width+1);
+ await page.keyboard.press('Escape');
+ await expect(popup).toBeHidden();
  await widthCheck(page,info,'stat-bullets');
  await work.locator('.pg-chrono-day').first().click();
  await expect(page.locator('#pw-dialog')).toContainText('измерено 27 ч');
