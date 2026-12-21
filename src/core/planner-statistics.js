@@ -1,13 +1,13 @@
-import {plannerCapacity,plannerOrderMatches,plannerHasTaskFilter,uniquePeople} from './planner-workspace.js';
+import {plannerAssignments,plannerCapacity,plannerOrderMatches,plannerHasTaskFilter,uniquePeople} from './planner-workspace.js';
 import {dashboardMetrics,roadPersonHours,orderWarrantyShare,resolveStayWarrantyShare} from './dashboard-metrics.js';
 import {presenceSummary,presenceDaily} from './trip-review.js';
 
 // Ручной факт невыездной работы (депо и удалённо) из fin_task_summaries:
-// часы инженера раскладываются по дням пропорционально плановым брускам задания в периоде
+// часы инженера раскладываются по дням пропорционально всем плановым брускам задания, затем выбираем дни периода
 // (а при их отсутствии — на дату начала задания внутри периода).
 function nonFieldFactEntries(orders,rows,state,selected){
  const daily=[];let known=0,unknown=0;
- const clampDate=d=>!d?state.from:d<state.from?state.from:d>state.to?state.to:d;
+ const inside=date=>date>=state.from&&date<=state.to;
  for(const o of orders){
   if(!['depot','remote'].includes(o.work_mode))continue;
   const fs=o.fin_summary,depotAccepted=!!fs?.depot_accepted;
@@ -35,9 +35,9 @@ function nonFieldFactEntries(orders,rows,state,selected){
    if(planSum>0){
     const byDate=new Map();
     for(const r of planned)byDate.set(r.date,(byDate.get(r.date)||0)+r.end-r.start);
-    for(const [date,h] of byDate)daily.push({engineer,date,hours:hours*(h/planSum),tripId:null,orderId:o.id,jobId:o.job_id??null,nonField:true});
-   }else{
-    daily.push({engineer,date:clampDate(o.date_from),hours,tripId:null,orderId:o.id,jobId:o.job_id??null,nonField:true});
+    for(const [date,h] of byDate)if(inside(date))daily.push({engineer,date,hours:hours*(h/planSum),tripId:null,orderId:o.id,jobId:o.job_id??null,nonField:true});
+   }else if(inside(o.date_from)){
+    daily.push({engineer,date:o.date_from,hours,tripId:null,orderId:o.id,jobId:o.job_id??null,nonField:true});
    }
   }
  }
@@ -52,10 +52,16 @@ export function plannerStatistics(data,state,people,rows){
  for(const trip of trips){const source=data.stays.filter(s=>s.trip_id===trip.id),summary=presenceSummary(source);if(source.length&&summary.complete)hours[trip.id]=summary.approved;}
  const groups=(data.groups||[]).filter(g=>!g.trip_id||!mixed.has(g.trip_id));
  const metrics=dashboardMetrics({trips:trips.map(t=>mixed.has(t.id)?{...t,route_plan:null}:t),orders,links:data.links,tracks:data.tracks,stays,groups,period,engineerIds:people,factHours:hours});
- const nonField=nonFieldFactEntries(orders,rows,state,selected),nonFieldUnknown=nonField.unknown;
+ // Выбор одного дня не должен повторно присваивать ему весь факт многодневной работы.
+ const officeGroups=groups.filter(g=>g.kind==='work'&&g.order_id&&!g.trip_id);
+ const allPlanned=officeGroups.length?plannerAssignments({...data,groups:officeGroups}):rows;
+ const nonField=nonFieldFactEntries(orders,allPlanned,state,selected),nonFieldUnknown=nonField.unknown;
  const relevant=trips.filter(t=>['in_progress','finished','done'].includes(t.status)&&t.date_from<=state.to&&(t.date_to||t.date_from)>=state.from&&uniquePeople(t).some(id=>selected.has(id))),presenceUnknown=relevant.filter(t=>{const source=data.stays.filter(s=>s.trip_id===t.id);return !source.length||!presenceSummary(source).complete;}).length;
  const allWorkActual=[...confirmed,...nonField.daily];
- const plan=rows.reduce((n,r)=>n+r.end-r.start,0),fact=allWorkActual.reduce((n,r)=>n+r.hours,0)+road.hours,known=confirmed.length>0||nonField.known>0||road.known>0,complete=known&&!category&&!presenceUnknown&&!nonFieldUnknown&&road.complete&&!data.notices?.length;
+ // Отсутствие факта ещё запланированной части периода не является экономией.
+ const pending=metrics.trips>metrics.completed||rows.some(r=>r.kind==='work'&&r.order&&
+  ['depot','remote'].includes(r.order.work_mode)&&r.order.status!=='completed'&&!r.order.fin_summary?.depot_accepted);
+ const plan=rows.reduce((n,r)=>n+r.end-r.start,0),fact=allWorkActual.reduce((n,r)=>n+r.hours,0)+road.hours,known=confirmed.length>0||nonField.known>0||road.known>0,complete=known&&!pending&&!category&&!presenceUnknown&&!nonFieldUnknown&&road.complete&&!data.notices?.length;
  const daily=capacity.daily.map(d=>({...d,key:d.date,label:d.date.slice(8),v:rows.filter(r=>r.date===d.date).reduce((n,r)=>n+r.end-r.start,0),f:allWorkActual.filter(r=>r.date===d.date).reduce((n,r)=>n+r.hours,0)+road.daily.filter(r=>r.date===d.date).reduce((n,r)=>n+r.hours,0),cap:d.capacity,known:allWorkActual.some(r=>r.date===d.date)||road.daily.some(r=>r.date===d.date)}));
  return {confirmed,nonField,workPlan:rows.filter(r=>r.kind==='work').reduce((n,r)=>n+r.end-r.start,0),roadPlan:rows.filter(r=>r.kind==='road').reduce((n,r)=>n+r.end-r.start,0),workFact:confirmed.length||nonField.known?allWorkActual.reduce((n,r)=>n+r.hours,0):null,metrics,capacity,plan,fact,known,complete,daily,category,mixed:mixed.size,road,presenceUnknown,nonFieldUnknown,orders};
 }
@@ -84,7 +90,7 @@ export function plannerWarrantyLoad(data,rows,confirmed,roadDaily,tripShare){
 // Фактические сверхурочные: по каждому инженеру и дню отдельно (переработка одного
 // не гасится свободным временем другого). Гарантийная часть сверхурочных — пропорционально
 // доле гарантийных часов этого инженера за этот день.
-export function plannerFactOvertime(data,people,confirmed,roadDaily,tripShare=null){
+export function plannerFactOvertime(data,people,confirmed,roadDaily,tripShare=null,daily=null){
  const cache=new Map(),order=id=>{if(!cache.has(id))cache.set(id,orderWarrantyShare(data.orders.find(o=>o.id===id)));return cache.get(id);};
  const stayShare=e=>e.orderId?order(e.orderId).fact:resolveStayWarrantyShare({orderId:e.orderId,jobId:e.jobId,tripId:e.tripId,orders:data.orders||[],links:data.links||[]});
  let total=0,paid=0,war=0;
@@ -98,6 +104,7 @@ export function plannerFactOvertime(data,people,confirmed,roadDaily,tripShare=nu
    if(over>0.005){
     const w=tripShare&&d.h>0?Math.min(d.w,over*(d.w/d.h)):0;
     total+=over;war+=w;paid+=Math.max(0,over-w);
+    if(daily)daily.set(date,(daily.get(date)||0)+over);
    }
   }
  }

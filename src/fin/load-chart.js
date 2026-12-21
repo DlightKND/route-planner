@@ -51,7 +51,7 @@ const niceMax=v=>Math.max(3,Math.ceil(v/3)*3);
 // days: [{date, plan, war, fact, known, cap}] — часы за день; war — гарантийная часть плана
 // (null, если гарантия не показывается). complete — факт полный, иначе «измеренная часть».
 // today — последний день, у которого может быть факт; линия факта идёт сплошной до него.
-export function loadChronology(days,{complete=false,warranty=false,today=null}={}){
+export function loadChronology(days,{complete=false,warranty=false,today=null,breakUnknown=false}={}){
  if(!days.length)return '';
  const top=niceMax(Math.max(...days.flatMap(d=>[d.plan,d.cap,d.known?d.fact:0])));
  const h=v=>Math.max(0,Math.min(100,v/top*100));
@@ -63,6 +63,8 @@ export function loadChronology(days,{complete=false,warranty=false,today=null}={
   // день без работ по плану — ноль, день с планом, но ещё без измерений — без точки
   // (линия плавно проходит между соседями).
   if(today&&d.date>today)return;
+  // В статистике соединяем только измеренные дни. Дни без данных остаются разрывами.
+  if(breakUnknown&&!d.known){if(seg.length>1)factSegs.push(seg);seg=[];return;}
   if(d.known)seg.push([(i+MID)*STEP,y(d.fact)]);
   else if(!(d.plan>0))seg.push([(i+MID)*STEP,y(0)]);
  });
@@ -74,14 +76,16 @@ export function loadChronology(days,{complete=false,warranty=false,today=null}={
   const [,mm,dd]=d.date.split('-'),first=i===0||dd==='01';
   const war=warranty&&d.war>0?`<i class="war" style="height:${h(d.war)}%"></i>`:'';
   const over=Math.min(dayOver(d),d.plan),who=(d.overWho||[]).map(([name,h])=>name+' '+hours(h)+' ч').join(', ');
-  const label=`${dd}.${mm}: план ${hours(d.plan)} ч${warranty&&d.war>0?', из них гарантия '+hours(d.war)+' ч':''}, ${d.known?'измерено '+hours(d.fact)+' ч':'факт неизвестен'}, номинал смены ${hours(d.cap)} ч${over>0?', сверх номинала '+hours(over)+' ч'+(who?' ('+who+')':''):''}`;
-  return `<button type="button" class="pg-chrono-day${d.cap>0?'':' off'}" data-pw="stats-day" data-date="${esc(d.date)}" aria-label="${esc(label)}">`+
+  const actualOver=d.known?Math.min(d.fact,d.actualOver||0):0;
+  const label=`${dd}.${mm}: план ${hours(d.plan)} ч${warranty&&d.war>0?', из них гарантия '+hours(d.war)+' ч':''}, ${d.known?'измерено '+hours(d.fact)+' ч':'факт неизвестен'}, номинал смены ${hours(d.cap)} ч${over>0?', сверх номинала '+hours(over)+' ч'+(who?' ('+who+')':''):''}${actualOver?', сверхурочно по факту '+hours(actualOver)+' ч':''}`;
+  return `<button type="button" class="pg-chrono-day${d.cap>0?'':' off'}" data-pw="stats-day" data-date="${esc(d.date)}" title="${esc(label)}" aria-label="${esc(label)}">`+
    `<span class="pg-chrono-bars">${d.cap>0?`<i class="cap" style="height:${h(d.cap)}%"></i>`:''}`+
    `<i class="plan" style="height:${h(d.plan)}%">${war}</i>`+
    // Переработка — верхняя часть столбика плана: у группы она может быть и ниже черты,
    // когда один переработал, а у другого есть свободное время.
    (over>0?`<i class="over" style="bottom:${h(d.plan-over)}%;height:${h(d.plan)-h(d.plan-over)}%"></i>`:'')+
    (d.known?`<i class="fact${complete?'':' part'}" style="height:${h(d.fact)}%"></i>`:'')+
+   (actualOver>0?`<i class="actual-over" style="bottom:${h(d.fact-actualOver)}%;height:${h(actualOver)}%"></i>`:'')+
    (d.plan>0?`<i class="dot plan" style="bottom:${h(d.plan)}%"></i>`:'')+
    (d.known?`<i class="dot fact" style="bottom:${h(d.fact)}%"></i>`:'')+
    `</span><span class="pg-chrono-x">${Number(dd)}${first?`<small>${MONTHS[Number(mm)-1]}</small>`:''}</span></button>`;
