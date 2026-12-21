@@ -364,6 +364,8 @@ describe('Trip save and equipment carry-over guard regressions (20261217081000)'
       '20261217081000_fix_trip_save_and_equipment_guards',
       '20261217095500_fix_economics_plan_fact',
       '20261218060456_plan_fact_statistics',
+      '20261219114322_related_fact_hours_km',
+      '20261221140000_fin_task_summaries_person_hours',
     ];
     for (const m of finMigrations) {
       try {
@@ -565,6 +567,9 @@ describe('Trip save and equipment carry-over guard regressions (20261217081000)'
     await q("insert into fin.payment_terms(scope_kind, scope_id, warranty) values ('work', $1, true)", [w2]);
 
     await as(1);
+    const [{ ts: ts0 }] = await q('select public.fin_task_summaries(array[$1::uuid]) as ts', [oid]);
+    expect(ts0.items[oid].depot_accepted).toBe(false);
+    expect(ts0.items[oid].fact_hours_by_person).toEqual({});
     // 1) revenue_override > plan (6500 > 4000), warranty override (2500 on 0 plan), 0-hour done work (3000)
     await q("select public.fin_work_fact_save('op-ov-0001', $1, null, $2::jsonb, '[]'::jsonb, 0, null)", [
       oid,
@@ -583,6 +588,9 @@ describe('Trip save and equipment carry-over guard regressions (20261217081000)'
     expect(ev1.economics.fact.labor_revenue).toBe(12000);
     expect(rv1.plan_fact.fact.labor_revenue).toBe(12000);
     expect(ov1.fact.income).toBe(12000);
+    const [{ ts: ts1 }] = await q('select public.fin_task_summaries(array[$1::uuid]) as ts', [oid]);
+    expect(ts1.items[oid].depot_accepted).toBe(true);
+    expect(Number(ts1.items[oid].fact_hours_by_person[id(3)])).toBe(3);
 
     // 2) Discount & zero override with done=true must stay exact, and unchecking 0h done removes its fact
     await q("select public.fin_work_fact_save('op-ov-0002', $1, null, $2::jsonb, '[]'::jsonb, 1, null)", [
