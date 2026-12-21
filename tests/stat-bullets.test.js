@@ -90,12 +90,15 @@ describe('Variant A Stacked Bullet Bar components',()=>{
    chart:'<div id="ch"></div>',period:'01.10 — 31.10',
   });
   expect(html).toContain('data-stat-bullet="load"');
+  expect(html).toContain('data-ui="badge"');
+  expect(html).toContain('data-ui-tone="danger"');
   expect(html).toContain('Перерасход +68 ч');
   expect(html).toContain('Сверх фонда +36 ч');
   expect(html).toContain('Сверхурочные 62 ч');
   expect(html).toContain('86%');
   expect(html).toContain('108%');
   expect(html).toContain('id="ch"');
+  expect(html).not.toContain('<svg');
   expect(html).not.toMatch(/NaN|undefined|Infinity/);
  });
 

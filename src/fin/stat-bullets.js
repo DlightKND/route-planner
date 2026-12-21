@@ -1,7 +1,6 @@
-// Блок 01 статистики: Stacked Bullet Bar (Вариант A — карточная сетка 1 + 5).
-// Главная карточка «Загрузка» объединяет человекочасы, % рабочего фонда,
-// сверхурочные, зону работы сверх фонда и хронологию по дням; под ней —
-// 5 карточек показателей (нормочасы, присутствие, дорога, километраж, длительность выездов).
+// Блок 01 статистики: Stacked Bullet Bar в дизайн-системе DLIGHT 0.7 (сетка 1 + 5).
+// Полосы, сетка, маркеры и подписи — чистый HTML/CSS (как в load-chart.js),
+// без масштабируемого SVG-текста: чёткая типографика IBM Plex Sans / Mono на любой ширине.
 import {esc} from './plan-fact-ui.js';
 
 const fmt=(n,dec=1)=>{
@@ -19,31 +18,41 @@ const pct0=(a,b)=>b>0&&a!=null&&Number.isFinite(a)?Math.round(a/b*100)+'%':'—'
 const pct1=(a,b)=>b>0&&a!=null&&Number.isFinite(a)?fmt(a/b*100,1)+'%':'—';
 const swatch=(cls,label)=>`<span><i class="${cls}"></i>${esc(label)}</span>`;
 
-function patternDefs(uid){
- return `<defs>`+
-  `<pattern id="${uid}-ot-paid" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">`+
-   `<rect width="7" height="7" fill="var(--fact)"/><line x1="0" y1="0" x2="0" y2="7" stroke="var(--panel)" stroke-width="2.4" stroke-opacity=".86"/>`+
-  `</pattern>`+
-  `<pattern id="${uid}-ot-war" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">`+
-   `<rect width="7" height="7" fill="var(--war)"/><line x1="0" y1="0" x2="0" y2="7" stroke="var(--panel)" stroke-width="2.4" stroke-opacity=".86"/>`+
-  `</pattern>`+
-  `<pattern id="${uid}-part-paid" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">`+
-   `<rect width="6" height="6" fill="var(--panel)"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--fact)" stroke-width="2" stroke-opacity=".78"/>`+
-  `</pattern>`+
-  `<pattern id="${uid}-part-war" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">`+
-   `<rect width="6" height="6" fill="var(--panel)"/><line x1="0" y1="0" x2="0" y2="6" stroke="var(--war)" stroke-width="2" stroke-opacity=".85"/>`+
-  `</pattern>`+
-  `<pattern id="${uid}-over-zone" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">`+
-   `<line x1="0" y1="0" x2="0" y2="9" stroke="var(--war)" stroke-width="1.5" stroke-opacity=".3"/>`+
-  `</pattern>`+
- `</defs>`;
+const TONE={good:'success',bad:'danger',part:'warning',war:'warning',none:'neutral',still:'neutral'};
+const badge=(cls,text)=>`<span class="pg-b-chip ${cls}" data-ui="badge" data-ui-tone="${TONE[cls]||'neutral'}">${esc(text)}</span>`;
+
+// Ровная шкала на 3–5 делений для HTML-сетки и подписей оси X.
+function niceAxis(rawMax){
+ const base=Math.max(0.5,rawMax);
+ const raw=base/5;
+ const mag=Math.pow(10,Math.floor(Math.log10(raw)));
+ const mult=[1,2,5,10].find(k=>k*mag>=raw)||10;
+ const step=mult*mag;
+ const max=Math.max(step,Math.ceil(base/step)*step);
+ const count=Math.round(max/step);
+ const ticks=[];
+ for(let i=0;i<=count;i++)ticks.push(Math.round(i*step*1000)/1000);
+ return {max,step,ticks};
 }
 
-function niceStep(maxVal){
- const raw=Math.max(0.5,maxVal/5);
- const mag=Math.pow(10,Math.floor(Math.log10(raw)));
- const mult=[1,2,2.5,5,10].find(k=>k*mag>=raw)||10;
- return Math.max(maxVal>=5?1:0.5,mult*mag);
+function renderBar(segs,totalPct,extraCls=''){
+ const visible=segs.filter(s=>s.v>0);
+ if(!visible.length||totalPct<=0){
+  return `<div class="pg-b-zero" aria-hidden="true"></div>`;
+ }
+ const inner=visible.map(s=>
+  `<i class="pg-b-seg ${s.cls||''}" style="flex:${s.v} 1 0${s.bg?`;background:${esc(s.bg)}`:''}" title="${esc(s.label||'')}"></i>`
+ ).join('');
+ return `<div class="pg-b-bar${extraCls?' '+extraCls:''}" style="width:${Math.min(100,Math.max(0.6,totalPct)).toFixed(2)}%">${inner}</div>`;
+}
+
+function renderAxis(ticks,maxVal,dec=0){
+ const items=ticks.map((v,i)=>{
+  const p=maxVal>0?(v/maxVal)*100:0;
+  const edge=i===0?' edge-l':i===ticks.length-1?' edge-r':'';
+  return `<span class="pg-b-tick${edge}" style="left:${p.toFixed(2)}%">${fmt(v,dec)}</span>`;
+ }).join('');
+ return `<div class="pg-b-axis" aria-hidden="true">${items}</div>`;
 }
 
 // Главная карточка «Загрузка» (чел·ч + % фонда + сверхурочные + сверх фонда + хронология).
@@ -60,7 +69,6 @@ export function loadBulletCard({
  chart='',
  period='',
 }){
- const uid='sb-load';
  const hasCap=cap!=null&&cap>0;
  const hasPlan=plan!=null&&Number.isFinite(plan);
  const hasFact=fact!=null&&Number.isFinite(fact);
@@ -84,26 +92,26 @@ export function loadBulletCard({
  const eff=complete&&hasPlan&&hasFact?(factVal>0?planVal/factVal*100:(planVal===0?100:null)):null;
  const effTone=!complete||planDelta==null?'still':Math.abs(planDelta)<0.05?'good':planDelta>0?'bad':'good';
 
- // Чипы статуса
+ // Статусные бейджи по контракту DLIGHT 0.7 (Badge)
  const chips=[];
  if(complete&&planDelta!=null){
-  if(planDelta>0.05)chips.push(`<span class="pg-b-chip bad">Перерасход ${signed(planDelta,1)} ч</span>`);
-  else if(planDelta<-0.05)chips.push(`<span class="pg-b-chip good">Экономия ${signed(planDelta,1)} ч</span>`);
-  else chips.push(`<span class="pg-b-chip good">В план</span>`);
+  if(planDelta>0.05)chips.push(badge('bad',`Перерасход ${signed(planDelta,1)} ч`));
+  else if(planDelta<-0.05)chips.push(badge('good',`Экономия ${signed(planDelta,1)} ч`));
+  else chips.push(badge('good','В план'));
  }else if(hasFact){
-  chips.push(`<span class="pg-b-chip part">Частично</span>`);
+  chips.push(badge('part','Частично'));
  }else{
-  chips.push(`<span class="pg-b-chip none">Нет факта</span>`);
+  chips.push(badge('none','Нет факта'));
  }
  if(fundDelta!=null&&fundDelta>0.05){
-  chips.push(`<span class="pg-b-chip war">Сверх фонда +${fmt(fundDelta,1)} ч</span>`);
+  chips.push(badge('war',`Сверх фонда +${fmt(fundDelta,1)} ч`));
  }
 
  // Подзаголовок с точными числами
  const subParts=[
   hasCap?`фонд ${fmt(cap,1)} ч`:'',
   hasPlan?`план ${fmt(planVal,1)} ч${hasCap?` (${pct1(planVal,cap)})`:''}`:'',
-  hasFact?`${complete?'факт':'измерено'} ${fmt(factVal,1)} ч${hasCap?` (${pct1(factVal,cap)})`:''}`:`факт —`,
+  hasFact?`${complete?'факт':'измерено'} ${fmt(factVal,1)} ч${hasCap?` (${pct1(factVal,cap)})`:''}`:'факт —',
   otTotal>0.05?`сверхурочные ${fmt(otTotal,1)} ч`:'',
   overPlan>0.05?`сверх номинала плана ${fmt(overPlan,1)} ч`:'',
   warLoading?'гарантия: загружаем…':'',
@@ -115,116 +123,90 @@ export function loadBulletCard({
  const kpiLoadLabel=hasFact?(complete?'Загрузка (факт)':'Загрузка (изм.)'):'Загрузка (план)';
  const kpiLoadTone=fundDelta!=null&&fundDelta>0.05?'war':'';
 
- // Геометрия SVG
- const W=860,padL=68,padR=118,chartW=W-padL-padR;
- const maxVal=Math.max(hasCap?cap:0,planVal,factVal,1)*1.14;
- const xOf=v=>padL+(v/maxVal)*chartW;
- const yTop=32,yPlan=54,hPlan=20,yFact=100,hFact=30,yDelta=142,yBot=176,H=202;
+ // Шкала и проценты для чистого HTML/CSS Bullet-графика
+ const {max:maxVal,ticks}=niceAxis(Math.max(hasCap?cap:0,planVal,factVal,1));
+ const pctOf=v=>Math.max(0,Math.min(100,(v/maxVal)*100));
+ const xFund=hasCap?pctOf(cap):100;
+ const xPlan=pctOf(planVal);
+ const xFact=pctOf(factVal);
+ const tickDec=ticks.some(t=>!Number.isInteger(t))?1:0;
 
- let svg=`<svg class="pg-b-svg pg-b-load-svg" viewBox="0 0 ${W} ${H}" aria-hidden="true">${patternDefs(uid)}`;
+ const gridLines=ticks.map(v=>`<i class="pg-b-gln" style="left:${pctOf(v).toFixed(2)}%"></i>`).join('');
+ const fundBg=hasCap
+  ?`<i class="pg-b-cap" style="width:${xFund.toFixed(2)}%"></i>`+
+   (xFund<99.8?`<i class="pg-b-overzone" style="left:${xFund.toFixed(2)}%;width:${(100-xFund).toFixed(2)}%"></i>`:'')+
+   (fundDelta!=null&&fundDelta>0.05?`<i class="pg-b-overfill" style="left:${xFund.toFixed(2)}%;width:${Math.max(0,xFact-xFund).toFixed(2)}%"></i>`:'')
+  :`<i class="pg-b-cap" style="width:100%"></i>`;
 
- const xFund=hasCap?xOf(cap):padL;
- const xPlan=xOf(planVal);
- const xFact=xOf(factVal);
- const xRight=padL+chartW;
-
- // Подложка фонда и зона сверх фонда
- if(hasCap){
-  svg+=`<rect x="${padL}" y="${yTop}" width="${Math.max(0,xFund-padL).toFixed(1)}" height="${yBot-yTop}" rx="5" fill="var(--cap)"/>`;
-  svg+=`<rect x="${xFund.toFixed(1)}" y="${yTop}" width="${Math.max(0,xRight-xFund).toFixed(1)}" height="${yBot-yTop}" fill="url(#${uid}-over-zone)"/>`;
-  if(fundDelta!=null&&fundDelta>0.05){
-   svg+=`<rect x="${xFund.toFixed(1)}" y="${yTop}" width="${Math.max(0,xFact-xFund).toFixed(1)}" height="${yBot-yTop}" fill="var(--war)" fill-opacity=".12"/>`;
-   const overX=Math.min(W-70,Math.max(xFund+68,(xFund+xFact)/2));
-   svg+=`<text x="${overX.toFixed(1)}" y="${yTop+15}" text-anchor="middle" class="pg-b-lbl war">Сверх фонда +${fmt(fundDelta,1)} ч</text>`;
-  }
-  const fundLabelX=Math.min(W-80,Math.max(padL+64,xFund));
-  svg+=`<line x1="${xFund.toFixed(1)}" y1="${yTop-6}" x2="${xFund.toFixed(1)}" y2="${yBot+3}" stroke="var(--ink-dim)" stroke-width="1.8" stroke-dasharray="5 4"/>`;
-  svg+=`<text x="${fundLabelX.toFixed(1)}" y="${yTop-10}" text-anchor="middle" class="pg-b-lbl dim">Фонд ${fmt(cap,1)} ч (100%)</text>`;
- }else{
-  svg+=`<rect x="${padL}" y="${yTop}" width="${chartW}" height="${yBot-yTop}" rx="5" fill="var(--cap)" fill-opacity=".6"/>`;
- }
-
- // Вертикальная сетка и подписи оси X
- const step=niceStep(maxVal);
- for(let v=0;v<=maxVal+0.001;v+=step){
-  const x=xOf(v);
-  if(x>xRight+2)break;
-  svg+=`<line x1="${x.toFixed(1)}" y1="${yTop}" x2="${x.toFixed(1)}" y2="${yBot}" stroke="var(--rule)" stroke-width="1"/>`;
-  svg+=`<text x="${x.toFixed(1)}" y="${yBot+18}" text-anchor="middle" class="pg-b-tick">${fmt(v,0)}</text>`;
- }
-
- // Полоса Плана
- svg+=`<text x="${padL-10}" y="${yPlan+14}" text-anchor="end" class="pg-b-rowlbl dim">План</text>`;
- let px=padL;
  const planSegs=[
-  ...(withWar&&planWar>0?[{v:planWar,fill:'var(--war-plan)',label:`План: гарантия ${fmt(planWar,1)} ч (${pct0(planWar,planVal)} плана)`}]:[]),
-  ...(planPaid>0?[{v:planPaid,fill:'var(--paid)',label:`План: ${withWar?'прочая загрузка':'загрузка'} ${fmt(planPaid,1)} ч${hasCap?` (${pct1(planPaid,cap)} фонда)`:''}`}]:[]),
+  ...(withWar&&planWar>0?[{v:planWar,cls:'war-plan',label:`План: гарантия ${fmt(planWar,1)} ч (${pct0(planWar,planVal)} плана)`}]:[]),
+  ...(planPaid>0?[{v:planPaid,cls:'paid-plan',label:`План: ${withWar?'прочая загрузка':'загрузка'} ${fmt(planPaid,1)} ч${hasCap?` (${pct1(planPaid,cap)} фонда)`:''}`}]:[]),
  ];
- for(const s of planSegs){
-  const w=(s.v/maxVal)*chartW;
-  if(w<=0.3)continue;
-  svg+=`<rect class="pg-b-seg" x="${px.toFixed(1)}" y="${yPlan}" width="${w.toFixed(1)}" height="${hPlan}" fill="${s.fill}" stroke="var(--panel)" stroke-width="1"><title>${esc(s.label)}</title></rect>`;
-  px+=w;
- }
- svg+=`<text x="${(px+7).toFixed(1)}" y="${yPlan+14}" text-anchor="start" class="pg-b-val dim">${hasPlan?`${fmt(planVal,1)} ч${hasCap?` (${pct0(planVal,cap)})`:''}`:'—'}</text>`;
 
- // Полоса Факта / Измерено
- svg+=`<text x="${padL-10}" y="${yFact+20}" text-anchor="end" class="pg-b-rowlbl">${complete||!hasFact?'Факт':'Изм.'}</text>`;
+ let factLaneHtml='';
  if(!hasFact){
-  const emptyW=Math.max(120,Math.min(chartW,hasPlan?xPlan-padL:chartW*0.5));
-  svg+=`<rect x="${padL}" y="${yFact}" width="${emptyW.toFixed(1)}" height="${hFact}" rx="4" fill="none" stroke="var(--line)" stroke-width="1.5" stroke-dasharray="5 4"/>`;
-  svg+=`<text x="${padL+12}" y="${yFact+19}" text-anchor="start" class="pg-b-tick">факта ещё нет</text>`;
+  factLaneHtml=`<div class="pg-b-empty">факта ещё нет</div>`;
  }else{
-  const fPaid=complete?'var(--fact)':`url(#${uid}-part-paid)`;
-  const fWar=complete?'var(--war)':`url(#${uid}-part-war)`;
-  const stroke=complete?'var(--panel)':'var(--fact)';
+  const fPaidCls=complete?'paid-fact':'paid-part';
+  const fWarCls=complete?'war-fact':'war-part';
   const factSegs=[
-   ...(withWar&&factWarReg>0?[{v:factWarReg,fill:fWar,stroke,label:`${complete?'Факт урочные':'Измерено'}: гарантия ${fmt(factWarReg,1)} ч`}]:[]),
-   ...(factPaidReg>0?[{v:factPaidReg,fill:fPaid,stroke,label:`${complete?'Факт урочные':'Измерено'}: ${withWar?'прочая загрузка':'загрузка'} ${fmt(factPaidReg,1)} ч`}]:[]),
-   ...(withWar&&otWar>0?[{v:otWar,fill:`url(#${uid}-ot-war)`,stroke:'var(--panel)',label:`Сверхурочные (гарантия): ${fmt(otWar,1)} ч`}]:[]),
-   ...(otPaid>0?[{v:otPaid,fill:`url(#${uid}-ot-paid)`,stroke:'var(--panel)',label:`Сверхурочные${withWar?' (прочие)':''}: ${fmt(otPaid,1)} ч`}]:[]),
+   ...(withWar&&factWarReg>0?[{v:factWarReg,cls:fWarCls,label:`${complete?'Факт урочные':'Измерено'}: гарантия ${fmt(factWarReg,1)} ч`}]:[]),
+   ...(factPaidReg>0?[{v:factPaidReg,cls:fPaidCls,label:`${complete?'Факт урочные':'Измерено'}: ${withWar?'прочая загрузка':'загрузка'} ${fmt(factPaidReg,1)} ч`}]:[]),
+   ...(withWar&&otWar>0?[{v:otWar,cls:'war-ot',label:`Сверхурочные (гарантия): ${fmt(otWar,1)} ч`}]:[]),
+   ...(otPaid>0?[{v:otPaid,cls:'paid-ot',label:`Сверхурочные${withWar?' (прочие)':''}: ${fmt(otPaid,1)} ч`}]:[]),
   ];
-  let fx=padL;
-  for(const s of factSegs){
-   const w=(s.v/maxVal)*chartW;
-   if(w<=0.3)continue;
-   svg+=`<rect class="pg-b-seg" x="${fx.toFixed(1)}" y="${yFact}" width="${w.toFixed(1)}" height="${hFact}" fill="${s.fill}" stroke="${s.stroke}" stroke-width="1.1"><title>${esc(s.label)}</title></rect>`;
-   fx+=w;
-  }
-  svg+=`<text x="${(fx+7).toFixed(1)}" y="${yFact+20}" text-anchor="start" class="pg-b-val">${fmt(factVal,1)} ч${hasCap?` (${pct0(factVal,cap)})`:''}</text>`;
-
-  // Скобка сверхурочных над полосой Факта
-  if(otTotal>0.05){
-   const xOt0=xOf(factRegTotal);
-   const midOt=Math.min(W-62,Math.max(padL+62,(xOt0+xFact)/2));
-   svg+=`<path d="M${(xOt0+1).toFixed(1)},${yFact-2} V${yFact-7} H${(xFact-1).toFixed(1)} V${yFact-2}" fill="none" stroke="var(--ink-dim)" stroke-width="1.2"/>`;
-   svg+=`<text x="${midOt.toFixed(1)}" y="${yFact-11}" text-anchor="middle" class="pg-b-lbl">Сверхурочные ${fmt(otTotal,1)} ч</text>`;
-  }
+  factLaneHtml=renderBar(factSegs,xFact,complete?'':'is-part');
  }
 
- // Вертикальная отметка Плана
- if(hasPlan&&planVal>0){
-  svg+=`<line x1="${xPlan.toFixed(1)}" y1="${yPlan-5}" x2="${xPlan.toFixed(1)}" y2="${yFact+hFact+20}" stroke="var(--panel)" stroke-width="4.2"/>`;
-  svg+=`<line x1="${xPlan.toFixed(1)}" y1="${yPlan-5}" x2="${xPlan.toFixed(1)}" y2="${yFact+hFact+20}" stroke="var(--ink)" stroke-width="2"/>`;
- }
+ const hasDeltaBar=complete&&hasPlan&&hasFact&&Math.abs(planDelta)>=0.05;
+ const deltaCls=planDelta>0?'bad':'good';
+ const deltaRowHtml=hasDeltaBar
+  ?`<div class="pg-b-delta-row" aria-hidden="true"><i class="pg-b-delta ${deltaCls}" style="left:${Math.min(xPlan,xFact).toFixed(2)}%;width:${Math.max(0.8,Math.abs(xFact-xPlan)).toFixed(2)}%"></i></div>`
+  :'';
 
- // Строка дельты к плану
+ const fundEdge=xFund<=18?' edge-l':xFund>=82?' edge-r':'';
+ const fundHeadHtml=hasCap
+  ?`<div class="pg-b-fundhead" aria-hidden="true"><span class="pg-b-fundlbl${fundEdge}" style="left:${xFund.toFixed(2)}%">Фонд ${fmt(cap,1)} ч (100%)</span></div>`
+  :'';
+
+ const planValTxt=hasPlan?`${fmt(planVal,1)} ч${hasCap?` <em>(${pct0(planVal,cap)})</em>`:''}`:'—';
+ const factValTxt=hasFact?`${fmt(factVal,1)} ч${hasCap?` <em>(${pct0(factVal,cap)})</em>`:''}`:'—';
+
+ // Пояснительная строка под графиком (чистый HTML, без наложений)
+ const footNotes=[];
  if(complete&&hasPlan&&hasFact){
   if(Math.abs(planDelta)>=0.05){
-   const x1=Math.min(xPlan,xFact),x2=Math.max(xPlan,xFact);
-   const cls=planDelta>0?'bad':'good';
-   const lbl=`${planDelta>0?'Перерасход':'Экономия'} ${signed(planDelta,1)} ч${eff!=null?` · эфф. ${fmt(eff,1)}%`:''}`;
-   svg+=`<rect x="${x1.toFixed(1)}" y="${yDelta}" width="${Math.max(3,x2-x1).toFixed(1)}" height="8" rx="3" class="pg-b-delta ${cls}"/>`;
-   const cx=Math.max(padL+108,Math.min(xRight-80,(x1+x2)/2));
-   svg+=`<text x="${cx.toFixed(1)}" y="${yDelta+24}" text-anchor="middle" class="pg-b-lbl ${cls}">${esc(lbl)}</text>`;
+   footNotes.push(`<span class="pg-b-note ${deltaCls}">${esc(`${planDelta>0?'Перерасход':'Экономия'} ${signed(planDelta,1)} ч${eff!=null?` · эффективность ${fmt(eff,1)}%`:''}`)}</span>`);
   }else{
-   svg+=`<text x="${padL}" y="${yDelta+20}" text-anchor="start" class="pg-b-lbl good">Точно в план (эффективность 100%)</text>`;
+   footNotes.push(`<span class="pg-b-note good">Точно в план · эффективность 100%</span>`);
   }
  }else if(hasFact&&hasPlan){
-  svg+=`<text x="${padL}" y="${yDelta+20}" text-anchor="start" class="pg-b-lbl part">Измерено ${fmt(factVal,1)} из ${fmt(planVal,1)} ч плана (факт неполный — перерасход и экономия не фиксируются)</text>`;
+  footNotes.push(`<span class="pg-b-note part">${esc(`Измерено ${fmt(factVal,1)} из ${fmt(planVal,1)} ч плана — факт неполный`)}</span>`);
+ }
+ if(otTotal>0.05){
+  const otSub=withWar&&otWar>0.05?` (гарантия ${fmt(otWar,1)} ч)`:'';
+  footNotes.push(`<span class="pg-b-meta"><i class="ot" aria-hidden="true"></i>${esc(`Сверхурочные ${fmt(otTotal,1)} ч${otSub}`)}</span>`);
+ }
+ if(fundDelta!=null&&fundDelta>0.05){
+  footNotes.push(`<span class="pg-b-meta war">${esc(`Сверх фонда +${fmt(fundDelta,1)} ч`)}</span>`);
  }
 
- svg+=`</svg>`;
+ const plot=`<div class="pg-b-matrix pg-b-matrix-hero${hasCap?' has-head':''}${hasDeltaBar?' has-delta':''}">`+
+  fundHeadHtml+
+  `<span class="pg-b-rl r-plan dim" aria-hidden="true">План</span>`+
+  `<span class="pg-b-rl r-fact" aria-hidden="true">${complete||!hasFact?'Факт':'Изм.'}</span>`+
+  `<div class="pg-b-stage">`+
+   `<div class="pg-b-bg" aria-hidden="true">${fundBg}${gridLines}</div>`+
+   `<div class="pg-b-lane plan">${renderBar(planSegs,xPlan)}</div>`+
+   `<div class="pg-b-lane fact">${factLaneHtml}</div>`+
+   deltaRowHtml+
+   (hasCap?`<i class="pg-b-fundline" style="left:${xFund.toFixed(2)}%" aria-hidden="true"></i>`:'')+
+   (hasPlan&&planVal>0?`<i class="pg-b-planline" style="left:${xPlan.toFixed(2)}%" aria-hidden="true"></i>`:'')+
+  `</div>`+
+  `<span class="pg-b-vl r-plan dim" aria-hidden="true">${planValTxt}</span>`+
+  `<span class="pg-b-vl r-fact${hasFact?'':' dim'}" aria-hidden="true">${factValTxt}</span>`+
+  renderAxis(ticks,maxVal,tickDec)+
+ `</div>`;
 
  const ariaParts=[
   title,
@@ -239,8 +221,9 @@ export function loadBulletCard({
  const legend=`<div class="pg-chrono-leg">`+
   (withWar?swatch('war','гарантия'):'')+
   swatch('',withWar?'план (прочее)':'план')+
-  swatch('fact-solid','факт (урочные)')+
-  swatch('hatch','измерено / сверхурочные')+
+  swatch('fact-solid','факт')+
+  swatch('ot','сверхурочные')+
+  swatch('hatch','измерено')+
   swatch('free','фонд')+
   (chart?swatch('over','сверх номинала')+swatch('line nominal','номинал смены')+swatch('line','линия плана')+swatch('line fact','линия факта'):'')+
  `</div>`;
@@ -256,11 +239,12 @@ export function loadBulletCard({
     `<span class="pg-b-sub">${esc(subParts)}</span>`+
    `</div>`+
    `<div class="pg-b-kpis">`+
-    `<div class="pg-b-kpi"><small>${esc(kpiLoadLabel)}</small><b class="${kpiLoadTone}">${esc(kpiLoadPct)} <span>(${esc(kpiLoadH)})</span></b></div>`+
+    `<div class="pg-b-kpi"><small>${esc(kpiLoadLabel)}</small><b class="${kpiLoadTone}">${esc(kpiLoadPct)}<span>${esc(kpiLoadH)}</span></b></div>`+
     `<div class="pg-b-kpi"><small>Эффективность</small><b class="${effTone}">${eff!=null?esc(fmt(eff,1)+'%'):'—'}</b></div>`+
    `</div>`+
   `</div>`+
-  `<div class="pg-b-plot" role="img" aria-label="${esc(ariaParts)}">${svg}</div>`+
+  `<div class="pg-b-plot" role="img" aria-label="${esc(ariaParts)}">${plot}</div>`+
+  (footNotes.length?`<div class="pg-b-foot">${footNotes.join('')}</div>`:'')+
   chrono+
  `</div>`;
 }
@@ -282,7 +266,6 @@ export function metricBulletCard({
  bottomNote=null,
  legend=null,
 }){
- const uid='sb-'+key;
  const hasPlan=plan!=null&&Number.isFinite(plan);
  const hasFact=fact!=null&&Number.isFinite(fact);
  const planVal=hasPlan?Math.max(0,plan):0;
@@ -325,73 +308,63 @@ export function metricBulletCard({
   note='Ожидает подтверждения факта';
  }
 
- // Сегменты по умолчанию (если вызывающий не передал разбиение)
- const pSegs=planSegs||(hasPlan&&planVal>0?[{v:planVal,fill:'var(--paid)',label:`План: ${fmt(planVal,dec)} ${unit}`}]:[]);
- const fFill=complete?'var(--fact)':`url(#${uid}-part-paid)`;
- const fSegs=factSegs||(hasFact&&factVal>0?[{v:factVal,fill:fFill,label:`${complete?'Факт':'Измерено'}: ${fmt(factVal,dec)} ${unit}`}]:[]);
+ const mapPlanSeg=s=>({
+  v:s.v,
+  cls:s.kind==='war'?'war-plan':(s.fill?'':'paid-plan'),
+  bg:s.kind?'':s.fill,
+  label:s.label,
+ });
+ const mapFactSeg=s=>({
+  v:s.v,
+  cls:s.kind==='war'?(complete?'war-fact':'war-part')
+   :s.kind==='paid'?(complete?'paid-fact':'paid-part')
+   :(s.fill?'':(complete?'paid-fact':'paid-part')),
+  bg:s.kind?'':s.fill,
+  label:s.label,
+ });
 
- const W=wide?820:420,padL=46,padR=78,chartW=W-padL-padR;
- const maxVal=Math.max(planVal,factVal,1)*1.16;
- const xOf=v=>padL+(v/maxVal)*chartW;
- const yPlan=12,hPlan=15,yFact=34,hFact=22,H=88;
+ const pSegs=(planSegs||(hasPlan&&planVal>0?[{v:planVal,kind:'paid',label:`План: ${fmt(planVal,dec)} ${unit}`}]:[])).map(mapPlanSeg);
+ const fSegs=(factSegs||(hasFact&&factVal>0?[{v:factVal,kind:'paid',label:`${complete?'Факт':'Измерено'}: ${fmt(factVal,dec)} ${unit}`}]:[])).map(mapFactSeg);
 
- let svg=`<svg class="pg-b-svg" viewBox="0 0 ${W} ${H}" aria-hidden="true">${patternDefs(uid)}`;
- svg+=`<rect x="${padL}" y="6" width="${chartW}" height="56" rx="4" fill="var(--cap)" fill-opacity=".55"/>`;
+ const {max:maxVal,ticks}=niceAxis(Math.max(planVal,factVal,1));
+ const pctOf=v=>Math.max(0,Math.min(100,(v/maxVal)*100));
+ const xPlan=pctOf(planVal);
+ const xFact=pctOf(factVal);
+ const tickDec=ticks.some(t=>!Number.isInteger(t))?1:0;
 
- // План
- svg+=`<text x="${padL-8}" y="${yPlan+12}" text-anchor="end" class="pg-b-rowlbl dim">План</text>`;
- if(!hasPlan){
-  svg+=`<text x="${padL+8}" y="${yPlan+12}" text-anchor="start" class="pg-b-tick">не задан</text>`;
- }else{
-  let px=padL;
-  for(const s of pSegs){
-   const w=(s.v/maxVal)*chartW;
-   if(w<=0.3)continue;
-   const fill=s.kind==='war'?'var(--war-plan)':(s.fill||'var(--paid)');
-   svg+=`<rect class="pg-b-seg" x="${px.toFixed(1)}" y="${yPlan}" width="${w.toFixed(1)}" height="${hPlan}" fill="${fill}" stroke="var(--panel)" stroke-width="1"><title>${esc(s.label)}</title></rect>`;
-   px+=w;
-  }
-  svg+=`<text x="${(px+6).toFixed(1)}" y="${yPlan+12}" text-anchor="start" class="pg-b-val dim">${fmt(planVal,dec)}${wide&&unit?' '+esc(unit):''}</text>`;
- }
+ const gridLines=ticks.map(v=>`<i class="pg-b-gln" style="left:${pctOf(v).toFixed(2)}%"></i>`).join('');
+ const hasDeltaBar=complete&&hasPlan&&planVal>0&&hasFact&&Math.abs(factVal-planVal)>=eps;
+ const deltaRowHtml=hasDeltaBar
+  ?`<div class="pg-b-delta-row" aria-hidden="true"><i class="pg-b-delta ${deltaTone}" style="left:${Math.min(xPlan,xFact).toFixed(2)}%;width:${Math.max(0.8,Math.abs(xFact-xPlan)).toFixed(2)}%"></i></div>`
+  :'';
 
- // Факт / Измерено
- svg+=`<text x="${padL-8}" y="${yFact+15}" text-anchor="end" class="pg-b-rowlbl">${complete||!hasFact?'Факт':'Изм.'}</text>`;
- if(!hasFact){
-  const ew=Math.max(96,Math.min(chartW,hasPlan&&planVal>0?xOf(planVal)-padL:chartW*0.45));
-  svg+=`<rect x="${padL}" y="${yFact}" width="${ew.toFixed(1)}" height="${hFact}" rx="3" fill="none" stroke="var(--line)" stroke-width="1.3" stroke-dasharray="5 4"/>`;
-  svg+=`<text x="${padL+10}" y="${yFact+15}" text-anchor="start" class="pg-b-tick">факта ещё нет</text>`;
- }else{
-  let fx=padL;
-  const stroke=complete?'var(--panel)':'var(--fact)';
-  for(const s of fSegs){
-   const w=(s.v/maxVal)*chartW;
-   if(w<=0.3)continue;
-   const fill=s.kind==='war'?(complete?'var(--war)':`url(#${uid}-part-war)`)
-    :s.kind==='paid'?(complete?'var(--fact)':`url(#${uid}-part-paid)`)
-    :(s.fill||fFill);
-   svg+=`<rect class="pg-b-seg" x="${fx.toFixed(1)}" y="${yFact}" width="${w.toFixed(1)}" height="${hFact}" fill="${fill}" stroke="${s.stroke||stroke}" stroke-width="1"><title>${esc(s.label)}</title></rect>`;
-   fx+=w;
-  }
-  svg+=`<text x="${(fx+6).toFixed(1)}" y="${yFact+15}" text-anchor="start" class="pg-b-val">${fmt(factVal,dec)}${wide&&unit?' '+esc(unit):''}</text>`;
- }
+ const planLaneHtml=!hasPlan
+  ?`<span class="pg-b-na">не задан</span>`
+  :renderBar(pSegs,xPlan);
+ const factLaneHtml=!hasFact
+  ?`<div class="pg-b-empty">факта ещё нет</div>`
+  :renderBar(fSegs,xFact,complete?'':'is-part');
 
- // Вертикаль Плана и полоска дельты
- if(hasPlan&&planVal>0){
-  const xp=xOf(planVal);
-  svg+=`<line x1="${xp.toFixed(1)}" y1="${yPlan-3}" x2="${xp.toFixed(1)}" y2="${yFact+hFact+9}" stroke="var(--panel)" stroke-width="3.5"/>`;
-  svg+=`<line x1="${xp.toFixed(1)}" y1="${yPlan-3}" x2="${xp.toFixed(1)}" y2="${yFact+hFact+9}" stroke="var(--ink)" stroke-width="1.8"/>`;
-  if(complete&&hasFact&&Math.abs(factVal-planVal)>=eps){
-   const xf=xOf(factVal);
-   svg+=`<rect x="${Math.min(xp,xf).toFixed(1)}" y="${yFact+hFact+4}" width="${Math.max(3,Math.abs(xf-xp)).toFixed(1)}" height="5" rx="2" class="pg-b-delta ${deltaTone}"/>`;
-  }
- }
+ const unitSuffix=unit?` <em>${esc(unit)}</em>`:'';
+ const planValTxt=hasPlan?`${fmt(planVal,dec)}${unitSuffix}`:'—';
+ const factValTxt=hasFact?`${fmt(factVal,dec)}${unitSuffix}`:'—';
 
- if(note){
-  const noteCls=complete?deltaTone:(hasFact?'part':'dim');
-  svg+=`<text x="${padL}" y="${H-5}" text-anchor="start" class="pg-b-note ${noteCls}">${esc(note)}</text>`;
- }
- svg+=`</svg>`;
+ const plot=`<div class="pg-b-matrix pg-b-matrix-compact${hasDeltaBar?' has-delta':''}${wide?' has-axis':''}">`+
+  `<span class="pg-b-rl r-plan dim" aria-hidden="true">План</span>`+
+  `<span class="pg-b-rl r-fact" aria-hidden="true">${complete||!hasFact?'Факт':'Изм.'}</span>`+
+  `<div class="pg-b-stage">`+
+   `<div class="pg-b-bg" aria-hidden="true"><i class="pg-b-cap" style="width:100%"></i>${gridLines}</div>`+
+   `<div class="pg-b-lane plan">${planLaneHtml}</div>`+
+   `<div class="pg-b-lane fact">${factLaneHtml}</div>`+
+   deltaRowHtml+
+   (hasPlan&&planVal>0?`<i class="pg-b-planline" style="left:${xPlan.toFixed(2)}%" aria-hidden="true"></i>`:'')+
+  `</div>`+
+  `<span class="pg-b-vl r-plan dim" aria-hidden="true">${planValTxt}</span>`+
+  `<span class="pg-b-vl r-fact${hasFact?'':' dim'}" aria-hidden="true">${factValTxt}</span>`+
+  (wide?renderAxis(ticks,maxVal,tickDec):'')+
+ `</div>`;
 
+ const noteCls=complete?deltaTone:(hasFact?'part':'dim');
  const aria=[
   title,
   hasPlan?`план ${fmt(planVal,dec)} ${unit}`.trim():'план не задан',
@@ -404,14 +377,14 @@ export function metricBulletCard({
  return `<div class="pg-ring-card pg-b-card${wide?' pg-b-wide':''}" data-stat-bullet="${esc(key)}">`+
   `<div class="pg-b-mhead">`+
    `<div class="pg-b-mtitle"><b>${esc(title)}</b>${sub?`<span class="pg-b-sub">${esc(sub)}</span>`:''}</div>`+
-   `<span class="pg-b-chip ${chipCls}">${esc(chipText)}</span>`+
+   badge(chipCls,chipText)+
   `</div>`+
-  `<div class="pg-b-plot" role="img" aria-label="${esc(aria)}">${svg}</div>`+
-  legHtml+
+  `<div class="pg-b-plot" role="img" aria-label="${esc(aria)}">${plot}</div>`+
+  (note||legHtml?`<div class="pg-b-foot">${note?`<span class="pg-b-note ${noteCls}">${esc(note)}</span>`:''}${legHtml}</div>`:'')+
  `</div>`;
 }
 
-// Сборка всего визуального блока 01 (Вариант A: главная карточка Загрузки + сетка 5 карточек).
+// Сборка всего визуального блока 01 (главная карточка Загрузки + сетка 5 карточек).
 export function statBulletsSection({load=null,metrics=[]}){
  const loadHtml=load?loadBulletCard(load):'';
  const gridHtml=metrics.length?`<div class="pg-b-grid">${metrics.map(metricBulletCard).join('')}</div>`:'';
