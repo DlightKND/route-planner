@@ -127,10 +127,14 @@ test('statistics variant A keeps six readable graphs, real segment proportions a
  await page.goto('/#/schedule');
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  await page.locator('[data-pw=mode][data-mode=stats]:visible').first().click();
- const work=page.locator('.stat-work'),cards=work.locator('[data-stat-bullet]');
+ const work=page.locator('.stat-work'),cards=work.locator('[data-stat-bullet]:not([data-stat-bullet=chrono])');
  await expect(cards).toHaveCount(6);
  await expect(work.locator('.pg-b-hero .pg-b-bracket')).toContainText('Сверхурочные 9 ч');
- await expect(work.locator('.pg-b-hero .pg-b-kpi').first()).toContainText('75%');
+ // Итоги — плитками над графиками; хронология — своей карточкой.
+ await expect(work.locator('[data-stat-kpi=fund] .pg-b-tval')).toContainText('75%');
+ await expect(work.locator('[data-stat-kpi=eff]')).toContainText('Перерасход +7 ч');
+ await expect(work.locator('[data-stat-bullet=chrono]')).toContainText('Хронология загрузки');
+ await expect(work.locator('[data-stat-bullet=load] .pg-b-numbox[data-seg=paid-fact]')).toContainText('18');
  await expect(work.locator('.pg-chrono-bars .actual-over')).toHaveCount(1);
  await page.evaluate(()=>document.fonts.ready);
  const toggle=k=>work.locator('[data-key="'+k+'"]');
