@@ -29,7 +29,7 @@ const badge=(cls,text)=>`<span class="pg-b-chip ${cls}" data-ui="badge" data-ui-
 // Значения ставим в конце полос, оставляя справа место для самого длинного числа.
 // Число внутри сегмента — только у сплошной заливки; узкий сегмент прячет его сам
 // (контейнерный запрос по ширине сегмента, порог — по длине числа).
-const SOLID=new Set(['paid-plan','war-plan','paid-fact','war-fact','trip-road','trip-wait']);
+const SOLID=new Set(['paid-plan','war-plan','paid-fact','war-fact','paid-part','war-part','trip-road','trip-wait']);
 const segNum=(s,dec)=>{
  if(!SOLID.has(s.cls))return '';
  const t=fmt(s.v,dec),n=t.replace(/\s/g,'').length;
@@ -150,7 +150,6 @@ export function loadBulletCard({
  const legend=[
   swatch('fact-solid','основные'),war?swatch('war','гарантия'):'',
   ot?swatch('ot','сверхурочные · осн.'):'',ot&&war?swatch('war-ot','сверхурочные · гар.'):'',
-  !complete&&hasFact?swatch('hatch','неполный факт'):'',
   swatch('plan-paid','план'),hasCap?swatch('fundline','граница фонда'):'',swatch('line','отметка плана'),
   compared&&delta?swatch('delta '+tone,'к плану'):''
  ].join('');
@@ -172,7 +171,7 @@ export function loadBulletCard({
 // Хронология — своей карточкой под «Загрузкой», как на макете.
 export function chronoCard({chart='',period='',workDays=0,war=false,ot=false,cap=0}){
  if(!chart)return '';
- const legend=[swatch('line plan-dot','план'),swatch('line fact-dash','факт'),
+ const legend=[swatch('plan-paid','план'),swatch('fact-solid','факт'),
   cap>0?swatch('line nominal','номинал смены'):'',war?swatch('war','гарантия в плане'):'',
   ot?swatch('over','сверх номинала'):''].join('');
  return `<div class="pg-ring-card pg-b-card pg-b-wide pg-b-chrono-card" data-stat-bullet="chrono">
