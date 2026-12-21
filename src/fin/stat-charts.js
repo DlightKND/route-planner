@@ -26,10 +26,10 @@ function fitCharts(root){
   }
   const shift=(parseFloat(matrix.style.left)||0)+(plot.left+plot.right-left-right)/2;
   shifts.push([matrix,Math.round(shift)]);
-  const plan=stage.querySelector('.pg-b-planline')?.getBoundingClientRect();
+  const markers=[...stage.querySelectorAll('.pg-b-planline,.pg-b-fundline')].map(line=>line.getBoundingClientRect());
   for(const number of stage.querySelectorAll('.pg-b-num')){
    const box=number.parentElement.getBoundingClientRect(),r=number.getBoundingClientRect();
-   const crossed=plan&&r.left<plan.right+3&&r.right>plan.left-3;
+   const crossed=markers.some(line=>r.left<line.right+3&&r.right>line.left-3);
    labels.push([number,crossed||box.width<r.width+8]);
   }
  }

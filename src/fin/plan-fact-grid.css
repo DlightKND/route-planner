@@ -472,7 +472,7 @@ html#dlight-ui[data-ui-system] :is(#canonicalPlannerHost,body) .fin-pf .pf-grid 
 
 /* Центры столбиков находятся на 31% и 69% ширины пары. */
 .fin-pf .pf-grid .pg-b-chrono-card .pg-chrono{grid-template-columns:max-content minmax(0,1fr);--plot:182px;margin-top:6px}
-.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-plot{min-width:calc(var(--days) * 27px)}
+@media (pointer:fine){.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-plot{min-width:calc(var(--days) * 27px)}}
 .fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-grid i{background:var(--chart-grid)}
 .fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars{width:100%;max-width:108px;align-self:center}
 .fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>.cap{display:none}
@@ -639,6 +639,9 @@ html#dlight-ui[data-ui-system] :is(#canonicalPlannerHost,body) .fin-pf .pf-grid 
  /* «План» не сравнивается со столбцом левее, ему хватает чуть меньшей ширины. */
  .fin-pf .pf-grid .pg-g{grid-template-columns:minmax(0,1fr) calc(var(--sc) - 6px) var(--sc) var(--sc)}
 }
+@container ring (min-width:511px) and (max-width:895px){
+ .fin-pf .pf-grid .pg-b-hero .pg-b-leg:has(>span:nth-child(8)){display:grid;grid-template-columns:repeat(4,auto)}
+}
 @container ring (max-width:510px){
  .fin-pf .pf-grid .pg-b-matrix{--left:41px;--right:var(--space)}
  .fin-pf .pf-grid .pg-b-matrix-hero{--left:43px}
@@ -654,7 +657,7 @@ html#dlight-ui[data-ui-system] :is(#canonicalPlannerHost,body) .fin-pf .pf-grid 
  .fin-pf .pf-grid .pg-b-mtitle{display:contents}
  .fin-pf .pf-grid .pg-b-mtitle b{overflow-wrap:anywhere}
  .fin-pf .pf-grid .pg-b-mtitle .pg-b-sub{flex-basis:100%}
- .fin-pf .pf-grid .pg-b-hero .pg-b-head{gap:8px}
+ .fin-pf .pf-grid .pg-b-hero .pg-b-head{gap:8px;justify-content:center}
  .fin-pf .pf-grid .pg-b-hero .pg-b-title-row{justify-content:space-between}
  .fin-pf .pf-grid .pg-b-bracket b,.fin-pf .pf-grid .pg-b-readout b{left:50%;max-width:calc(100% + var(--left) + var(--right));text-align:center;white-space:normal}
  .fin-pf .pf-grid .pg-b-readout{height:auto}
@@ -665,6 +668,7 @@ html#dlight-ui[data-ui-system] :is(#canonicalPlannerHost,body) .fin-pf .pf-grid 
  .fin-pf .pf-grid .pg-b-empty{padding:0 2px}
 }
 @container ring (max-width:330px){
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .fin-pf .pf-grid .pg-b-order>button{padding-inline:7px!important}
  .fin-pf .pf-grid .pg-b-matrix{--left:39px;font-size:12px}
  .fin-pf .pf-grid .pg-bullets .pg-b-leg{font-size:12px;column-gap:9px}
  .fin-pf .pf-grid .pg-b-rl{right:calc(100% + 6px)}
