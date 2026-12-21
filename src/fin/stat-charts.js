@@ -10,9 +10,22 @@ function fitCharts(root){
    path.setAttribute('transform',`translate(${path.classList.contains('plan')?-dx:dx} 0)`);
   }
  }
- // Сначала читаем все размеры, затем меняем только видимость надписей.
- const labels=[];
- for(const stage of root.querySelectorAll('.pg-b-stage')){
+ // Запас справа рассчитан под длинное число. Центрируем по видимым краям
+ // шкалы и подписей, сдвигая обе полосы как целое без смены масштаба.
+ const shifts=[],labels=[];
+ for(const matrix of root.querySelectorAll('.pg-b-matrix')){
+  const stage=matrix.querySelector('.pg-b-stage');
+  const plot=matrix.parentElement.getBoundingClientRect();
+  if(!plot.width)continue;
+  let {left,right}=stage.getBoundingClientRect();
+  for(const label of matrix.querySelectorAll('.pg-b-rl,.pg-b-vl,.pg-b-tick,.pg-b-fundhead span,.pg-b-bracket b,.pg-b-readout b')){
+   const r=label.getBoundingClientRect();
+   if(!r.width)continue;
+   left=Math.min(left,r.left);
+   right=Math.max(right,r.right);
+  }
+  const shift=(parseFloat(matrix.style.left)||0)+(plot.left+plot.right-left-right)/2;
+  shifts.push([matrix,Math.round(shift)]);
   const plan=stage.querySelector('.pg-b-planline')?.getBoundingClientRect();
   for(const number of stage.querySelectorAll('.pg-b-num')){
    const box=number.parentElement.getBoundingClientRect(),r=number.getBoundingClientRect();
@@ -20,6 +33,7 @@ function fitCharts(root){
    labels.push([number,crossed||box.width<r.width+8]);
   }
  }
+ for(const [matrix,shift] of shifts)matrix.style.left=shift+'px';
  for(const [number,hide] of labels)number.style.visibility=hide?'hidden':'';
 }
 
@@ -32,7 +46,7 @@ export function mountStatCharts(root){
   edge.classList.add('under');
   line.before(edge);
  }
- const observer=new ResizeObserver(()=>{
+ const observer=new window.ResizeObserver(()=>{
   if(!root.isConnected){destroy();return;}
   fitCharts(root);
  });

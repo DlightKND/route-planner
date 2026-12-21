@@ -154,6 +154,17 @@ test('statistics variant A keeps six readable graphs, real segment proportions a
   return Math.max(Math.abs(first.x-bar.left-bar.width/2),Math.abs(first.y-bar.top),Math.abs(first.x-dot.left-dot.width/2));
  });
  await expect.poll(dotOffset).toBeLessThan(1);
+ // Учитываем подписи, видимую часть прокручиваемой шкалы и каждую легенду.
+ const compositions=work.locator('.pg-bullets :is(.pg-b-plot,.pg-chrono,.pg-chrono-leg)');
+ await expect(compositions).toHaveCount(10);
+ await expect.poll(()=>compositions.evaluateAll(nodes=>Math.max(...nodes.map(el=>{
+  const parts=el.matches('.pg-chrono-leg')?'span':el.matches('.pg-chrono')?'.pg-chrono-y span,.pg-chrono-scroll':
+   '.pg-b-stage,.pg-b-rl,.pg-b-vl,.pg-b-tick,.pg-b-bracket b,.pg-b-fundhead span,.pg-b-readout b';
+  const boxes=[...el.querySelectorAll(parts)].map(x=>x.getBoundingClientRect()).filter(r=>r.width);
+  const card=el.closest('[data-stat-bullet]').getBoundingClientRect();
+  const left=Math.min(...boxes.map(r=>r.left))-card.left,right=card.right-Math.max(...boxes.map(r=>r.right));
+  return Math.abs(left-right)/2;
+ })))).toBeLessThan(1);
  const toggle=k=>work.locator('[data-key="'+k+'"]');
  for(const key of ['duration','road'])await toggle(key).click();
  const table=work.locator('[data-pw=stats-table]');

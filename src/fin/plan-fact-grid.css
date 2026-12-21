@@ -332,7 +332,7 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 
 /* У пары один масштаб. Метки и обводки не отнимают ширину у сегментов. */
 .fin-pf .pf-grid .pg-b-plot{min-width:0;width:100%;margin-top:3px}
-.fin-pf .pf-grid .pg-b-matrix{--left:44px;--right:var(--space);margin:0 var(--right) 0 var(--left);font:400 13px/18px var(--mono,monospace)}
+.fin-pf .pf-grid .pg-b-matrix{position:relative;--left:44px;--right:var(--space);margin:0 var(--right) 0 var(--left);font:400 13px/18px var(--mono,monospace)}
 .fin-pf .pf-grid .pg-b-matrix-hero{--left:57px;--right:calc(var(--space) + 7ch)}
 .fin-pf .pf-grid .pg-b-stage{position:relative;padding:4px 0}
 .fin-pf .pf-grid .pg-b-hero .pg-b-stage{padding:8px 0}
@@ -403,9 +403,9 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 .fin-pf .pf-grid .pg-b-axis{height:20px;position:relative}
 .fin-pf .pf-grid .pg-b-tick{position:absolute;top:4px;transform:translateX(-50%);font-size:12px;line-height:16px;color:var(--ink-dim);white-space:nowrap}
 .fin-pf .pf-grid .pg-b-tick:first-child{transform:none}
-.fin-pf .pf-grid .pg-b-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;min-width:0;margin-left:44px}
+.fin-pf .pf-grid .pg-b-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;min-width:0}
 .fin-pf .pf-grid .pg-b-note{font:400 13px/19px var(--sans,sans-serif);color:var(--ink-dim)}
-.fin-pf .pf-grid .pg-b-hero>.pg-b-note{margin-left:57px;margin-top:-8px}
+.fin-pf .pf-grid .pg-b-hero>.pg-b-note{text-align:center;margin-top:-8px}
 .fin-pf .pf-grid .pg-b-card .good:not(.pg-b-chip){font-weight:600;color:var(--good)}
 .fin-pf .pf-grid .pg-b-card .bad:not(.pg-b-chip){font-weight:600;color:var(--bad)}
 .fin-pf .pf-grid .pg-b-note.part{color:var(--part)}
@@ -431,12 +431,12 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 html#dlight-ui[data-ui-system] .fin-pf .pf-grid .pg-b-order>button{flex:0 0 auto;min-height:36px}
 html#dlight-ui[data-ui-system] :is(#canonicalPlannerHost,body) .fin-pf .pf-grid .pg-b-order{width:max-content!important;max-width:100%!important}
 html#dlight-ui[data-ui-system] :is(#canonicalPlannerHost,body) .fin-pf .pf-grid .pg-b-order>button.on{color:var(--accent-ink)!important}
-.fin-pf .pf-grid .pg-b-said{margin:0;font:400 13px/20px var(--sans,sans-serif);color:var(--ink-dim)}
+.fin-pf .pf-grid .pg-b-said{margin:0;text-align:center;text-wrap:balance;font:400 13px/20px var(--sans,sans-serif);color:var(--ink-dim)}
 .fin-pf .pf-grid .pg-b-said b{font-weight:600;color:var(--ink)}
 .fin-pf .pf-grid .pg-b-said b.war{color:var(--war-ink)}
 .fin-pf .pf-grid .pg-b-leg{padding-top:12px;border-top:1px solid var(--rule)}
 /* Общие обозначения на полосах и в хронологии */
-.fin-pf .pf-grid .pg-bullets .pg-chrono-leg{font-size:13px;line-height:1.4;gap:7px 16px;color:var(--legend)}
+.fin-pf .pf-grid .pg-bullets .pg-chrono-leg{justify-content:center;font-size:13px;line-height:1.4;gap:7px 16px;color:var(--legend)}
 .fin-pf .pf-grid .pg-bullets .pg-chrono-leg i{box-sizing:border-box;flex:none}
 .fin-pf .pf-grid .pg-bullets .pg-chrono-leg i:not(.line,.fundline,.delta){width:12px;height:12px;border-radius:2.5px}
 .fin-pf .pf-grid .pg-b-leg i.fundline{width:15px;height:0;border-top:1.5px dashed var(--fund);background:none}
@@ -471,7 +471,7 @@ html#dlight-ui[data-ui-system] :is(#canonicalPlannerHost,body) .fin-pf .pf-grid 
 .fin-pf .pf-grid .pg-b-actions span{font-size:12px}
 
 /* Центры столбиков находятся на 31% и 69% ширины пары. */
-.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono{--plot:182px;margin-top:6px}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono{grid-template-columns:max-content minmax(0,1fr);--plot:182px;margin-top:6px}
 .fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-plot{min-width:calc(var(--days) * 27px)}
 .fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-grid i{background:var(--chart-grid)}
 .fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars{width:100%;max-width:108px;align-self:center}
@@ -490,7 +490,8 @@ html#dlight-ui[data-ui-system] :is(#canonicalPlannerHost,body) .fin-pf .pf-grid 
 .fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-lines .plan{stroke-width:1.7}
 .fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-lines .under{stroke:var(--cut);stroke-width:4.5;stroke-opacity:.94}
 .fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-x{margin-top:4px;font-size:13px}
-.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-y{font-size:13px}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-y{display:grid;font-size:13px}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-y span{grid-area:1/1;place-self:start end;position:relative}
 /* Карточка показателя: статус — цветным текстом в шапке, внизу — гарантия слева и итог справа. */
 .fin-pf .pf-grid .pg-b-mtitle{flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
 .fin-pf .pf-grid .pg-b-hint{font:400 13px/19px var(--sans,sans-serif);color:var(--ink-dim)}
@@ -499,7 +500,7 @@ html#dlight-ui[data-ui-system] :is(#canonicalPlannerHost,body) .fin-pf .pf-grid 
 .fin-pf .pf-grid .pg-b-status.bad{color:var(--bad)}
 .fin-pf .pf-grid .pg-b-status.part{color:var(--part)}
 .fin-pf .pf-grid .pg-b-fsub{font:400 13px/19px var(--sans,sans-serif);color:var(--ink-dim);min-width:0}
-.fin-pf .pf-grid .pg-b-foot .pg-b-note{margin-left:auto;font-weight:400!important;color:var(--ink-dim)!important}
+.fin-pf .pf-grid .pg-b-foot .pg-b-note{font-weight:400!important;color:var(--ink-dim)!important}
 @container pf (max-width:799px){
  .fin-pf .pf-grid .pg-b-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
  .fin-pf .pf-grid .pg-b-tile{padding:12px}
@@ -642,7 +643,7 @@ html#dlight-ui[data-ui-system] :is(#canonicalPlannerHost,body) .fin-pf .pf-grid 
  .fin-pf .pf-grid .pg-b-matrix{--left:41px;--right:var(--space)}
  .fin-pf .pf-grid .pg-b-matrix-hero{--left:43px}
  .fin-pf .pf-grid .pg-b-matrix em,.fin-pf .pf-grid .pg-b-context{display:none}
- .fin-pf .pf-grid .pg-b-foot{margin-left:0}
+ .fin-pf .pf-grid .pg-b-foot{justify-content:center;text-align:center;text-wrap:balance}
  .fin-pf .pf-grid .pg-b-vl{margin-left:4px}
  .fin-pf .pf-grid .pg-b-matrix-hero .pg-b-lane.plan .pg-b-bar{height:20px}
  .fin-pf .pf-grid .pg-b-matrix-hero .pg-b-lane.fact .pg-b-bar{height:27px}
@@ -658,8 +659,9 @@ html#dlight-ui[data-ui-system] :is(#canonicalPlannerHost,body) .fin-pf .pf-grid 
  .fin-pf .pf-grid .pg-b-bracket b,.fin-pf .pf-grid .pg-b-readout b{left:50%;max-width:calc(100% + var(--left) + var(--right));text-align:center;white-space:normal}
  .fin-pf .pf-grid .pg-b-readout{height:auto}
  .fin-pf .pf-grid .pg-b-readout b{display:block;position:relative}
- .fin-pf .pf-grid .pg-bullets .pg-b-leg{display:grid;grid-template-columns:auto auto;gap:6px 16px;justify-content:start}
+ .fin-pf .pf-grid .pg-bullets .pg-b-leg{display:grid;grid-template-columns:auto auto;gap:6px 16px}
  .fin-pf .pf-grid .pg-bullets .pg-b-leg span{overflow-wrap:anywhere}
+ .fin-pf .pf-grid .pg-bullets .pg-b-leg span:last-child:nth-child(odd){grid-column:1/-1;justify-self:center}
  .fin-pf .pf-grid .pg-b-empty{padding:0 2px}
 }
 @container ring (max-width:330px){
