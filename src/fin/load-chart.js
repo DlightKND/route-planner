@@ -51,14 +51,16 @@ const niceMax=v=>Math.max(3,Math.ceil(v/3)*3);
 // days: [{date, plan, war, fact, known, cap}] — часы за день; war — гарантийная часть плана
 // (null, если гарантия не показывается). complete — факт полный, иначе «измеренная часть».
 // today — последний день, у которого может быть факт; линия факта идёт сплошной до него.
-export function loadChronology(days,{complete=false,warranty=false,today=null,breakUnknown=false}={}){
+// skipOff — кривая плана идёт только по рабочим дням: выходной без плана пропускается,
+// и кривая не ныряет в ноль между рабочими днями.
+export function loadChronology(days,{complete=false,warranty=false,today=null,breakUnknown=false,skipOff=false}={}){
  if(!days.length)return '';
  const top=niceMax(Math.max(...days.flatMap(d=>[d.plan,d.cap,d.known?d.fact:0])));
  const h=v=>Math.max(0,Math.min(100,v/top*100));
  const y=v=>100-h(v);
  const planPts=[],factSegs=[];let seg=[];
  days.forEach((d,i)=>{
-  planPts.push([(i+MID)*STEP,y(d.plan)]);
+  if(!skipOff||d.cap>0||d.plan>0)planPts.push([(i+MID)*STEP,y(d.plan)]);
   // Линия факта — сплошная через весь прошедший период: измеренный день — его значение,
   // день без работ по плану — ноль, день с планом, но ещё без измерений — без точки
   // (линия плавно проходит между соседями).
@@ -69,9 +71,10 @@ export function loadChronology(days,{complete=false,warranty=false,today=null,br
   else if(!(d.plan>0))seg.push([(i+MID)*STEP,y(0)]);
  });
  if(seg.length>1&&days.some(d=>d.known))factSegs.push(seg);
+ const line=smoothPath;
  const lines=`<svg class="pg-chrono-lines" viewBox="0 0 ${days.length*STEP} 100" preserveAspectRatio="none" aria-hidden="true">`+
-  `<path class="nominal" d="${nominalPath(days,y)}"/><path class="plan" d="${smoothPath(planPts)}"/>`+
-  factSegs.filter(s=>s.length>1).map(s=>`<path class="fact" d="${smoothPath(s)}"/>`).join('')+'</svg>';
+  `<path class="nominal" d="${nominalPath(days,y)}"/><path class="plan" d="${line(planPts)}"/>`+
+  factSegs.filter(s=>s.length>1).map(s=>`<path class="fact" d="${line(s)}"/>`).join('')+'</svg>';
  const cols=days.map((d,i)=>{
   const [,mm,dd]=d.date.split('-'),first=i===0||dd==='01';
   const war=warranty&&d.war>0?`<i class="war" style="height:${h(d.war)}%"></i>`:'';
