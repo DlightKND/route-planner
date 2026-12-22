@@ -1,5 +1,5 @@
 import {branchState,setBranch} from './ui/branch-state.js';
-import {financialTotals,openAnalysis} from './statistics-ai.js';
+import {financialTotals,analysisDrivers,openAnalysis} from './statistics-ai.js';
 import {createPlannerStore} from './planner-store.js';
 import {plannerAssignments,plannerFilter,plannerFacts,plannerClock,plannerDate,plannerLocalTime,plannerCanManage,plannerWorkload,plannerChangeIssue,plannerWorkWindowChange,plannerWorkDayValues,plannerWorkDayReceipt,plannerPartChain,plannerSelectionParts,movePlannerSelection,resetPlannerTrip,plannerRelations,plannerSelectionState,plannerSnap,splitPlannerPart,movePlannerPart,joinPlannerParts,shiftPlannerTrip,groupHours,uniquePeople} from './core/planner-workspace.js';
 import {plannerShellHTML,plannerPeople,plannerPersonName,plannerEscape as esc,plannerShort as short,plannerNumber as num,plannerTripTitle,plannerHitClusters,plannerScaleLabel,plannerIcon,plannerPending,plannerTimelineHTML,plannerDayZonesHTML,plannerFactAppearance,plannerDurationMinutes} from './planner-view.js';
@@ -380,7 +380,9 @@ export function createPlannerWorkspace(ctx){
   if(a==='stats-ai'&&actor().role==='admin'&&statsView?.totals){
    const totals=statsView.totals;
    const money=totals.limited||!totals.teamSize?null:financialTotals(finance?.tree.period(),ctx.currency?.()||'грн');
-   return openAnalysis(createDialog,ctx.db(),{...totals,finance:money});
+   const sources=money?analysisDrivers(finance.tree.period()):[];
+   return openAnalysis(createDialog,ctx.db(),{...totals,finance:money},sources,
+    row=>ctx.openStatisticsSource(row.trip?'trip':'order',row.id,{metric:0}));
   }
   if(['stats-table','stats-branch','stats-bulk','stats-metric','stats-war-order'].includes(a))return toggleStats(button);
   if(a==='stats-open'||a==='stats-accept'){
