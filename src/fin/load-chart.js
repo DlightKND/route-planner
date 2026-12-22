@@ -30,13 +30,14 @@ export function smoothPath(points){
  return out;
 }
 
-// Часы сверх номинала за день. Если передано d.over — это сумма личных переработок
+// Плановые сверхурочные за день. Если передано d.over — это сумма личных переработок
 // (каждый сверх своей смены); иначе — план выше фонда дня (один человек — то же самое).
-const dayOver=d=>d.over!=null?d.over:Math.max(0,(d.plan||0)-(d.cap||0));
-export const overNominal=days=>days.reduce((n,d)=>n+dayOver(d),0);
+export const aboveFund=(value,cap)=>Number.isFinite(value)&&Number.isFinite(cap)&&cap>=0?Math.max(0,value-cap):null;
+const dayOver=d=>d.over??aboveFund(d.plan,d.cap)??0;
+export const plannedOvertime=days=>days.reduce((n,d)=>n+dayOver(d),0);
 
-// Ступенчатая черта номинала смены: по уровню фонда каждого дня, разрыв в дни без смены.
-function nominalPath(days,y){
+// Фонд каждого дня. В дни без смены оставляем разрыв.
+function fundPath(days,y){
  let out='',prev=false;
  days.forEach((d,i)=>{
   if(!(d.cap>0)){prev=false;return;}
@@ -82,7 +83,7 @@ export function loadChronology(days,{complete=false,warranty=false,today=null,br
  if(seg.length>1&&days.some(d=>d.known))factSegs.push(seg);
  const line=smoothPath;
  const lines=`<svg class="pg-chrono-lines" viewBox="0 0 ${days.length*STEP} 100" preserveAspectRatio="none" aria-hidden="true">`+
-  `<path class="nominal" d="${nominalPath(days,y)}"/><path class="plan" d="${line(planPts)}"/>`+
+  `<path class="fund" d="${fundPath(days,y)}"/><path class="plan" d="${line(planPts)}"/>`+
   factSegs.filter(s=>s.length>1).map(s=>`<path class="fact" d="${line(s)}"/>`).join('')+'</svg>';
  const cols=days.map((d,i)=>{
   const [,mm,dd]=d.date.split('-'),first=i===0||dd==='01';
@@ -90,10 +91,20 @@ export function loadChronology(days,{complete=false,warranty=false,today=null,br
   const war=(acceptedWar>0?`<i class="war" style="height:${100*acceptedWar/d.plan}%"></i>`:'')+
    (openWar>0?`<i class="war" style="bottom:${100*(d.plan-open)/d.plan}%;height:${100*openWar/d.plan}%"></i>`:'');
   const over=Math.min(dayOver(d),d.plan),who=(d.overWho||[]).map(([name,h])=>name+' '+hours(h)+' ч').join(', ');
-  const actualOver=d.known?Math.min(d.fact,d.actualOver||0):0;
+  const actualOver=d.known?Math.min(d.fact,d.actualOver??aboveFund(d.fact,d.cap)??0):0;
   const waiting=open>0?', не принято '+hours(open)+' ч'+(openWar>0?' (гарантия '+hours(openWar)+' ч)':''):'';
-  const label=`${dd}.${mm}: план ${hours(d.plan)} ч${warranty&&d.war>0?', из них гарантия '+hours(d.war)+' ч':''}${waiting}, ${d.known?'измерено '+hours(d.fact)+' ч':'факт неизвестен'}, номинал смены ${hours(d.cap)} ч${over>0?', сверх номинала '+hours(over)+' ч'+(who?' ('+who+')':''):''}${actualOver?', сверхурочно по факту '+hours(actualOver)+' ч':''}`;
-  return `<button type="button" class="pg-chrono-day${d.cap>0?'':' off'}" data-pw="stats-day" data-date="${esc(d.date)}" title="${esc(label)}" aria-label="${esc(label)}">`+
+  const planExcess=aboveFund(d.plan,d.cap),factExcess=d.known?aboveFund(d.fact,d.cap):null;
+  const excessText=n=>n>=.05?', сверх фонда +'+hours(n)+' ч':'';
+  const overtimeText=n=>n>=.05?', сверхурочные '+hours(n)+' ч':'';
+  const detail=[
+   'Фонд дня '+hours(d.cap)+' ч',
+   'План '+hours(d.plan)+' ч'+overtimeText(over)+(who?' ('+who+')':'')+excessText(planExcess)+
+     (warranty&&d.war>0?', гарантия '+hours(d.war)+' ч':'')+waiting,
+   d.known?(complete?'Факт ':'Измерено ')+hours(d.fact)+' ч'+overtimeText(actualOver)+excessText(factExcess):'Факт неизвестен'
+  ].join('\n');
+  const label=dd+'.'+mm+' · '+detail;
+  const mark=(side,n)=>n>=.05?`<i class="pg-above ${side}" style="bottom:${h(d.cap)}%;height:${h(n)}%"></i>`:'';
+  return `<button type="button" class="pg-chrono-day${d.cap>0?'':' off'}" data-pw="stats-day" data-date="${esc(d.date)}" data-detail="${esc(detail)}" title="${esc(label)}" aria-label="${esc(label)}">`+
    `<span class="pg-chrono-bars">${d.cap>0?`<i class="cap" style="height:${h(d.cap)}%"></i>`:''}`+
    `<i class="plan" style="height:${h(d.plan)}%">${war}</i>`+
    // Переработка — верхняя часть столбика плана: у группы она может быть и ниже черты,
@@ -102,6 +113,7 @@ export function loadChronology(days,{complete=false,warranty=false,today=null,br
    (open>0?`<i class="pg-plan-pending" style="bottom:${h(d.plan-open)}%;height:${h(open)}%"></i>`:'')+
    (d.known?`<i class="fact${complete?'':' part'}" style="height:${h(d.fact)}%"></i>`:'')+
    (actualOver>0?`<i class="actual-over" style="bottom:${h(d.fact-actualOver)}%;height:${h(actualOver)}%"></i>`:'')+
+   mark('above-plan',planExcess)+mark('above-fact',factExcess)+
    (d.plan>0?`<i class="dot plan" style="bottom:${h(d.plan)}%"></i>`:'')+
    (d.known?`<i class="dot fact" style="bottom:${h(d.fact)}%"></i>`:'')+
    `</span><span class="pg-chrono-x">${Number(dd)}${first?`<small>${MONTHS[Number(mm)-1]}</small>`:''}</span></button>`;

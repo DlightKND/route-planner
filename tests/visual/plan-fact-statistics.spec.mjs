@@ -209,6 +209,8 @@ test('statistics variant A keeps six readable graphs, real segment proportions a
  await expect(popup).toBeHidden();
  await widthCheck(page,info,'stat-bullets');
  await work.locator('.pg-chrono-day').first().click();
- await expect(page.locator('#pw-dialog')).toContainText('измерено 27 ч');
+ await expect(page.locator('#pw-dialog')).toContainText('Факт 27 ч, сверхурочные 9 ч, сверх фонда +9 ч');
+ await expect(work.locator('[data-stat-bullet=chrono]')).not.toContainText('номинал');
+ await expect(work.locator('.pg-chrono-bars .above-fact')).toHaveCount(1);
  expect(errors).toEqual([]);
 });

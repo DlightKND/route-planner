@@ -241,9 +241,9 @@ export function loadCard({cap,plan,fact,complete,war=null,chart='',period='',war
    ['гарантия — '+pct0(rel)+' загрузки',hrs(warHours)+' из '+hrs(hours)+' ч','фонд '+hrs(cap)+' ч'],
    'загрузка '+pct0(all)+' фонда, гарантия '+pct0(abs)+' фонда, '+pct0(rel)+' загрузки, '+hrs(warHours)+' из '+hrs(hours)+' ч');
  };
- const head=`<div class="pg-ring-key"><b>Загрузка</b><span class="pg-load-sum">фонд ${hrs(cap)} ч · план ${hrs(plan)} ч · измерено ${fact==null?'—':hrs(fact)} ч${over>0?' · сверх номинала '+hrs(over)+' ч':''}${complete?'':' · факт неполный'}</span></div>`;
+ const head=`<div class="pg-ring-key"><b>Загрузка</b><span class="pg-load-sum">фонд ${hrs(cap)} ч · план ${hrs(plan)} ч · измерено ${fact==null?'—':hrs(fact)} ч${over>0?' · сверхурочные '+hrs(over)+' ч':''}${complete?'':' · факт неполный'}</span></div>`;
  const rings=`<div class="pg-load-rings">${ring('План',plan,war?.plan??null,true)}<i class="pg-load-hr" aria-hidden="true"></i>${ring('Факт',fact??0,war?.fact??null,complete&&fact!=null)}</div>`;
- const legend=`<div class="pg-chrono-leg">${war?swatch('war','гарантия'):''}${swatch('',war?'прочая загрузка':'загрузка')}${swatch('free','свободно')}${swatch('over','сверх номинала')}${swatch('line nominal','номинал смены')}${swatch('hatch','измерено')}${swatch('line','линия плана')}${swatch('line fact','линия факта')}</div>`;
+ const legend=`<div class="pg-chrono-leg">${war?swatch('war','гарантия'):''}${swatch('',war?'прочая загрузка':'загрузка')}${swatch('free','свободно')}${swatch('ot','сверхурочные')}${swatch('line fund','граница фонда')}${swatch('hatch','измерено')}${swatch('line','линия плана')}${swatch('line fact','линия факта')}</div>`;
  const right=chart?`<div class="pg-load-chart"><div class="pg-load-ch"><span><b>Хронология загрузки</b> · ч в день</span><span>${esc(period)}</span></div>${chart}${legend}</div>`:'';
  return `<div class="pg-ring-card pg-load">${head}<div class="pg-load-body">${rings}${right?'<i class="pg-load-vr" aria-hidden="true"></i>'+right:''}</div></div>`;
 }

@@ -5,7 +5,7 @@ import {canReview} from './fin/plan-fact-data.js';
 import {plannerWarrantyLoad,plannerFactOvertime,plannerPendingPlan} from './core/planner-statistics.js';
 import {measureTable} from './fin/plan-fact-grid.js';
 import {statBulletsSection,statKpiTiles} from './fin/stat-bullets.js';
-import {loadChronology,overNominal} from './fin/load-chart.js';
+import {loadChronology,plannedOvertime,aboveFund} from './fin/load-chart.js';
 import {plannerCapacity,plannerLocalTime} from './core/planner-workspace.js';
 
 const heading=(step,title,hint,right='')=>`<header class="stat-card-head"><span class="stat-step">${step}</span><h3>${esc(title)}</h3>${infoHint(hint,'О разделе '+title).replace('class="qm"','class="qm stat-info"').replace('>?</button>','>'+icon('info')+'</button>')}${right}</header>`;
@@ -136,13 +136,10 @@ function operations(data,state,actor,summary,people,rows){
   trips.some(t=>t.kmFact!=null)?sum(trips.filter(t=>t.kmFact!=null).map(t=>t.kmFact*(wkm.get(t.id).share||0))):null]:null;
  if(warrantyOn)kmNode.war=kmWar?warRow(kmWar[0],kmWar[1],m.kmPlan,m.kmFact,reviewed&&m.kmKnown===m.trips,'доли машины по гарантийным кругам'):
   {label:'Из них по гарантии',sub:state.warrantyKm?.error?'план выездов недоступен':'загружаем круги выездов…',m:{p:'…',f:'…',d:''}};
- const root={kids:[norm,...hours,roadNode,kmNode,tripNode,load]};
- const table=measureTable(root,{branches:state.statsBranches,title:'Показатель',
-  toggle:key=>`data-pw="stats-branch" data-key="${esc(key)}"`});
  // Визуальный блок 01 (Вариант A): главная карточка «Загрузка» (чел·ч + % фонда + хронология)
  // и сетка 5 Bullet-карточек (нормочасы, присутствие, дорога, километраж, длительность выездов).
  const withWar=warrantyOn&&!!warLoad;
- // Сверх номинала — по каждому человеку отдельно: его часы за день сверх его смены.
+ // Плановые сверхурочные — по каждому человеку отдельно: его часы за день сверх его смены.
  // Переработка одного не гасится простоем другого; черта на графике — сумма смен выбранных людей.
  const overtime=new Map();
  for(const id of people){
@@ -158,6 +155,15 @@ function operations(data,state,actor,summary,people,rows){
  const pending=plannerPendingPlan(data,rows,source.sources,warrantyOn?wkm:null);
  const chronoDays=summary.daily.map(d=>({date:d.date,plan:d.v,pending:pending.daily.get(d.date),fact:d.f,known:d.known,cap:d.cap,war:withWar?warLoad.daily.get(d.date)?.plan??0:0,
   actualOver:actualOver.get(d.date)||0,over:overtime.get(d.date)?.hours||0,overWho:people.length>1?(overtime.get(d.date)?.who||[]):[]}));
+ const overPlan=plannedOvertime(chronoDays);
+ const extraPlan=aboveFund(summary.plan,capacity),extraFact=aboveFund(summary.known?summary.fact:null,capacity);
+ const hasExcess=chronoDays.some(d=>aboveFund(d.plan,d.cap)>=.05||(d.known&&aboveFund(d.fact,d.cap)>=.05));
+ // Две независимые справочные строки, не дополнительные слагаемые загрузки.
+ if(overPlan>=.05||overFact?.total>=.05)load.kids.push(top('overtime','Сверхурочные','ч',overPlan,overFact?.total??null,[],{complete:summary.complete,sub:'по личным сменам'}));
+ if(extraPlan>=.05||extraFact>=.05)load.kids.push(top('excess','Сверх фонда','ч',extraPlan,extraFact,[],{complete:summary.complete,sub:'за период'}));
+ const root={kids:[norm,...hours,roadNode,kmNode,tripNode,load]};
+ const table=measureTable(root,{branches:state.statsBranches,title:'Показатель',
+  toggle:key=>`data-pw="stats-branch" data-key="${esc(key)}"`});
  const chart=loadChronology(chronoDays,{complete:summary.complete,warranty:withWar,breakUnknown:true,skipOff:true,today:plannerLocalTime(Date.now()).date});
  const splitSegs=(total,warVal,unit,side,paidLabel)=>{
   if(total==null||!(total>0))return [];
@@ -209,13 +215,13 @@ function operations(data,state,actor,summary,people,rows){
  const loadData={title:personal?'Моя загрузка (чел·ч и % фонда)':'Загрузка отдела (чел·ч и % фонда)',
    cap:capacity,plan:summary.plan,pending:pending.load,fact:summary.known?summary.fact:null,complete:summary.complete&&!pending.load.total,
    war:withWar?{plan:warLoad.plan,fact:warLoad.fact}:null,warLoading:warrantyOn&&!warLoad&&!state.warrantyKm?.error,
-   overPlan:overNominal(chronoDays),overFact};
+   overPlan,overFact};
  // Плитки итогов — первыми, над графиками и таблицей.
  const tiles=statKpiTiles(loadData);
  const visuals=statBulletsSection({warFirst:!!state.statsWarFirst,
   load:loadData,
   chrono:{chart,pending:chronoDays.some(d=>d.pending?.total>0),period:short(state.from)+' — '+short(state.to),workDays:chronoDays.filter(d=>d.cap>0).length,
-   war:withWar,ot:overNominal(chronoDays)>0.05||(overFact?.total||0)>0,cap:capacity},
+   war:withWar,ot:overPlan>=.05||overFact?.total>=.05,excess:hasExcess,cap:capacity},
   metrics:[
    {key:'norm',pending:pending.norm,title:personal?'Нормочасы (мои задания)':'Нормочасы (оплаченные работы)',unit:'нормо-ч',dec:1,polarity:'volume',
     plan:m.normPlan,fact:m.normFact,complete:volumeReady,
@@ -251,8 +257,8 @@ function operations(data,state,actor,summary,people,rows){
   <button type="button" class="stat-text-action" data-pw="stats-table" aria-expanded="${!state.statsTableHidden}" aria-controls="stat-work-table">${state.statsTableHidden?'Показать':'Свернуть'} таблицу</button></span>`;
  return `<section class="stat-card stat-work">${heading('01',personal?'Моя работа':'Выполнение работ',
   'Нормочасы показывают оплаченный объём заданий, человекочасы — фактическое время команды (факт выше плана — перерасход). Выезд относится к периоду по дате начала. Прочерк означает, что данных для сравнения пока нет. '+
-  'Эффективность для затрат — план / факт × 100%. Сверхурочные считаются за день по каждому инженеру, сверх фонда — по команде за период. '+
-  (personal?'Черта на хронологии — смена по графику; выше неё — сверх номинала.':'Загрузка инженеров — в п.п. фонда отдела, поэтому строки складываются; своя загрузка — в подписи. Черта на хронологии — сумма смен выбранных инженеров; «сверх номинала» считается по каждому отдельно: его часы сверх его смены.'),actions)}
+  'Эффективность для затрат — план / факт × 100%. Штриховка показывает сверхурочные по личным сменам. Пунктир отмечает границу фонда. Значение «Сверх фонда» показывает превышение за день в хронологии и за весь период в итогах.'+
+  (personal?'':' В таблице вклад инженера указан в процентных пунктах фонда отдела.'),actions)}
   <div class="fin-pf stat-pf"><div class="pf-tree pf-grid">${tiles}${visuals}<div class="pg-b-tablehead">Все показатели таблицей</div><div id="stat-work-table"${state.statsTableHidden?' hidden':''}>${table}</div></div></div>
   ${note(`Принято заданий ${m.accepted} из ${m.tasks}. Подтверждено выездов ${m.completed} из ${m.trips}.${summary.complete?'':' Для расчёта фактической загрузки не хватает данных.'}`)}
   ${personal?note('Объём общих заданий указан целиком. Время и загрузка учитывают только ваше участие.'):''}</section>`;
