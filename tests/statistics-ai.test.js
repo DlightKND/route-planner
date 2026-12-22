@@ -111,3 +111,94 @@ it('uses an allowed model for both requests and rejects unknown names before bil
  }
  expect(selected).toEqual(['gpt-5.4-mini','gpt-5.5','gpt-5.5','gpt-5.4','gpt-5.4-nano']);
 });
+
+import {financeDetails,references} from '../src/statistics-details.js';
+import {modelRequest} from '../supabase/functions/stats-ai/input.js';
+
+it('loads unopened work, material and circle rows and joins them without original identifiers',async()=>{
+ const id='PRIVATE',refs=references();
+ const fin={tasks:[{id,closed:true,plan:{work:30,labor:10,parts:3,parts_cost:1}}],
+  trips:[{id,accepted:true,parts:[{task_id:id,plan:{income:42,cost:21}}]}]};
+ const views={
+  fin_task_economics_view:{task_id:id,closed:true,plan_fact:{works:[{title:id,team:[id],
+   plan:{labor_revenue:30,labor_cost:10},materials:[{title:id,unit:'кг',plan:{qty:2.125,sale:3,cost:1}}]}]}},
+  fin_trip_view:{trip_id:id,circles:[{task_id:id,client_name:id,warranty:true,route_km:25,duration_hours:6}]},
+  fin_trip_fact_view:{accepted:true,split:[{task_id:id,cost_total:20,fact_income:42}]}
+ };
+ const data=totals();
+ data.finance.tree=await financeDetails({rpc:async name=>({data:views[name]})},fin,refs);
+ const tree=snapshot(data).finance.tree;
+ expect(tree.tasks[0].works[0].materials[0]).toEqual({unit:'кг',quantity:[2.125,null],values:[3,null,1,null]});
+ expect(tree.trips[0].circles[0]).toMatchObject({task:tree.tasks[0].task,warranty:true,km:25,hours:6,values:[null,42,null,20]});
+ expect(JSON.stringify(data)).not.toContain(id);
+ const missing=await financeDetails({rpc:async()=>({error:id})},fin,refs);
+ expect(missing.tasks[0].detailMissing).toBe(true);
+ expect(missing.trips[0].parts[0].values).toEqual([42,null,21,null]);
+});
+
+it('preserves precision, sanitizes nested data and gives filtered cohorts no finances',()=>{
+ const s=totals();
+ s.field={speed:51.98765,notes:'PRIVATE'};
+ s.operations={days:[{date:s.from,fact:null,who:'PRIVATE'}]};
+ s.finance.tree={tasks:[{task:1,works:[{materials:[{unit:'PRIVATE'}]}]}]};
+ expect(snapshot({...s,limited:true}).finance).toBeNull();
+ const req=modelRequest({},snapshot(s));
+ expect(req.input).not.toContain('PRIVATE');
+ expect(JSON.parse(req.input).field.speed).toBe(51.98765);
+ expect(req.instructions).toContain('DLIGHT');
+ expect(req.instructions).not.toContain('100 слов');
+ expect(()=>snapshot({...s,field:{speed:'PRIVATE'}})).toThrow();
+});
+
+it('rejects excessive input explicitly before invoking any paid service',async()=>{
+ const data=totals();
+ data.operations={days:Array(9000).fill({date:data.from,plan:1,fact:2})};
+ const response=await handler(config,()=>{throw Error()})(send('analyze',data));
+ expect(response.status).toBe(413);
+ expect(await response.json()).toEqual({code:'large'});
+});
+
+import {Window} from 'happy-dom';
+import {openAnalysis} from '../src/statistics-ai.js';
+import {vi} from 'vitest';
+
+it('shows the actual provider body before billing and reuses depth for follow-ups',async()=>{
+ const browser=new Window();
+ vi.stubGlobal('window',browser);
+ vi.stubGlobal('document',browser.document);
+ try{
+  const sent=[];
+  const run=handler(config,async(url,opts)=>{
+   if(url.endsWith('/user'))return Response.json({id:'verified'});
+   if(url.endsWith('/stats_ai_access'))return Response.json({configured:true,key});
+   sent.push(JSON.parse(opts.body));
+   return Response.json({status:'completed',output:[{content:[{type:'output_text',
+    text:JSON.stringify({summary:'Итоги',connections:'Разбор',checks:'Проверка'})}]}]});
+  });
+  const db={functions:{invoke:async(_, {body})=>({data:await (await run(send(body.action,body.stats,body))).json()})}};
+  const dialog=document.createElement('dialog');
+  const create=(_,html)=>{
+   document.body.append(dialog);
+   dialog.innerHTML=html+'<footer><button data-pw-dialog-close></button></footer>';
+   dialog.showModal();
+   return dialog;
+  };
+  const data=totals();
+  data.finance.plan.margin=-8;
+  await openAnalysis(create,db,data);
+  const depth=dialog.querySelectorAll('select')[1];
+  depth.value='high';
+  depth.dispatchEvent(new browser.Event('change'));
+  const preview=JSON.parse(dialog.querySelector('[readonly]').value);
+  expect(sent).toHaveLength(0);
+  expect(preview.reasoning.effort).toBe('high');
+  expect(JSON.parse(preview.input).finance.marginPct.plan).toBe(-8);
+  await dialog.querySelector('.stats-ai > button').onclick();
+  expect(sent[0]).toEqual(preview);
+  const question=dialog.querySelector('textarea:not([readonly])');
+  question.value='Почему?';
+  await question.parentElement.nextElementSibling.nextElementSibling.onclick();
+  expect(JSON.parse(sent[1].input).question).toBe('Почему?');
+  expect(sent[1].reasoning.effort).toBe('high');
+ }finally{vi.unstubAllGlobals();await browser.happyDOM.close();}
+});

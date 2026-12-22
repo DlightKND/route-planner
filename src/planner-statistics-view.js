@@ -1,3 +1,5 @@
+import {references,engineerDays} from './statistics-details.js';
+import {cleanField,cleanOperations} from '../supabase/functions/stats-ai/details.js';
 import {plannerEscape as esc,plannerNumber as num,plannerShort as short,plannerPersonName,plannerIcon as icon} from './planner-view.js';
 import {periodTotals} from './statistics-ai.js';
 import {infoHint} from './info-hints.js';
@@ -89,6 +91,7 @@ function operations(data,state,actor,summary,people,rows,onTotals){
  const office=r=>r.kind==='work'&&['depot','remote'].includes(r.order?.work_mode);
  const share=h=>capacity?h/capacity*100:null,span=xs=>xs.reduce((n,r)=>n+r.end-r.start,0);
  const own=(h,f)=>f?(Math.round(h/f*1000)/10).toLocaleString('ru-RU')+'%':'—';
+ const engineers=[];
  const load=top('capacity',personal?'Моя загрузка с дорогой':'Загрузка с дорогой','%',share(summary.plan),
   summary.complete?share(summary.fact):null,people.map(id=>{
    const fund=plannerCapacity([id],state.from,state.to,data.settings).hours,shift=date=>plannerCapacity([id],date,date,data.settings).hours;
@@ -98,6 +101,9 @@ function operations(data,state,actor,summary,people,rows,onTotals){
    const work=span(field.filter(r=>r.kind==='work')),road=span(field.filter(r=>r.kind==='road')),deskH=span(desk);
    const deskHasFact=deskMeasured.length>0||(nonFieldComplete&&deskH>0);
    const hasMeasured=fieldMeasured.length>0||deskHasFact,done=fieldDone+deskDone;
+   if(actor.role==='admin'&&onTotals)engineers.push({engineer:engineers.length+1,fund,
+    field:[work+road,fieldMeasured.length?fieldDone:null],nonField:[deskH,deskHasFact?deskDone:null],
+    days:engineerDays(field,desk,fieldMeasured,deskMeasured,summary.road.daily.filter(r=>r.engineer===id),shift)});
    const lead=personal?'':`своя загрузка ${own(work+road+deskH,fund)} · `;
    const fieldNode={key:'engineer:'+id+':field',label:'Выездная',sub:esc(`${personal?'':'своя '+own(work+road,fund)+' · '}работа на объектах ${hh(work)} ч + дорога ${hh(road)} ч`),
     kids:dailyRows(field,fieldMeasured,summary.complete,{fund:capacity,shift}),chips:!summary.complete&&fieldMeasured.length?['part']:[],
@@ -252,7 +258,24 @@ function operations(data,state,actor,summary,people,rows,onTotals){
   ],
  };
  const visuals=statBulletsSection(charts);
- if(actor.role==='admin')onTotals?.(periodTotals(state,people,charts,m,summary.road,actualOver));
+ if(actor.role==='admin'&&onTotals){
+  const refs=references();
+  const operations=cleanOperations({
+   engineers,workDays:charts.chrono.workDays,vehicleRoadPlan:m.roadDurationPlan,vehicleStopped:m.tripStoppedDuration,
+   routeHours:summary.road.routeHours,gapHours:summary.road.gapHours,
+   warrantyNorm:[m.warrantyNormPlan,m.warrantyNormFact],warrantyPresence:[presWarP,presWarF],
+   warrantyRoad:withWar?[warLoad.roadPlan,roadFact==null?null:warLoad.roadFact]:null,
+   warrantyKm:kmWar,warrantyOvertime:withWar?overFact?.war:null,
+   days:chronoDays.map(d=>({date:d.date,plan:d.plan,fact:d.known?d.fact:null,fund:d.cap,pending:d.pending?.total??0,
+    warrantyPlan:withWar?d.war:null,warrantyFact:withWar&&d.known?warLoad.daily.get(d.date)?.fact??0:null,
+    overtime:[d.over,d.known?d.actualOver:null],aboveFund:[aboveFund(d.plan,d.cap),d.known?aboveFund(d.fact,d.cap):null]})),
+   tasks:tasks.map(t=>({task:refs.task(t.id),requestRef:refs.request(t.job_id),closed:t.closed,
+    norm:[t.plan,t.fact],warrantyNorm:[t.warrantyPlan,t.warrantyFact]})),
+   trips:trips.map(t=>({tripRef:refs.trip(t.id),date:t.date,accepted:t.status==='done',km:[t.kmPlan,t.kmFact],
+    presence:[t.presencePlan,t.presenceFact],duration:[t.durationPlan,t.durationFact],warrantyShare:tripWar(t)?.share}))
+  });
+  onTotals({...periodTotals(state,people,charts,m,summary.road,actualOver),operations,field:cleanField(m)},refs);
+ }
  const hasMeasures=summary.known||[m.normFact,presFact,roadFact,m.kmFact,m.durationFact].some(Number.isFinite);
  const ready=summary.complete&&(!m.tasks||volumeReady)&&(!m.trips||presReady&&roadReady&&kmReady&&tripReady);
  const status=ready?'Факт подтверждён':hasMeasures?'Факт неполный':'Нет факта';
