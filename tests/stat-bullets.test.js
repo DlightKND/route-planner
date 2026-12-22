@@ -108,7 +108,7 @@ describe('Variant A Stacked Bullet Bar components',()=>{
   expect(tiles).toContain('108%');
   expect(tiles).toContain('88 <i>/</i> 54');
   expect(html).toContain('Сверхурочные 62 ч');
-  expect(html).toContain('Сверх фонда — <b class="war">36 ч</b>');
+  expect(html).toContain('Сверх фонда · <b class="war">факт +36 ч</b>');
   expect(html).toContain('Гарантия слева');
   expect(chrono).toContain('id="ch"');
   expect(chrono).toContain('22 рабочих дня');
@@ -514,7 +514,7 @@ describe('Непринятый план',()=>{
   expect(segments(metricBulletCard({...card,fact:null,pending:{total:200}}))).toEqual([['paid-plan pg-plan-pending',200]]);
   expect(metricBulletCard({...card,plan:null,pending:{total:200}})).not.toContain('pg-plan-pending');
  });
- it('marks only the top of the day, retaining over-nominal and warranty portions',()=>{
+ it('marks only the top of the day, retaining overtime and warranty portions',()=>{
   const html=loadChronology([{date:day,plan:12,cap:9,war:5,pending:{total:3,war:1},known:false}],{warranty:true});
   expect(html).toContain('не принято 3 ч (гарантия 1 ч)');
   expect(html).toContain('class="pg-plan-pending" style="bottom:75%;height:25%"');
@@ -528,4 +528,22 @@ describe('Непринятый план',()=>{
   const rows=data.orders.map(o=>({date:day,kind:'work',order_id:o.id,start:9,end:12}));
   expect(plannerPendingPlan(data,rows,{tasks:[],trips:[]})).toMatchObject({load:{total:3},work:{total:3},road:{total:0}});
  });
+});
+
+it('separates overtime by employee from fund excess in both series, even with pending plan',()=>{
+ const html=loadChronology([{date:'2026-11-06',cap:18,plan:20,fact:16,known:true,over:5,actualOver:3,pending:{total:4}}],{complete:true});
+ expect(html).toContain('План 20 ч, сверхурочные 5 ч, сверх фонда +2 ч, не принято 4 ч');
+ expect(html).toContain('Факт 16 ч, сверхурочные 3 ч');
+ expect(html).toContain('pg-above above-plan');
+ expect(html).not.toContain('pg-above above-fact');
+ expect(html).toContain('class="actual-over"');
+ expect(html).toContain('class="over"');
+ const card=loadBulletCard({cap:18,plan:20,fact:16,complete:true,overPlan:5,overFact:{total:3},pending:{total:4}});
+ expect(card).toContain('--ot-width:25%');
+ expect(card).toContain('--above-width:10%');
+ expect(card).toContain('Сверхурочные по плану <b>5 ч</b>');
+ expect(card).toContain('Сверхурочные 3 ч');
+ expect(card).toContain('не принято');
+ expect(card).not.toMatch(/номинал|сверх нормы/i);
+ expect(statKpiTiles({cap:18,plan:20,fact:null})).toContain('Сверх фонда +2 ч');
 });
