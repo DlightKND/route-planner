@@ -81,6 +81,8 @@ describe('load chronology',()=>{
  it('keeps one clickable column per day with plan, warranty part, measured part and fund',()=>{
   const html=loadChronology(days,{warranty:true});
   expect(html.match(/data-pw="stats-day"/g)).toHaveLength(5);
+  // Четыре гарантийных часа из восьми занимают половину столбика при любой шкале.
+  expect(html).toContain('<i class="war" style="height:50%"></i>');
   expect(html).toContain('aria-label="06.11: план 8 ч, из них гарантия 4 ч, измерено 7 ч, номинал смены 9 ч"');
   expect(html).toContain('aria-label="07.11: план 0 ч, факт неизвестен, номинал смены 0 ч"');
   expect(html).toContain('class="pg-chrono-day off"');

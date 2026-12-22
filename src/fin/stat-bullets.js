@@ -28,15 +28,15 @@ const badge=(cls,text)=>`<span class="pg-b-chip ${cls}" data-ui="badge" data-ui-
 // У всех шести пар полос один ноль и одна шкала внутри карточки.
 // Значения ставим в конце полос, оставляя справа место для самого длинного числа.
 // Число внутри сегмента — только у сплошной заливки; узкий сегмент прячет его сам
-// (контейнерный запрос по ширине сегмента, порог — по длине числа).
+// по ширине текста и положению отметки плана (см. stat-charts.js).
 const SOLID=new Set(['paid-plan','war-plan','paid-fact','war-fact','paid-part','war-part','trip-road','trip-wait']);
 const segNum=(s,dec)=>{
  if(!SOLID.has(s.cls))return '';
- const t=fmt(s.v,dec),n=t.replace(/\s/g,'').length;
- return `<b class="pg-b-num n${n<=2?'s':n<=4?'m':'l'}" aria-hidden="true">${esc(t)}</b>`;
+ const t=fmt(s.v,dec);
+ return `<b class="pg-b-num" aria-hidden="true">${esc(t)}</b>`;
 };
 
-function plot({title,plan,fact,complete,planSegs,factSegs,unit,dec=1,tone,hero=false,cap=null,ot=0,deltaText=''}){
+function plot({title,plan,fact,complete,planSegs,factSegs,unit,dec=1,tone,hero=false,cap=null,ot=0,deltaText='',warFirst=false}){
  const hasCap=cap>0,hasPlan=Number.isFinite(plan),hasFact=Number.isFinite(fact);
  const max=Math.max(hasCap?cap:0,plan||0,fact||0,1)*(hero?1.12:1.15);
  const x=v=>Math.min(100,Math.max(0,100*v/max)).toFixed(3)+'%';
@@ -56,12 +56,16 @@ function plot({title,plan,fact,complete,planSegs,factSegs,unit,dec=1,tone,hero=f
   if(!present)bar=`<span class="pg-b-empty">${side==='plan'?'не задан':'факта ещё нет'}</span>`;
   else if(!v)bar='<span class="pg-b-zero"></span>';
   else{
-   const parts=segs.filter(s=>s.v>0).map(s=>{
+   // Торец, числа, фокус клавиатуры и стрелки подсказки идут в одном порядке.
+   // Сверхурочные остаются справа при любом положении гарантии.
+   const rank=s=>(s.cls.endsWith('-ot')?2:0)+(s.cls.startsWith('war-')===warFirst?0:1);
+   const live=segs.filter(s=>s.v>0).sort((a,b)=>rank(a)-rank(b));
+   const parts=live.map(s=>{
     const help=[s.label||label,hasCap?pct1(s.v,cap)+' фонда':'',pct1(s.v,v)+(side==='plan'?' плана':' факта')].filter(Boolean).join(' · ');
-    return `<span class="pg-b-seg ${s.cls}" style="flex:${s.v} 1 0" tabindex="0" role="img" aria-label="${esc(help)}"><span class="pg-b-tip" aria-hidden="true">${esc(help)}</span></span>`;
+    return `<span class="pg-b-seg ${s.cls}" style="flex:${s.v} 1 0" tabindex="0" role="button" aria-label="${esc(help)}"><span class="pg-b-tip" hidden aria-hidden="true">${esc(help)}</span></span>`;
    }).join('');
    // Числа — отдельным слоем поверх полосы с теми же долями: подсказки сегментов остаются как были.
-   const live=segs.filter(s=>s.v>0),nums=live.some(s=>SOLID.has(s.cls))?
+   const nums=live.some(s=>SOLID.has(s.cls))?
     `<span class="pg-b-nums" style="width:${x(v)}" aria-hidden="true">${live.map(s=>`<span class="pg-b-numbox" data-seg="${s.cls}" style="flex:${s.v} 1 0">${segNum(s,dec)}</span>`).join('')}</span>`:'';
    bar=`<div class="pg-b-bar" style="width:${x(v)}">${parts}</div>${nums}`;
   }
@@ -136,7 +140,7 @@ export function loadBulletCard({
  const tone=compared?(diff>=0.05?'bad':'good'):'still';
  const eff=compared&&fact>0?pct1(plan,fact):'—';
  const delta=compared&&Math.abs(diff)>=0.05?(diff>0?'Перерасход ':'Экономия ')+signed(diff)+' ч':'';
- const graph=plot({title,hero:true,plan,fact,complete,planSegs,factSegs,cap,ot,unit:'ч',tone,
+ const graph=plot({title,hero:true,warFirst,plan,fact,complete,planSegs,factSegs,cap,ot,unit:'ч',tone,
   deltaText:delta+(eff==='—'?'':' · эффективность '+eff)});
  // Под графиком — одной фразой то, что не видно по полосам: резерв смен, сверхурочные, выход за фонд.
  const regular=hasFact?fact-ot:null;
@@ -184,7 +188,7 @@ const plural=(n,a,b,c)=>{const m=n%10,h=n%100;return m===1&&h!==11?a:m>=2&&m<=4&
 
 export function metricBulletCard({
  key,title,unit='',dec=1,polarity='cost',plan=null,fact=null,complete=false,sub='',wide=false,
- planSegs=null,factSegs=null,bottomNote=null,legend=null
+ planSegs=null,factSegs=null,bottomNote=null,legend=null,warFirst=false
 }){
  const hasPlan=Number.isFinite(plan),hasFact=Number.isFinite(fact),volume=polarity==='volume';
  const diff=fact-plan,matched=Math.abs(diff)<0.5*10**(-dec);
@@ -213,7 +217,7 @@ export function metricBulletCard({
    ...s,cls:s.kind==='road'||s.kind==='wait'?'trip-'+s.kind:(s.kind==='war'?'war':'paid')+'-'+side
   }));
  };
- const graph=plot({title,plan,fact,complete,unit,dec,tone,
+ const graph=plot({title,plan,fact,complete,unit,dec,tone,warFirst,
   planSegs:parts(planSegs,plan,'plan'),factSegs:parts(factSegs,fact,complete?'fact':'part')});
  const legHtml=legend?.length?'<div class="pg-chrono-leg pg-b-mleg">'+legend.map(x=>swatch(x.cls,x.label)).join('')+'</div>':'';
  const [name,hint]=title.includes(' (')?[title.split(' (')[0],title.slice(title.indexOf(' (')+2).replace(/\)$/,'')]:[title,''];
@@ -232,7 +236,7 @@ export function metricBulletCard({
 export function statBulletsSection({load=null,chrono=null,metrics=[],warFirst=false}){
  const loadHtml=load?loadBulletCard({...load,warFirst}):'';
  const chronoHtml=chrono?chronoCard(chrono):'';
- const gridHtml=metrics.length?`<div class="pg-b-grid">${metrics.map(metricBulletCard).join('')}</div>`:'';
+ const gridHtml=metrics.length?`<div class="pg-b-grid">${metrics.map(metric=>metricBulletCard({...metric,warFirst})).join('')}</div>`:'';
  if(!loadHtml&&!gridHtml&&!chronoHtml)return '';
- return `<div class="pg-rings pg-bullets"${warFirst?' data-war-first':''} role="group" aria-label="Показатели выполнения работ">${loadHtml}${chronoHtml}${gridHtml}</div>`;
+ return `<div class="pg-rings pg-bullets" role="group" aria-label="Показатели выполнения работ">${loadHtml}${chronoHtml}${gridHtml}</div>`;
 }
