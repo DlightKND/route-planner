@@ -87,6 +87,42 @@ export function plannerWarrantyLoad(data,rows,confirmed,roadDaily,tripShare){
  return missing?null:{plan,fact,workPlan,workFact,roadPlan,roadFact,daily};
 }
 
+// Непринятая часть берётся из плана тех же заданий, выездов и смен, что и
+// соответствующий показатель. Перерасход и пропуски GPS не меняют приёмку.
+export function plannerPendingPlan(data,rows,{tasks,trips},shares){
+ const part=()=>({total:0,war:0});
+ const load=part(),work=part(),road=part(),norm=part(),presence=part(),km=part(),duration=part();
+ const add=(p,value,war=0)=>{
+  if(!(value>0))return;
+  p.total+=value;
+  p.war+=Math.max(0,Math.min(value,war||0));
+ };
+ for(const t of tasks)if(!t.closed)add(norm,t.plan,t.warrantyPlan);
+ for(const t of trips)if(t.status!=='done'){
+  add(presence,t.presencePlan,t.presenceWarPlan);
+  add(km,t.kmPlan,t.kmPlan*(shares?.get(t.id)?.share??0));
+  add(duration,t.durationPlan);
+ }
+ // В графике бывают части многодневных выездов, начатых до периода.
+ // Берём только видимые часы, а статус — у исходного выезда.
+ const byTrip=new Map(data.trips.map(t=>[t.id,t]));
+ const byOrder=new Map(data.orders.map(t=>[t.id,t]));
+ const daily=new Map(),warranty=new Map();
+ for(const r of rows){
+  const order=r.order||byOrder.get(r.order_id),trip=r.trip||byTrip.get(r.trip_id);
+  const accepted=trip?trip.status==='done':order?.status==='completed'||order?.fin_summary?.depot_accepted;
+  if(accepted||(!trip&&!order))continue;
+  const h=r.end-r.start;
+  if(!warranty.has(order))warranty.set(order,orderWarrantyShare(order).plan);
+  const war=h*(r.kind==='road'?(shares?.get(r.trip_id)?.share||0):warranty.get(order));
+  if(!daily.has(r.date))daily.set(r.date,part());
+  add(daily.get(r.date),h,war);
+  add(load,h,war);
+  add(r.kind==='road'?road:work,h,war);
+ }
+ return {load,work,road,norm,presence,km,duration,daily};
+}
+
 // Фактические сверхурочные: по каждому инженеру и дню отдельно (переработка одного
 // не гасится свободным временем другого). Гарантийная часть сверхурочных — пропорционально
 // доле гарантийных часов этого инженера за этот день.

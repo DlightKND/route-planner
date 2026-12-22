@@ -316,6 +316,7 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
  --pin:#f8f6e9;--cut:#101a1c;--guide:#474945;--stop:#72746a;--fund:#a9a99f;
  --bad:#ff827e;--over:#744447;--over-edge:#ff9d96;--chron-line:#22d3ee;--dot:#6be7f8;
  --ot-fill:#163a40;--ot-stroke:#34d4ea;--ot-gold:#4d411b;--ot-warn:#ffd139;
+ --pending-paid:color-mix(in srgb,var(--paid-plan) 54%,var(--panel));--pending-war:color-mix(in srgb,var(--war-plan) 65%,var(--panel));
  --legend:#c2c3ba;--chart-grid:#ffffff16;--chart-tip:#111517;--chart-text:#fff;--chart-border:#62828a
 }
 [data-theme=light] .fin-pf .pf-grid .pg-bullets{
@@ -379,6 +380,21 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
  background:repeating-linear-gradient(135deg,var(--stripe) 0 2px,var(--ground) 2px 5px);
  outline:1px solid var(--stripe);outline-offset:-1px}
 .fin-pf .pf-grid .pg-bullets :is(.pg-b-seg,.pg-chrono-leg i).war-ot{--stripe:var(--ot-warn);--ground:var(--ot-gold)}
+/* Точки на плане — ещё не принято. Сохраняем цвет гарантии и полную длину полосы. */
+.fin-pf .pf-grid .pg-bullets :is(.pg-chrono-bars,.pg-b-status,.pg-chrono-leg) i.pg-plan-pending,
+.fin-pf .pf-grid .pg-bullets .pg-b-lane.plan .pg-b-bar .pg-plan-pending{
+ --dots:radial-gradient(circle,color-mix(in srgb,var(--pin) 43%,transparent) .85px,transparent 1.05px);
+ background-image:var(--dots);background-size:6px 6px}
+.fin-pf .pf-grid .pg-bullets .pg-b-lane.plan .pg-b-seg.pg-plan-pending{background-color:var(--pending-paid);outline-style:dashed}
+.fin-pf .pf-grid .pg-bullets .pg-b-lane.plan .war-plan.pg-plan-pending{background-color:var(--pending-war)}
+.fin-pf .pf-grid .pg-bullets .pg-b-seg:not(.pg-plan-pending)+.pg-plan-pending::before{background:var(--pin);z-index:1}
+.fin-pf .pf-grid .pg-bullets :is(.pg-b-status,.pg-chrono-leg) i.pg-plan-pending{
+ display:inline-block;width:12px;height:12px;border-radius:2px;background-color:var(--paid-plan);
+ background-size:4px 4px;outline:1px dashed var(--plan-edge);outline-offset:-1px}
+.fin-pf .pf-grid .pg-b-status:has(.pg-plan-pending){max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.fin-pf .pf-grid .pg-b-status .pg-plan-pending{margin-right:6px;vertical-align:-1px}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>.pg-plan-pending{
+ left:14%;width:34%;z-index:2;outline:1px dashed var(--pin);outline-offset:-1px;pointer-events:none}
 .fin-pf .pf-grid .pg-b-zero{width:2px;height:12px;background:var(--line)}
 .fin-pf .pf-grid .pg-b-empty{padding:0 6px;color:var(--ink-dim);font:400 12px/16px var(--sans,sans-serif);white-space:nowrap}
 .fin-pf .pf-grid .pg-b-delta-row{position:relative;height:9px}
@@ -455,6 +471,8 @@ html#dlight-ui[data-ui-system] :is(#canonicalPlannerHost,body) .fin-pf .pf-grid 
 .fin-pf .pf-grid .pg-b-nums{position:absolute;inset:0 auto 0 0;display:flex;align-items:center;pointer-events:none;z-index:2}
 .fin-pf .pf-grid .pg-b-numbox{display:flex;justify-content:center;min-width:0;overflow:hidden}
 .fin-pf .pf-grid .pg-b-num{font:600 13px/16px var(--mono,'IBM Plex Mono',monospace);letter-spacing:-.25px;white-space:nowrap;color:var(--on-plan)}
+.fin-pf .pf-grid .pg-b-numbox[data-pending] b{background:var(--pending-paid);border-radius:3px;line-height:14px;padding:0 2px}
+.fin-pf .pf-grid .pg-b-numbox[data-pending][data-seg=war-plan] b{background:var(--pending-war)}
 .fin-pf .pf-grid .pg-b-numbox[data-seg=war-plan] b{color:var(--on-war-plan)}
 .fin-pf .pf-grid .pg-b-numbox:is([data-seg=paid-fact],[data-seg=paid-part]) b{color:var(--on-fact)}
 .fin-pf .pf-grid .pg-b-numbox:is([data-seg=war-fact],[data-seg=war-part],[data-seg=trip-wait]) b{color:var(--on-war)}

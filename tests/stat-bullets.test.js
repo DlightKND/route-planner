@@ -1,8 +1,9 @@
 import {describe,it,expect} from 'vitest';
-import {plannerStatistics,plannerWarrantyLoad,plannerFactOvertime} from '../src/core/planner-statistics.js';
+import {plannerStatistics,plannerWarrantyLoad,plannerFactOvertime,plannerPendingPlan} from '../src/core/planner-statistics.js';
 import {dashboardMetrics,roadPersonHours,resolveStayWarrantyShare} from '../src/core/dashboard-metrics.js';
 import {loadBulletCard,metricBulletCard,statBulletsSection,statKpiTiles,chronoCard} from '../src/fin/stat-bullets.js';
 import {plannerStatisticsHTML} from '../src/planner-statistics-view.js';
+import {loadChronology} from '../src/fin/load-chart.js';
 import {branchState} from '../src/ui/branch-state.js';
 
 const settings={dayStart:7,dayEnd:16,toleranceH:1,weekend:[0,6],staffDay:{}};
@@ -465,5 +466,66 @@ describe('Variant A · читаемые итоги и границы перио�
  it('keeps a zero fact distinct from 100% efficiency and a missing plan distinct from a saving',()=>{
   expect(metricBulletCard({key:'km',title:'Пробег',plan:125,fact:0,complete:true})).toContain('Эффективность —');
   expect(loadBulletCard({plan:null,fact:12,cap:16,complete:true})).not.toContain('Экономия');
+ });
+});
+
+describe('Непринятый план',()=>{
+ const day='2026-10-05';
+ const segments=html=>[...html.matchAll(/class="pg-b-seg ([^"]+)" style="flex:([^ ]+) 1 0"/g)].map(m=>[m[1],Number(m[2])]);
+ it('separates the plan of pending trips, assignments and selected shifts independently of GPS and actual amounts',()=>{
+  const future={...trip,id:'t2',status:'finished',route_plan:{km:60,drive_h:2,work_h:16}};
+  const order={...orders[0],id:'o2',status:'review'};
+  const data={orders:[...orders,order],trips:[trip,future],links:[{trip_id:'t1',order_id:'o1'},{trip_id:'t2',order_id:'o2'}]};
+  const metrics=dashboardMetrics({...data,period:{from:day,to:day},engineerIds:['e1','e2']});
+  const rows=['t1','t2'].flatMap((id,i)=>[
+   {trip_id:id,order_id:'o'+(i+1),date:day,kind:'work',start:8,end:12},
+   {trip_id:id,date:day,kind:'road',start:6,end:8}
+  ]);
+  const partial=plannerPendingPlan(data,rows,metrics.sources,new Map([['t2',{share:.25}]]));
+  expect(partial).toMatchObject({
+   load:{total:6,war:2},work:{total:4,war:1.5},road:{total:2,war:.5},
+   norm:{total:16,war:6},presence:{total:16,war:6},km:{total:60,war:15},duration:{total:10}
+  });
+  expect(partial.daily.get(day)).toEqual(partial.load);
+  // Незакрытое задание не продлевает ожидание приёмки закрытого выезда.
+  future.status='done';
+  const closed=dashboardMetrics({...data,period:{from:day,to:day},engineerIds:['e1','e2']});
+  expect(plannerPendingPlan(data,rows,closed.sources)).toMatchObject({norm:{total:16},km:{total:0},load:{total:0}});
+ });
+ it('keeps both pending colours at the right end with the same full plan and tab order',()=>{
+  const data={plan:100,cap:120,fact:110,war:{plan:30,fact:20},pending:{total:40,war:15}};
+  for(const warFirst of [true,false]){
+   const html=loadBulletCard({...data,warFirst});
+   const paid=['paid-plan',45],war=['war-plan',15],p=['paid-plan pg-plan-pending',25],w=['war-plan pg-plan-pending',15];
+   expect(segments(html).slice(0,4)).toEqual(warFirst?[war,paid,w,p]:[paid,war,p,w]);
+   expect(segments(html).slice(4)).toHaveLength(2);
+   expect(html).toContain('не принято · гарантия · 15 ч');
+   expect(html).toContain('Принято 60 из 100 ч плана');
+   expect(html).not.toContain('Перерасход');
+  }
+ });
+ it('does not equate fact/plan with acceptance and does not expose hidden warranty data',()=>{
+  const card={key:'km',title:'Пробег',unit:'км',plan:200,fact:250,complete:false};
+  const html=metricBulletCard({...card,pending:{total:50,war:25}});
+  expect(segments(html)).toEqual([['paid-plan',150],['paid-plan pg-plan-pending',50],['paid-part',250]]);
+  expect(html).toContain('Принято 75% плана');
+  expect(html).not.toContain('гарантия');
+  expect(metricBulletCard(card)).not.toContain('pg-plan-pending');
+  expect(segments(metricBulletCard({...card,fact:null,pending:{total:200}}))).toEqual([['paid-plan pg-plan-pending',200]]);
+  expect(metricBulletCard({...card,plan:null,pending:{total:200}})).not.toContain('pg-plan-pending');
+ });
+ it('marks only the top of the day, retaining over-nominal and warranty portions',()=>{
+  const html=loadChronology([{date:day,plan:12,cap:9,war:5,pending:{total:3,war:1},known:false}],{warranty:true});
+  expect(html).toContain('не принято 3 ч (гарантия 1 ч)');
+  expect(html).toContain('class="pg-plan-pending" style="bottom:75%;height:25%"');
+  expect(html).toContain('class="over"');
+  expect(html.match(/class="war"/g)).toHaveLength(2);
+ });
+ it('respects separate manual acceptance for non-field hours',()=>{
+  const office={...orders[0],work_mode:'depot',status:'review',fin_summary:{depot_accepted:true}};
+  const remote={...office,id:'r',work_mode:'remote',fin_summary:{depot_accepted:false}};
+  const data={orders:[office,remote],trips:[]};
+  const rows=data.orders.map(o=>({date:day,kind:'work',order_id:o.id,start:9,end:12}));
+  expect(plannerPendingPlan(data,rows,{tasks:[],trips:[]})).toMatchObject({load:{total:3},work:{total:3},road:{total:0}});
  });
 });
