@@ -382,7 +382,7 @@ export function createPlannerWorkspace(ctx){
    const money=totals.limited||!totals.teamSize?null:financialTotals(finance?.tree.period(),ctx.currency?.()||'грн');
    const sources=money?analysisDrivers(finance.tree.period()):[];
    return openAnalysis(createDialog,ctx.db(),{...totals,finance:money},sources,
-    row=>ctx.openStatisticsSource(row.trip?'trip':'order',row.id,{metric:0}));
+    row=>ctx.openStatisticsSource(row.trip?'trip':'order',row.id,{metric:0}),actor().id);
   }
   if(['stats-table','stats-branch','stats-bulk','stats-metric','stats-war-order'].includes(a))return toggleStats(button);
   if(a==='stats-open'||a==='stats-accept'){

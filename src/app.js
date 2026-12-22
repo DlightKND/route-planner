@@ -6043,7 +6043,7 @@ const tariffProfilesAdmin=createTariffProfilesAdmin({
 tariffProfilesAdmin.bind();
 const renderProfiles=()=>tariffProfilesAdmin.render();
 const profileResetForm=()=>tariffProfilesAdmin.resetForm();
-const showAiSettings=setupAiSettings($('aiSettings'),()=>sb,()=>confirmDialog('Удалить ваш ключ OpenAI с сервера?',{okText:'Удалить',danger:true}));
+const showAiSettings=setupAiSettings($('aiSettings'),()=>sb,()=>confirmDialog('Удалить ваш ключ OpenAI с сервера?',{okText:'Удалить',danger:true}),()=>session?.user?.id);
 window.addEventListener('pagehide',()=>showAiSettings(false));
 function settingsNav(sec){
  if(role!=='admin')sec='theme';showAiSettings(sec==='ai');setSettingsWorkspace(sec);const parameter=['day','tariffs','gps','diagnostics'].includes(sec);

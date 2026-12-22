@@ -1,3 +1,4 @@
+import {models,defaultModel,allowedModel} from '../supabase/functions/stats-ai/models.js';
 import {ratios} from '../supabase/functions/stats-ai/ratios.js';
 import {plannerHasTaskFilter} from './core/planner-workspace.js';
 
@@ -6,7 +7,7 @@ const errors={
  missing:'Сначала добавьте ключ OpenAI в настройках.',
  key:'Проверьте ключ OpenAI в настройках. Нужен действующий API-ключ вида sk-…',
  slow:'Между запросами должно пройти 20 секунд.',
- access:'Проверьте доступ проекта OpenAI к модели GPT-5.4 mini.',
+ access:'Проверьте доступ проекта OpenAI к выбранной модели.',
  quota:'OpenAI ограничил запросы. Проверьте баланс и лимиты API.',
  provider:'OpenAI не завершил разбор. Попробуйте позже.',
  invalid:'Не удалось подготовить показатели. Обновите статистику.',
@@ -22,7 +23,35 @@ export async function requestAi(db,body){
  }catch{return {code:'service',message:errors.service};}
 }
 
-export function setupAiSettings(root,getDb,confirmDelete){
+function modelPicker(userId,saveDefault){
+ const key='stats-ai-model:'+userId;
+ const label=document.createElement('label'),select=document.createElement('select');
+ label.className='field';
+ label.textContent=saveDefault?'Модель по умолчанию на этом устройстве':'Модель для этого разбора';
+ for(const [id,name] of Object.entries(models)){
+  const option=document.createElement('option');
+  option.value=id;option.textContent=name;select.append(option);
+ }
+ let saved;
+ try{saved=window.localStorage.getItem(key);}catch{}
+ select.value=allowedModel(saved)?saved:defaultModel;
+ const note=document.createElement('small');
+ function describe(){
+  note.textContent=({
+   'gpt-5.4-mini':'Стандартный вариант',
+   'gpt-5.4-nano':'Самый экономный вариант',
+   'gpt-5.4':'Стоимость токенов примерно в 3,3 раза выше mini',
+   'gpt-5.5':'Стоимость токенов примерно в 6,7 раза выше mini'
+  })[select.value];
+ }
+ select.onchange=()=>{
+  describe();
+  if(saveDefault)try{window.localStorage.setItem(key,select.value);}catch{note.textContent='Не удалось сохранить выбор на устройстве.';}
+ };
+ describe();label.append(select,note);return {label,select};
+}
+
+export function setupAiSettings(root,getDb,confirmDelete,getUser){
  const input=root.querySelector('input'),save=root.querySelector('[data-save]'),remove=root.querySelector('[data-delete]'),status=root.querySelector('[role=status]');
  let version=0,configured=false;
  function buttons(busy){
@@ -49,7 +78,12 @@ export function setupAiSettings(root,getDb,confirmDelete){
  };
  return visible=>{
   ++version;input.value='';configured=false;status.textContent='';buttons(false);
-  if(visible)void run('status');
+  root.querySelector('.ai-model')?.remove();
+  if(visible){
+   const {label}=modelPicker(getUser(),true);label.classList.add('ai-model');
+   input.closest('label').before(label);
+   void run('status');
+  }
  };
 }
 
@@ -104,16 +138,16 @@ function showEvidence(root,stats,sources,open){
  if(stats.peak)add('p','Пик сверхурочных · '+stats.peak.date.split('-').reverse().join('.')+' · '+fmt(stats.peak.hours)+' чел.-ч');
  }
  if(sources.length)add('strong','Крупнейшие отклонения от плана');
- sources.forEach((v,i)=>{
+ sources.forEach(v=>{
   const label=v.trip?'Выезд':'Задание',metric=v.trip?'транспорт':'выручка';
   const diff=v.fact-v.plan;
-  const button=add('button','№'+(i+1)+' · '+label+' '+(v.number??'')+' · '+metric+' '+(diff>0?'+':'')+
+  const button=add('button',label+' '+(v.number??'')+' · '+metric+' '+(diff>0?'+':'')+
     diff.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+stats.finance.currency+' →');
   button.type='button';button.className='btn ghost';button.onclick=()=>open(v);
  });
 }
 
-function followUp(root,db,stats){
+function followUp(root,db,stats,model){
  const label=document.createElement('label'),input=document.createElement('textarea'),send=document.createElement('button');
  label.className='field';label.textContent='Уточнить по этому периоду';
  input.maxLength=350;input.rows=2;input.placeholder='Например, что сильнее повлияло на результат?';
@@ -126,14 +160,14 @@ function followUp(root,db,stats){
  send.onclick=async()=>{
   send.disabled=input.disabled=true;
   answer.textContent='Готовим ответ…';
-  const result=await requestAi(db,{action:'analyze',stats,question:input.value.trim()});
+  const result=await requestAi(db,{action:'analyze',stats,model,question:input.value.trim()});
   answer.textContent=result.message||[result.answer.summary,result.answer.connections,result.answer.checks].join('\n\n');
   send.disabled=input.disabled=false;
  };
  root.append(label,note,send,answer);
 }
 
-export async function openAnalysis(createDialog,db,stats,sources=[],open=()=>{}){
+export async function openAnalysis(createDialog,db,stats,sources=[],open=()=>{},userId){
  stats={...stats,drivers:sources.map(({trip,plan,fact})=>({trip,plan,fact}))};
  const panel=createDialog('ИИ-разбор периода',`
   <section class="stats-ai">
@@ -162,13 +196,21 @@ export async function openAnalysis(createDialog,db,stats,sources=[],open=()=>{})
  if(!panel.open)return;
  if(!check.configured)return failure(check);
  status.textContent='В OpenAI уйдут итоги, дата пика сверхурочных и суммы крупнейших отклонений по выездам и заданиям без имён, адресов и номеров. Запрос оплачивается по тарифу вашего API.';
+ const {label,select}=modelPicker(userId,false);
+ status.before(label);
  action.hidden=false;
  action.onclick=async()=>{
-  action.hidden=true;action.onclick=null;
+  const model=select.value;
+  select.disabled=true;action.hidden=true;
   status.textContent='Сопоставляем план, факт и отклонения…';
-  const result=await requestAi(db,{action:'analyze',stats});
+  const result=await requestAi(db,{action:'analyze',stats,model});
   if(!panel.open)return;
-  if(!result.answer)return failure(result);
+  if(!result.answer){
+   select.disabled=false;action.hidden=false;
+   return failure(result);
+  }
+  label.remove();
+  root.querySelector('[data-period]').append(' · '+models[model]);
   root.querySelector('[data-includes]').hidden=true;
   status.replaceChildren();
   status.classList.add('stats-ai-answer');
@@ -184,7 +226,7 @@ export async function openAnalysis(createDialog,db,stats,sources=[],open=()=>{})
    const links=document.createElement('div');links.className='ai-evidence';
    showEvidence(links,stats,sources,row=>{panel.close();open(row);});status.append(links);
   }
-  followUp(root,db,stats);
+  followUp(root,db,stats,model);
   const note=document.createElement('small');note.textContent='Выводы ИИ стоит сверить с план-фактом.';status.append(note);
  };
 }
