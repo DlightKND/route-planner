@@ -239,7 +239,9 @@ export async function openAnalysis(root,db,stats,sources=[],open=()=>{},userId,f
   `;
  const status=root.querySelector('[role=status]'),action=root.querySelector('button');
  const date=d=>d.split('-').reverse().join('.');
- root.querySelector('[data-period]').textContent=date(stats.from)+' — '+date(stats.to)+' · Инженеров '+stats.teamSize;
+ const dates=date(stats.from)+' — '+date(stats.to);
+ const team='Инженеров\u00a0'+stats.teamSize;
+ root.querySelector('[data-period]').textContent=dates+' · '+team;
  const scope=stats.finance?' и финансы':stats.limited?'. Финансы исключены из-за фильтра заданий':'. Финансы недоступны';
  root.querySelector('[data-includes]').textContent='Загрузка, работы, дорога, пробег, длительность выездов'+scope+'.';
  if(!stats.tasks&&!stats.trips&&!stats.load.plan&&stats.load.fact==null&&!stats.finance?.plan?.revenue){
@@ -300,7 +302,8 @@ export async function openAnalysis(root,db,stats,sources=[],open=()=>{},userId,f
   const period=root.querySelector('[data-period]');
   const meta=document.createElement('div'),modelName=document.createElement('small');
   meta.className='ai-meta';
-  modelName.textContent=models[model];
+  period.textContent=dates;
+  modelName.textContent=team+' · '+models[model];
   period.before(meta);
   meta.append(period,modelName);
   status.after(preview);
