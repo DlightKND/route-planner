@@ -222,24 +222,26 @@ function followUp(root,db,stats,model,effort,report,clean){
   renderReport(answer,result.answer);
   thread.append(q,answer);
   status.textContent='';input.value='';preview.open=false;preview.hidden=true;
-  q.scrollIntoView?.({block:'nearest'});
+  const pane=root.closest('.pw-context-body');
+  if(pane)pane.scrollTop+=q.getBoundingClientRect().top-pane.getBoundingClientRect().top-16;
  };
  root.append(thread,label,note,send,preview,status);
 }
 
-export async function openAnalysis(createDialog,db,stats,sources=[],open=()=>{},userId,fin,refs){
+export async function openAnalysis(root,db,stats,sources=[],open=()=>{},userId,fin,refs,active=()=>true){
  stats={...stats,drivers:sources.map(({trip,plan,fact})=>({trip,plan,fact}))};
- const panel=createDialog('ИИ-разбор периода',`
-  <section class="stats-ai">
+ root.classList.add('stats-ai');
+ root.innerHTML=`
    <strong data-period></strong>
    <p data-includes></p>
    <div role="status" aria-live="polite">Проверяем настройки…</div>
    <button type="button" class="btn primary amber" hidden>Получить разбор</button>
-  </section>`);
- const root=panel.querySelector('.stats-ai'),status=root.querySelector('[role=status]'),action=root.querySelector('button');
- panel.querySelector('footer [data-pw-dialog-close]').textContent='Закрыть';
+  `;
+ const status=root.querySelector('[role=status]'),action=root.querySelector('button');
  const date=d=>d.split('-').reverse().join('.');
- root.querySelector('[data-period]').textContent=date(stats.from)+' — '+date(stats.to)+' · Инженеров '+stats.teamSize;
+ const dates=date(stats.from)+' — '+date(stats.to);
+ const team='Инженеров\u00a0'+stats.teamSize;
+ root.querySelector('[data-period]').textContent=dates+' · '+team;
  const scope=stats.finance?' и финансы':stats.limited?'. Финансы исключены из-за фильтра заданий':'. Финансы недоступны';
  root.querySelector('[data-includes]').textContent='Загрузка, работы, дорога, пробег, длительность выездов'+scope+'.';
  if(!stats.tasks&&!stats.trips&&!stats.load.plan&&stats.load.fact==null&&!stats.finance?.plan?.revenue){
@@ -249,19 +251,21 @@ export async function openAnalysis(createDialog,db,stats,sources=[],open=()=>{},
   status.textContent=result.message||errors.missing;
   if(!result.message||['key','missing'].includes(result.code)){
    action.hidden=false;action.textContent='Настроить ключ';
-   action.onclick=()=>{panel.close();window.location.hash='#/settings/ai';};
+   action.onclick=()=>{window.location.hash='#/settings/ai';};
+  }else if(!action.onclick){
+   action.hidden=false;action.textContent='Повторить';action.dataset.pw='stats-ai-new';action.onclick=null;
   }
  }
  const check=await requestAi(db,{action:'status',version:protocol});
- if(!panel.open)return;
+ if(!active())return;
  if(!check.configured)return failure(check);
  if(check.version!==protocol){status.textContent='Для полного разбора требуется обновить серверную функцию stats-ai.';return;}
  let input;
  try{
   if(stats.finance&&fin){
    status.textContent='Загружаем работы, материалы и круги выездов…';
-   stats.finance.tree=await financeDetails(db,fin,refs,()=>panel.open);
-   if(!panel.open)return;
+   stats.finance.tree=await financeDetails(db,fin,refs,active);
+   if(!active())return;
   }
   input=snapshot(stats);
  }catch{status.textContent=errors.invalid;return;}
@@ -286,14 +290,23 @@ export async function openAnalysis(createDialog,db,stats,sources=[],open=()=>{},
   effortPicker.disabled=true;
   select.disabled=true;action.hidden=true;
   status.textContent='Сопоставляем план, факт и отклонения…';
+  root.dataset.started='true';
   const result=await requestAi(db,{action:'analyze',version:protocol,stats,model,effort});
-  if(!panel.open)return;
+  if(!active())return;
   if(typeof result.answer!=='string'||!result.answer.trim()){
+   delete root.dataset.started;
    select.disabled=effortPicker.disabled=false;action.hidden=false;
    return failure(result);
   }
   label.remove();depth.remove();preview.open=false;
-  root.querySelector('[data-period]').append(' · '+models[model]);
+  const period=root.querySelector('[data-period]');
+  const meta=document.createElement('div'),modelName=document.createElement('small');
+  meta.className='ai-meta';
+  period.textContent=dates;
+  modelName.textContent=team+' · '+models[model];
+  period.before(meta);
+  meta.append(period,modelName);
+  status.after(preview);
   root.querySelector('[data-includes]').hidden=true;
   status.replaceChildren();
   status.classList.add('stats-ai-answer');
@@ -304,9 +317,27 @@ export async function openAnalysis(createDialog,db,stats,sources=[],open=()=>{},
   status.append(report,evidence);
   if(sources.length){
    const links=document.createElement('div');links.className='ai-evidence';
-   showEvidence(links,stats,sources,row=>{panel.close();open(row);});status.append(links);
+   showEvidence(links,stats,sources,open);status.append(links);
   }
   followUp(root,db,stats,model,effort,result.answer,input);
   const note=document.createElement('small');note.textContent='Выводы ИИ стоит сверить с план-фактом.';status.append(note);
+  const nav=document.createElement('div');
+  nav.className='ai-nav';
+  nav.innerHTML='<button class="btn ghost" type="button">К началу ↑</button><button type="button" class="btn ghost" data-pw="stats-ai-new">Новый разбор</button>';
+  root.append(nav);
+  const question=root.querySelector('textarea:not([readonly])');
+  const jump=document.createElement('button');
+  jump.type='button';jump.className='btn ghost';jump.textContent='К вопросу ↓';
+  jump.onclick=()=>question.focus();
+  meta.append(jump);
+  const start=focus=>{
+   const pane=root.closest('.pw-context-body');
+   if(pane){
+    pane.scrollTop=0;
+    if(focus)pane.focus({preventScroll:true});
+   }
+  };
+  nav.firstElementChild.onclick=()=>start(true);
+  start(false);
  };
 }

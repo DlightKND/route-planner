@@ -1,5 +1,5 @@
 // Synthetic company. Never reuse real sessions, credentials, or customer data.
-export function installMockBackend({ offlinePreview = false, maintenancePlanJourney = false, maintenanceJourney = false, depotJourney = false, role = "admin", theme = "light", legacyCrewMissing = false, unassignedJourney = false, unassignedCount = 1, preserveRanges = false, scheduleJourney = false, tinySchedulePiece = false, roadSliverJourney = false, lateScheduleCut = false, signedOut = false, financeJourney = false, entityAudit = false, entityJourney = false, presenceRecoveryJourney = false, unifiedJournalJourney = false, decisionQueue = false, reviewOrder = false, designTripChoices = false, mapTrackDesign = false, summaryOrphans = false, runningSchedule = false, managerJourney = false, canonicalPlanner = false, staffDayDelay = 0, staffDayFailures = 0, catalogueJourney = false, remainderJourney = false, mapWork = false, directoryJourney = false, finGolden = false, stage6AcceptJourney = false, reviewQueueJourney = false, trashJourney = false } = {}) {
+export function installMockBackend({ statsAnalysis = false, offlinePreview = false, maintenancePlanJourney = false, maintenanceJourney = false, depotJourney = false, role = "admin", theme = "light", legacyCrewMissing = false, unassignedJourney = false, unassignedCount = 1, preserveRanges = false, scheduleJourney = false, tinySchedulePiece = false, roadSliverJourney = false, lateScheduleCut = false, signedOut = false, financeJourney = false, entityAudit = false, entityJourney = false, presenceRecoveryJourney = false, unifiedJournalJourney = false, decisionQueue = false, reviewOrder = false, designTripChoices = false, mapTrackDesign = false, summaryOrphans = false, runningSchedule = false, managerJourney = false, canonicalPlanner = false, staffDayDelay = 0, staffDayFailures = 0, catalogueJourney = false, remainderJourney = false, mapWork = false, directoryJourney = false, finGolden = false, stage6AcceptJourney = false, reviewQueueJourney = false, trashJourney = false } = {}) {
   if(managerJourney){financeJourney=true;entityAudit=true;}
   const manager = "00000000-0000-4000-8000-000000000001",
     engineer = "00000000-0000-4000-8000-000000000002",
@@ -3745,7 +3745,14 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
       return c;
     },
     removeChannel: async () => {},
-    functions: { invoke: async (name) => reject("function:" + name) },
+    functions: { invoke: async (name,{body}={}) => {
+      if(!statsAnalysis||name!=="stats-ai")return reject("function:" + name);
+      if(body.action==="status")return {data:{configured:true,version:body.version}};
+      if(body.action!=="analyze")return reject("function:" + name);
+      audit.analyses=(audit.analyses||0)+1;
+      const section="## Ключевые наблюдения\nНа двух выездах **12 чел.-ч** ушло на дорогу. Проверьте состав экипажа и время на объектах перед изменением маршрута.\n";
+      return {data:{answer:body.question?"Ответ на уточнение":"## Главный вывод\nРасходы на транспорт ниже плана на **20 тыс. грн**.\n"+section.repeat(24)}};
+    } },
   };
   if(unifiedJournalJourney==='gps-edit'){
     const rpc=db.rpc.bind(db);

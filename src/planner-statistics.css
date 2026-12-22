@@ -115,3 +115,71 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-pf h3.pg-ht{font-size
 .stats-ai .ai-thread:not(:empty) {display:grid;gap:14px}
 .stats-ai summary {cursor:pointer}
 .stats-ai details[open] textarea {margin-block:10px;font-size:13px;line-height:1.45}
+
+/* The scroll owner is the existing work overview, including the last question. */
+.pw-analysis .pw-context-body {
+ overscroll-behavior:contain;
+ scrollbar-gutter:stable;
+ scroll-padding-block:16px;
+}
+.pw-analysis .stats-ai {
+ grid-template-columns:minmax(0,1fr);
+ padding-bottom:calc(16px + env(safe-area-inset-bottom,0px));
+ gap:16px;
+}
+.pw-analysis .stats-ai :is(.field,.stats-ai-answer,.ai-thread,.ai-report) {
+ display:grid;
+ min-width:0;
+ grid-template-columns:minmax(0,1fr);
+}
+.pw-analysis .stats-ai .field {gap:6px}
+.pw-analysis .stats-ai :is(select,textarea) {
+ box-sizing:border-box;
+ min-width:0;
+ padding:10px 12px;
+ border:1px solid var(--input-line);
+ border-radius:8px;
+ background:var(--panel);
+ color:var(--ink);
+ font:inherit;
+ font-size:16px;
+}
+.pw-analysis .stats-ai textarea {resize:vertical;min-height:84px;overflow:auto}
+.pw-analysis .stats-ai [readonly] {height:28dvh;min-height:120px;font-size:13px}
+.pw-analysis .stats-ai [data-period] {font-size:14px;line-height:1.55}
+.pw-analysis .ai-meta {display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 6px}
+.pw-analysis .ai-meta button {grid-column:2;grid-row:1/3}
+.pw-analysis .ai-meta [data-period] {font-size:13px}
+.pw-analysis .stats-ai summary {color:var(--accent);padding-block:8px}
+.pw-analysis .stats-ai .ai-report {line-height:1.55;font-size:15px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-analysis .ai-report p {
+ margin:0;
+ font:inherit;
+ color:var(--ink);
+}
+.pw-analysis .stats-ai .ai-report li {overflow-wrap:anywhere}
+.pw-analysis .stats-ai .ai-report strong {font-weight:600}
+.pw-analysis .stats-ai .ai-nav {display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
+.pw-analysis .stats-ai .ai-nav button {white-space:normal}
+.pw-analysis .stats-ai [role=status]:empty {display:none}
+.pw-analysis-link {width:100%;margin-bottom:16px}
+/* Keep a live portion of the statistics above the draggable panel on narrow screens. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-body.pw-split-analysis {
+ display:flex;
+ flex-direction:column;
+}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-split-analysis .pw-statistics {
+ min-height:0;
+ flex:1 1 0;
+}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-split-analysis .pw-context.pw-analysis {
+ position:relative;
+ inset:auto;
+ flex:none;
+ height:var(--sheet-height,52%);
+ max-height:76%;
+ min-height:min(190px,65%);
+}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-split-analysis .pw-context.pw-analysis.pw-expanded {
+ height:76%;
+}
