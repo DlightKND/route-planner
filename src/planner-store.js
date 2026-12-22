@@ -1,6 +1,7 @@
 import {normalizePlannerData,plannerChangeIssue,plannerEditIssue,plannerLocalTime} from './core/planner-workspace.js';
 import {flushQueueItems} from './core/offline-queue.js';
 import {fetchTaskSummaries} from './fin/task-estimate.js';
+import {presenceColumns} from './core/gps-journal.js';
 
 const clone=v=>JSON.parse(JSON.stringify(v));
 export const plannerNetworkError=error=>error?.name==='TypeError'||/failed to fetch|network|offline|load failed|связи/i.test(error?.message||'');
@@ -41,7 +42,7 @@ export function createPlannerStore(ctx){
    const live=trips.filter(t=>!t.deleted_at),tripIds=live.filter(t=>t.date_from<=period.to&&(t.date_to||t.date_from)>=period.from||t.started_at&&plannerLocalTime(t.started_at).date<=period.to&&(!t.finished_at||plannerLocalTime(t.finished_at).date>=period.from)).map(t=>t.id);
    const reads=await Promise.allSettled([
     readPlannerRows(db(),'trip_service_orders','trip_id,order_id,ordinal',{order:'trip_id'}),
-    readPlannerRows(db(),'trip_stays','id,trip_id,job_id,service_order_id,stay_from,stay_to,status,minutes_raw,minutes_mgr,crew_ids,crew_source,presence_evidence,recovery_acceptance,accepted_intervals',{tripIds}),
+    readPlannerRows(db(),'trip_stays',presenceColumns,{tripIds}),
     readPlannerRows(db(),'trip_tracks','trip_id,presence:data->presence,segments:data->segments',{tripIds,order:'trip_id'}),
     orders.length&&person.role!=='logist'?fetchTaskSummaries(db(),orders.map(o=>o.id)):Promise.resolve(new Map())
    ]);

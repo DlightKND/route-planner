@@ -5,6 +5,10 @@ const interval=(from,to)=>({from:iso(from),to:iso(to)});
 const sameSite=(a,b)=>a&&b&&a.key===b.key;
 const routeKey=(a,b)=>[a.ts,b.ts,a.lat,a.lng,b.lat,b.lng].join('|');
 const coords=p=>({lat:+p.lat,lng:+p.lng});
+// Older saved tracks only have the Russian reason, without a machine code.
+const shortStop='Остаток времени меньше минимальной стоянки';
+const noSite='Нет однозначного объекта и маршрута для восстановления';
+const longEta='Расчётная дорога занимает весь промежуток';
 export function intervalMinutes(rows=[]){return Math.round(rows.reduce((n,r)=>n+Math.max(0,Date.parse(r.to)-Date.parse(r.from))/MIN,0)*1000)/1000;}
 export function mergeIntervals(rows=[]){
  const result=[];for(const r of rows.filter(r=>Date.parse(r.to)>Date.parse(r.from)).sort((a,b)=>Date.parse(a.from)-Date.parse(b.from))){const last=result.at(-1);if(last&&Date.parse(r.from)<=Date.parse(last.to)){if(Date.parse(r.to)>Date.parse(last.to)){last.to=r.to;if(r.anchor_to)last.anchor_to=r.anchor_to;}}else result.push({...r});}return result;
@@ -74,16 +78,16 @@ export async function rebuildTripTrack(points,opts={},ctx={},reach=null){
     const c={...candidate,ts:a.ts};const x=await road(a,c,dt),y=await road({...c,ts:b.ts},b,dt);
     if(x&&y&&Number.isFinite(x.sec)&&Number.isFinite(y.sec)&&x.sec>=0&&y.sec>=0&&(x.sec+y.sec)*1000<=dt)feasible.push({site:candidate,x,y});
    }
-   if(feasible.length!==1){skip(feasible.length?'Несколько возможных объектов внутри провала':'Нет однозначного объекта и маршрута для восстановления');continue;}
+   if(feasible.length!==1){skip(feasible.length?'Несколько возможных объектов внутри провала':noSite);continue;}
    ({site,inbound,outbound}={site:feasible[0].site,inbound:feasible[0].x,outbound:feasible[0].y});mode='island';
   }else{
    const r=site.origin&&haversineKm(a,b)*1000<30?{ok:true,sec:0,km:0,line:null}:await road(a,b,dt);if(!r||!Number.isFinite(r.sec)||r.sec<0){skip('Длительность дороги ORS недоступна');continue;}
    if(r.sec*1000>dt*slack){skip('Опоры не проходят дорожную проверку достижимости');continue;}
-   if(r.sec*1000>dt){skip('Расчётная дорога занимает весь промежуток');continue;}
+   if(r.sec*1000>dt){skip(longEta);continue;}
    if(mode==='before')inbound=r;else outbound=r;
   }
   const arrival=mode==='after'?from:from+(inbound?.sec||0)*1000,departure=mode==='before'?to:to-(outbound?.sec||0)*1000;
-  if(departure-arrival<minStay*MIN){skip('Остаток времени меньше минимальной стоянки');continue;}
+  if(departure-arrival<minStay*MIN){skip(shortStop);continue;}
   if(site.origin){proposalSites.push(site);site.origin.road_seconds=outbound.sec;}
   addPart(site,a,b,arrival,departure,mode);
   const c={...site,gapFromTs:a.ts,gapToTs:b.ts},legs=[];
@@ -106,13 +110,52 @@ export async function rebuildTripTrack(points,opts={},ctx={},reach=null){
  for(const legs of replacement.values())segments.push(...legs);segments.sort((a,b)=>Date.parse(a.fromTs)-Date.parse(b.fromTs));
  const start=Date.parse(ctx.started_at),end=Date.parse(ctx.finished_at)||time(real.at(-1)||{});const total=Number.isFinite(start)&&end>=start?minutes(start,end):null;
  const driving=motion.reduce((n,x)=>n+x.minutes,0),observed=stays.reduce((n,x)=>n+x.gps_minutes,0);
- const presence={version:1,idle_stop_version:1,total_minutes:total,drive_minutes:Math.round(driving*1000)/1000,drive_complete:skipped.length===0,observed_minutes:observed,motion_intervals:motion,stays,skipped,usable,input_points:real.map(p=>({ts:p.ts,...coords(p)}))};
+ const presence={version:1,idle_stop_version:1,stay_min_minutes:minStay,total_minutes:total,drive_minutes:Math.round(driving*1000)/1000,drive_complete:skipped.length===0,observed_minutes:observed,motion_intervals:motion,stays,skipped,usable,input_points:real.map(p=>({ts:p.ts,...coords(p)}))};
  const sums={trackKm:0,roadKm:0,lineKm:0};segments.forEach(g=>{const key={track:'trackKm',road:'roadKm',line:'lineKm'}[g.kind];if(key)sums[key]+=Number(g.km)||0;});
  return {...m,...sums,km:sums.trackKm+sums.roadKm+sums.lineKm,segments,checks:calls,presence};
 }
 
-export function tripTimeSummary(trip,track,stays=[]){
+// Road time includes short pauses in transit. Project this at read time so
+// previously settled trips use the same rules without changing GPS evidence.
+export function roadPresence(trip,track,stays=[]){
  const data=track?.data||track,p=data?.presence;
+ if(p?.version!==1||!p.usable||!Array.isArray(p.skipped)||!p.skipped.length||
+    !Array.isArray(p.motion_intervals)||!p.motion_intervals.length)return p;
+ // v1 tracks predating the threshold snapshot used the 10 minute default.
+ const threshold=Number(p.stay_min_minutes??10)*MIN;
+ const start=Date.parse(trip.started_at),finish=Date.parse(trip.finished_at||p.source_to);
+ const motion=p.motion_intervals.map(m=>[Date.parse(m.from),Date.parse(m.to)]).sort((a,b)=>a[0]-b[0]);
+ if(motion.some(([a,b],i)=>!(b>a)||a<start||b>finish||(i>0&&a<motion[i-1][1]))){
+  return {...p,drive_complete:false,motion_intervals:[],drive_minutes:null};
+ }
+ const blocked=stays.filter(s=>s.status!=='rejected').map(s=>[Date.parse(s.stay_from),Date.parse(s.stay_to)]);
+ const legs=new Map((data.segments||[]).filter(s=>['road','track'].includes(s.kind)&&s.km>0)
+  .map(s=>[Date.parse(s.fromTs)+'/'+Date.parse(s.toTs),s]));
+ const skipped=[],extra=[];
+ let i=0,previousEnd=-Infinity;
+ for(const gap of [...p.skipped].sort((a,b)=>Date.parse(a.from)-Date.parse(b.from))){
+  const a=Date.parse(gap.from),b=Date.parse(gap.to),leg=legs.get(a+'/'+b);
+  while(i<motion.length&&motion[i][1]<=a)i++;
+  const before=motion[i-1]?.[1],after=motion[i]?.[0];
+  // Require movement on both sides. Include the quiet seconds at the
+  // boundaries in the threshold check, but only add the recorded gap.
+  const bounded=before<=a&&a<b&&b<=after&&a>=previousEnd&&a>=start&&b<=finish;
+  const reasonOk=gap.reason===shortStop||(!!leg&&(gap.reason===noSite||gap.reason===longEta));
+  const eta=Number(leg?.driveSeconds)*1000;
+  const travel=gap.reason===shortStop&&eta>0&&eta<=b-a?eta:0;
+  if(!bounded||!reasonOk||!Number.isFinite(threshold)||after-before-travel>=threshold||
+     blocked.some(([x,y])=>x<b&&y>a)){
+   skipped.push(gap);continue;
+  }
+  extra.push({...interval(a,b),source:'gap',minutes:minutes(a,b)});
+  previousEnd=b;
+ }
+ const intervals=[...p.motion_intervals,...extra].sort((a,b)=>Date.parse(a.from)-Date.parse(b.from));
+ return {...p,skipped,drive_complete:skipped.length===0,motion_intervals:intervals,drive_minutes:intervalMinutes(intervals)};
+}
+
+export function tripTimeSummary(trip,track,stays=[]){
+ const p=roadPresence(trip,track,stays);
  const start=Date.parse(trip?.started_at),end=Date.parse(trip?.finished_at)||Date.parse(p?.source_to);
  const total=Number.isFinite(start)&&end>=start?(end-start)/MIN:null;
  const road=p?.version===1&&p.usable&&p.drive_complete!==false&&Number.isFinite(p.drive_minutes)?p.drive_minutes:null;
@@ -120,5 +163,5 @@ export function tripTimeSummary(trip,track,stays=[]){
  const stopped=approved.reduce((n,s)=>n+Number(s.minutes_mgr),0);
  const pending=stays.filter(s=>!['approved','rejected'].includes(s.status)).reduce((n,s)=>n+(presenceBounds(s)?.extra||0),0);
  const unallocated=total!=null&&road!=null?Math.max(0,total-road-stopped):null;
- return {total,road,stopped:approved.length?stopped:null,pending,unallocated,estimatedRoad:!!p?.motion_intervals?.some(x=>x.source==='ors'),sourceTo:p?.source_to,skipped:p?.skipped||[]};
+ return {total,road,stopped:approved.length?stopped:null,pending,unallocated,estimatedRoad:!!p?.motion_intervals?.some(x=>x.source==='ors'||x.source==='gap'),sourceTo:p?.source_to,skipped:p?.skipped||[]};
 }

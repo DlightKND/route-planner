@@ -1,6 +1,8 @@
 // Canonical planner: assignments own work, trips own roads and measurements.
 // This module has no DOM, database client, legacy request scheduling or fake facts.
 import {dayWindow,dayMs,dayIso} from './schedule.js';
+import {journalStays} from './gps-journal.js';
+import {roadPresence} from './trip-presence-recovery.js';
 
 export const PLANNER_STEP=.25;
 export const uniquePeople=row=>[...new Set([row?.lead_engineer,...(row?.engineer_ids||[])].filter(Boolean))];
@@ -33,7 +35,7 @@ export function normalizePlannerData(input={}){
   const links=(input.links||[]).filter(l=>orderIds.has(l.order_id));
   const groups=(input.groups||[]).filter(g=>g.kind==='work'?orderIds.has(g.order_id):tripIds.has(g.trip_id)).map(g=>({...g,people:[...new Set(g.people||[])],parts:clone(g.parts||[]).sort((a,b)=>a.offset-b.offset)}));
   for(const g of groups)if(g.order_id&&g.trip_id&&!links.some(l=>l.order_id===g.order_id&&l.trip_id===g.trip_id))links.push({order_id:g.order_id,trip_id:g.trip_id});
-  return {...input,orders,trips,links,groups,requests:input.requests||[],profiles:input.profiles||[],stays:input.stays||[],tracks:input.tracks||[],settings:input.settings||{dayStart:7,dayEnd:16,toleranceH:0,weekend:[0,6],staffDay:{}}};
+  return {...input,orders,trips,links,groups,requests:input.requests||[],profiles:input.profiles||[],stays:journalStays(input.stays||[]),tracks:input.tracks||[],settings:input.settings||{dayStart:7,dayEnd:16,toleranceH:0,weekend:[0,6],staffDay:{}}};
 }
 export function plannerAssignments(data){
   const orders=byId(data.orders),trips=byId(data.trips);
@@ -242,7 +244,9 @@ export function plannerFacts(data){
       for(const [i,p] of (evidence.recovery_parts||[]).entries()){const raw=stay.recovery_acceptance?.[p.key],approved=raw==null?NaN:Number(raw),end=Date.parse(p.to),start=Date.parse(p.from),accepted=Number.isFinite(approved)&&approved>=0?Math.min(end-start,approved*60000):null;const from=accepted!=null&&p.side==='before'?new Date(end-accepted).toISOString():p.from,to=accepted!=null&&p.side!=='before'?new Date(start+accepted).toISOString():p.to;add(`${stay.id}:estimated:${i}`,stay.trip_id,'stop',from,to,'estimated',people,{...extra,confirmed:extra.confirmed&&accepted!=null});}
     }else add(stay.id,stay.trip_id,'stop',stay.stay_from,stay.stay_to,'gps',people,extra);
   }
-  for(const track of data.tracks){const trip=trips.get(track.trip_id);if(!trip)continue;const content=track.data||track,people=uniquePeople(trip),motion=content.presence?.usable?content.presence.motion_intervals:[],blocked=data.stays.filter(s=>s.trip_id===trip.id&&s.status!=='rejected').map(s=>[Date.parse(s.stay_from),Date.parse(s.stay_to)]).filter(([a,b])=>Number.isFinite(a)&&b>a);
+  for(const track of data.tracks){const trip=trips.get(track.trip_id);if(!trip)continue;
+    const content=track.data||track,people=uniquePeople(trip),stays=data.stays.filter(s=>s.trip_id===trip.id&&s.status!=='rejected');
+    const motion=content.presence?.usable?roadPresence(trip,content,stays).motion_intervals:[],blocked=stays.map(s=>[Date.parse(s.stay_from),Date.parse(s.stay_to)]).filter(([a,b])=>Number.isFinite(a)&&b>a);
     const addRoad=(p,i,measured)=>{let intervals=[[Date.parse(p.from??p.fromTs),Date.parse(p.to??p.toTs)]];for(const [a,b] of blocked)intervals=intervals.flatMap(([x,y])=>y<=a||x>=b?[[x,y]]:[[x,Math.min(y,a)],[Math.max(x,b),y]].filter(([u,v])=>v>u));for(const [a,b] of intervals)if(Number.isFinite(a)&&b>a){add(`${track.trip_id}:road:${i}`,track.trip_id,'road',new Date(a).toISOString(),new Date(b).toISOString(),measured?'gps':'estimated',people,{confirmed:false,crew_known:false,track_kind:measured?'track':p.kind==='line'?'line':'road'});blocked.push([a,b]);}};
     if(motion?.length)motion.forEach((p,i)=>addRoad(p,i,p.source==='gps'));
     else (content.segments||[]).filter(p=>['track','road','line'].includes(p.kind)&&Number(p.km)>0).forEach((p,i)=>addRoad(p,i,p.kind==='track'));
