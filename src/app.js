@@ -2,6 +2,7 @@ import {bindJobPicker,machineIds,confirmBalances} from './fin/equipment.js';
 import {showFlow,renderProgress,prepareFlow,checkFlowAlerts} from './fin/linked-overview.js';
 import {planLaunch,when as departureTime} from './fin/linked-actions.js';
 import './styles.css';
+import {setupAiSettings} from './statistics-ai.js';
 import { telHref, navHref, geoSearch, geoReverse } from './app/geocoder.js';
 import { snapSet, snapGet, isNetErr, qAllStrict, qAll, qDrop, qAddEntry, qReplaceJobEntries, qMarkBlocked, qClearBlocked } from './app/offline-store.js';
 import { createStockAdmin } from './app/stock-admin.js';
@@ -1085,7 +1086,7 @@ async function switchTab(name, sub,{writeRoute=true}={}){ if(!tabAllowed(name)) 
   if(name==='planner') await plannerSub(sub==='disp'?dispCur:(sub||(plannerCur==='trips'&&dispCur==='tracking'?'tracking':plannerCur)));
   $('pushBtn')?.classList.toggle('active',name==='notifications');
   if(name==='notifications')notifications.open();
-  if(name==='dash') renderDashboard(); if(name==='settings') renderSettings();
+  if(name==='dash') renderDashboard(); if(name==='settings') renderSettings();else showAiSettings(false);
   if(name==='schedule')await plannerWorkspace.open();
   if(writeRoute)routeSet(routeForView(name,sub));return true; }
 document.querySelectorAll('.nav-i[data-tab]').forEach(el=>{
@@ -6042,9 +6043,12 @@ const tariffProfilesAdmin=createTariffProfilesAdmin({
 tariffProfilesAdmin.bind();
 const renderProfiles=()=>tariffProfilesAdmin.render();
 const profileResetForm=()=>tariffProfilesAdmin.resetForm();
+const showAiSettings=setupAiSettings($('aiSettings'),()=>sb,()=>confirmDialog('Удалить ваш ключ OpenAI с сервера?',{okText:'Удалить',danger:true}));
+window.addEventListener('pagehide',()=>showAiSettings(false));
 function settingsNav(sec){
- if(role!=='admin')sec='theme';setSettingsWorkspace(sec);const parameter=['day','tariffs','gps','diagnostics'].includes(sec);
+ if(role!=='admin')sec='theme';showAiSettings(sec==='ai');setSettingsWorkspace(sec);const parameter=['day','tariffs','gps','diagnostics'].includes(sec);
  document.querySelectorAll('#settingsNav .son').forEach(button=>{button.classList.toggle('on',button.dataset.sec===sec);button.setAttribute('aria-current',button.dataset.sec===sec?'page':'false');});
+ if(sec==='ai')document.querySelector('#settingsNav .son.on')?.scrollIntoView?.({block:'nearest',inline:'nearest'});
  document.querySelectorAll('.settings-body [data-sec-panel]').forEach(panel=>panel.style.display=panel.dataset.secPanel===(parameter?'tariffs':sec)&&(!panel.dataset.settingsOnly||panel.dataset.settingsOnly===sec)?'':'none');
  document.querySelectorAll('[data-settings-section]').forEach(section=>section.hidden=section.dataset.settingsSection!==sec);
  if(document.querySelector('.view-settings.active')) routeSet('settings/'+sec);

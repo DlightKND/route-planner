@@ -1,4 +1,5 @@
 import {branchState,setBranch} from './ui/branch-state.js';
+import {financialTotals,openAnalysis} from './statistics-ai.js';
 import {createPlannerStore} from './planner-store.js';
 import {plannerAssignments,plannerFilter,plannerFacts,plannerClock,plannerDate,plannerLocalTime,plannerCanManage,plannerWorkload,plannerChangeIssue,plannerWorkWindowChange,plannerWorkDayValues,plannerWorkDayReceipt,plannerPartChain,plannerSelectionParts,movePlannerSelection,resetPlannerTrip,plannerRelations,plannerSelectionState,plannerSnap,splitPlannerPart,movePlannerPart,joinPlannerParts,shiftPlannerTrip,groupHours,uniquePeople} from './core/planner-workspace.js';
 import {plannerShellHTML,plannerPeople,plannerPersonName,plannerEscape as esc,plannerShort as short,plannerNumber as num,plannerTripTitle,plannerHitClusters,plannerScaleLabel,plannerIcon,plannerPending,plannerTimelineHTML,plannerDayZonesHTML,plannerFactAppearance,plannerDurationMinutes} from './planner-view.js';
@@ -289,7 +290,7 @@ export function createPlannerWorkspace(ctx){
   const node=q('.pw-statistics'),old=node&&q('.stat-work',node);
   if(!old||!statsView||!data()||state.mode!=='stats')return paintStats(true);
   const {summary,people,workRows}=statsView,tpl=document.createElement('template');
-  tpl.innerHTML=plannerStatisticsHTML(data(),state,actor(),summary,people,workRows);
+  tpl.innerHTML=plannerStatisticsHTML(data(),state,actor(),summary,people,workRows,totals=>{statsView.totals=totals;});
   const next=tpl.content.querySelector('.stat-work');if(!next)return;
   const active=old.contains(document.activeElement)?document.activeElement.dataset.key:null;
   unmountCharts?.();
@@ -310,7 +311,7 @@ export function createPlannerWorkspace(ctx){
   }
   const {summary,people,workRows}=statsView;
   unmountCharts?.();
-  node.innerHTML=plannerStatisticsHTML(data(),state,actor(),summary,people,workRows);
+  node.innerHTML=plannerStatisticsHTML(data(),state,actor(),summary,people,workRows,totals=>{statsView.totals=totals;});
   unmountCharts=mountStatCharts(q('.pg-bullets',node));
   const slot=q('[data-stat-finance]',node),root=slot&&financeRoot(people);
   if(root)slot.replaceWith(root);
@@ -376,6 +377,11 @@ export function createPlannerWorkspace(ctx){
  async function click(event){const button=event.target.closest('[data-pw]');if(!button||button.disabled||!state)return;const a=button.dataset.pw;if(['sheet-expand','dialog-expand'].includes(a)&&Date.now()<sheetSuppress)return;if(Date.now()<planDragClick&&['part','pick-plan','choose-part'].includes(a))return;if(Date.now()<suppressClick&&a==='part'&&button.dataset.key===state.selection?.source_key&&button.dataset.part===state.selection?.part_id)return;try{
   if(dialog?.dataset.busy==='true'&&button.closest('.pw-dialog'))return;if(dialog?.open&&a!=='workday-notice-close'&&!button.closest('.pw-dialog')){const current=dialog;await current.requestDiscard();if(current.open)return;}
   if(button.closest('.pw-statistics')||state.mode==='stats'&&['full','journal'].includes(a))state.statsScroll=q('.pw-statistics')?.scrollTop||0;
+  if(a==='stats-ai'&&actor().role==='admin'&&statsView?.totals){
+   const totals=statsView.totals;
+   const money=totals.limited||!totals.teamSize?null:financialTotals(finance?.tree.period(),ctx.currency?.()||'грн');
+   return openAnalysis(createDialog,ctx.db(),{...totals,finance:money});
+  }
   if(['stats-table','stats-branch','stats-bulk','stats-metric','stats-war-order'].includes(a))return toggleStats(button);
   if(a==='stats-open'||a==='stats-accept'){
    if(actor().role!=='admin')return;
