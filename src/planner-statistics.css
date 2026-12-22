@@ -95,7 +95,6 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-pf h3.pg-ht{font-size
 .stats-ai .row {display:flex;flex-wrap:wrap;gap:var(--sp-2)}
 .stats-ai-answer {display:grid;gap:var(--sp-1)}
 .stats-ai-answer p + strong,.stats-ai-answer small {padding-top:var(--sp-3);border-top:1px solid var(--line);margin-top:var(--sp-2)}
-.stats-ai-answer strong:first-child {color:var(--accent)}
 .stats-ai button[hidden] {display:none!important}
 .stats-ai>button {justify-self:start}
 .ai-evidence {display:grid;gap:8px;margin:12px 0;min-width:0}
@@ -107,3 +106,12 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-pf h3.pg-ht{font-size
 .stats-ai textarea {width:100%;font-size:16px}
 .stats-ai select {width:100%;min-height:44px;font-size:16px}
 .stats-ai select + small {display:block;margin-top:6px;line-height:1.4}
+.stats-ai .ai-report {display:grid;gap:10px;min-width:0}
+.stats-ai .ai-report h3 {margin:10px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:16px;line-height:1.35}
+.stats-ai .ai-report h3:first-child {margin:0;padding:0;border:0;color:var(--accent)}
+.stats-ai .ai-report ul,.stats-ai .ai-report ol {margin:0;padding-left:22px}
+.stats-ai .ai-report li + li {margin-top:8px}
+.stats-ai .ai-question {border-left:3px solid var(--accent);padding:6px 12px;font-weight:600}
+.stats-ai .ai-thread:not(:empty) {display:grid;gap:14px}
+.stats-ai summary {cursor:pointer}
+.stats-ai details[open] textarea {margin-block:10px;font-size:13px;line-height:1.45}

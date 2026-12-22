@@ -310,6 +310,7 @@ export function dashboardMetrics({trips = [], orders = [], links = [], tracks = 
     presenceWarPlan: sum(scoped, t => warrantyPlans.get(t.id)), presenceWarFact,
     kmPlan: sum(scoped, t => t.route_plan?.km), kmFact: sum(completed, t => t.fact_km),
     // The distance cohort and the work cohort must both be complete; no partial ratio.
+    motionKm,motionHours,fieldNorm,
     distancePerNorm: normCoverage && fieldNorm > 0 ? ratio(sum(completed, t => t.fact_km), fieldNorm) : null,
     averageTripKm: ratio(sum(completed, t => t.fact_km), completed.length),
     speed: ratio(motionKm, motionHours), motionTrips: motion.filter(m => m.hours > 0).length,

@@ -171,7 +171,16 @@ describe('Variant A Stacked Bullet Bar components',()=>{
   ];
 
   const sumAdmin=plannerStatistics(data,state,['e1','e2'],rows);
-  const adminHtml=plannerStatisticsHTML(data,state,profiles[0],sumAdmin,['e1','e2'],rows);
+  let stats;
+  const adminHtml=plannerStatisticsHTML(data,state,profiles[0],sumAdmin,['e1','e2'],rows,s=>{stats=s});
+  expect(stats.field.speed).toBe(sumAdmin.metrics.speed);
+  expect(stats.field.averageTripKm).toBe(sumAdmin.metrics.averageTripKm);
+  expect(stats.field.distancePerNorm).toBe(sumAdmin.metrics.distancePerNorm);
+  expect(stats.operations.engineers[0].days[0].road[0]).toBe(2);
+  expect(stats.operations.days[0].plan).toBe(20);
+  expect(stats.operations.trips[0].warrantyShare).toBe(.25);
+  expect(stats.operations.trips[0].roadPersonHours[0]).toBe(4);
+  expect(JSON.stringify(stats)).not.toContain('Инженер 1');
   for(const key of ['load','norm','presence','road','km','trip']){
    expect(adminHtml).toContain(`data-stat-bullet="${key}"`);
   }

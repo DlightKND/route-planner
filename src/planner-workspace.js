@@ -290,7 +290,7 @@ export function createPlannerWorkspace(ctx){
   const node=q('.pw-statistics'),old=node&&q('.stat-work',node);
   if(!old||!statsView||!data()||state.mode!=='stats')return paintStats(true);
   const {summary,people,workRows}=statsView,tpl=document.createElement('template');
-  tpl.innerHTML=plannerStatisticsHTML(data(),state,actor(),summary,people,workRows,totals=>{statsView.totals=totals;});
+  tpl.innerHTML=plannerStatisticsHTML(data(),state,actor(),summary,people,workRows,(totals,refs)=>{statsView.totals=totals;statsView.refs=refs;});
   const next=tpl.content.querySelector('.stat-work');if(!next)return;
   const active=old.contains(document.activeElement)?document.activeElement.dataset.key:null;
   unmountCharts?.();
@@ -311,7 +311,7 @@ export function createPlannerWorkspace(ctx){
   }
   const {summary,people,workRows}=statsView;
   unmountCharts?.();
-  node.innerHTML=plannerStatisticsHTML(data(),state,actor(),summary,people,workRows,totals=>{statsView.totals=totals;});
+  node.innerHTML=plannerStatisticsHTML(data(),state,actor(),summary,people,workRows,(totals,refs)=>{statsView.totals=totals;statsView.refs=refs;});
   unmountCharts=mountStatCharts(q('.pg-bullets',node));
   const slot=q('[data-stat-finance]',node),root=slot&&financeRoot(people);
   if(root)slot.replaceWith(root);
@@ -378,11 +378,14 @@ export function createPlannerWorkspace(ctx){
   if(dialog?.dataset.busy==='true'&&button.closest('.pw-dialog'))return;if(dialog?.open&&a!=='workday-notice-close'&&!button.closest('.pw-dialog')){const current=dialog;await current.requestDiscard();if(current.open)return;}
   if(button.closest('.pw-statistics')||state.mode==='stats'&&['full','journal'].includes(a))state.statsScroll=q('.pw-statistics')?.scrollTop||0;
   if(a==='stats-ai'&&actor().role==='admin'&&statsView?.totals){
+   if(!state.warrantyKm?.data&&!state.warrantyKm?.error)return notify('Загружаются круги выездов. Повторите через несколько секунд.');
    const totals=statsView.totals;
-   const money=totals.limited||!totals.teamSize?null:financialTotals(finance?.tree.period(),ctx.currency?.()||'грн');
-   const sources=money?analysisDrivers(finance.tree.period()):[];
+   if(!totals.limited&&finance?.root.querySelector('.pf-host[aria-busy="true"]'))return notify('Загружаются финансы периода. Повторите через несколько секунд.');
+   const fin=totals.limited||!totals.teamSize?null:finance?.tree.period();
+   const money=financialTotals(fin,ctx.currency?.()||'грн');
+   const sources=money?analysisDrivers(fin):[];
    return openAnalysis(createDialog,ctx.db(),{...totals,finance:money},sources,
-    row=>ctx.openStatisticsSource(row.trip?'trip':'order',row.id,{metric:0}),actor().id);
+    row=>ctx.openStatisticsSource(row.trip?'trip':'order',row.id,{metric:0}),actor().id,fin,statsView.refs);
   }
   if(['stats-table','stats-branch','stats-bulk','stats-metric','stats-war-order'].includes(a))return toggleStats(button);
   if(a==='stats-open'||a==='stats-accept'){
