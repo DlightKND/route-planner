@@ -23,7 +23,7 @@ const operations={
   days:[{date,plan:n,fact:n,fund:n,pending:n,warrantyPlan:n,warrantyFact:n,overtime:pair,aboveFund:pair}],
   engineers:[{engineer:n,fund:n,field:pair,nonField:pair,days:[{date,shift:n,field:pair,nonField:pair,road:pair}]}],
   tasks:[{task:n,requestRef:n,closed:flag,norm:pair,warrantyNorm:pair}],
-  trips:[{tripRef:n,date,accepted:flag,km:pair,presence:pair,duration:pair,warrantyShare:n}]
+  trips:[{tripRef:n,date,accepted:flag,km:pair,presence:pair,duration:pair,roadPersonHours:pair,warrantyShare:n}]
 };
 const unit=v=>['шт','шт.','кг','г','м','м²','м³','л','компл.','уп.','од.','ч','год','мм'].includes(v)?v:null;
 const tree={

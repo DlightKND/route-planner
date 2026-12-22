@@ -1,5 +1,5 @@
 import {allowedModel} from './models.js';
-import {fields,snapshot,modelRequest,inputLimit} from './input.js';
+import {fields,snapshot,modelRequest,inputLimit,withQuestion,protocol,answerLimit} from './input.js';
 export {snapshot};
 export function handler({url,anon,service}, request=fetch) {
   return async req => {
@@ -25,11 +25,9 @@ export function handler({url,anon,service}, request=fetch) {
         if(body.model!==undefined&&!allowedModel(body.model))return error('invalid',400);
         if(body.effort!==undefined&&!['low','medium','high'].includes(body.effort))return error('invalid',400);
         stats = snapshot(body.stats);
+        if(body.version!=null&&![2,protocol].includes(body.version))throw Error();
+        if(body.question!=null)stats=withQuestion(stats,body.question,body.version===protocol?body.history:null);
         if(JSON.stringify(stats).length>inputLimit)return error('large',413);
-        if(body.question!=null){
-          if(typeof body.question!=='string'||body.question.length>350)throw Error();
-          stats.question=body.question.trim();
-        }
       }
       if (body.action==='save' && (typeof body.key!=='string'||!/^sk-[A-Za-z0-9_-]{20,500}$/.test(body.key))) return error('key');
     } catch { return error('invalid',400); }
@@ -46,7 +44,7 @@ export function handler({url,anon,service}, request=fetch) {
       if (!rpc.ok) return error('service');
       const access = await rpc.json();
       if (access.code) return error(access.code,access.code==='forbidden'?403:200);
-      if (!stats) return reply({configured:access.configured===true,...(body.version===2?{version:2}:{})});
+      if (!stats) return reply({configured:access.configured===true,...([2,protocol].includes(body.version)?{version:body.version}:{})});
       if (!access.key) return error('missing');
       const result = await request('https://api.openai.com/v1/responses',{
         method:'POST',redirect:'error',signal:AbortSignal.timeout(100000),
@@ -56,7 +54,10 @@ export function handler({url,anon,service}, request=fetch) {
       if (!result.ok) return error(({401:'key',403:'access',404:'access',429:'quota'})[result.status]||'provider');
       const data = await result.json();
       if (data.status!=='completed') return error('provider');
-      const answer = JSON.parse(data.output.flatMap(o=>o.content||[]).find(c=>c.type==='output_text')?.text);
+      const value=data.output?.flatMap(o=>o.content||[]).find(c=>c.type==='output_text')?.text;
+      if(typeof value!=='string'||!value.trim()||value.length>answerLimit)return error('provider');
+      if(body.version===protocol)return reply({answer:value.trim()});
+      const answer=JSON.parse(value);
       if (!fields.every(k=>typeof answer[k]==='string'&&answer[k].trim())) return error('provider');
       return reply({answer:Object.fromEntries(fields.map(k=>[k,answer[k]]))});
     } catch { return error('service'); }

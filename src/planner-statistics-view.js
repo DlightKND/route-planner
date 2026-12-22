@@ -260,6 +260,16 @@ function operations(data,state,actor,summary,people,rows,onTotals){
  const visuals=statBulletsSection(charts);
  if(actor.role==='admin'&&onTotals){
   const refs=references();
+  // Same period and selected employees as the team road metric.
+  const tripRoad=new Map();
+  const addRoad=(id,side,h)=>{
+   if(!id)return;
+   if(!tripRoad.has(id))tripRoad.set(id,[null,null]);
+   const pair=tripRoad.get(id);
+   pair[side]=(pair[side]??0)+h;
+  };
+  for(const r of rows)if(r.kind==='road')addRoad(r.trip_id,0,r.end-r.start);
+  for(const r of summary.road.daily)addRoad(r.tripId,1,r.hours);
   const operations=cleanOperations({
    engineers,workDays:charts.chrono.workDays,vehicleRoadPlan:m.roadDurationPlan,vehicleStopped:m.tripStoppedDuration,
    routeHours:summary.road.routeHours,gapHours:summary.road.gapHours,
@@ -272,7 +282,8 @@ function operations(data,state,actor,summary,people,rows,onTotals){
    tasks:tasks.map(t=>({task:refs.task(t.id),requestRef:refs.request(t.job_id),closed:t.closed,
     norm:[t.plan,t.fact],warrantyNorm:[t.warrantyPlan,t.warrantyFact]})),
    trips:trips.map(t=>({tripRef:refs.trip(t.id),date:t.date,accepted:t.status==='done',km:[t.kmPlan,t.kmFact],
-    presence:[t.presencePlan,t.presenceFact],duration:[t.durationPlan,t.durationFact],warrantyShare:tripWar(t)?.share}))
+    presence:[t.presencePlan,t.presenceFact],duration:[t.durationPlan,t.durationFact],
+    roadPersonHours:summary.category?null:tripRoad.get(t.id)??null,warrantyShare:tripWar(t)?.share}))
   });
   onTotals({...periodTotals(state,people,charts,m,summary.road,actualOver),operations,field:cleanField(m)},refs);
  }

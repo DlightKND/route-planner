@@ -173,7 +173,7 @@ it('shows the actual provider body before billing and reuses depth for follow-up
    if(url.endsWith('/stats_ai_access'))return Response.json({configured:true,key});
    sent.push(JSON.parse(opts.body));
    return Response.json({status:'completed',output:[{content:[{type:'output_text',
-    text:JSON.stringify({summary:'Итоги',connections:'Разбор',checks:'Проверка'})}]}]});
+    text:sent.length===1?'## Главный вывод\n**20 грн**\n- строка\n<img src=x onerror=alert(1)>':'Ответ по вопросу'}]}]});
   });
   const db={functions:{invoke:async(_, {body})=>({data:await (await run(send(body.action,body.stats,body))).json()})}};
   const dialog=document.createElement('dialog');
@@ -190,15 +190,58 @@ it('shows the actual provider body before billing and reuses depth for follow-up
   depth.value='high';
   depth.dispatchEvent(new browser.Event('change'));
   const preview=JSON.parse(dialog.querySelector('[readonly]').value);
+  const view=dialog.querySelector('details select');
+  view.value='prompt';view.onchange();
+  expect(dialog.querySelector('[readonly]').value).toBe(preview.instructions);
+  view.value='data';view.onchange();
+  expect(JSON.parse(dialog.querySelector('[readonly]').value)).toEqual(JSON.parse(preview.input));
   expect(sent).toHaveLength(0);
   expect(preview.reasoning.effort).toBe('high');
   expect(JSON.parse(preview.input).finance.marginPct.plan).toBe(-8);
   await dialog.querySelector('.stats-ai > button').onclick();
   expect(sent[0]).toEqual(preview);
+  expect(preview.text.format.type).toBe('text');
+  expect(dialog.querySelector('.ai-report h3').textContent).toBe('Главный вывод');
+  expect(dialog.querySelector('.ai-report strong').textContent).toBe('20 грн');
+  expect(dialog.querySelector('.ai-report li').textContent).toBe('строка');
+  expect(dialog.querySelector('.ai-report img')).toBeNull();
   const question=dialog.querySelector('textarea:not([readonly])');
   question.value='Почему?';
   await question.parentElement.nextElementSibling.nextElementSibling.onclick();
   expect(JSON.parse(sent[1].input).question).toBe('Почему?');
   expect(sent[1].reasoning.effort).toBe('high');
+  expect(sent[1].instructions).not.toContain('## Главный вывод');
+  expect(JSON.parse(sent[1].input).history.report).toContain('20 грн');
+  for(let i=1;i<=4;i++){
+   question.value='Подробнее '+i;
+   await question.parentElement.nextElementSibling.nextElementSibling.onclick();
+  }
+  const history=JSON.parse(sent[5].input).history;
+  expect(history.turns.map(t=>t.question)).toEqual(['Подробнее 1','Подробнее 2','Подробнее 3']);
+  expect(dialog.querySelectorAll('.ai-question')).toHaveLength(5);
  }finally{vi.unstubAllGlobals();await browser.happyDOM.close();}
+});
+
+it('explains the result using signed contributions in cents with a reconciliation residual',()=>{
+ const s=totals();
+ s.finance.plan={work:400,parts:300,road:100,labor:200,parts_cost:200,travel_cost:100,revenue:800,cost:500};
+ s.finance.fact={work:450.25,parts:260,road:90,labor:225.50,parts_cost:140,travel_cost:80,revenue:800.25,cost:445.50};
+ const f=snapshot(s).finance;
+ expect(f.bridge).toEqual({workRevenue:50.25,materialRevenue:-40,transportRevenue:-10,labor:-25.5,materials:60,transport:20,residual:0});
+ expect(f.net.delta).toBe(54.75);
+ expect(f.marginByArticlePct.work).toEqual({plan:50,fact:49.9});
+ s.finance.fact.revenue+=1;
+ expect(snapshot(s).finance.bridge.residual).toBe(1);
+ s.finance.complete=false;
+ expect(snapshot(s).finance.bridge).toBeNull();
+ expect(snapshot(s).finance.marginByArticlePct.work.fact).toBeNull();
+});
+
+it('rejects malformed history before external calls and keeps the legacy response contract',async()=>{
+ const run=handler(config,async()=>{throw Error()});
+ const res=await run(send('analyze',totals(),{version:3,question:'Вопрос',history:{report:'обзор',turns:[{}]}}));
+ expect(res.status).toBe(400);
+ const legacy=modelRequest({},snapshot(totals()));
+ expect(legacy.text.format.type).toBe('json_schema');
+ expect(legacy.instructions).not.toContain('## Главный вывод');
 });

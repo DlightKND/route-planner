@@ -179,6 +179,7 @@ describe('Variant A Stacked Bullet Bar components',()=>{
   expect(stats.operations.engineers[0].days[0].road[0]).toBe(2);
   expect(stats.operations.days[0].plan).toBe(20);
   expect(stats.operations.trips[0].warrantyShare).toBe(.25);
+  expect(stats.operations.trips[0].roadPersonHours[0]).toBe(4);
   expect(JSON.stringify(stats)).not.toContain('Инженер 1');
   for(const key of ['load','norm','presence','road','km','trip']){
    expect(adminHtml).toContain(`data-stat-bullet="${key}"`);

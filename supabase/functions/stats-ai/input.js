@@ -1,4 +1,4 @@
-import {instructions} from './prompt.js';
+import {analystPrompt} from './prompt.js';
 import {cleanOperations,cleanField,cleanTree} from './details.js';
 import {defaultModel} from './models.js';
 import {ratios} from './ratios.js';
@@ -19,6 +19,19 @@ function pair(row) {
   const complete = row.complete === true && !pending && fact != null;
   return {plan,fact,pending,pendingWarranty:number(row.pendingWarranty),complete,delta:difference(plan,fact,complete)};
 }
+function bridge(finance){
+  const keys=['workRevenue','materialRevenue','transportRevenue','labor','materials','transport'];
+  if(finance.net.delta==null||keys.some(k=>finance[k].delta==null))return null;
+  const result={};
+  let cents=Math.round(finance.net.delta*100);
+  for(const key of keys){
+    const change=Math.round(finance[key].delta*100)*(key.endsWith('Revenue')?1:-1);
+    result[key]=change/100;
+    cents-=change;
+  }
+  return {...result,residual:cents/100};
+}
+
 export function snapshot(s) {
   if (day(s.from) > day(s.to)) throw Error();
   const load = pair(s.load), fund = number(s.fund), f = s.limited===true ? null : s.finance;
@@ -40,6 +53,19 @@ export function snapshot(s) {
     };
     finance.marginPct={plan:margin(f.plan?.margin),fact:finance.complete?margin(f.fact?.margin):null};
     finance.net = {plan,fact,delta:difference(plan,fact,f.complete === true)};
+  }
+  if(finance){
+    finance.bridge=bridge(finance);
+    const article=(income,cost)=>{
+      const pct=side=>income[side]>0&&cost[side]!=null
+        ?Math.round(1000*(income[side]-cost[side])/income[side])/10:null;
+      return {plan:pct('plan'),fact:finance.complete?pct('fact'):null};
+    };
+    finance.marginByArticlePct={
+      work:article(finance.workRevenue,finance.labor),
+      materials:article(finance.materialRevenue,finance.materials),
+      transport:article(finance.transportRevenue,finance.transport)
+    };
   }
   const peak=s.peak?{date:day(s.peak.date),hours:number(s.peak.hours)}:null;
   if(peak&&(peak.date<s.from||peak.date>s.to))throw Error();
@@ -70,10 +96,32 @@ const schema = {type:'object',additionalProperties:false,required:fields,
   properties:Object.fromEntries(fields.map(k=>[k,{type:'string'}]))};
 
 
+export const protocol=3;
+export const inputLimit=300000;
+export const historyLimit=3;
+export const answerLimit=32000;
+
+// Keep the initial report and at most three recent exchanges. No provider conversation IDs.
+export function withQuestion(stats,question,history){
+  if(typeof question!=='string'||!question.trim()||question.length>350)throw Error();
+  const input={...stats,question:question.trim()};
+  if(history!=null){
+    const valid=text=>typeof text==='string'&&text.length>0&&text.length<=answerLimit;
+    if(!valid(history.report)||!Array.isArray(history.turns)||history.turns.length>historyLimit)throw Error();
+    const turns=history.turns.map(({question,answer})=>{
+      if(!valid(answer)||!valid(question)||question.length>350)throw Error();
+      return {question,answer};
+    });
+    input.history={report:history.report,turns};
+  }
+  return input;
+}
+
 export function modelRequest(body,stats){
+  const modern=body.version===protocol;
   return {
     model:body.model??defaultModel,store:false,reasoning:{effort:body.effort??'medium'},max_output_tokens:6000,
-    instructions,input:JSON.stringify(stats),text:{format:{type:'json_schema',name:'period_analysis',strict:true,schema}}
+    instructions:analystPrompt(stats.question,modern),input:JSON.stringify(stats),
+    text:{format:modern?{type:'text'}:{type:'json_schema',name:'period_analysis',strict:true,schema}}
   };
 }
-export const inputLimit=300000;

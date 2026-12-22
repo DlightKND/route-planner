@@ -1,5 +1,6 @@
+import {renderReport} from './statistics-report.js';
 import {financeDetails} from './statistics-details.js';
-import {snapshot,modelRequest,inputLimit} from '../supabase/functions/stats-ai/input.js';
+import {snapshot,modelRequest,inputLimit,protocol,historyLimit,withQuestion} from '../supabase/functions/stats-ai/input.js';
 import {models,defaultModel,allowedModel} from '../supabase/functions/stats-ai/models.js';
 import {ratios} from '../supabase/functions/stats-ai/ratios.js';
 import {plannerHasTaskFilter} from './core/planner-workspace.js';
@@ -150,24 +151,80 @@ function showEvidence(root,stats,sources,open){
  });
 }
 
-function followUp(root,db,stats,model,effort){
+function requestPreview(options,input,title){
+ const preview=document.createElement('details');
+ preview.innerHTML='<summary></summary><select aria-label="Показать часть запроса"><option value="all">Весь запрос</option><option value="prompt">Системный промпт</option><option value="data">Данные для анализа</option></select><textarea readonly rows="12" aria-label="Запрос к модели"></textarea><button class="btn ghost" type="button">Скопировать запрос</button>';
+ preview.querySelector('summary').textContent=title;
+ const area=preview.querySelector('textarea'),copy=preview.querySelector('button');
+ const view=preview.querySelector('select');
+ let request;
+ const display=()=>{
+  if(!request)return;
+  const part=view.value;
+  area.value=part==='prompt'?request.instructions:part==='data'?JSON.stringify(JSON.parse(request.input),null,2):JSON.stringify(request,null,2);
+  area.scrollTop=0;
+  copy.textContent=part==='prompt'?'Скопировать промпт':part==='data'?'Скопировать данные':'Скопировать запрос';
+ };
+ view.onchange=display;
+ const update=(settings,stats)=>{
+  request=modelRequest({...settings,version:protocol},stats);
+  display();
+ };
+ if(input)update(options,input);
+ copy.onclick=async()=>{
+  try{await navigator.clipboard.writeText(area.value);copy.textContent='Скопировано';}
+  catch{area.focus();area.select();copy.textContent='Выделено для копирования';}
+ };
+ return {preview,update};
+}
+
+function followUp(root,db,stats,model,effort,report,clean){
  const label=document.createElement('label'),input=document.createElement('textarea'),send=document.createElement('button');
  label.className='field';label.textContent='Уточнить по этому периоду';
  input.maxLength=350;input.rows=2;input.placeholder='Например, что сильнее повлияло на результат?';
  label.append(input);
- const note=document.createElement('small'),answer=document.createElement('div');
- note.textContent='Отдельный платный запрос с теми же данными. Не вводите имена и адреса.';
+ const note=document.createElement('small'),status=document.createElement('div'),thread=document.createElement('div');
+ thread.className='ai-thread';
+ const turns=[],settings={model,effort,version:protocol};
+ const {preview,update}=requestPreview(settings,null,'Запрос с уточнением');
+ preview.hidden=true;
+ note.textContent='Платный запрос с теми же данными, обзором и последними тремя уточнениями. Не вводите имена и адреса.';
  send.textContent='Спросить';send.type='button';send.className='btn';send.disabled=true;
- answer.setAttribute('role','status');answer.className='ai-followup';
- input.oninput=()=>{send.disabled=!input.value.trim();};
- send.onclick=async()=>{
-  send.disabled=input.disabled=true;
-  answer.textContent='Готовим ответ…';
-  const result=await requestAi(db,{action:'analyze',stats,model,effort,question:input.value.trim()});
-  answer.textContent=result.message||[result.answer.summary,result.answer.connections,result.answer.checks].join('\n\n');
-  send.disabled=input.disabled=false;
+ status.setAttribute('role','status');
+ const prepare=()=>{
+  const question=input.value.trim();
+  const history={report,turns:turns.slice(-historyLimit)};
+  return {question,history,payload:withQuestion(clean,question,history)};
  };
- root.append(label,note,send,answer);
+ input.oninput=()=>{
+  send.disabled=!input.value.trim();
+  preview.hidden=send.disabled;
+  if(!send.disabled&&preview.open)update(settings,prepare().payload);
+ };
+ preview.addEventListener('toggle',()=>{if(preview.open&&input.value.trim())update(settings,prepare().payload);});
+ send.onclick=async()=>{
+  if(input.disabled||!input.value.trim())return;
+  const {question,history,payload}=prepare();
+  if(JSON.stringify(payload).length>inputLimit){status.textContent=errors.large;return;}
+  send.disabled=input.disabled=true;
+  status.textContent='Готовим ответ…';
+  const result=await requestAi(db,{action:'analyze',stats,...settings,question,history});
+  input.disabled=false;
+  if(typeof result.answer!=='string'||!result.answer.trim()){
+   status.textContent=result.message||errors.provider;
+   send.disabled=false;
+   return;
+  }
+  turns.push({question,answer:result.answer});
+  if(turns.length>historyLimit)turns.shift();
+  const q=document.createElement('p'),answer=document.createElement('div');
+  q.className='ai-question';q.textContent=question;
+  renderReport(answer,result.answer);
+  thread.append(q,answer);
+  status.textContent='';input.value='';preview.open=false;preview.hidden=true;
+  q.scrollIntoView?.({block:'nearest'});
+ };
+ root.append(thread,label,note,send,preview,status);
 }
 
 export async function openAnalysis(createDialog,db,stats,sources=[],open=()=>{},userId,fin,refs){
@@ -195,10 +252,10 @@ export async function openAnalysis(createDialog,db,stats,sources=[],open=()=>{},
    action.onclick=()=>{panel.close();window.location.hash='#/settings/ai';};
   }
  }
- const check=await requestAi(db,{action:'status',version:2});
+ const check=await requestAi(db,{action:'status',version:protocol});
  if(!panel.open)return;
  if(!check.configured)return failure(check);
- if(check.version!==2){status.textContent='Для полного разбора требуется обновить серверную функцию stats-ai.';return;}
+ if(check.version!==protocol){status.textContent='Для полного разбора требуется обновить серверную функцию stats-ai.';return;}
  let input;
  try{
   if(stats.finance&&fin){
@@ -219,20 +276,9 @@ export async function openAnalysis(createDialog,db,stats,sources=[],open=()=>{},
  depth.className='field';
  depth.innerHTML='Глубина анализа<select><option value="low">Быстрый</option><option value="medium" selected>Средний</option><option value="high">Глубокий</option></select>';
  const effortPicker=depth.querySelector('select');
- const preview=document.createElement('details');
- preview.innerHTML='<summary>Данные для ИИ и промпт</summary><textarea readonly rows="12" aria-label="Запрос к модели"></textarea><button class="btn ghost" type="button">Скопировать запрос</button>';
- const area=preview.querySelector('textarea'),copy=preview.querySelector('button');
- const update=()=>{
-  area.value=JSON.stringify(modelRequest({model:select.value,effort:effortPicker.value},input),null,2);
-  copy.textContent='Скопировать запрос';
- };
- select.addEventListener('change',update);
- effortPicker.addEventListener('change',update);
- update();
- copy.onclick=async()=>{
-  try{await navigator.clipboard.writeText(area.value);copy.textContent='Скопировано';}
-  catch{area.focus();area.select();copy.textContent='Выделено для копирования';}
- };
+ const options=()=>({model:select.value,effort:effortPicker.value});
+ const {preview,update}=requestPreview(options(),input,'Данные для ИИ и промпт');
+ for(const picker of [select,effortPicker])picker.addEventListener('change',()=>update(options(),input));
  status.before(label,depth,preview);
  action.hidden=false;
  action.onclick=async()=>{
@@ -240,30 +286,27 @@ export async function openAnalysis(createDialog,db,stats,sources=[],open=()=>{},
   effortPicker.disabled=true;
   select.disabled=true;action.hidden=true;
   status.textContent='Сопоставляем план, факт и отклонения…';
-  const result=await requestAi(db,{action:'analyze',stats,model,effort});
+  const result=await requestAi(db,{action:'analyze',version:protocol,stats,model,effort});
   if(!panel.open)return;
-  if(!result.answer){
+  if(typeof result.answer!=='string'||!result.answer.trim()){
    select.disabled=effortPicker.disabled=false;action.hidden=false;
    return failure(result);
   }
-  label.remove();depth.remove();
+  label.remove();depth.remove();preview.open=false;
   root.querySelector('[data-period]').append(' · '+models[model]);
   root.querySelector('[data-includes]').hidden=true;
   status.replaceChildren();
   status.classList.add('stats-ai-answer');
-  for(const [key,title] of [['summary','Главный вывод'],['connections','Как связаны отклонения'],['checks','Что проверить']]){
-   const heading=document.createElement('strong'),p=document.createElement('p');
-   heading.textContent=title;p.textContent=result.answer[key];status.append(heading,p);
-   if(key==='summary'){
-    const evidence=document.createElement('div');evidence.className='ai-evidence';
-    showEvidence(evidence,stats,[],open);status.append(evidence);
-   }
-  }
+  const report=document.createElement('div'),evidence=document.createElement('div');
+  renderReport(report,result.answer);
+  evidence.className='ai-evidence';
+  showEvidence(evidence,stats,[],open);
+  status.append(report,evidence);
   if(sources.length){
    const links=document.createElement('div');links.className='ai-evidence';
    showEvidence(links,stats,sources,row=>{panel.close();open(row);});status.append(links);
   }
-  followUp(root,db,stats,model,effort);
+  followUp(root,db,stats,model,effort,result.answer,input);
   const note=document.createElement('small');note.textContent='Выводы ИИ стоит сверить с план-фактом.';status.append(note);
  };
 }
