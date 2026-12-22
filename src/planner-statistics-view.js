@@ -2,7 +2,7 @@ import {plannerEscape as esc,plannerNumber as num,plannerShort as short,plannerP
 import {infoHint} from './info-hints.js';
 import {toggleAllButtons} from './ui/branch-state.js';
 import {canReview} from './fin/plan-fact-data.js';
-import {plannerWarrantyLoad,plannerFactOvertime} from './core/planner-statistics.js';
+import {plannerWarrantyLoad,plannerFactOvertime,plannerPendingPlan} from './core/planner-statistics.js';
 import {measureTable} from './fin/plan-fact-grid.js';
 import {statBulletsSection,statKpiTiles} from './fin/stat-bullets.js';
 import {loadChronology,overNominal} from './fin/load-chart.js';
@@ -155,7 +155,8 @@ function operations(data,state,actor,summary,people,rows){
  }
  const actualOver=new Map();
  const overFact=summary.known?plannerFactOvertime(data,people,allWorkActual,summary.road.daily,withWar?id=>wkm.get(id)?.share??0:null,actualOver):null;
- const chronoDays=summary.daily.map(d=>({date:d.date,plan:d.v,fact:d.f,known:d.known,cap:d.cap,war:withWar?warLoad.daily.get(d.date)?.plan??0:0,
+ const pending=plannerPendingPlan(data,rows,source.sources,warrantyOn?wkm:null);
+ const chronoDays=summary.daily.map(d=>({date:d.date,plan:d.v,pending:pending.daily.get(d.date),fact:d.f,known:d.known,cap:d.cap,war:withWar?warLoad.daily.get(d.date)?.plan??0:0,
   actualOver:actualOver.get(d.date)||0,over:overtime.get(d.date)?.hours||0,overWho:people.length>1?(overtime.get(d.date)?.who||[]):[]}));
  const chart=loadChronology(chronoDays,{complete:summary.complete,warranty:withWar,breakUnknown:true,skipOff:true,today:plannerLocalTime(Date.now()).date});
  const splitSegs=(total,warVal,unit,side,paidLabel)=>{
@@ -198,39 +199,39 @@ function operations(data,state,actor,summary,people,rows){
  const normSub=!m.tasks?'заданий за период нет':warrantyOn?`гарантия ${hh(m.warrantyNormPlan)} → ${hh(m.warrantyNormFact)} нормо-ч`:'объём заданий за период';
  const kmSub=!m.trips?'выездов за период нет':warrantyOn?(kmWar?`гарантия ${hh(kmWar[0])} (${pct0(kmWar[0],m.kmPlan)}) → ${kmWar[1]==null?'—':`${hh(kmWar[1])} (${pct0(kmWar[1],m.kmFact)})`} км`:(state.warrantyKm?.error?'план выездов недоступен':'гарантия: загружаем…')):'пробег выездов за период';
  const loadData={title:personal?'Моя загрузка (чел·ч и % фонда)':'Загрузка отдела (чел·ч и % фонда)',
-   cap:capacity,plan:summary.plan,fact:summary.known?summary.fact:null,complete:summary.complete,
+   cap:capacity,plan:summary.plan,pending:pending.load,fact:summary.known?summary.fact:null,complete:summary.complete&&!pending.load.total,
    war:withWar?{plan:warLoad.plan,fact:warLoad.fact}:null,warLoading:warrantyOn&&!warLoad&&!state.warrantyKm?.error,
    overPlan:overNominal(chronoDays),overFact};
  // Плитки итогов — первыми, над графиками и таблицей.
  const tiles=statKpiTiles(loadData);
  const visuals=statBulletsSection({warFirst:!!state.statsWarFirst,
   load:loadData,
-  chrono:{chart,period:short(state.from)+' — '+short(state.to),workDays:chronoDays.filter(d=>d.cap>0).length,
+  chrono:{chart,pending:chronoDays.some(d=>d.pending?.total>0),period:short(state.from)+' — '+short(state.to),workDays:chronoDays.filter(d=>d.cap>0).length,
    war:withWar,ot:overNominal(chronoDays)>0.05||(overFact?.total||0)>0,cap:capacity},
   metrics:[
-   {key:'norm',title:personal?'Нормочасы (мои задания)':'Нормочасы (оплаченные работы)',unit:'нормо-ч',dec:1,polarity:'volume',
+   {key:'norm',pending:pending.norm,title:personal?'Нормочасы (мои задания)':'Нормочасы (оплаченные работы)',unit:'нормо-ч',dec:1,polarity:'volume',
     plan:m.normPlan,fact:m.normFact,complete:volumeReady,
     planSegs:splitSegs(m.normPlan,m.warrantyNormPlan,'нормо-ч','План','платные'),
     factSegs:splitSegs(m.normFact,m.warrantyNormFact,'нормо-ч',volumeReady?'Факт':'Измерено','платные'),
     sub:normSub,
     bottomNote:warrantyOn&&m.normPlan>0&&m.normFact>0?
      `${volumeReady?'Оплаченный объём':'По принятой части'} · гарантия ${pct0(m.warrantyNormPlan,m.normPlan)} → ${pct0(m.warrantyNormFact,m.normFact)}`:null},
-   {key:'presence',title:personal?'Человекочасы (моя работа)':'Человекочасы (фактическое присутствие)',unit:'чел.-ч',dec:1,polarity:'cost',
+   {key:'presence',pending:personal?pending.work:pending.presence,title:personal?'Человекочасы (моя работа)':'Человекочасы (фактическое присутствие)',unit:'чел.-ч',dec:1,polarity:'cost',
     plan:presPlan,fact:presFact,complete:presReady,
     planSegs:splitSegs(presPlan,presWarP,'чел.-ч','План','прочие'),
     factSegs:splitSegs(presFact,presWarF,'чел.-ч',presReady?'Факт':'Измерено','прочие'),
     sub:[personal?'объекты, депо и удалённо':'на объектах',warrantyOn&&presWarP!=null?`гарантия ${hh(presWarP)} → ${presWarF==null?'—':hh(presWarF)} ч`:''].filter(Boolean).join(' · ')},
-   {key:'road',title:personal?'Моё время в дороге':'Время в дороге',unit:'чел.-ч',dec:1,polarity:'cost',
+   {key:'road',pending:pending.road,title:personal?'Моё время в дороге':'Время в дороге',unit:'чел.-ч',dec:1,polarity:'cost',
     plan:summary.roadPlan,fact:roadFact,complete:roadReady,
     planSegs:splitSegs(summary.roadPlan,withWar?warLoad.roadPlan:null,'чел.-ч','План','прочие'),
     factSegs:splitSegs(roadFact,withWar?warLoad.roadFact:null,'чел.-ч',roadReady?'Факт':'Измерено','прочие'),
     sub:[roadVehicleParts?`машина: ${roadVehicleParts}`:'дорога команды',roadGpsGap,withWar?`гарантия ${hh(warLoad.roadPlan)} → ${roadFact==null?'—':hh(warLoad.roadFact)} ч`:(warrantyOn&&!warLoad&&!state.warrantyKm?.error?'гарантия: загружаем…':'')].filter(Boolean).join(' · ')},
-   {key:'km',title:personal?'Километраж моих выездов':'Километраж',unit:'км',dec:0,polarity:'cost',
+   {key:'km',pending:pending.km,title:personal?'Километраж моих выездов':'Километраж',unit:'км',dec:0,polarity:'cost',
     plan:m.kmPlan,fact:m.kmFact,complete:kmReady,
     planSegs:splitSegs(m.kmPlan,kmWar?.[0]??null,'км','План','платные'),
     factSegs:splitSegs(m.kmFact,kmWar?.[1]??null,'км',kmReady?'Факт':'Измерено','платные'),
     sub:kmSub},
-   {key:'trip',title:personal?'Продолжительность моих выездов':'Продолжительность выездов',unit:'ч',dec:1,polarity:'cost',wide:true,
+   {key:'trip',pending:pending.duration,title:personal?'Продолжительность моих выездов':'Продолжительность выездов',unit:'ч',dec:1,polarity:'cost',wide:true,
     plan:m.durationPlan,fact:m.durationFact,complete:tripReady,
     factSegs:tripFactSegs,legend:tripLegend,sub:tripSub},
   ],

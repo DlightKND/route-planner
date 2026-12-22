@@ -2,6 +2,7 @@
 // Полосы, сетка, маркеры и подписи — чистый HTML/CSS (как в load-chart.js),
 // без масштабируемого SVG-текста: чёткая типографика IBM Plex Sans / Mono на любой ширине.
 import {esc} from './plan-fact-ui.js';
+import {planSplit} from './load-chart.js';
 
 const fmt=(n,dec=1)=>{
  if(n==null||!Number.isFinite(Number(n)))return '—';
@@ -36,7 +37,19 @@ const segNum=(s,dec)=>{
  return `<b class="pg-b-num" aria-hidden="true">${esc(t)}</b>`;
 };
 
-function plot({title,plan,fact,complete,planSegs,factSegs,unit,dec=1,tone,hero=false,cap=null,ot=0,deltaText='',warFirst=false}){
+function splitByAcceptance(plan,segments,pending,unit,dec){
+ if(!(pending?.total>0&&plan>0))return segments;
+ const war=segments.find(s=>s.cls==='war-plan')?.v||0;
+ const {open,openWar,acceptedWar,acceptedPaid}=planSplit(plan,war,pending);
+ const part=(v,w,waiting)=>({
+  v,cls:w?'war-plan':'paid-plan',waiting,
+  label:['План',waiting?'не принято':'принято',war>0?(w?'гарантия':'основные'):'',fmt(v,dec)+' '+unit].filter(Boolean).join(' · ')
+ });
+ return [part(acceptedPaid,false,false),part(acceptedWar,true,false),
+  part(open-openWar,false,true),part(openWar,true,true)].filter(s=>s.v>1e-9);
+}
+
+function plot({title,plan,fact,complete,pending,planSegs,factSegs,unit,dec=1,tone,hero=false,cap=null,ot=0,deltaText='',warFirst=false}){
  const hasCap=cap>0,hasPlan=Number.isFinite(plan),hasFact=Number.isFinite(fact);
  const max=Math.max(hasCap?cap:0,plan||0,fact||0,1)*(hero?1.12:1.15);
  const x=v=>Math.min(100,Math.max(0,100*v/max)).toFixed(3)+'%';
@@ -57,16 +70,16 @@ function plot({title,plan,fact,complete,planSegs,factSegs,unit,dec=1,tone,hero=f
   else if(!v)bar='<span class="pg-b-zero"></span>';
   else{
    // Торец, числа, фокус клавиатуры и стрелки подсказки идут в одном порядке.
-   // Сверхурочные остаются справа при любом положении гарантии.
-   const rank=s=>(s.cls.endsWith('-ot')?2:0)+(s.cls.startsWith('war-')===warFirst?0:1);
+   // Непринятый план и сверхурочный факт всегда справа, в своих рядах.
+   const rank=s=>(s.waiting||s.cls.endsWith('-ot')?2:0)+(s.cls.startsWith('war-')===warFirst?0:1);
    const live=segs.filter(s=>s.v>0).sort((a,b)=>rank(a)-rank(b));
    const parts=live.map(s=>{
     const help=[s.label||label,hasCap?pct1(s.v,cap)+' фонда':'',pct1(s.v,v)+(side==='plan'?' плана':' факта')].filter(Boolean).join(' · ');
-    return `<span class="pg-b-seg ${s.cls}" style="flex:${s.v} 1 0" tabindex="0" role="button" aria-label="${esc(help)}"><span class="pg-b-tip" hidden aria-hidden="true">${esc(help)}</span></span>`;
+    return `<span class="pg-b-seg ${s.cls}${s.waiting?' pg-plan-pending':''}" style="flex:${s.v} 1 0" tabindex="0" role="button" aria-label="${esc(help)}"><span class="pg-b-tip" hidden aria-hidden="true">${esc(help)}</span></span>`;
    }).join('');
    // Числа — отдельным слоем поверх полосы с теми же долями: подсказки сегментов остаются как были.
    const nums=live.some(s=>SOLID.has(s.cls))?
-    `<span class="pg-b-nums" style="width:${x(v)}" aria-hidden="true">${live.map(s=>`<span class="pg-b-numbox" data-seg="${s.cls}" style="flex:${s.v} 1 0">${segNum(s,dec)}</span>`).join('')}</span>`:'';
+    `<span class="pg-b-nums" style="width:${x(v)}" aria-hidden="true">${live.map(s=>`<span class="pg-b-numbox" data-seg="${s.cls}"${s.waiting?' data-pending':''} style="flex:${s.v} 1 0">${segNum(s,dec)}</span>`).join('')}</span>`:'';
    bar=`<div class="pg-b-bar" style="width:${x(v)}">${parts}</div>${nums}`;
   }
   return `<div class="pg-b-lane ${side}"><span class="pg-b-rl">${label}</span>${bar}`+
@@ -80,10 +93,10 @@ function plot({title,plan,fact,complete,planSegs,factSegs,unit,dec=1,tone,hero=f
   const ticks=Array.from({length:Math.floor(max/step)+1},(_,i)=>`<span class="pg-b-tick" style="left:${x(i*step)}">${fmt(i*step,2)}</span>`);
   axis=`<div class="pg-b-axis" aria-hidden="true">${ticks.join('')}</div>`;
  }
- const measured=hasFact&&!complete,aria=[title,hasCap?'фонд '+fmt(cap)+' ч':'','план '+value(plan),(measured?'измерено ':'факт ')+value(fact),ot?'Сверхурочные '+fmt(ot)+' ч':''].filter(Boolean).join(', ');
+ const measured=hasFact&&!complete,aria=[title,hasCap?'фонд '+fmt(cap)+' ч':'','план '+value(plan),pending?.total>0&&plan>0?'не принято '+value(pending.total):'',(measured?'измерено ':'факт ')+value(fact),ot?'Сверхурочные '+fmt(ot)+' ч':''].filter(Boolean).join(', ');
  return `<div class="pg-b-plot" role="group" aria-label="${esc(aria)}"><div class="pg-b-matrix${hero?' pg-b-matrix-hero':''}" style="--space:${reserve}ch">${fund}`+
   `<div class="pg-b-stage"><div class="pg-b-bg" aria-hidden="true">${zone}</div>`+
-  lane('plan','План',plan,planSegs)+bracket+lane('fact',measured?'Изм.':'Факт',fact,factSegs)+diff+
+  lane('plan','План',plan,splitByAcceptance(plan,planSegs,pending,unit,dec))+bracket+lane('fact',measured?'Изм.':'Факт',fact,factSegs)+diff+
   (hasCap?`<i class="pg-b-fundline" style="left:${x(cap)}" aria-hidden="true"></i>`:'')+
   (plan>0?`<i class="pg-b-planline" style="left:${x(plan)}" aria-hidden="true"></i>`:'')+
   `</div>`+(delta&&deltaText?`<div class="pg-b-readout ${tone}"><b style="--at:${deltaMid}">${esc(deltaText)}</b></div>`:'')+
@@ -118,7 +131,7 @@ export function statKpiTiles({cap=0,plan=0,fact=null,complete=false,war=null,war
 
 export function loadBulletCard({
  title='Загрузка отдела (чел·ч и % фонда)',cap=0,plan=0,fact=null,complete=false,
- war=null,warLoading=false,overPlan=0,overFact=null,warFirst=false
+ pending=null,war=null,warLoading=false,overPlan=0,overFact=null,warFirst=false
 }){
  const hasCap=cap>0,hasFact=Number.isFinite(fact),hasPlan=Number.isFinite(plan);
  const planWar=Math.min(plan||0,Math.max(0,war?.plan||0)),factWar=Math.min(fact||0,Math.max(0,war?.fact||0));
@@ -140,11 +153,12 @@ export function loadBulletCard({
  const tone=compared?(diff>=0.05?'bad':'good'):'still';
  const eff=compared&&fact>0?pct1(plan,fact):'—';
  const delta=compared&&Math.abs(diff)>=0.05?(diff>0?'Перерасход ':'Экономия ')+signed(diff)+' ч':'';
- const graph=plot({title,hero:true,warFirst,plan,fact,complete,planSegs,factSegs,cap,ot,unit:'ч',tone,
+ const graph=plot({title,hero:true,warFirst,pending,plan,fact,complete,planSegs,factSegs,cap,ot,unit:'ч',tone,
   deltaText:delta+(eff==='—'?'':' · эффективность '+eff)});
  // Под графиком — одной фразой то, что не видно по полосам: резерв смен, сверхурочные, выход за фонд.
  const regular=hasFact?fact-ot:null;
- const said=!hasFact?['Факта ещё нет: показан только план'+(hasCap?' — '+pct1(plan,cap)+' фонда':'')+'.']
+ const said=pending?.total>0&&plan>0?['Принято '+fmt(Math.max(0,plan-pending.total))+' из '+fmt(plan)+' ч плана.'+(hasFact?' Измерено '+fmt(fact)+' ч.':' Факта ещё нет.')]
+  :!hasFact?['Факта ещё нет: показан только план'+(hasCap?' — '+pct1(plan,cap)+' фонда':'')+'.']
   :!complete?['Измерено '+fmt(fact)+(plan>0?' из '+fmt(plan)+' ч плана':' ч')+' — итог после подтверждения факта.']
   :[hasCap?(regular<cap?'В сменах осталось <b>'+fmt(cap-regular)+' ч</b> резерва.':'Смены заняты полностью.'):'',
     ot>0?'Сверхурочно отработано <b>'+fmt(ot)+' ч</b>.':'',
@@ -154,7 +168,8 @@ export function loadBulletCard({
  const legend=[
   swatch('fact-solid','основные'),war?swatch('war','гарантия'):'',
   ot?swatch('ot','сверхурочные · осн.'):'',ot&&war?swatch('war-ot','сверхурочные · гар.'):'',
-  swatch('plan-paid','план'),hasCap?swatch('fundline','граница фонда'):'',swatch('line','отметка плана'),
+  swatch('plan-paid','план'),pending?.total>0&&plan>0?swatch('pg-plan-pending','не принято '+fmt(pending.total)+' ч'):'',
+  hasCap?swatch('fundline','граница фонда'):'',swatch('line','отметка плана'),
   compared&&delta?swatch('delta '+tone,'к плану'):''
  ].join('');
  const order=war&&(planWar>0||factWar>0)?`<span class="summary-view-switch pg-b-order" role="group" aria-label="Порядок сегментов">`+
@@ -173,11 +188,11 @@ export function loadBulletCard({
 }
 
 // Хронология — своей карточкой под «Загрузкой», как на макете.
-export function chronoCard({chart='',period='',workDays=0,war=false,ot=false,cap=0}){
+export function chronoCard({chart='',period='',workDays=0,war=false,ot=false,cap=0,pending=false}){
  if(!chart)return '';
  const legend=[swatch('plan-paid','план'),swatch('fact-solid','факт'),swatch('line plan-dot','линия плана'),swatch('line fact-line','линия факта'),
   cap>0?swatch('line nominal','номинал смены'):'',war?swatch('war','гарантия в плане'):'',
-  ot?swatch('over','сверх номинала'):''].join('');
+  ot?swatch('over','сверх номинала'):'',pending?swatch('pg-plan-pending','не принято'):''].join('');
  return `<div class="pg-ring-card pg-b-card pg-b-wide pg-b-chrono-card" data-stat-bullet="chrono">
   <div class="pg-b-mhead"><div class="pg-b-mtitle"><b>Хронология загрузки</b><span class="pg-b-sub">${esc([period,workDays?workDays+' '+plural(workDays,'рабочий день','рабочих дня','рабочих дней'):''].filter(Boolean).join(' · '))}</span></div></div>
   ${chart}
@@ -188,9 +203,11 @@ const plural=(n,a,b,c)=>{const m=n%10,h=n%100;return m===1&&h!==11?a:m>=2&&m<=4&
 
 export function metricBulletCard({
  key,title,unit='',dec=1,polarity='cost',plan=null,fact=null,complete=false,sub='',wide=false,
- planSegs=null,factSegs=null,bottomNote=null,legend=null,warFirst=false
+ pending=null,planSegs=null,factSegs=null,bottomNote=null,legend=null,warFirst=false
 }){
  const hasPlan=Number.isFinite(plan),hasFact=Number.isFinite(fact),volume=polarity==='volume';
+ const waiting=plan>0&&pending?.total>0;
+ if(waiting)complete=false;
  const diff=fact-plan,matched=Math.abs(diff)<0.5*10**(-dec);
  let status,tone='none',note;
  if(!hasFact){
@@ -198,7 +215,7 @@ export function metricBulletCard({
   note=hasPlan?'Ожидает подтверждения факта':'Нет данных за период';
  }else if(!complete){
   tone='part';status='Частично';
-  note=plan>0?'Принято '+pct0(fact,plan)+' плана':'По принятой части';
+  note=waiting?'Принято '+pct0(Math.max(0,plan-pending.total),plan)+' плана':'Факт неполный';
  }else if(!hasPlan||plan<=0){
   status=plan===0&&fact>0?'Вне плана':'Без оценки';
   note=hasPlan?'План равен нулю':'План не задан';
@@ -211,20 +228,24 @@ export function metricBulletCard({
   status=matched?'В план':(diff>0?'Перерасход ':'Экономия ')+signed(diff,dec)+' '+unit;
   note='Эффективность '+pct1(plan,fact);
  }
+ if(waiting){
+  status='Не принято '+fmt(pending.total,dec)+' '+unit;
+  tone='part';
+ }
  const parts=(segs,value,side)=>{
   const label=side==='plan'?'План':complete?'Факт':'Измерено';
   return (segs||[{v:value,label:label+' '+fmt(value,dec)+' '+unit}]).map(s=>({
    ...s,cls:s.kind==='road'||s.kind==='wait'?'trip-'+s.kind:(s.kind==='war'?'war':'paid')+'-'+side
   }));
  };
- const graph=plot({title,plan,fact,complete,unit,dec,tone,warFirst,
+ const graph=plot({title,plan,fact,complete,unit,dec,tone,warFirst,pending,
   planSegs:parts(planSegs,plan,'plan'),factSegs:parts(factSegs,fact,complete?'fact':'part')});
  const legHtml=legend?.length?'<div class="pg-chrono-leg pg-b-mleg">'+legend.map(x=>swatch(x.cls,x.label)).join('')+'</div>':'';
  const [name,hint]=title.includes(' (')?[title.split(' (')[0],title.slice(title.indexOf(' (')+2).replace(/\)$/,'')]:[title,''];
  return `<div class="pg-ring-card pg-b-card${wide?' pg-b-wide':''}" data-stat-bullet="${esc(key)}">
   <div class="pg-b-mhead">
    <div class="pg-b-mtitle"><b title="${esc(title)}">${esc(name)}</b>${hint?`<span class="pg-b-hint">${esc(hint)}</span>`:''}</div>
-   <span class="pg-b-status ${tone}">${esc(status)}</span>
+   <span class="pg-b-status ${tone}">${waiting?'<i class="pg-plan-pending" aria-hidden="true"></i>':''}${esc(status)}</span>
   </div>
   ${graph}
   <div class="pg-b-foot"><span class="pg-b-fsub">${esc(sub)}</span><span class="pg-b-note ${tone}">${esc(bottomNote??note)}</span></div>

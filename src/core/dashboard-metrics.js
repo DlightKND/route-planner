@@ -246,6 +246,7 @@ export function dashboardMetrics({trips = [], orders = [], links = [], tracks = 
   const durations = new Map(completed.map((t,i) => [t.id,elapsed[i]]));
   const planned = new Map(scoped.map(t => [t.id,tripPlannedDurationHours(t,orders,links,groups)]));
   const hasStopped = elapsed.some(x => x.stopped != null);
+  const warrantyPlans = new Map(scoped.map(t => [t.id,tripPlannedWarrantyWorkHours(t,orders,links)]));
   const presenceFact = sum(completed, t => factHours[t.id]);
   const hasCanonicalPresence = orders.some(o => Array.isArray(o.fin_summary?.presence) && o.fin_summary.presence.length > 0);
   const presenceWarFact = presenceFact != null && (hasCanonicalPresence || stays.length)
@@ -276,7 +277,8 @@ export function dashboardMetrics({trips = [], orders = [], links = [], tracks = 
         warrantyFact:o.status==='completed'?sum(orderWorks(o),w=>w?.warranty?workDoneHours(w):0):null})),
       trips:scoped.map(t=>({id:t.id,number:t.number,date:t.date_from,title:t.vehicle_label,status:t.status,
         durationPlan:planned.get(t.id),durationFact:durations.get(t.id)?.total==null?null:durations.get(t.id).total/60,
-        presencePlan:tripPlannedWorkHours(t,orders,links),presenceFact:t.status==='done'?number(factHours[t.id]):null,
+        presencePlan:tripPlannedWorkHours(t,orders,links),presenceWarPlan:warrantyPlans.get(t.id),
+        presenceFact:t.status==='done'?number(factHours[t.id]):null,
         kmPlan:number(t.route_plan?.km),kmFact:t.status==='done'?number(t.fact_km):null}))
     },
     tripDurationPlan: sum(scoped, t => planned.get(t.id)),
@@ -292,7 +294,7 @@ export function dashboardMetrics({trips = [], orders = [], links = [], tracks = 
     // Гарантийные нормочасы — по условиям работ («гарантийная»), та же когорта.
     warrantyNormPlan: sum(works, w => w?.warranty ? workPlanHours(w) : 0), warrantyNormFact: warranty,
     presencePlan: sum(scoped, t => tripPlannedWorkHours(t, orders, links)), presenceFact,
-    presenceWarPlan: sum(scoped, t => tripPlannedWarrantyWorkHours(t, orders, links)), presenceWarFact,
+    presenceWarPlan: sum(scoped, t => warrantyPlans.get(t.id)), presenceWarFact,
     kmPlan: sum(scoped, t => t.route_plan?.km), kmFact: sum(completed, t => t.fact_km),
     // The distance cohort and the work cohort must both be complete; no partial ratio.
     distancePerNorm: normCoverage && fieldNorm > 0 ? ratio(sum(completed, t => t.fact_km), fieldNorm) : null,
