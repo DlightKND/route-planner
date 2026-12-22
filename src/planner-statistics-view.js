@@ -1,4 +1,5 @@
 import {plannerEscape as esc,plannerNumber as num,plannerShort as short,plannerPersonName,plannerIcon as icon} from './planner-view.js';
+import {periodTotals} from './statistics-ai.js';
 import {infoHint} from './info-hints.js';
 import {toggleAllButtons} from './ui/branch-state.js';
 import {canReview} from './fin/plan-fact-data.js';
@@ -50,7 +51,7 @@ function dailyRows(plan,actual,complete,{fund=0,shift=null}={}){
   m:fund?measure(pp(d.plan),pp(d.fact),complete,true):measure(d.plan,d.fact,complete)}));
 }
 // Блок 01 — то же дерево, что у финансов: рейки, чипы, «План · Факт · ±».
-function operations(data,state,actor,summary,people,rows){
+function operations(data,state,actor,summary,people,rows,onTotals){
  const source=summary.metrics,{tasks,trips}=source.sources,personal=actor.role==='engineer';
  // Для графиков показываем известную часть, для производных показателей блока 03
  // сохраняем строгую полноту исходных сумм. Нет измерений — прочерк, не ноль.
@@ -218,7 +219,7 @@ function operations(data,state,actor,summary,people,rows){
    overPlan,overFact};
  // Плитки итогов — первыми, над графиками и таблицей.
  const tiles=statKpiTiles(loadData);
- const visuals=statBulletsSection({warFirst:!!state.statsWarFirst,
+ const charts={warFirst:!!state.statsWarFirst,
   load:loadData,
   chrono:{chart,pending:chronoDays.some(d=>d.pending?.total>0),period:short(state.from)+' — '+short(state.to),workDays:chronoDays.filter(d=>d.cap>0).length,
    war:withWar,ot:overPlan>=.05||overFact?.total>=.05,excess:hasExcess,cap:capacity},
@@ -249,11 +250,14 @@ function operations(data,state,actor,summary,people,rows){
     plan:m.durationPlan,fact:m.durationFact,complete:tripReady,
     factSegs:tripFactSegs,legend:tripLegend,sub:tripSub},
   ],
- });
+ };
+ const visuals=statBulletsSection(charts);
+ if(actor.role==='admin')onTotals?.(periodTotals(state,people,charts,m,summary.road));
  const hasMeasures=summary.known||[m.normFact,presFact,roadFact,m.kmFact,m.durationFact].some(Number.isFinite);
  const ready=summary.complete&&(!m.tasks||volumeReady)&&(!m.trips||presReady&&roadReady&&kmReady&&tripReady);
  const status=ready?'Факт подтверждён':hasMeasures?'Факт неполный':'Нет факта';
  const actions=`<span class="stat-work-controls"><span data-ui="badge" data-ui-tone="${ready?'success':hasMeasures?'warning':'neutral'}">${status}</span>
+  ${actor.role==='admin'?'<button type="button" class="stat-text-action" data-pw="stats-ai">ИИ-разбор</button>':''}
   <button type="button" class="stat-text-action" data-pw="stats-table" aria-expanded="${!state.statsTableHidden}" aria-controls="stat-work-table">${state.statsTableHidden?'Показать':'Свернуть'} таблицу</button></span>`;
  return `<section class="stat-card stat-work">${heading('01',personal?'Моя работа':'Выполнение работ',
   'Нормочасы показывают оплаченный объём заданий, человекочасы — фактическое время команды (факт выше плана — перерасход). Выезд относится к периоду по дате начала. Прочерк означает, что данных для сравнения пока нет. '+
@@ -270,11 +274,11 @@ export function plannerFinanceHTML(){
  const hint='Приход — договорная выручка. Расход включает труд, материалы и транспорт. Разница считается по принятым выездам и закрытым заданиям.';
  return `<section class="stat-card stat-finance">${heading('02','Финансы',hint)}<div data-stat-finance></div></section>`;
 }
-export function plannerStatisticsHTML(data,state,actor,summary,people,rows){
+export function plannerStatisticsHTML(data,state,actor,summary,people,rows,onTotals){
  const personal=actor.role==='engineer',m=summary.metrics;
  const team=personal?`<span class="stat-person">${icon('person')}${esc(plannerPersonName(data,actor.id))}<span class="engineer-you">Вы</span></span>`:detail('team',`Команда · ${people.length} из ${data.profiles.filter(p=>p.role==='engineer'&&p.active!==false).length} инженеров`,`<div class="stat-team-options"><button type="button" class="btn" data-pw="stats-team-all">Выбрать всех</button>${data.profiles.filter(p=>p.role==='engineer'&&p.active!==false).map(p=>`<button type="button" class="stat-team-person" data-pw="stats-team" data-person="${p.id}" aria-pressed="${people.includes(p.id)}"><span class="stat-check">${people.includes(p.id)?'✓':''}</span>${esc(p.full_name)}</button>`).join('')}</div>`,state);
  const intro=`<div class="stat-topline"><div><h2>${personal?'Моя статистика':'Результаты отдела'}</h2><p class="stat-note">${short(state.from)}–${short(state.to)}.${state.to.slice(0,4)}</p></div>${toggleAllButtons('data-pw="stats-bulk" data-value')}</div><div class="stat-scope">${team}</div><p class="stat-scope-note">Фильтры заданий применяются к работам. ${actor.role==='admin'?'Финансы охватывают все выезды команды по дате начала за период. ':''} ${personal?'Время и пробег — по вашим выездам. Показывается только ваше участие.':'Время и пробег — по выездам выбранной команды.'}${summary.category?' Общая дорога смешанных выездов не распределяется между заданиями автоматически.':''}</p>`;
- const work=operations(data,state,actor,summary,people,rows);
+ const work=operations(data,state,actor,summary,people,rows,onTotals);
  let secondary='';
  const kpis=items=>`<dl class="stat-kpis">${items.map(([label,value,unit])=>`<div><dt>${esc(label)}</dt><dd>${num(value)}<small>${esc(unit)}</small></dd></div>`).join('')}</dl>`;
  if(!personal){

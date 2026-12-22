@@ -88,3 +88,13 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-screen .fin-pf .pf-gr
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-pf h3.pg-ht{font-size:16px!important;line-height:22px}
 .pw-root .stat-work-controls{margin-left:auto;display:inline-flex;align-items:center;gap:6px 12px;flex-wrap:wrap}
 .pw-root .stat-work-controls .stat-text-action{margin:0;font-size:13px}
+
+.stats-ai {display:grid;gap:var(--sp-4);max-width:560px;line-height:1.5;overflow-wrap:anywhere}
+.stats-ai p {margin:0}
+.stats-ai small {font-size:var(--fs-sm,13px);color:var(--ink-muted)}
+.stats-ai .row {display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.stats-ai-answer {display:grid;gap:var(--sp-1)}
+.stats-ai-answer p + strong,.stats-ai-answer small {padding-top:var(--sp-3);border-top:1px solid var(--line);margin-top:var(--sp-2)}
+.stats-ai-answer strong:first-child {color:var(--accent)}
+.stats-ai button[hidden] {display:none!important}
+.stats-ai>button {justify-self:start}

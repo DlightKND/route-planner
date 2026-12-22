@@ -5,3 +5,7 @@ verify_jwt = false
 
 [functions.push-send]
 verify_jwt = false
+
+# The handler verifies the access token against Auth before using service credentials.
+[functions.stats-ai]
+verify_jwt = false

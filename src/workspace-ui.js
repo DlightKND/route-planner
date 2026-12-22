@@ -158,7 +158,7 @@ export function installWorkspaceStructure(root=document){
  for(const selector of ['.view-catalog','.view-settings']){
   const view=root.querySelector(selector);if(view)framePane(view,[view.querySelector('.design-page-head')]);
  }
- for(const button of root.querySelectorAll('#settingsNav [data-sec]')){const icon=({day:'clock',tariffs:'file',gps:'route',fleet:'car',users:'crew',theme:'person',diagnostics:'tasks'})[button.dataset.sec];button.insertAdjacentHTML('afterbegin',journalIcon(icon));}
+ for(const button of root.querySelectorAll('#settingsNav [data-sec]')){const icon=({day:'clock',tariffs:'file',gps:'route',fleet:'car',users:'crew',theme:'person',ai:'tasks',diagnostics:'tasks'})[button.dataset.sec];button.insertAdjacentHTML('afterbegin',journalIcon(icon));}
  const catalog=root.querySelector('.view-catalog'),catalogHead=catalog?.querySelector('.workspace-header-inner');
  if(catalogHead){
   catalogHead.closest('.workspace-masthead').classList.add('workspace-section-rail');

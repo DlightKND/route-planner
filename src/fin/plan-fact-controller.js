@@ -370,7 +370,7 @@ export function mountTree(options,level,build,builders={}){
   if(trigger){e.preventDefault();e.stopPropagation();trigger.click()}
  };
  root.ownerDocument.fonts?.ready.then(()=>{if(!destroyed)fitAmounts(host)});
- return {load,act(key){if(unit&&state)run(key,host)},destroy(){
+ return {load,period:()=>level==='period'?unit?.fin:null,act(key){if(unit&&state)run(key,host)},destroy(){
   root.ownerDocument.removeEventListener('scroll',onScroll,true);
   destroyed=true;version++;queue.length=0;
   observer?.disconnect();widthObserver?.disconnect();
