@@ -1,6 +1,6 @@
 // Read models only: unknown measurements stay null, and linked work is counted once.
 import {presenceSummary,presenceDaily} from './trip-review.js';
-import {tripTimeSummary} from './trip-presence-recovery.js';
+import {roadPresence,tripTimeSummary} from './trip-presence-recovery.js';
 const number = v => v == null || v === '' || !Number.isFinite(+v) ? null : +v;
 const sum = (rows, get) => {
   if (!rows.length) return null;
@@ -157,7 +157,7 @@ export function trackMotion(segments = []) {
 
 export function roadPersonHours({trips=[],tracks=[],presence=[],period,engineerIds=[]}) {
   const selected=new Set(engineerIds),daily=[];
-  let known=0,unknown=0;
+  let known=0,unknown=0,partial=0,gapHours=0,routeHours=0;
   for(const trip of trips){
     if(!['done','finished','in_progress'].includes(trip.status)||!inPeriod(trip.date_from,period))continue;
     const stays=presence.filter(s=>s.trip_id===trip.id),summary=presenceSummary(stays);
@@ -166,7 +166,8 @@ export function roadPersonHours({trips=[],tracks=[],presence=[],period,engineerI
     const crew=stays.filter(s=>s.status==='approved'&&['snapshot','manager'].includes(s.crew_source)).flatMap(s=>s.crew_ids||[]);
     const relevant=crew.length?crew:[trip.lead_engineer,...(trip.engineer_ids||[])].filter(Boolean);
     if(relevant.length&&!relevant.some(id=>selected.has(id)))continue;
-    const segments=tracks.find(t=>t.trip_id===trip.id)?.segments||tracks.find(t=>t.trip_id===trip.id)?.data?.segments;
+    const track=tracks.find(t=>t.trip_id===trip.id);
+    const segments=track?.segments||track?.data?.segments;
     const km=number(trip.fact_km);
     if(km===0&&trip.status==='done'){known++;continue;}
     const approvedStays=stays
@@ -194,13 +195,25 @@ export function roadPersonHours({trips=[],tracks=[],presence=[],period,engineerI
       const next=orderedStays.find(s=>s.from>=toMs-60000)||orderedStays.find(s=>s.from>=fromMs);
       return (next||lastStay).crew;
     };
-    const rebuilt=tracks.find(t=>t.trip_id===trip.id)?.data?.presence||tracks.find(t=>t.trip_id===trip.id)?.presence;
-    if(rebuilt?.version===1&&rebuilt.usable&&rebuilt.drive_complete!==false&&Array.isArray(rebuilt.motion_intervals)){
+    const rebuilt=roadPresence(trip,track,stays);
+    if(rebuilt?.version===1&&rebuilt.usable&&Array.isArray(rebuilt.motion_intervals)){
       const intervals=rebuilt.motion_intervals;
-      if(intervals.some(s=>!Number.isFinite(Date.parse(s.from))||!Number.isFinite(Date.parse(s.to))||Date.parse(s.to)<=Date.parse(s.from))){unknown++;continue;}
-      const roadStays=intervals.map(s=>{const a=Date.parse(s.from),b=Date.parse(s.to);return {trip_id:trip.id,job_id:'road',status:'approved',crew_ids:crewForInterval(a,b),crew_source:'snapshot',stay_from:s.from,stay_to:s.to,minutes_mgr:(b-a)/60000};});
-      daily.push(...presenceDaily(roadStays,period.from,period.to,selected));known++;continue;
+      if(!intervals.length||intervals.some(s=>!Number.isFinite(Date.parse(s.from))||!Number.isFinite(Date.parse(s.to))||Date.parse(s.to)<=Date.parse(s.from))){unknown++;continue;}
+      const roadStays=intervals.map(s=>{
+        const a=Date.parse(s.from),b=Date.parse(s.to);
+        return {trip_id:trip.id,job_id:'road',status:'approved',crew_ids:crewForInterval(a,b),crew_source:'snapshot',
+          stay_from:s.from,stay_to:s.to,minutes_mgr:(b-a)/60000,roadSource:s.source};
+      });
+      // Use the same selected crew and calendar days for the total and its tooltip.
+      for(const entry of presenceDaily(roadStays,period.from,period.to,selected)){
+        if(entry.roadSource==='gap')gapHours+=entry.hours;
+        if(entry.roadSource==='ors')routeHours+=entry.hours;
+        daily.push(entry);
+      }
+      if(rebuilt.drive_complete===false)partial++;
+      known++;continue;
     }
+    if(rebuilt?.drive_complete===false||rebuilt?.usable===false){unknown++;continue;}
     const motion=trackMotion(segments);
     if(!motion.hours||Math.abs(motion.km-km)>Math.max(.1,km*.005)||segments.some(s=>s.kind!=='track'||!(number(s.km)>0))){unknown++;continue;}
     const intervals=segments.map(s=>({from:Date.parse(s.fromTs),to:Date.parse(s.toTs)})).sort((a,b)=>a.from-b.from);
@@ -209,7 +222,7 @@ export function roadPersonHours({trips=[],tracks=[],presence=[],period,engineerI
     const roadStays=intervals.map(s=>({trip_id:trip.id,job_id:'road',status:'approved',crew_ids:crewForInterval(s.from,s.to),crew_source:'snapshot',stay_from:new Date(s.from).toISOString(),stay_to:new Date(s.to).toISOString(),minutes_mgr:(s.to-s.from)/60000}));
     daily.push(...presenceDaily(roadStays,period.from,period.to,selected));known++;
   }
-  return {daily,hours:daily.reduce((n,r)=>n+r.hours,0),known,unknown,complete:unknown===0};
+  return {daily,hours:daily.reduce((n,r)=>n+r.hours,0),known,unknown,partial,gapHours,routeHours,complete:unknown===0&&partial===0};
 }
 
 export function dashboardMetrics({trips = [], orders = [], links = [], tracks = [], stays = [], groups = [], period, engineerIds = [], factHours = {}}) {
@@ -287,7 +300,7 @@ export function dashboardMetrics({trips = [], orders = [], links = [], tracks = 
     roadDuration: sum(elapsed, x => x.road == null ? null : x.road / 60),
     tripStoppedDuration: hasStopped ? sum(elapsed, x => x.total == null || x.road == null ? null : (x.stopped ?? 0) / 60) : null,
     tripWaitDuration: hasStopped ? sum(elapsed, x => x.unallocated == null ? null : x.unallocated / 60) : null,
-    durationKnown: elapsed.filter(x => x.total != null && x.road != null).length,
+    durationKnown: elapsed.filter((x,i) => x.total != null && Number.isFinite(Date.parse(completed[i].finished_at))).length,
     trips: scoped.length, completed: completed.length, hoursKnown: completed.filter(t => number(factHours[t.id]) != null).length,
     kmKnown: kmDone.length, tasks: tasks.length, accepted: accepted.length,
     normPlan: sum(works, workPlanHours), normFact: doneNorm,

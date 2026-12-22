@@ -28,7 +28,7 @@ import { createClientEditModal } from './app/client-edit-modal.js';
 import { createEquipmentModal } from './app/equipment-modal.js';
 import {plannerWorkDayValues,plannerWorkDayFields,plannerWorkDayReceipt} from './core/planner-workspace.js';
 import {resolveEntityDraft} from './entity-draft-resolution.js';
-import {decisionReason,stopTitle} from './core/gps-journal.js';
+import {decisionReason,stopTitle,journalStays,presenceColumns} from './core/gps-journal.js';
 import {distanceText,googleTripLinks,intervalText} from './core/journal-display.js';
 import {calendarPeriodBounds} from './core/calendar-period.js';
 import {mapTaskRows,requestsWithoutTask,groupUnplanned,plannedRows,clientWork,selectionSummary,assembleChoices,workDays,matchesTask,routeReachKm,taskHours,haversineKm} from './core/map-work.js';
@@ -3882,8 +3882,8 @@ async function renderDashboard(){ const version=++dashboardRenderVersion,box=$('
     await attachOrderSummaries(tasks);
     const scopedIds=trips.filter(t=>['done','finished','in_progress'].includes(t.status)&&t.date_from>=dashRanges.summary.from&&t.date_from<=dashRanges.summary.to&&dashTripInScope(t)).map(t=>t.id);
     let tracks=[],trackUnavailable=false;
-    if(scopedIds.length)try{tracks=await dashboardRead('trip_tracks','trip_id,segments:data->segments',scopedIds);}catch(e){trackUnavailable=true;}
-    const metrics=dashboardMetrics({trips,orders:tasks,links:taskLinks,tracks,period:dashRanges.summary,engineerIds:[...dashEngineers],factHours:factHByTrip});
+    if(scopedIds.length)try{tracks=await dashboardRead('trip_tracks','trip_id,segments:data->segments,presence:data->presence',scopedIds);}catch(e){trackUnavailable=true;}
+    const metrics=dashboardMetrics({trips,orders:tasks,links:taskLinks,tracks,stays:factPresenceRows,period:dashRanges.summary,engineerIds:[...dashEngineers],factHours:factHByTrip});
     if(version!==dashboardRenderVersion)return;
     const teamCount=dashEngineers.size;
     box.innerHTML='<div class="summary-controls"><h2>Результаты отдела</h2><div class="summary-view-switch" role="group" aria-label="Представление статистики"><button type="button" data-summary-view="charts">Диаграммы</button><button type="button" data-summary-view="tables">Таблицы</button></div><details class="summary-team"><summary>Команда · '+teamCount+' '+plural(teamCount,'инженер','инженера','инженеров')+'</summary>'+engineerScopeHtml()+'</details></div>'
@@ -6243,11 +6243,12 @@ let staysModalTripId=null;
 
 async function loadFactHours(tripId=null){
   try{
-    let query=sb.from('trip_stays').select('trip_id,stay_from,stay_to,minutes_mgr,minutes_raw,status,job_id,crew_ids,crew_source,presence_evidence,recovery_acceptance,accepted_intervals');
+    let query=sb.from('trip_stays').select(presenceColumns);
     if(tripId)query=query.eq('trip_id',tripId);
     const {data,error}=await query;
     if(error) throw error;
-    factPresenceRows=tripId?[...factPresenceRows.filter(s=>s.trip_id!==tripId),...(data||[])]:data||[];
+    const visits=journalStays(data||[]);
+    factPresenceRows=tripId?[...factPresenceRows.filter(s=>s.trip_id!==tripId),...visits]:visits;
     const m={}; factPresenceRows.forEach(r=>{ (m[r.trip_id]||(m[r.trip_id]=[])).push(r); });
     factHByTrip={}; Object.keys(m).forEach(k=>{const s=presenceSummary(m[k]);if(s.complete||s.confirmedKnown)factHByTrip[k]=s.approved;});
   }catch(e){ factHByTrip={};factPresenceRows=[]; loadFail('фактические часы по выездам',e); }
