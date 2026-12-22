@@ -102,7 +102,7 @@
 
 ### Типы input и программно заданные .type
 
-- `button` → `action-button` (18 файлов)
+- `button` → `action-button` (19 файлов)
 - `checkbox` → `checkbox-group` (17 файлов)
 - `color` → `color-picker` (1 файл)
 - `date` → `date-field` (8 файлов)
@@ -140,4 +140,4 @@
 
 Связь type/role с ID классифицирует сигнал, а не автоматически распознаёт смысл каждого его вхождения.
 
-Хеш проверенных production-исходников: `5f1a9851fe4ef3a804d622d4d6a9bf5352f7c86f3c7875a6d7750c501d6fc4e6`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.
+Хеш проверенных production-исходников: `9fb1cc9f2eb5cf55c2a5aa8a579a869fc6e87b3b95927b724a6dba283a43735e`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.

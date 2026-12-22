@@ -79,3 +79,18 @@ describe('period interpretation',()=>{
   expect((await requestAi({functions:{invoke:async()=>{throw Error(key)}}},{action:'status'})).code).toBe('service');
  });
 });
+
+import {analysisDrivers} from '../src/statistics-ai.js';
+it('calculates the December management ratios and strips local source identities',()=>{
+ const s=totals();
+ s.load.fact=46;s.fund=126;s.overtime.fact=13.36;s.road.fact=24.55;
+ s.finance={complete:true,plan:{revenue:86640.27,cost:58967.68},fact:{revenue:105240.27,cost:52401.50}};
+ s.peak={date:'2026-12-10',hours:6,name:'PRIVATE'};
+ s.drivers=analysisDrivers({trips:[{id:'PRIVATE',accepted:true,parts:[{plan:{cost:12},fact:{cost:5}}]}],
+  tasks:[{id:'unfinished',closed:false},{id:'PRIVATE',closed:true,plan:{work:7,parts:1},fact:{work:17,parts:3}}]});
+ const result=snapshot(s);
+ expect(result.ratios).toEqual({loadPct:36.5,overtimePct:29,travelPct:53.4,netChangePct:90.9,revenueContributionPct:73.9,costContributionPct:26.1});
+ expect(result.drivers.map(d=>d.delta)).toEqual([-7,12]);
+ expect(JSON.stringify(result)).not.toContain('PRIVATE');
+ expect(()=>snapshot({...s,peak:{date:'2027-01-01',hours:1}})).toThrow();
+});

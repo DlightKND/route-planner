@@ -252,7 +252,7 @@ function operations(data,state,actor,summary,people,rows,onTotals){
   ],
  };
  const visuals=statBulletsSection(charts);
- if(actor.role==='admin')onTotals?.(periodTotals(state,people,charts,m,summary.road));
+ if(actor.role==='admin')onTotals?.(periodTotals(state,people,charts,m,summary.road,actualOver));
  const hasMeasures=summary.known||[m.normFact,presFact,roadFact,m.kmFact,m.durationFact].some(Number.isFinite);
  const ready=summary.complete&&(!m.tasks||volumeReady)&&(!m.trips||presReady&&roadReady&&kmReady&&tripReady);
  const status=ready?'Факт подтверждён':hasMeasures?'Факт неполный':'Нет факта';

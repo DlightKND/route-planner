@@ -1,3 +1,4 @@
+import {ratios} from '../supabase/functions/stats-ai/ratios.js';
 import {plannerHasTaskFilter} from './core/planner-workspace.js';
 
 const errors={
@@ -53,10 +54,11 @@ export function setupAiSettings(root,getDb,confirmDelete){
 }
 
 // Same measured values as the charts. Exclude all labels, sources, names and identifiers.
-export function periodTotals(state,people,{load,metrics},m,road){
+export function periodTotals(state,people,{load,metrics},m,road,actualOver=new Map()){
+ const [peak]=[...actualOver].filter(([date,h])=>date>=state.from&&date<=state.to&&h>0).sort((a,b)=>b[1]-a[1]);
  const pair=v=>({plan:v.plan??null,fact:v.fact??null,pending:v.pending?.total??0,complete:!!v.complete});
  return {
-  from:state.from,to:state.to,limited:plannerHasTaskFilter(state),teamSize:people.length,
+  peak:peak?{date:peak[0],hours:peak[1]}:null,from:state.from,to:state.to,limited:plannerHasTaskFilter(state),teamSize:people.length,
   tasks:m.tasks,accepted:m.accepted,trips:m.trips,completed:m.completed,
   load:pair(load),fund:load.cap,overtime:pair({plan:load.overPlan,fact:load.overFact?.total,complete:load.complete}),
   warranty:load.war?pair({...load.war,complete:load.complete}):null,
@@ -71,7 +73,68 @@ export function financialTotals(fin,currency){
  return {plan:amounts(fin.plan),fact:amounts(fin.fact),complete:!!fin.complete,currency};
 }
 
-export async function openAnalysis(createDialog,db,stats){
+export function analysisDrivers(fin){
+ const top=list=>list.filter(r=>r.id&&Number.isFinite(r.plan)&&Number.isFinite(r.fact)&&Math.abs(r.fact-r.plan)>=0.01)
+  .sort((a,b)=>Math.abs(b.fact-b.plan)-Math.abs(a.fact-a.plan)).slice(0,2);
+ const amount=value=>value==null?NaN:Number(value);
+ const work=v=>amount(v?.work)+amount(v?.parts);
+ const travel=(t,k)=>t.parts.reduce((n,r)=>n+amount(r[k]?.cost),0);
+ return [
+  ...top((fin.trips||[]).filter(t=>t.accepted&&t.parts?.length).map(t=>({
+   id:t.id,number:t.number,trip:true,plan:travel(t,'plan'),fact:travel(t,'fact')}))),
+  ...top((fin.tasks||[]).filter(t=>t.closed).map(t=>({
+   id:t.id,number:t.number,trip:false,plan:work(t.plan),fact:work(t.fact)})))
+ ];
+}
+
+function showEvidence(root,stats,sources,open){
+ const add=(tag,text)=>{
+  const el=document.createElement(tag);el.textContent=text;root.append(el);return el;
+ };
+ if(!sources.length){
+ const fmt=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:1});
+ const r=ratios(stats);
+ const row=add('div','');row.className='ai-ratios';
+ for(const [label,n] of [['Фонд',r.loadPct],['Сверхурочные',r.overtimePct],['Дорога',r.travelPct]]){
+  if(n==null)continue;
+  const item=document.createElement('span'),value=document.createElement('strong');
+  value.textContent=fmt(n)+'%';item.append(value,label);row.append(item);
+ }
+ if(row.childElementCount)add('small',(stats.load.complete?'':'По измеренной части. ')+'Загрузка от фонда, сверхурочные и дорога от загрузки.');
+ if(stats.peak)add('p','Пик сверхурочных · '+stats.peak.date.split('-').reverse().join('.')+' · '+fmt(stats.peak.hours)+' чел.-ч');
+ }
+ if(sources.length)add('strong','Крупнейшие отклонения от плана');
+ sources.forEach((v,i)=>{
+  const label=v.trip?'Выезд':'Задание',metric=v.trip?'транспорт':'выручка';
+  const diff=v.fact-v.plan;
+  const button=add('button','№'+(i+1)+' · '+label+' '+(v.number??'')+' · '+metric+' '+(diff>0?'+':'')+
+    diff.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+stats.finance.currency+' →');
+  button.type='button';button.className='btn ghost';button.onclick=()=>open(v);
+ });
+}
+
+function followUp(root,db,stats){
+ const label=document.createElement('label'),input=document.createElement('textarea'),send=document.createElement('button');
+ label.className='field';label.textContent='Уточнить по этому периоду';
+ input.maxLength=350;input.rows=2;input.placeholder='Например, что сильнее повлияло на результат?';
+ label.append(input);
+ const note=document.createElement('small'),answer=document.createElement('div');
+ note.textContent='Отдельный платный запрос с теми же данными. Не вводите имена и адреса.';
+ send.textContent='Спросить';send.type='button';send.className='btn';send.disabled=true;
+ answer.setAttribute('role','status');answer.className='ai-followup';
+ input.oninput=()=>{send.disabled=!input.value.trim();};
+ send.onclick=async()=>{
+  send.disabled=input.disabled=true;
+  answer.textContent='Готовим ответ…';
+  const result=await requestAi(db,{action:'analyze',stats,question:input.value.trim()});
+  answer.textContent=result.message||[result.answer.summary,result.answer.connections,result.answer.checks].join('\n\n');
+  send.disabled=input.disabled=false;
+ };
+ root.append(label,note,send,answer);
+}
+
+export async function openAnalysis(createDialog,db,stats,sources=[],open=()=>{}){
+ stats={...stats,drivers:sources.map(({trip,plan,fact})=>({trip,plan,fact}))};
  const panel=createDialog('ИИ-разбор периода',`
   <section class="stats-ai">
    <strong data-period></strong>
@@ -98,7 +161,7 @@ export async function openAnalysis(createDialog,db,stats){
  const check=await requestAi(db,{action:'status'});
  if(!panel.open)return;
  if(!check.configured)return failure(check);
- status.textContent='В OpenAI уйдут только даты и сводные показатели без имён, адресов и маршрутов. Запрос оплачивается по тарифу вашего API.';
+ status.textContent='В OpenAI уйдут итоги, дата пика сверхурочных и суммы крупнейших отклонений по выездам и заданиям без имён, адресов и номеров. Запрос оплачивается по тарифу вашего API.';
  action.hidden=false;
  action.onclick=async()=>{
   action.hidden=true;action.onclick=null;
@@ -106,12 +169,22 @@ export async function openAnalysis(createDialog,db,stats){
   const result=await requestAi(db,{action:'analyze',stats});
   if(!panel.open)return;
   if(!result.answer)return failure(result);
+  root.querySelector('[data-includes]').hidden=true;
   status.replaceChildren();
   status.classList.add('stats-ai-answer');
   for(const [key,title] of [['summary','Главный вывод'],['connections','Как связаны отклонения'],['checks','Что проверить']]){
    const heading=document.createElement('strong'),p=document.createElement('p');
    heading.textContent=title;p.textContent=result.answer[key];status.append(heading,p);
+   if(key==='summary'){
+    const evidence=document.createElement('div');evidence.className='ai-evidence';
+    showEvidence(evidence,stats,[],open);status.append(evidence);
+   }
   }
+  if(sources.length){
+   const links=document.createElement('div');links.className='ai-evidence';
+   showEvidence(links,stats,sources,row=>{panel.close();open(row);});status.append(links);
+  }
+  followUp(root,db,stats);
   const note=document.createElement('small');note.textContent='Выводы ИИ стоит сверить с план-фактом.';status.append(note);
  };
 }
