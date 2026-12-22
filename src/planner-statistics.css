@@ -105,3 +105,5 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-pf h3.pg-ht{font-size
 .stats-ai .ai-evidence button {white-space:normal;height:auto;text-align:left;justify-content:flex-start;padding:10px}
 .stats-ai-answer p,.ai-followup {white-space:pre-line}
 .stats-ai textarea {width:100%;font-size:16px}
+.stats-ai select {width:100%;min-height:44px;font-size:16px}
+.stats-ai select + small {display:block;margin-top:6px;line-height:1.4}

@@ -94,3 +94,20 @@ it('calculates the December management ratios and strips local source identities
  expect(JSON.stringify(result)).not.toContain('PRIVATE');
  expect(()=>snapshot({...s,peak:{date:'2027-01-01',hours:1}})).toThrow();
 });
+
+it('uses an allowed model for both requests and rejects unknown names before billing',async()=>{
+ const selected=[];
+ const run=handler(config,async(url,opts)=>{
+  if(url.endsWith('/user'))return Response.json({id:'verified'});
+  if(url.endsWith('/stats_ai_access'))return Response.json({key});
+  selected.push(JSON.parse(opts.body).model);
+  return Response.json({},{status:429});
+ });
+ for(const extras of [{},{model:'gpt-5.5'},{model:'gpt-5.5',question:'Почему?'},{model:'gpt-5.4'},{model:'gpt-5.4-nano'}]){
+  await run(send('analyze',totals(),extras));
+ }
+ for(const model of ['constructor','other',null]){
+  expect((await run(send('analyze',totals(),{model}))).status).toBe(400);
+ }
+ expect(selected).toEqual(['gpt-5.4-mini','gpt-5.5','gpt-5.5','gpt-5.4','gpt-5.4-nano']);
+});
