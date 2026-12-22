@@ -176,36 +176,32 @@ it('shows the actual provider body before billing and reuses depth for follow-up
     text:sent.length===1?'## Главный вывод\n**20 грн**\n- строка\n<img src=x onerror=alert(1)>':'Ответ по вопросу'}]}]});
   });
   const db={functions:{invoke:async(_, {body})=>({data:await (await run(send(body.action,body.stats,body))).json()})}};
-  const dialog=document.createElement('dialog');
-  const create=(_,html)=>{
-   document.body.append(dialog);
-   dialog.innerHTML=html+'<footer><button data-pw-dialog-close></button></footer>';
-   dialog.showModal();
-   return dialog;
-  };
+  const sidebar=document.createElement('section');
+  document.body.append(sidebar);
   const data=totals();
   data.finance.plan.margin=-8;
-  await openAnalysis(create,db,data);
-  const depth=dialog.querySelectorAll('select')[1];
+  await openAnalysis(sidebar,db,data);
+  expect(document.querySelector('dialog')).toBeNull();
+  const depth=sidebar.querySelectorAll('select')[1];
   depth.value='high';
   depth.dispatchEvent(new browser.Event('change'));
-  const preview=JSON.parse(dialog.querySelector('[readonly]').value);
-  const view=dialog.querySelector('details select');
+  const preview=JSON.parse(sidebar.querySelector('[readonly]').value);
+  const view=sidebar.querySelector('details select');
   view.value='prompt';view.onchange();
-  expect(dialog.querySelector('[readonly]').value).toBe(preview.instructions);
+  expect(sidebar.querySelector('[readonly]').value).toBe(preview.instructions);
   view.value='data';view.onchange();
-  expect(JSON.parse(dialog.querySelector('[readonly]').value)).toEqual(JSON.parse(preview.input));
+  expect(JSON.parse(sidebar.querySelector('[readonly]').value)).toEqual(JSON.parse(preview.input));
   expect(sent).toHaveLength(0);
   expect(preview.reasoning.effort).toBe('high');
   expect(JSON.parse(preview.input).finance.marginPct.plan).toBe(-8);
-  await dialog.querySelector('.stats-ai > button').onclick();
+  await sidebar.querySelector('.stats-ai > button').onclick();
   expect(sent[0]).toEqual(preview);
   expect(preview.text.format.type).toBe('text');
-  expect(dialog.querySelector('.ai-report h3').textContent).toBe('Главный вывод');
-  expect(dialog.querySelector('.ai-report strong').textContent).toBe('20 грн');
-  expect(dialog.querySelector('.ai-report li').textContent).toBe('строка');
-  expect(dialog.querySelector('.ai-report img')).toBeNull();
-  const question=dialog.querySelector('textarea:not([readonly])');
+  expect(sidebar.querySelector('.ai-report h3').textContent).toBe('Главный вывод');
+  expect(sidebar.querySelector('.ai-report strong').textContent).toBe('20 грн');
+  expect(sidebar.querySelector('.ai-report li').textContent).toBe('строка');
+  expect(sidebar.querySelector('.ai-report img')).toBeNull();
+  const question=sidebar.querySelector('textarea:not([readonly])');
   question.value='Почему?';
   await question.parentElement.nextElementSibling.nextElementSibling.onclick();
   expect(JSON.parse(sent[1].input).question).toBe('Почему?');
@@ -218,7 +214,7 @@ it('shows the actual provider body before billing and reuses depth for follow-up
   }
   const history=JSON.parse(sent[5].input).history;
   expect(history.turns.map(t=>t.question)).toEqual(['Подробнее 1','Подробнее 2','Подробнее 3']);
-  expect(dialog.querySelectorAll('.ai-question')).toHaveLength(5);
+  expect(sidebar.querySelectorAll('.ai-question')).toHaveLength(5);
  }finally{vi.unstubAllGlobals();await browser.happyDOM.close();}
 });
 

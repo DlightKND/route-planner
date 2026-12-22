@@ -291,7 +291,7 @@ function operations(data,state,actor,summary,people,rows,onTotals){
  const ready=summary.complete&&(!m.tasks||volumeReady)&&(!m.trips||presReady&&roadReady&&kmReady&&tripReady);
  const status=ready?'Факт подтверждён':hasMeasures?'Факт неполный':'Нет факта';
  const actions=`<span class="stat-work-controls"><span data-ui="badge" data-ui-tone="${ready?'success':hasMeasures?'warning':'neutral'}">${status}</span>
-  ${actor.role==='admin'?'<button type="button" class="stat-text-action" data-pw="stats-ai">ИИ-разбор</button>':''}
+  ${actor.role==='admin'?`<button type="button" class="stat-text-action" data-pw="stats-ai" aria-controls="pw-context" aria-expanded="${!!state.contextOpen&&state.contextKind==='analysis'}">ИИ-разбор</button>`:''}
   <button type="button" class="stat-text-action" data-pw="stats-table" aria-expanded="${!state.statsTableHidden}" aria-controls="stat-work-table">${state.statsTableHidden?'Показать':'Свернуть'} таблицу</button></span>`;
  return `<section class="stat-card stat-work">${heading('01',personal?'Моя работа':'Выполнение работ',
   'Нормочасы показывают оплаченный объём заданий, человекочасы — фактическое время команды (факт выше плана — перерасход). Выезд относится к периоду по дате начала. Прочерк означает, что данных для сравнения пока нет. '+
