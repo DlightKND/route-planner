@@ -1,7 +1,8 @@
-import {describe,it,expect} from 'vitest';
+import {describe,it,expect,vi,beforeEach,afterEach} from 'vitest';
 import {handler,snapshot} from '../supabase/functions/stats-ai/handler.js';
-import {financialTotals,periodTotals,requestAi,analysisCost,analysisCostLabel} from '../src/statistics-ai.js';
-import {inputLimit,outputTokens} from '../supabase/functions/stats-ai/input.js';
+import {financialTotals,periodTotals,requestAi,analysisCost,analysisCostLabel,usageCost,moneyLabel,savedRuns,rememberRun,
+ analysisEstimate,analysisPriceLabel,analysisPriceText} from '../src/statistics-ai.js';
+import {inputLimit,outputTokens,protocol} from '../supabase/functions/stats-ai/input.js';
 import {analystPrompt} from '../supabase/functions/stats-ai/prompt.js';
 
 const key='sk-'+'sample'.repeat(7);
@@ -16,6 +17,9 @@ function totals(){
 const send=(action,stats,extras={})=>new Request('https://example.org',{method:'POST',
  headers:{authorization:'Bearer access'},body:JSON.stringify({action,stats,...extras})});
 const config={url:'https://db.example.org',anon:'anon',service:'service'};
+// The function writes one line per call; keep the test output clean.
+beforeEach(()=>{vi.spyOn(console,'log').mockImplementation(()=>{});});
+afterEach(()=>{vi.restoreAllMocks();});
 describe('period interpretation',()=>{
  it('keeps only totals and separates individual overtime, total fund and money',()=>{
   const data=totals();
@@ -162,7 +166,6 @@ it('rejects excessive input explicitly before invoking any paid service',async()
 
 import {Window} from 'happy-dom';
 import {openAnalysis} from '../src/statistics-ai.js';
-import {vi} from 'vitest';
 
 it('shows the actual provider body before billing and reuses depth for follow-ups',async()=>{
  const browser=new Window();
@@ -272,5 +275,92 @@ describe('analysis price',()=>{
   expect(analysisCost('gpt-5.5','high')).toBeGreaterThan(analysisCost('gpt-5.4','high'));
   expect(analysisCost('gpt-5.4-nano','low')).toBeLessThan(analysisCost('gpt-5.4-mini','low'));
   expect(analysisCost('unknown','medium')).toBe(analysisCost('gpt-5.4-mini','medium'));
+ });
+});
+
+describe('usage and function log',()=>{
+ const openai=reply=>async url=>{
+  if(url.endsWith('/user'))return Response.json({id:'verified'});
+  if(url.endsWith('/stats_ai_access'))return Response.json({key});
+  return reply();
+ };
+ const billed={input_tokens:21000,input_tokens_details:{cached_tokens:3000},output_tokens:5200,output_tokens_details:{reasoning_tokens:4100}};
+ it('returns billed tokens with the answer and logs one line without the key, question or data',async()=>{
+  const lines=[];
+  const run=handler(config,openai(()=>Response.json({status:'completed',usage:billed,
+   output:[{content:[{type:'output_text',text:'## Главный вывод\nТекст'}]}]})),line=>lines.push(JSON.parse(line)));
+  const res=await run(send('analyze',{...totals(),notes:'PRIVATE'},{version:protocol,model:'gpt-5.4',effort:'high',
+   question:'Почему PRIVATE?',history:{report:'обзор',turns:[]}}));
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({answer:'## Главный вывод\nТекст',usage:{input:21000,cached:3000,output:5200,reasoning:4100}});
+  expect(lines).toHaveLength(1);
+  expect(lines[0]).toMatchObject({fn:'stats-ai',action:'analyze',status:200,code:null,model:'gpt-5.4',effort:'high',question:true,
+   usage:{input:21000,cached:3000,output:5200,reasoning:4100}});
+  expect(lines[0].chars).toBeGreaterThan(0);expect(lines[0].ms).toBeGreaterThanOrEqual(0);
+  expect(JSON.stringify(lines)).not.toContain('PRIVATE');expect(JSON.stringify(lines)).not.toContain(key);
+ });
+ it('sends errors with HTTP statuses and keeps the billed tokens of a cut answer',async()=>{
+  const lines=[];let access={key},reply;
+  const run=handler(config,async url=>{
+   if(url.endsWith('/user'))return Response.json({id:'verified'});
+   if(url.endsWith('/stats_ai_access'))return Response.json(access);
+   return reply();
+  },line=>lines.push(JSON.parse(line)));
+  const call=async(extras={})=>{const res=await run(send('analyze',totals(),{version:protocol,...extras}));return [res.status,await res.json()];};
+  access={code:'slow'};expect(await call()).toEqual([429,{code:'slow'}]);
+  access={code:'missing'};expect(await call()).toEqual([409,{code:'missing'}]);
+  access={key};
+  reply=()=>Response.json({},{status:429});expect(await call()).toEqual([429,{code:'quota'}]);
+  reply=()=>Response.json({status:'incomplete',incomplete_details:{reason:'max_output_tokens'},usage:{...billed,output_tokens:32000}});
+  expect(await call({effort:'high'})).toEqual([422,{code:'long',usage:{input:21000,cached:3000,output:32000,reasoning:4100}}]);
+  reply=()=>{const e=new Error('slow');e.name='TimeoutError';throw e;};expect(await call()).toEqual([504,{code:'timeout'}]);
+  reply=()=>Response.json({status:'failed'});expect(await call()).toEqual([502,{code:'provider'}]);
+  const bad=await run(send('analyze',{...totals(),from:'2026-02-30'}));expect(bad.status).toBe(400);
+  expect(lines.map(l=>[l.status,l.code])).toEqual([[429,'slow'],[409,'missing'],[429,'quota'],[422,'long'],[504,'timeout'],[502,'provider'],[400,'invalid']]);
+  expect(lines[2].upstream).toBe(429);expect(lines[5].state).toBe('failed');
+  expect(lines[3]).toMatchObject({model:'gpt-5.4-mini',effort:'high',question:false,usage:{output:32000}});
+  expect(lines[6].model).toBeNull();
+  const status=await run(send('status',null,{version:protocol}));
+  expect(status.status).toBe(200);expect(lines.at(-1)).toMatchObject({action:'status',model:null,code:null});
+ });
+});
+
+describe('actual analysis price',()=>{
+ it('prices billed tokens with the cached rate',()=>{
+  expect(usageCost('gpt-5.4-mini',{input:20000,cached:4000,output:6000})).toBeCloseTo((16000*0.75+4000*0.075+6000*4.5)/1e6,12);
+  expect(usageCost('gpt-5.5',{input:1000,cached:5000,output:0})).toBeCloseTo(1000*0.5/1e6,12);
+  expect(usageCost('gpt-5.4-mini',null)).toBeNull();
+  expect(moneyLabel(0.0412)).toBe('0,04\u00a0$');expect(moneyLabel(0.004)).toBe('меньше 0,01\u00a0$');
+ });
+ it('remembers runs on the device and estimates «около» from them, never above the ceiling',()=>{
+  const store=new Map();
+  globalThis.window={localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)}};
+  try{
+   expect(savedRuns('u')).toEqual([]);
+   expect(analysisPriceLabel('gpt-5.4-mini','medium',[],40000)).toBe('до 0,09\u00a0$');
+   expect(analysisPriceText('gpt-5.4-mini','medium',[],40000)).toBe('Запрос платный: до 0,09\u00a0$ при этой модели и глубине.');
+   rememberRun('u','gpt-5.4-mini','medium',40000,{input:20000,cached:0,output:6000,reasoning:5000});
+   rememberRun('u','gpt-5.4-mini','medium',40000,undefined);
+   rememberRun('u','other','medium',40000,{input:1,output:1});
+   const runs=savedRuns('u');
+   expect(runs).toHaveLength(1);expect(runs[0]).toMatchObject({model:'gpt-5.4-mini',effort:'medium',input:20000,output:6000});
+   expect(analysisEstimate('gpt-5.4-mini','medium',runs,40000)).toBeCloseTo(0.042,9);
+   expect(analysisEstimate('gpt-5.4-mini','medium',runs,80000)).toBeGreaterThan(0.042);
+   expect(analysisEstimate('gpt-5.4-mini','high',runs,40000)).toBeNull();
+   expect(analysisPriceText('gpt-5.4-mini','medium',runs,40000)).toBe('Запрос платный: около 0,04\u00a0$ по прошлым разборам, не больше 0,09\u00a0$.');
+   expect(analysisPriceLabel('gpt-5.4-mini','medium',runs)).toBe('около 0,04\u00a0$');
+   const huge=[{...runs[0],output:1e7}];
+   expect(analysisEstimate('gpt-5.4-mini','medium',huge,40000)).toBe(analysisCost('gpt-5.4-mini','medium',40000));
+   for(let i=0;i<25;i++)rememberRun('u','gpt-5.4-nano','low',1000+i,{input:500,output:900});
+   expect(savedRuns('u')).toHaveLength(20);
+   store.set('stats-ai-runs:u','{bad');expect(savedRuns('u')).toEqual([]);
+  }finally{delete globalThis.window;}
+ });
+ it('reads the code and billed tokens of a failed paid request',async()=>{
+  const context=new Response(JSON.stringify({code:'long',usage:{input:1,output:2}}),{status:422});
+  const result=await requestAi({functions:{invoke:async()=>({data:null,error:{context}})}},{action:'analyze'});
+  expect(result).toMatchObject({code:'long',usage:{input:1,output:2}});
+  expect(result.message).toContain('не уместился');
+  expect(await requestAi({functions:{invoke:async()=>({data:null,error:{}})}},{action:'status'})).toMatchObject({code:'service'});
  });
 });

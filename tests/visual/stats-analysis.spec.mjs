@@ -15,8 +15,13 @@ test('statistics and long analysis scroll independently and reopening retains th
  const pane=page.locator('.pw-context'),body=pane.locator('.pw-context-body');
  await button.click();
  await expect(page.locator('dialog[open]')).toHaveCount(0);
+ // Без прошлых разборов — только верхняя граница; после ответа — цена по токенам.
+ await expect(body.locator('.ai-cost')).toHaveText(/^Запрос платный: до \d+,\d\d\u00a0\$ при этой модели и глубине\.$/);
  await body.getByText('Получить разбор',{exact:true}).click();
  await expect(body.locator('.ai-report h3').first()).toHaveText('Главный вывод');
+ const spent=body.locator('.ai-meta small');
+ await expect(spent).toHaveText(/ · GPT-5\.4 mini · 0,04\u00a0\$$/);
+ await expect(spent).toHaveAttribute('title','Вход 18\u00a0400 токенов · ответ 6\u00a0200, из них рассуждения 4\u00a0800');
  await expect(body.locator('.ai-report h3').first()).toBeInViewport();
  const [a,b]=await Promise.all([stats.boundingBox(),pane.boundingBox()]);
  expect(a.height).toBeGreaterThan(100);
@@ -41,12 +46,17 @@ test('statistics and long analysis scroll independently and reopening retains th
  await question.fill('Почему?');
  await body.getByText('Спросить',{exact:true}).click();
  await expect(body.locator('.ai-thread')).toContainText('Ответ на уточнение');
+ await expect(body.getByText('Ответ стоил 0,01\u00a0$.',{exact:true})).toBeVisible();
+ await expect(spent).toHaveText(/ · GPT-5\.4 mini · 0,05\u00a0\$ с\u00a0уточнениями$/);
  await body.getByText('К началу ↑').click();
  await expect.poll(()=>body.evaluate(top)).toBe(0);
  await pane.locator('[data-pw=context-close]').click();
  await button.click();
  await expect(body.locator('.ai-thread')).toContainText('Ответ на уточнение');
  expect(await page.evaluate(()=>window.__visualQA.analyses)).toBe(2);
+ // Новый разбор того же периода: цена «около» по прошлому разбору на этом устройстве.
+ await body.locator('[data-pw=stats-ai-new]').click();
+ await expect(body.locator('.ai-cost')).toHaveText(/^Запрос платный: около 0,04\u00a0\$ по прошлым разборам, не больше \d+,\d\d\u00a0\$\.$/);
  await stats.evaluate(n=>{n.scrollTop=0;});
  await page.locator('.pw-rail [data-pw=period-next]:visible').first().click();
  await expect(pane).toBeHidden();

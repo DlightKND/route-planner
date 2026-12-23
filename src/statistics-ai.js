@@ -24,9 +24,11 @@ const errors={
 export async function requestAi(db,body){
  try{
   const {data,error}=await db.functions.invoke('stats-ai',{body});
-  const code=error?(await error.context?.json?.())?.code||'service':data?.code;
+  // Ошибки приходят кодами 4xx/5xx; оплаченная, но неудачная попытка несёт расход токенов.
+  const failed=error?await error.context?.json?.():data;
+  const code=error?failed?.code||'service':data?.code;
   if(!code&&data)return data;
-  return {code,message:errors[code]||errors.service};
+  return {code,message:errors[code]||errors.service,...(failed?.usage?{usage:failed.usage}:{})};
  }catch{return {code:'service',message:errors.service};}
 }
 
@@ -38,17 +40,72 @@ export function savedModel(userId){
  return allowedModel(saved)?saved:defaultModel;
 }
 // Цены OpenAI за 1 млн токенов, стандартный тариф: openai.com/api/pricing, декабрь 2026.
-const prices={'gpt-5.4-mini':[0.75,4.5],'gpt-5.4-nano':[0.2,1.25],'gpt-5.4':[2.5,15],'gpt-5.5':[5,30]};
+// Вход, выход вместе с рассуждениями, вход из кэша.
+const prices={'gpt-5.4-mini':[0.75,4.5,0.075],'gpt-5.4-nano':[0.2,1.25,0.02],'gpt-5.4':[2.5,15,0.25],'gpt-5.5':[5,30,0.5]};
 let promptChars=0;
+const prompt=()=>promptChars||=analystPrompt(undefined,true).length;
 // Верхняя граница цены запроса. Промпт и данные — не меньше 2,5 знака на токен; ответ
 // вместе с рассуждениями — весь бюджет выбранной глубины. Без объёма данных берётся
 // наибольший допустимый запрос: так граница верна для любого периода.
 export function analysisCost(model,effort,dataChars=inputLimit){
- promptChars||=analystPrompt(undefined,true).length;
  const [input,output]=prices[model]||prices[defaultModel];
- return ((promptChars+dataChars)/2.5*input+(outputTokens[effort]??outputTokens.medium)*output)/1e6;
+ return ((prompt()+dataChars)/2.5*input+(outputTokens[effort]??outputTokens.medium)*output)/1e6;
 }
-export const analysisCostLabel=(model,effort,dataChars)=>'до '+(Math.ceil(analysisCost(model,effort,dataChars)*100)/100).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+'\u00a0$';
+const dollars=(value,round=Math.round)=>(round(value*100)/100).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+'\u00a0$';
+const ceiling=(model,effort,dataChars)=>dollars(analysisCost(model,effort,dataChars),Math.ceil);
+export const analysisCostLabel=(model,effort,dataChars)=>'до '+ceiling(model,effort,dataChars);
+export const moneyLabel=value=>value<0.005?'меньше 0,01\u00a0$':dollars(value);
+// Цена выполненного запроса по токенам, которые вернул сервер.
+export function usageCost(model,usage){
+ if(!usage)return null;
+ const [input,output,cachedPrice]=prices[model]||prices[defaultModel];
+ const tokens=v=>Number.isFinite(v)&&v>0?v:0,cached=Math.min(tokens(usage.cached),tokens(usage.input));
+ return ((tokens(usage.input)-cached)*input+cached*cachedPrice+tokens(usage.output)*output)/1e6;
+}
+// Последние разборы на этом устройстве: модель, глубина, знаков на входе и токены.
+// Ни данных, ни текста ответа здесь нет.
+const runsKey=userId=>'stats-ai-runs:'+userId,runLimit=20;
+const validRun=r=>r&&allowedModel(r.model)&&outputTokens[r.effort]&&
+ [r.chars,r.input,r.output].every(v=>Number.isFinite(v)&&v>0)&&(r.cached==null||Number.isFinite(r.cached));
+export function savedRuns(userId){
+ try{
+  const runs=JSON.parse(window.localStorage.getItem(runsKey(userId))||'[]');
+  return Array.isArray(runs)?runs.filter(validRun).slice(-runLimit):[];
+ }catch{return [];}
+}
+export function rememberRun(userId,model,effort,dataChars,usage){
+ const run={model,effort,chars:prompt()+dataChars,input:usage?.input,cached:usage?.cached||0,output:usage?.output};
+ if(!validRun(run))return;
+ try{window.localStorage.setItem(runsKey(userId),JSON.stringify([...savedRuns(userId),run].slice(-runLimit)));}catch{}
+}
+const median=values=>{const v=[...values].sort((a,b)=>a-b),m=v.length>>1;return v.length%2?v[m]:(v[m-1]+v[m])/2;};
+// Ожидаемая цена по прошлым разборам той же модели и глубины. Токенов на знак входа —
+// по всем разборам, длина ответа — медиана этой пары; не выше верхней границы.
+// Без объёма данных (карточка обзора) — медиана прошлых цен этой пары.
+export function analysisEstimate(model,effort,runs,dataChars){
+ const same=runs.filter(r=>r.model===model&&r.effort===effort);
+ if(!same.length)return null;
+ if(dataChars==null)return median(same.map(r=>usageCost(r.model,r)));
+ const perChar=runs.reduce((s,r)=>s+r.input,0)/runs.reduce((s,r)=>s+r.chars,0);
+ const [input,output]=prices[model]||prices[defaultModel];
+ const estimate=((prompt()+dataChars)*perChar*input+median(same.map(r=>r.output))*output)/1e6;
+ return Math.min(estimate,analysisCost(model,effort,dataChars));
+}
+const about=value=>value<0.005?'меньше 0,01\u00a0$':'около '+dollars(value);
+export function analysisPriceLabel(model,effort,runs,dataChars){
+ const estimate=analysisEstimate(model,effort,runs,dataChars);
+ return estimate==null?analysisCostLabel(model,effort,dataChars):about(estimate);
+}
+// Строка цены перед запросом: оценка по прошлым разборам и верхняя граница.
+export function analysisPriceText(model,effort,runs,dataChars){
+ const estimate=analysisEstimate(model,effort,runs,dataChars);
+ return 'Запрос платный: '+(estimate==null?analysisCostLabel(model,effort,dataChars)+' при этой модели и глубине.':
+  about(estimate)+' по прошлым разборам, не больше '+ceiling(model,effort,dataChars)+'.');
+}
+const number=v=>(v||0).toLocaleString('ru-RU');
+const usageTitle=usage=>'Вход '+number(usage.input)+' токенов'+(usage.cached?', из кэша '+number(usage.cached):'')+
+ ' · ответ '+number(usage.output)+(usage.reasoning?', из них рассуждения '+number(usage.reasoning):'');
+const paidNote=(model,result)=>result.usage?' Попытка оплачена: '+moneyLabel(usageCost(model,result.usage))+'.':'';
 
 function modelPicker(userId,saveDefault){
  const key='stats-ai-model:'+userId;
@@ -199,7 +256,7 @@ function requestPreview(options,input,title){
  return {preview,update};
 }
 
-function followUp(root,db,stats,model,effort,report,clean){
+function followUp(root,db,stats,model,effort,report,clean,spend=()=>{}){
  const label=document.createElement('label'),input=document.createElement('textarea'),send=document.createElement('button');
  label.className='field';label.textContent='Уточнить по этому периоду';
  input.maxLength=350;input.rows=2;input.placeholder='Например, что сильнее повлияло на результат?';
@@ -231,8 +288,10 @@ function followUp(root,db,stats,model,effort,report,clean){
   status.textContent='Готовим ответ…';
   const result=await requestAi(db,{action:'analyze',stats,...settings,question,history});
   input.disabled=false;
+  const price=usageCost(model,result.usage);
+  if(price!=null)spend(price);
   if(typeof result.answer!=='string'||!result.answer.trim()){
-   status.textContent=result.message||errors.provider;
+   status.textContent=(result.message||errors.provider)+paidNote(model,result);
    send.disabled=false;
    return;
   }
@@ -242,7 +301,8 @@ function followUp(root,db,stats,model,effort,report,clean){
   q.className='ai-question';q.textContent=question;
   renderReport(answer,result.answer);
   thread.append(q,answer);
-  status.textContent='';input.value='';preview.open=false;preview.hidden=true;
+  status.textContent=price==null?'':'Ответ стоил '+moneyLabel(price)+'.';
+  input.value='';preview.open=false;preview.hidden=true;
   const pane=root.closest('.pw-context-body');
   if(pane)pane.scrollTop+=q.getBoundingClientRect().top-pane.getBoundingClientRect().top-16;
  };
@@ -268,8 +328,8 @@ export async function openAnalysis(root,db,stats,sources=[],open=()=>{},userId,f
  if(!stats.tasks&&!stats.trips&&!stats.load.plan&&stats.load.fact==null&&!stats.finance?.plan?.revenue){
   status.textContent='Нет данных для разбора. Выберите другой период или измените фильтры.';return;
  }
- function failure(result){
-  status.textContent=result.message||errors.missing;
+ function failure(result,model){
+  status.textContent=(result.message||errors.missing)+(model?paidNote(model,result):'');
   if(!result.message||['key','missing'].includes(result.code)){
    action.hidden=false;action.textContent='Настроить ключ';
    action.onclick=()=>{window.location.hash='#/settings/ai';};
@@ -304,7 +364,8 @@ export async function openAnalysis(root,db,stats,sources=[],open=()=>{},userId,f
  const settings=()=>({model:select.value,effort:effortPicker.value});
  const {preview,update}=requestPreview(settings(),input,'Данные для ИИ и промпт');
  const cost=document.createElement('p');cost.className='ai-cost';
- const price=()=>{cost.textContent='Запрос платный: '+analysisCostLabel(select.value,effortPicker.value,size)+' при этой модели и глубине.';};
+ const runs=savedRuns(userId);
+ const price=()=>{cost.textContent=analysisPriceText(select.value,effortPicker.value,runs,size);};
  for(const picker of [select,effortPicker])picker.addEventListener('change',()=>{update(settings(),input);price();});
  price();
  status.before(label,depth,cost,preview);
@@ -320,14 +381,21 @@ export async function openAnalysis(root,db,stats,sources=[],open=()=>{},userId,f
   if(typeof result.answer!=='string'||!result.answer.trim()){
    delete root.dataset.started;
    select.disabled=effortPicker.disabled=false;action.hidden=false;
-   return failure(result);
+   return failure(result,model);
   }
+  rememberRun(userId,model,effort,size,result.usage);
   label.remove();depth.remove();cost.remove();preview.open=false;
   const period=root.querySelector('[data-period]');
   const meta=document.createElement('div'),modelName=document.createElement('small');
   meta.className='ai-meta';
   period.textContent=dates;
-  modelName.textContent=team+' · '+models[model];
+  // Сколько стоил разбор: сам разбор, затем все уточнения и оплаченные попытки.
+  let spent=usageCost(model,result.usage),asked=false;
+  const showSpent=()=>{
+   modelName.textContent=team+' · '+models[model]+(spent==null?'':' · '+moneyLabel(spent)+(asked?' с\u00a0уточнениями':''));
+   if(result.usage)modelName.title=usageTitle(result.usage);
+  };
+  showSpent();
   period.before(meta);
   meta.append(period,modelName);
   status.after(preview);
@@ -343,7 +411,7 @@ export async function openAnalysis(root,db,stats,sources=[],open=()=>{},userId,f
    const links=document.createElement('div');links.className='ai-evidence';
    showEvidence(links,stats,sources,open);status.append(links);
   }
-  followUp(root,db,stats,model,effort,result.answer,input);
+  followUp(root,db,stats,model,effort,result.answer,input,price=>{spent=(spent||0)+price;asked=true;showSpent();});
   const note=document.createElement('small');note.textContent='Выводы ИИ стоит сверить с план-фактом.';status.append(note);
   const nav=document.createElement('div');
   nav.className='ai-nav';
