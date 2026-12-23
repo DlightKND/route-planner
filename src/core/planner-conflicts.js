@@ -113,7 +113,7 @@ function busyConflicts(groups,data,add){
       // A booking of the same trip already explains the overlap with its own route.
       if(a.group.trip_id&&a.group.trip_id===b.group.trip_id&&(a.group.booking||b.group.booking))continue;
       const date=a.part.date,from=Math.max(a.part.start,b.part.start),to=Math.min(a.part.end,b.part.end),key='busy:'+person+':'+date+':'+[a.group.source_key,b.group.source_key].sort().join('|');
-      for(const [own,other] of [[a.group,b.group],[b.group,a.group]])add(own,{type:'busy',key,person,date,label:`Двойная занятость · ${personName(data,person)}`,
+      for(const [own,other] of [[a.group,b.group],[b.group,a.group]])add(own,{type:'busy',key,person,date,from,to,label:`Двойная занятость · ${personName(data,person)}`,
         entity:{kind:other.kind==='road'?'trip':'order',id:other.kind==='road'?other.trip_id:other.order_id},
         detail:`${dayLabel(date)} ${clock(from)}–${clock(to)} у ${personName(data,person)} уже стоит ${groupTitle(data,other)}.`});
     }

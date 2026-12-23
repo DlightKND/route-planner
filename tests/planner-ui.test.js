@@ -43,10 +43,38 @@ it('closes a floating filter with Escape while preserving the selected bar and o
  expect(f.workspace.state.selection).toEqual(selected);expect(f.root.querySelector('.pw-context').hidden).toBe(false);expect(f.root.querySelector('[data-pw=overview]').getAttribute('aria-expanded')).toBe('true');
 });
 it('associates reversed filter bounds with both fields and clears the error on correction',async()=>{
- const f=await mount();click(f.root,'[data-pw=filters]');const form=win.document.querySelector('#pw-dialog-form');form.querySelector('[name=durationMin]').value='5';form.querySelector('[name=durationMax]').value='2';form.dispatchEvent(new win.Event('submit',{bubbles:true,cancelable:true}));
+ const f=await mount();click(f.root,'[data-pw=filters]');const form=win.document.querySelector('#pw-dialog-form');form.querySelector('[name=duration][value=custom]').checked=true;form.querySelector('[name=durationMin]').value='5';form.querySelector('[name=durationMax]').value='2';form.dispatchEvent(new win.Event('submit',{bubbles:true,cancelable:true}));
  await vi.waitFor(()=>expect(form.querySelector('[name=durationMax]').getAttribute('aria-invalid')).toBe('true'));
  expect(form.querySelector('[name=durationMin]').getAttribute('aria-describedby')).toBe('pw-dialog-error');expect(form.querySelector('[type=submit]').disabled).toBe(false);expect(f.workspace.state.durationMin).toBeNull();
  form.querySelector('[name=durationMax]').dispatchEvent(new win.Event('input',{bubbles:true}));expect(form.querySelector('[aria-invalid]')).toBeNull();expect(form.querySelector('.pw-form-error').textContent).toBe('');
+});
+it('shows active filters as chips under the header and removes them one by one or all at once',async()=>{
+ const f=await mount(actor,{people:['a'],workMode:'depot',durationMin:2,durationMax:8});
+ const chips=()=>[...f.root.querySelectorAll('.pw-filter-chip')].map(c=>c.textContent);
+ expect(chips()).toEqual(['Команда: 1 из 2','В депо','2–8 ч']);expect(f.root.querySelector('[data-pw=filters] .badge').textContent).toBe('3');
+ click(f.root,'[data-pw=filter-remove][data-chip=workMode]');expect(f.workspace.state.workMode).toBe('');expect(chips()).toEqual(['Команда: 1 из 2','2–8 ч']);
+ expect(win.document.activeElement.dataset.chip).toBe('duration');
+ click(f.root,'[data-pw=filters-reset]');expect(f.workspace.state.people).toEqual(['a','b']);expect(f.workspace.state.durationMax).toBeNull();
+ expect(f.root.querySelector('.pw-filter-row')).toBeNull();expect(f.root.querySelector('[data-pw=filters] .badge').hidden).toBe(true);
+ expect(f.calls.some(c=>c.name==='planner_apply')).toBe(false);
+});
+it('applies a duration preset from the filter draft and keeps at least one engineer',async()=>{
+ const f=await mount();click(f.root,'[data-pw=filters]');const panel=win.document.querySelector('#pw-filter-panel'),form=panel.querySelector('form');
+ expect(panel.querySelector('.filter-group,details')).toBeNull();expect(panel.querySelector('[type=submit]').textContent).toBe('Показать 1 задание');
+ form.querySelector('[name=duration][value=long]').checked=true;form.dispatchEvent(new win.Event('change',{bubbles:true}));expect(panel.querySelector('[type=submit]').textContent).toBe('Показать 0 заданий');
+ click(panel,'[data-pw=people-none]');expect(panel.querySelector('[data-pw-people-count]').textContent).toBe('0 из 2 инженеров');
+ form.dispatchEvent(new win.Event('submit',{bubbles:true,cancelable:true}));await vi.waitFor(()=>expect(panel.querySelector('.pw-form-error').textContent).toBe('Выберите хотя бы одного инженера.'));
+ click(panel,'[data-pw=people-all]');form.dispatchEvent(new win.Event('submit',{bubbles:true,cancelable:true}));
+ await vi.waitFor(()=>expect(f.workspace.state.durationMin).toBe(8));expect(f.workspace.state.durationMax).toBeNull();expect(f.root.querySelector('.pw-filter-chip').textContent).toBe('от 8 ч');
+});
+it('keeps the chart view out of filters: «Вид» switches apply at once and Escape closes the menu',async()=>{
+ const f=await mount();click(f.root,'[data-pw=view-menu]');expect(f.root.querySelector('[data-pw=view-menu]').getAttribute('aria-expanded')).toBe('true');
+ const legend=f.root.querySelector('[data-pw-view=showLegend]');expect(legend.getAttribute('role')).toBe('switch');legend.checked=true;legend.dispatchEvent(new win.Event('change',{bubbles:true}));
+ await vi.waitFor(()=>expect(f.workspace.state.showLegend).toBe(true));expect(f.root.querySelector('.calendar-window-legend')).not.toBeNull();
+ expect(f.root.querySelector('#pw-view-menu')).not.toBeNull();expect(win.document.activeElement.dataset.pwView).toBe('showLegend');expect(f.root.querySelector('.pw-filter-row')).toBeNull();
+ win.document.activeElement.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+ expect(f.root.querySelector('#pw-view-menu')).toBeNull();expect(win.document.activeElement.dataset.pw).toBe('view-menu');
+ expect(JSON.parse(win.localStorage.getItem('dlight:planner-view:'+f.db.supabaseUrl+':'+actor.id)).showLegend).toBe(true);
 });
 it('selects one physical bar, its joint copy and opens the canonical task context',async()=>{const f=await mount();expect(f.root.querySelectorAll('.pw-plan')).toHaveLength(2);click(f.root,'.pw-plan');expect(f.root.querySelector('.pw-context').hidden).toBe(false);expect(f.root.querySelector('.focusbar').hidden).toBe(false);expect(f.root.querySelector('.focus-name').textContent).toBe('Задание №42');expect(f.notify).not.toHaveBeenCalled();expect(f.root.querySelectorAll('[data-state=primary]')).toHaveLength(1);expect(f.root.querySelectorAll('[data-state=shared]')).toHaveLength(1);click(f.root,'[data-pw=part-menu]');click(win.document,'[data-pw=part-details]');expect(f.root.querySelector('.pw-context-body').textContent).toContain('Задание №42');});
 it('previews and cancels a road/work split without any server write',async()=>{const f=await mount();click(f.root,'.pw-plan');click(f.root,'[data-pw=part-menu]');click(win.document,'[data-pw=edit-split]');expect(f.root.querySelectorAll('.pw-cut-line')).toHaveLength(2);expect(f.workspace.isDirty()).toBe(true);click(f.root,'[data-pw=edit-cancel]');expect(f.root.querySelector('.pw-editor')).toBeNull();expect(f.calls.some(c=>c.name==='planner_apply')).toBe(false);});

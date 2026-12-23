@@ -1,6 +1,7 @@
 import {renderReport} from './statistics-report.js';
 import {financeDetails} from './statistics-details.js';
-import {snapshot,modelRequest,inputLimit,protocol,historyLimit,withQuestion} from '../supabase/functions/stats-ai/input.js';
+import {snapshot,modelRequest,inputLimit,protocol,historyLimit,withQuestion,outputTokens} from '../supabase/functions/stats-ai/input.js';
+import {analystPrompt} from '../supabase/functions/stats-ai/prompt.js';
 import {models,defaultModel,allowedModel} from '../supabase/functions/stats-ai/models.js';
 import {ratios} from '../supabase/functions/stats-ai/ratios.js';
 import {plannerHasTaskFilter} from './core/planner-workspace.js';
@@ -29,6 +30,26 @@ export async function requestAi(db,body){
  }catch{return {code:'service',message:errors.service};}
 }
 
+export const modelNames=models;
+// Модель по умолчанию на этом устройстве (Настройки → ИИ), иначе стандартная.
+export function savedModel(userId){
+ let saved;
+ try{saved=window.localStorage.getItem('stats-ai-model:'+userId);}catch{}
+ return allowedModel(saved)?saved:defaultModel;
+}
+// Цены OpenAI за 1 млн токенов, стандартный тариф: openai.com/api/pricing, декабрь 2026.
+const prices={'gpt-5.4-mini':[0.75,4.5],'gpt-5.4-nano':[0.2,1.25],'gpt-5.4':[2.5,15],'gpt-5.5':[5,30]};
+let promptChars=0;
+// Верхняя граница цены запроса. Промпт и данные — не меньше 2,5 знака на токен; ответ
+// вместе с рассуждениями — весь бюджет выбранной глубины. Без объёма данных берётся
+// наибольший допустимый запрос: так граница верна для любого периода.
+export function analysisCost(model,effort,dataChars=inputLimit){
+ promptChars||=analystPrompt(undefined,true).length;
+ const [input,output]=prices[model]||prices[defaultModel];
+ return ((promptChars+dataChars)/2.5*input+(outputTokens[effort]??outputTokens.medium)*output)/1e6;
+}
+export const analysisCostLabel=(model,effort,dataChars)=>'до '+(Math.ceil(analysisCost(model,effort,dataChars)*100)/100).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+'\u00a0$';
+
 function modelPicker(userId,saveDefault){
  const key='stats-ai-model:'+userId;
  const label=document.createElement('label'),select=document.createElement('select');
@@ -38,9 +59,7 @@ function modelPicker(userId,saveDefault){
   const option=document.createElement('option');
   option.value=id;option.textContent=name;select.append(option);
  }
- let saved;
- try{saved=window.localStorage.getItem(key);}catch{}
- select.value=allowedModel(saved)?saved:defaultModel;
+ select.value=savedModel(userId);
  const note=document.createElement('small');
  function describe(){
   note.textContent=({
@@ -230,7 +249,7 @@ function followUp(root,db,stats,model,effort,report,clean){
  root.append(thread,label,note,send,preview,status);
 }
 
-export async function openAnalysis(root,db,stats,sources=[],open=()=>{},userId,fin,refs,active=()=>true){
+export async function openAnalysis(root,db,stats,sources=[],open=()=>{},userId,fin,refs,active=()=>true,options={}){
  stats={...stats,drivers:sources.map(({trip,plan,fact})=>({trip,plan,fact}))};
  root.classList.add('stats-ai');
  root.innerHTML=`
@@ -276,16 +295,19 @@ export async function openAnalysis(root,db,stats,sources=[],open=()=>{},userId,f
  if(size>inputLimit){status.textContent=errors.large;return;}
  status.textContent=(missing?'Недоступно расшифровок: '+missing+'. ':'')+
   'В OpenAI уйдут показатели по дням, инженерам, заданиям и выездам'+(input.finance?' с финансовой детализацией':'')+
-  ' без имён, адресов и номеров документов. Объём данных — '+size.toLocaleString('ru-RU')+' знаков. Запрос платный.';
+  ' без имён, адресов и номеров документов. Объём данных — '+size.toLocaleString('ru-RU')+' знаков.';
  const {label,select}=modelPicker(userId,false);
  const depth=document.createElement('label');
  depth.className='field';
  depth.innerHTML='Глубина анализа<select><option value="low">Быстрый</option><option value="medium" selected>Средний</option><option value="high">Глубокий</option></select>';
  const effortPicker=depth.querySelector('select');
- const options=()=>({model:select.value,effort:effortPicker.value});
- const {preview,update}=requestPreview(options(),input,'Данные для ИИ и промпт');
- for(const picker of [select,effortPicker])picker.addEventListener('change',()=>update(options(),input));
- status.before(label,depth,preview);
+ const settings=()=>({model:select.value,effort:effortPicker.value});
+ const {preview,update}=requestPreview(settings(),input,'Данные для ИИ и промпт');
+ const cost=document.createElement('p');cost.className='ai-cost';
+ const price=()=>{cost.textContent='Запрос платный: '+analysisCostLabel(select.value,effortPicker.value,size)+' при этой модели и глубине.';};
+ for(const picker of [select,effortPicker])picker.addEventListener('change',()=>{update(settings(),input);price();});
+ price();
+ status.before(label,depth,cost,preview);
  action.hidden=false;
  action.onclick=async()=>{
   const model=select.value,effort=effortPicker.value;
@@ -300,7 +322,7 @@ export async function openAnalysis(root,db,stats,sources=[],open=()=>{},userId,f
    select.disabled=effortPicker.disabled=false;action.hidden=false;
    return failure(result);
   }
-  label.remove();depth.remove();preview.open=false;
+  label.remove();depth.remove();cost.remove();preview.open=false;
   const period=root.querySelector('[data-period]');
   const meta=document.createElement('div'),modelName=document.createElement('small');
   meta.className='ai-meta';
@@ -342,4 +364,5 @@ export async function openAnalysis(root,db,stats,sources=[],open=()=>{},userId,f
   nav.firstElementChild.onclick=()=>start(true);
   start(false);
  };
+ if(options.autostart)action.onclick();
 }

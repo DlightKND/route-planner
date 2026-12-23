@@ -997,6 +997,16 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
   }
   const plannerReceipts=new Map();audit.plannerWrites=[];tables.planner_layout_history=[];
   if(canonicalPlanner==='historical'){task.status='completed';ride.status='done';}
+  // Спокойный период: всё размещено и проверено, очередь обзора пуста.
+  if(canonicalPlanner==='calm')activeTask.status='completed';
+  if(canonicalPlanner==='overview'){
+    // «Рабочий обзор» со всеми видами строк: пересечение, просрочка, проверки, пересчёт и маршрут.
+    const work=plannerGroups.find(g=>g.kind==='work');
+    for(const g of plannerGroups)if(g.kind==='road')Object.assign(g,{route_stale:true,manual:true,stale:true});
+    plannerGroups.push({...structuredClone(work),source_key:'work:'+order+':base',trip_id:null,people:[engineer],auto_people:[engineer],parts:[{id:'busy',date:'2026-10-05',start:9,end:10,offset:0}],auto_parts:[{id:'busy',date:'2026-10-05',start:9,end:10,offset:0}]});
+    tables.service_orders.push({...structuredClone(task),id:order.slice(0,-1)+'7',number:107,title:'Замена уплотнений насоса',status:'review',date_from:'2026-10-01',date_to:'2026-10-02',trip_service_orders:[],service_order_items:[]});
+    tables.trips.push({...structuredClone(ride),id:trip.slice(0,-1)+'7',number:12,status:'finished',date_from:'2026-10-01',date_to:'2026-10-01',deleted_at:null});
+  }
   if(canonicalPlanner){
     tables.staff_day=JSON.parse(localStorage.getItem('qa:planner-staff-days')||'[]');audit.staffDayRows=tables.staff_day;audit.staffDayWrites=[];
     if(canonicalPlanner==='palette')tables.trip_tracks.push({trip_id:trip,data:{segments:[{kind:'track',km:20,fromTs:'2026-10-05T04:00Z',toTs:'2026-10-05T05:00Z'},{kind:'road',km:20,fromTs:'2026-10-05T05:00Z',toTs:'2026-10-05T06:00Z'},{kind:'line',km:20,fromTs:'2026-10-05T06:00Z',toTs:'2026-10-05T07:00Z'}]}});
@@ -3442,7 +3452,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
               plan:{income:i===0?1750:3000,cost:i===0?1050:2000},fact:i===0?{income:1600,cost:1150}:null}))})),
           plan:side(18000,9500,2400,12000,6100,1500),fact:side(6000,3200,800,4100,2300,500)},error:null};
       }
-      if(name==='planner_snapshot')return {data:{overdue:canonicalPlanner==='progress'?[{kind:'order',id:order,type:'overdue',date:'2026-10-02'},{kind:'trip',id:trip,type:'late',date:'2026-10-02'}]:[],groups:structuredClone(plannerGroups.filter(g=>g.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to)||g.trip_id&&plannerGroups.some(h=>h.trip_id===g.trip_id&&h.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to))))},error:null};
+      if(name==='planner_snapshot')return {data:{overdue:canonicalPlanner==='progress'?[{kind:'order',id:order,type:'overdue',date:'2026-10-02'},{kind:'trip',id:trip,type:'late',date:'2026-10-02'}]:canonicalPlanner==='overview'?[{kind:'order',id:'20000000-0000-4000-8000-000000000002',type:'overrun',date:'2026-10-04'}]:[],groups:structuredClone(plannerGroups.filter(g=>g.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to)||g.trip_id&&plannerGroups.some(h=>h.trip_id===g.trip_id&&h.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to))))},error:null};
       if(name==='planner_apply'&&canonicalPlanner){
         if(plannerReceipts.has(args.p_operation))return {data:structuredClone(plannerReceipts.get(args.p_operation)),error:null};
         if(role==='engineer')return {data:null,error:{message:'Нет права изменять это задание'}};

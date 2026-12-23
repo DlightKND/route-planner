@@ -55,15 +55,18 @@ test('planner conflicts: one engineer in two blocks is reported on both blocks a
   const errors=await boot(page,info,'resources');
   await expect(page.locator('.pw-plan[data-conflict=busy]')).not.toHaveCount(0);
   const panel=await openOverview(page);
-  const rows=panel.locator('[data-conflict=busy]');
-  await expect(rows).toHaveCount(2);await expect(rows.first()).toContainText('Двойная занятость · Анна Смирнова');
+  // Два пересечения — одна красная строка с числом; записи раскрываются на месте.
+  const group=panel.locator('[data-queue=conflict-busy]'),rows=panel.locator('[data-conflict=busy]');
+  await expect(group.locator('summary')).toHaveAttribute('data-tone','danger');await expect(group.locator('summary .pw-count')).toHaveText('2');
+  await expect(rows).toHaveCount(2);await expect(rows.first()).toContainText('Двойная занятость · Анна Смирнова');await expect(rows.first()).toBeHidden();
   await expect(panel.locator('[data-conflict=route]')).toHaveCount(1);
-  await rows.first().click();
+  await group.locator('summary').click();await expect(group).toHaveAttribute('open','');await rows.first().click();
   await expect(page.locator('.pw-conflict[data-conflict=busy]').first()).toContainText('05.10 11:00–13:00 у Анна Смирнова уже стоит задание №101.');
   await shot(page,info,'busy');
-  await openOverview(page).catch(()=>{});await page.locator('[data-pw=overview]').first().click().catch(()=>{});
-  const route=page.locator('.pw-context [data-conflict=route]');if(!await route.isVisible())await page.locator('[data-pw=overview]').first().click();
-  await route.click();await expect(page.locator('.pw-conflict[data-conflict=route] [data-pw=full]')).toHaveText('Пересчитать маршрут в выезде →');
+  // Карточка выезда по-прежнему объясняет устаревший маршрут и ведёт к пересчёту.
+  await page.locator('.pw-context .context-head [data-pw=overview]').click();await panel.locator('.pw-tile[data-kind=trip]').click();
+  await page.locator('.pw-context [data-pw=entity][data-kind=trip]').first().click();
+  await expect(page.locator('.pw-conflict[data-conflict=route] [data-pw=full]').first()).toHaveText('Пересчитать маршрут в выезде →');
   expect(errors).toEqual([]);
 });
 
@@ -74,6 +77,7 @@ test('planner conflicts: overdue plans of past dates are listed in the overview 
   await expect(panel.locator('[data-overdue=late]')).toContainText('Выезд не начат по плану');
   await shot(page,info,'overdue');
   await page.locator('.pw-calendar').evaluate(()=>{});
+  await panel.locator('[data-queue=overdue] summary').click();
   await panel.locator('[data-overdue=late]').click();
   await expect(page.locator('.pw-context')).toContainText('Выезд №');
   expect(errors).toEqual([]);
