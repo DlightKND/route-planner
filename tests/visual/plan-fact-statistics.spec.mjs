@@ -129,7 +129,8 @@ test('statistics variant A keeps six readable graphs, real segment proportions a
  await page.locator('[data-pw=mode][data-mode=stats]:visible').first().click();
  const work=page.locator('.stat-work'),cards=work.locator('[data-stat-bullet]:not([data-stat-bullet=chrono])');
  await expect(cards).toHaveCount(6);
- await expect(work.locator('.pg-b-hero .pg-b-bracket')).toContainText('Сверхурочные 9 ч');
+ await expect(work.locator('.pg-b-hero .pg-b-said')).toContainText('Сверхурочные 9 ч · 33,3% факта');
+ await expect(work.locator('.pg-b-hero .pg-b-status')).toContainText('Перерасход +7 ч');
  // Итоги — плитками над графиками; хронология — своей карточкой.
  await expect(work.locator('[data-stat-kpi=fund] .pg-b-tval')).toContainText('75%');
  await expect(work.locator('[data-stat-kpi=eff]')).toContainText('Перерасход +7 ч');
@@ -141,7 +142,10 @@ test('statistics variant A keeps six readable graphs, real segment proportions a
  await expect(solid).toHaveAttribute('data-ui','geometry');
  await expect(solid).not.toHaveCSS('background-color','rgba(0, 0, 0, 0)');
  await expect(load.locator('.paid-plan')).toHaveCSS('outline-width','1px');
- await expect(load.locator('.pg-b-delta')).toHaveCSS('height','4px');
+ // Разница с планом — размерная линия, отметка плана — тонкий штрих поперёк факта.
+ await expect(load.locator('.pg-b-dim i')).toHaveCSS('border-left-style','solid');
+ await expect(load.locator('.pg-b-target')).toHaveCSS('width','2px');
+ await expect(load.locator('.pg-b-readout')).toContainText('+7 ч · эффективность 74,1%');
  await expect(cards.locator('.pg-b-bg')).toHaveCount(6);
  expect(await cards.locator('.pg-b-bg').evaluateAll(bgs=>bgs.every(el=>{
   const s=getComputedStyle(el);
@@ -154,16 +158,19 @@ test('statistics variant A keeps six readable graphs, real segment proportions a
   return Math.max(Math.abs(first.x-bar.left-bar.width/2),Math.abs(first.y-bar.top),Math.abs(first.x-dot.left-dot.width/2));
  });
  await expect.poll(dotOffset).toBeLessThan(1);
- // Учитываем подписи, видимую часть прокручиваемой шкалы и каждую легенду.
+ // Подписи, шкалы и легенды — внутри карточки. Дорожки и хронология доходят до правого края,
+ // легенды начинаются от левого края, как заголовок.
  const compositions=work.locator('.pg-bullets :is(.pg-b-plot,.pg-chrono,.pg-chrono-leg)');
  await expect(compositions).toHaveCount(10);
  await expect.poll(()=>compositions.evaluateAll(nodes=>Math.max(...nodes.map(el=>{
   const parts=el.matches('.pg-chrono-leg')?'span':el.matches('.pg-chrono')?'.pg-chrono-y span,.pg-chrono-scroll':
-   '.pg-b-stage,.pg-b-rl,.pg-b-vl,.pg-b-tick,.pg-b-bracket b,.pg-b-fundhead span,.pg-b-readout b';
+   '.pg-b-stage,.pg-b-rl,.pg-b-vl,.pg-b-tick,.pg-b-fundhead span,.pg-b-readout b';
   const boxes=[...el.querySelectorAll(parts)].map(x=>x.getBoundingClientRect()).filter(r=>r.width);
-  const card=el.closest('[data-stat-bullet]').getBoundingClientRect();
-  const left=Math.min(...boxes.map(r=>r.left))-card.left,right=card.right-Math.max(...boxes.map(r=>r.right));
-  return Math.abs(left-right)/2;
+  const card=el.closest('[data-stat-bullet]'),box=card.getBoundingClientRect(),style=getComputedStyle(card);
+  const left=box.left+parseFloat(style.borderLeftWidth)+parseFloat(style.paddingLeft);
+  const right=box.right-parseFloat(style.borderRightWidth)-parseFloat(style.paddingRight);
+  const l=Math.min(...boxes.map(r=>r.left)),r=Math.max(...boxes.map(r=>r.right));
+  return Math.max(left-l,r-right,el.matches('.pg-chrono-leg')?Math.abs(l-left):Math.abs(r-right));
  })))).toBeLessThan(1);
  const toggle=k=>work.locator('[data-key="'+k+'"]');
  for(const key of ['duration','road'])await toggle(key).click();
@@ -187,7 +194,7 @@ test('statistics variant A keeps six readable graphs, real segment proportions a
  }
  expect(await cards.evaluateAll(nodes=>nodes.flatMap(card=>{
   const {left,right}=card.getBoundingClientRect();
-  return [...card.querySelectorAll('.pg-b-vl,.pg-b-rl,.pg-b-tick,.pg-b-bracket b,.pg-b-fundhead span,.pg-b-readout b')].filter(el=>{
+  return [...card.querySelectorAll('.pg-b-vl,.pg-b-rl,.pg-b-tick,.pg-b-fundhead span,.pg-b-readout b')].filter(el=>{
    const b=el.getBoundingClientRect();
    return b.width&&(b.left<left||b.right>right);
   }).map(el=>el.textContent);

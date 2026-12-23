@@ -58,12 +58,29 @@ export function planSplit(plan,war,pending){
  return {open,openWar,acceptedWar:w-openWar,acceptedPaid:total-open-(w-openWar)};
 }
 
+// Недели для длинного периода: понедельник — воскресенье в пределах периода, суммы дней.
+// Неделя измерена, если измерен хотя бы один её день; to — последний день недели в периоде.
+export function weeklyDays(days){
+ const weeks=[];
+ for(const d of days){
+  const monday=(new Date(d.date+'T00:00:00Z').getUTCDay()+6)%7===0;
+  let w=weeks.at(-1);
+  if(!w||monday){w={date:d.date,to:d.date,plan:0,fact:0,known:false,cap:0,war:0,over:0,actualOver:0,pending:null,who:new Map()};weeks.push(w);}
+  w.to=d.date;w.plan+=d.plan||0;w.cap+=d.cap||0;w.war+=d.war||0;w.over+=dayOver(d);
+  if(d.known){w.known=true;w.fact+=d.fact||0;w.actualOver+=Math.min(d.fact||0,d.actualOver??aboveFund(d.fact,d.cap)??0);}
+  if(d.pending?.total>0){w.pending??={total:0,war:0};w.pending.total+=d.pending.total;w.pending.war+=d.pending.war||0;}
+  for(const [name,h] of d.overWho||[])w.who.set(name,(w.who.get(name)||0)+h);
+ }
+ return weeks.map(({who,...w})=>({...w,overWho:[...who]}));
+}
+
 // days: [{date, plan, war, fact, known, cap}] — часы за день; war — гарантийная часть плана
 // (null, если гарантия не показывается). complete — факт полный, иначе «измеренная часть».
 // today — последний день, у которого может быть факт; линия факта идёт сплошной до него.
 // skipOff — кривая плана идёт только по рабочим дням: выходной без плана пропускается,
-// и кривая не ныряет в ноль между рабочими днями.
-export function loadChronology(days,{complete=false,warranty=false,today=null,breakUnknown=false,skipOff=false}={}){
+// и кривая не ныряет в ноль между рабочими днями. weeks — элементы weeklyDays: подписи и
+// пояснения говорят о неделе, у кнопки есть data-to.
+export function loadChronology(days,{complete=false,warranty=false,today=null,breakUnknown=false,skipOff=false,weeks=false}={}){
  if(!days.length)return '';
  const top=niceMax(Math.max(...days.flatMap(d=>[d.plan,d.cap,d.known?d.fact:0])));
  const h=v=>Math.max(0,Math.min(100,v/top*100));
@@ -86,7 +103,8 @@ export function loadChronology(days,{complete=false,warranty=false,today=null,br
   `<path class="fund" d="${fundPath(days,y)}"/><path class="plan" d="${line(planPts)}"/>`+
   factSegs.filter(s=>s.length>1).map(s=>`<path class="fact" d="${line(s)}"/>`).join('')+'</svg>';
  const cols=days.map((d,i)=>{
-  const [,mm,dd]=d.date.split('-'),first=i===0||dd==='01';
+  const [,mm,dd]=d.date.split('-'),[,mm2,dd2]=(d.to||d.date).split('-');
+  const first=i===0||(weeks?mm!==days[i-1].date.slice(5,7):dd==='01');
   const {open,openWar,acceptedWar}=planSplit(d.plan,warranty?d.war:0,d.pending);
   const war=(acceptedWar>0?`<i class="war" style="height:${100*acceptedWar/d.plan}%"></i>`:'')+
    (openWar>0?`<i class="war" style="bottom:${100*(d.plan-open)/d.plan}%;height:${100*openWar/d.plan}%"></i>`:'');
@@ -97,14 +115,16 @@ export function loadChronology(days,{complete=false,warranty=false,today=null,br
   const excessText=n=>n>=.05?', сверх фонда +'+hours(n)+' ч':'';
   const overtimeText=n=>n>=.05?', сверхурочные '+hours(n)+' ч':'';
   const detail=[
-   'Фонд дня '+hours(d.cap)+' ч',
+   (weeks?'Фонд недели ':'Фонд дня ')+hours(d.cap)+' ч',
    'План '+hours(d.plan)+' ч'+overtimeText(over)+(who?' ('+who+')':'')+excessText(planExcess)+
      (warranty&&d.war>0?', гарантия '+hours(d.war)+' ч':'')+waiting,
    d.known?(complete?'Факт ':'Измерено ')+hours(d.fact)+' ч'+overtimeText(actualOver)+excessText(factExcess):'Факт неизвестен'
   ].join('\n');
-  const label=dd+'.'+mm+' · '+detail;
+  const label=(weeks?'Неделя '+dd+'.'+mm+'–'+dd2+'.'+mm2:dd+'.'+mm)+' · '+detail;
   const mark=(side,n)=>n>=.05?`<i class="pg-above ${side}" style="bottom:${h(d.cap)}%;height:${h(n)}%"></i>`:'';
-  return `<button type="button" class="pg-chrono-day${d.cap>0?'':' off'}" data-pw="stats-day" data-date="${esc(d.date)}" data-detail="${esc(detail)}" title="${esc(label)}" aria-label="${esc(label)}">`+
+  const month=!weeks&&i>0&&dd==='01'?' month':'';
+  const x=weeks?(dd===dd2&&mm===mm2?Number(dd):Number(dd)+'–'+Number(dd2)):Number(dd);
+  return `<button type="button" class="pg-chrono-day${d.cap>0?'':' off'}${month}" data-pw="stats-day" data-date="${esc(d.date)}"${weeks?` data-to="${esc(d.to||d.date)}"`:''} data-detail="${esc(detail)}" title="${esc(label)}" aria-label="${esc(label)}">`+
    `<span class="pg-chrono-bars">${d.cap>0?`<i class="cap" style="height:${h(d.cap)}%"></i>`:''}`+
    `<i class="plan" style="height:${h(d.plan)}%">${war}</i>`+
    // Переработка — верхняя часть столбика плана: у группы она может быть и ниже черты,
@@ -116,10 +136,10 @@ export function loadChronology(days,{complete=false,warranty=false,today=null,br
    mark('above-plan',planExcess)+mark('above-fact',factExcess)+
    (d.plan>0?`<i class="dot plan" style="bottom:${h(d.plan)}%"></i>`:'')+
    (d.known?`<i class="dot fact" style="bottom:${h(d.fact)}%"></i>`:'')+
-   `</span><span class="pg-chrono-x">${Number(dd)}${first?`<small>${MONTHS[Number(mm)-1]}</small>`:''}</span></button>`;
+   `</span><span class="pg-chrono-x">${x}${first?`<small>${MONTHS[Number(mm)-1]}</small>`:''}</span></button>`;
  }).join('');
  const ticks=[top,top*2/3,top/3,0].map((v,i)=>`<span style="top:${Math.round(i/3*1000)/10}%">${hours(v)}</span>`).join('');
- return `<div class="pg-chrono" style="--days:${days.length}"><div class="pg-chrono-y" aria-hidden="true">${ticks}</div>`+
+ return `<div class="pg-chrono${weeks?' weeks':''}" style="--days:${days.length}"><div class="pg-chrono-y" aria-hidden="true">${ticks}</div>`+
   `<div class="pg-chrono-scroll"><div class="pg-chrono-plot" role="group" aria-label="Загрузка по дням">`+
   `<div class="pg-chrono-grid" aria-hidden="true"><i></i><i></i><i></i><i></i></div>${lines}<div class="pg-chrono-days">${cols}</div></div></div></div>`;
 }

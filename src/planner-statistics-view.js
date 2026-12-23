@@ -8,7 +8,7 @@ import {canReview} from './fin/plan-fact-data.js';
 import {plannerWarrantyLoad,plannerFactOvertime,plannerPendingPlan} from './core/planner-statistics.js';
 import {measureTable} from './fin/plan-fact-grid.js';
 import {statBulletsSection,statKpiTiles} from './fin/stat-bullets.js';
-import {loadChronology,plannedOvertime,aboveFund} from './fin/load-chart.js';
+import {loadChronology,weeklyDays,plannedOvertime,aboveFund} from './fin/load-chart.js';
 import {plannerCapacity,plannerLocalTime} from './core/planner-workspace.js';
 
 const heading=(step,title,hint,right='')=>`<header class="stat-card-head"><span class="stat-step">${step}</span><h3>${esc(title)}</h3>${infoHint(hint,'О разделе '+title).replace('class="qm"','class="qm stat-info"').replace('>?</button>','>'+icon('info')+'</button>')}${right}</header>`;
@@ -164,14 +164,18 @@ function operations(data,state,actor,summary,people,rows,onTotals){
   actualOver:actualOver.get(d.date)||0,over:overtime.get(d.date)?.hours||0,overWho:people.length>1?(overtime.get(d.date)?.who||[]):[]}));
  const overPlan=plannedOvertime(chronoDays);
  const extraPlan=aboveFund(summary.plan,capacity),extraFact=aboveFund(summary.known?summary.fact:null,capacity);
- const hasExcess=chronoDays.some(d=>aboveFund(d.plan,d.cap)>=.05||(d.known&&aboveFund(d.fact,d.cap)>=.05));
+ // Период длиннее месяца можно смотреть по неделям: те же план, факт и фонд, суммы за неделю.
+ // Пока выбор не сделан, на телефоне — недели, на компьютере — дни.
+ const weeksOn=chronoDays.length>31,weekly=weeksOn&&(state.statsWeeks??!!state.mobile);
+ const chartDays=weekly?weeklyDays(chronoDays):chronoDays;
+ const hasExcess=chartDays.some(d=>aboveFund(d.plan,d.cap)>=.05||(d.known&&aboveFund(d.fact,d.cap)>=.05));
  // Две независимые справочные строки, не дополнительные слагаемые загрузки.
  if(overPlan>=.05||overFact?.total>=.05)load.kids.push(top('overtime','Сверхурочные','ч',overPlan,overFact?.total??null,[],{complete:summary.complete,sub:'по личным сменам'}));
  if(extraPlan>=.05||extraFact>=.05)load.kids.push(top('excess','Сверх фонда','ч',extraPlan,extraFact,[],{complete:summary.complete,sub:'за период'}));
  const root={kids:[norm,...hours,roadNode,kmNode,tripNode,load]};
  const table=measureTable(root,{branches:state.statsBranches,title:'Показатель',
   toggle:key=>`data-pw="stats-branch" data-key="${esc(key)}"`});
- const chart=loadChronology(chronoDays,{complete:summary.complete,warranty:withWar,breakUnknown:true,skipOff:true,today:plannerLocalTime(Date.now()).date});
+ const chart=loadChronology(chartDays,{complete:summary.complete,warranty:withWar,breakUnknown:true,skipOff:true,today:plannerLocalTime(Date.now()).date,weeks:weekly});
  const splitSegs=(total,warVal,unit,side,paidLabel)=>{
   if(total==null||!(total>0))return [];
   if(warrantyOn&&warVal!=null&&warVal>0){
@@ -228,7 +232,7 @@ function operations(data,state,actor,summary,people,rows,onTotals){
  const charts={warFirst:!!state.statsWarFirst,
   load:loadData,
   chrono:{chart,pending:chronoDays.some(d=>d.pending?.total>0),period:short(state.from)+' — '+short(state.to),workDays:chronoDays.filter(d=>d.cap>0).length,
-   war:withWar,ot:overPlan>=.05||overFact?.total>=.05,excess:hasExcess,cap:capacity},
+   war:withWar,ot:overPlan>=.05||overFact?.total>=.05,excess:hasExcess,cap:capacity,weeks:weeksOn?weekly:null},
   metrics:[
    {key:'norm',pending:pending.norm,title:personal?'Нормочасы (мои задания)':'Нормочасы (оплаченные работы)',unit:'нормо-ч',dec:1,polarity:'volume',
     plan:m.normPlan,fact:m.normFact,complete:volumeReady,

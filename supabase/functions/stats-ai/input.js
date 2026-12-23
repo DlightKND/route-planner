@@ -117,10 +117,14 @@ export function withQuestion(stats,question,history){
   return input;
 }
 
+// Reasoning tokens count toward max_output_tokens: deeper analysis needs a larger budget,
+// otherwise the model spends it on reasoning and returns no text.
+export const outputTokens={low:8000,medium:16000,high:32000};
+
 export function modelRequest(body,stats){
-  const modern=body.version===protocol;
+  const modern=body.version===protocol,effort=body.effort??'medium';
   return {
-    model:body.model??defaultModel,store:false,reasoning:{effort:body.effort??'medium'},max_output_tokens:6000,
+    model:body.model??defaultModel,store:false,reasoning:{effort},max_output_tokens:outputTokens[effort]??outputTokens.medium,
     instructions:analystPrompt(stats.question,modern),input:JSON.stringify(stats),
     text:{format:modern?{type:'text'}:{type:'json_schema',name:'period_analysis',strict:true,schema}}
   };
