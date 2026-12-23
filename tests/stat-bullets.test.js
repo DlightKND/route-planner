@@ -581,6 +581,7 @@ describe('Доработки графиков 23.12',()=>{
   expect(done).toContain('+2 ч к плану');
   expect(done).toContain('Перерасход +7 ч к плану 20 ч');
   expect(done).toContain('план 56% · свободно 9 ч');
+  expect(statKpiTiles({cap:36,plan:20,fact:10,complete:false,war:{plan:0,fact:2}})).toContain('гарантии не было в плане');
  });
  it('draws the plan as a thin tick across the fact and shows only the signs used',()=>{
   const part=loadBulletCard({cap:288,plan:110.4,fact:48.8,complete:false,war:{plan:0,fact:0}});

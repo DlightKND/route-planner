@@ -145,7 +145,7 @@ export function statKpiTiles({cap=0,plan=0,fact=null,complete=false,war=null,war
  const warTop=Math.max(planWar,factWar||0)||1;
  const warTile=!war?(warLoading?tile('war','Гарантия',complete?'факт / план':'измерено / план','…','still','загружаем…',micro([])):'')
   :!hasWar?'':tile('war','Гарантия',complete?'факт / план':'измерено / план',`${esc(factWar==null?'—':fmt(factWar))} <i>/</i> ${esc(fmt(planWar))} <small>ч</small>`,'gold',
-   factWar==null?'нет факта':complete?signed(factWar-planWar)+' ч к плану · '+pct1(factWar,fact)+' от факта':pct0(factWar,planWar)+' плана гарантии · без разницы до подтверждения',
+   factWar==null?'нет факта':complete?signed(factWar-planWar)+' ч к плану · '+pct1(factWar,fact)+' от факта':planWar<0.05?'гарантии не было в плане':pct0(factWar,planWar)+' плана гарантии · без разницы до подтверждения',
    micro(factWar==null?[]:[[0,factWar/warTop,'war']],complete&&factWar>planWar?[planWar/warTop]:[]));
  const n=warTile?4:3;
  return `<div class="pg-b-tiles" style="--n:${n}" role="group" aria-label="Итоги периода">${eff}${fund}${over}${warTile}</div>`;
