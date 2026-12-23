@@ -6,12 +6,14 @@ import * as plannerCore from '../src/core/planner-workspace.js';
 import {plannerOverlapRows} from '../src/planner-view.js';
 let win;
 
-it('discloses one working-day strip at a time without changing assignments or hours',async()=>{
- const f=await mount(actor,{from:day,to:'2026-11-01'}),days=[...f.root.querySelectorAll('.pw-day')];
- expect(days[0].querySelector('.pw-day-window-row').hidden).toBe(true);
- click(days[0],'[data-pw=day-toggle]');expect(days[0].querySelector('.pw-day-window-row').hidden).toBe(false);
- click(days[1],'[data-pw=day-toggle]');expect(days[0].querySelector('.pw-day-window-row').hidden).toBe(true);expect(days[1].querySelector('.pw-day-window-row').hidden).toBe(false);
- expect(f.workspace.state.dayControlsDate).toBe(days[1].dataset.date);expect(f.calls.some(c=>c.name==='planner_apply')).toBe(false);
+it('shows every lane\'s hours in the day bar and unfolds the night of one day without writes',async()=>{
+ const f=await mount(actor,{from:day,to:'2026-11-01'}),days=()=>[...f.root.querySelectorAll('.pw-day')];
+ expect(f.root.querySelector('.pw-day-window-row')).toBeNull();
+ for(const d of days())expect([...d.querySelectorAll('.pw-day-bar [data-pw=workday-edit]')].map(b=>b.dataset.person)).toEqual(['a','b']);
+ const first=days()[0];expect(first.querySelector('.pw-day-bar [data-pw=workday-edit]').textContent).toContain('07:00–16:00');expect(first.dataset.night).toBe('folded');expect(Number(first.dataset.start)).toBeGreaterThan(0);
+ click(first,'[data-pw=night]');
+ expect(days()[0].dataset.night).toBe('open');expect(days()[0].dataset.start).toBe('0');expect(days()[1].dataset.night).toBe('folded');expect(f.workspace.state.openNights).toEqual([day]);
+ click(days()[0],'[data-pw=night]');expect(days()[0].dataset.night).toBe('folded');expect(f.calls.some(c=>c.name==='planner_apply')).toBe(false);
 });
 
 it('removes the displayed chronological multi-selection rather than insertion-order neighbour',async()=>{
@@ -97,7 +99,7 @@ it('opens one compact trip/day chronology for 200 GPS pieces without changing sc
 
 it('moves the scale toward hours with Right/+ and preserves saved zoom preferences',async()=>{
  const f=await mount(actor,{zoom:70}),slider=f.root.querySelector('[data-pw-scale]');expect(slider.value).toBe('30');expect(f.workspace.state.viewDays).toBeGreaterThanOrEqual(7);
- slider.value='100';slider.dispatchEvent(new win.Event('input',{bubbles:true}));expect(f.workspace.state.zoom).toBe(0);expect(f.workspace.state.viewDays).toBeLessThan(1);expect(slider.getAttribute('aria-valuetext')).toBe('8 ч');
+ slider.value='100';slider.dispatchEvent(new win.Event('input',{bubbles:true}));expect(f.workspace.state.zoom).toBe(0);expect(f.workspace.state.viewDays).toBeLessThan(1);expect(slider.getAttribute('aria-valuetext')).toBe('3 ч');
  click(f.root,'[data-pw=zoom-out]');await vi.waitFor(()=>expect(f.workspace.state.zoom).toBe(7));click(f.root,'[data-pw=zoom-in]');await vi.waitFor(()=>expect(f.workspace.state.zoom).toBe(0));
  expect(JSON.parse(win.localStorage.getItem('dlight:planner-view:test-project:'+actor.id)).zoom).toBe(0);expect(f.calls.some(c=>c.name==='planner_apply')).toBe(false);
 });
