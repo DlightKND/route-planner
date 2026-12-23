@@ -392,7 +392,7 @@ export async function openAnalysis(root,db,stats,sources=[],open=()=>{},userId,f
   // Сколько стоил разбор: сам разбор, затем все уточнения и оплаченные попытки.
   let spent=usageCost(model,result.usage),asked=false;
   const showSpent=()=>{
-   modelName.textContent=team+' · '+models[model]+(spent==null?'':' · '+moneyLabel(spent)+(asked?' с уточнениями':''));
+   modelName.textContent=team+' · '+models[model]+(spent==null?'':' · '+moneyLabel(spent)+(asked?' с\u00a0уточнениями':''));
    if(result.usage)modelName.title=usageTitle(result.usage);
   };
   showSpent();

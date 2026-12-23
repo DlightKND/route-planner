@@ -47,7 +47,7 @@ test('statistics and long analysis scroll independently and reopening retains th
  await body.getByText('Спросить',{exact:true}).click();
  await expect(body.locator('.ai-thread')).toContainText('Ответ на уточнение');
  await expect(body.getByText('Ответ стоил 0,01\u00a0$.',{exact:true})).toBeVisible();
- await expect(spent).toHaveText(/ · GPT-5\.4 mini · 0,05\u00a0\$ с уточнениями$/);
+ await expect(spent).toHaveText(/ · GPT-5\.4 mini · 0,05\u00a0\$ с\u00a0уточнениями$/);
  await body.getByText('К началу ↑').click();
  await expect.poll(()=>body.evaluate(top)).toBe(0);
  await pane.locator('[data-pw=context-close]').click();
