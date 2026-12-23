@@ -162,7 +162,6 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-analysis .ai-repor
 .pw-analysis .stats-ai .ai-nav {display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px}
 .pw-analysis .stats-ai .ai-nav button {white-space:normal}
 .pw-analysis .stats-ai [role=status]:empty {display:none}
-.pw-analysis-link {width:100%;margin-bottom:16px}
 /* Keep a live portion of the statistics above the draggable panel on narrow screens. */
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-body.pw-split-analysis {
  display:flex;

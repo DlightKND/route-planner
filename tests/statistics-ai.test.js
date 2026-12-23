@@ -1,6 +1,8 @@
 import {describe,it,expect} from 'vitest';
 import {handler,snapshot} from '../supabase/functions/stats-ai/handler.js';
-import {financialTotals,periodTotals,requestAi} from '../src/statistics-ai.js';
+import {financialTotals,periodTotals,requestAi,analysisCost,analysisCostLabel} from '../src/statistics-ai.js';
+import {inputLimit,outputTokens} from '../supabase/functions/stats-ai/input.js';
+import {analystPrompt} from '../supabase/functions/stats-ai/prompt.js';
 
 const key='sk-'+'sample'.repeat(7);
 function totals(){
@@ -259,4 +261,16 @@ it('gives deeper analysis a larger answer budget and says when it did not fit or
  const message=async code=>(await requestAi({functions:{invoke:async()=>({data:{code}})}},{action:'analyze'})).message;
  expect(await message('long')).toContain('не уместился');
  expect(await message('timeout')).toContain('2 минуты');
+});
+
+describe('analysis price',()=>{
+ it('bounds the paid request from above: the largest input and the whole answer budget of the depth',()=>{
+  const prompt=analystPrompt(undefined,true).length;
+  expect(analysisCost('gpt-5.4-mini','medium')).toBeCloseTo(((prompt+inputLimit)/2.5*0.75+outputTokens.medium*4.5)/1e6,9);
+  expect(analysisCostLabel('gpt-5.4-mini','medium')).toBe('до 0,17\u00a0$');
+  expect(analysisCostLabel('gpt-5.4-mini','medium',40000)).toBe('до 0,09\u00a0$');
+  expect(analysisCost('gpt-5.5','high')).toBeGreaterThan(analysisCost('gpt-5.4','high'));
+  expect(analysisCost('gpt-5.4-nano','low')).toBeLessThan(analysisCost('gpt-5.4-mini','low'));
+  expect(analysisCost('unknown','medium')).toBe(analysisCost('gpt-5.4-mini','medium'));
+ });
 });

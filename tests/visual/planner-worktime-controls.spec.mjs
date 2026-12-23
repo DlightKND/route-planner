@@ -2,6 +2,7 @@ import {test,expect} from '@playwright/test';
 import {installMockBackend} from './mock-backend.mjs';
 import {mkdirSync} from 'node:fs';
 import {TRACK_STYLE} from '../../src/core/track-style.js';
+import {setChartView} from './planner-chart-view.mjs';
 const engineer='00000000-0000-4000-8000-000000000002',other='00000000-0000-4000-8000-000000000003',date='2026-10-05';
 async function boot(page,info,role='admin',canonicalPlanner=true){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());await page.clock.install({time:new Date('2026-10-05T10:00Z')});await page.addInitScript(installMockBackend,{role,theme:info.project.metadata.theme,canonicalPlanner});await page.goto('/#/schedule');if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.pw-plan')).toHaveCount(role==='engineer'?3:6);return errors;
@@ -22,16 +23,20 @@ test('planner worktime: desktop keeps dates and interactive zoom on scroll; phon
  await capture(page,info,'compact-rail');await clean(page,errors);
 });
 
-test('planner worktime: fact and legend are applied from filter drafts, cancelled and remembered',async({page},info)=>{
- const errors=await boot(page,info);await expect(page.locator('.pw-fact-mark')).toHaveCount(4);let panel=await filters(page);await panel.locator('[name=showFact]').uncheck();await panel.locator('[data-pw-dialog-close]').first().click();await expect(page.locator('#confirmYes')).toBeVisible();await page.locator('#confirmYes').click();await expect(page.locator('#pw-filter-panel')).toHaveCount(0);await expect(page.locator('.pw-fact-mark')).toHaveCount(4);
- panel=await filters(page);await expect(panel.locator('[name=showFact]')).toBeChecked();await panel.locator('[name=showFact]').uncheck();await panel.locator('[name=showLegend]').check();await apply(page);await expect(page.locator('.pw-fact-mark')).toHaveCount(0);await expect(page.locator('.pf-controls')).toBeVisible();await page.reload();await expect(page.locator('.pw-plan')).toHaveCount(6);if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.pw-fact-mark')).toHaveCount(0);await expect(page.locator('.pf-controls')).toBeVisible();
- panel=await filters(page);await panel.locator('[data-pw=draft-reset]').click();await apply(page);await expect(page.locator('.pw-fact-mark')).toHaveCount(4);await expect(page.locator('[data-pw-fact]')).toBeChecked();await expect(page.locator('.calendar-window-legend')).toHaveCount(0);
+test('planner worktime: fact and legend are applied from the chart view at once and remembered',async({page},info)=>{
+ const errors=await boot(page,info);await expect(page.locator('.pw-fact-mark')).toHaveCount(4);
+ await setChartView(page,{showFact:false,showLegend:true});await expect(page.locator('.pw-fact-mark')).toHaveCount(0);await expect(page.locator('.calendar-window-legend')).toBeVisible();await expect(page.locator('.pf-controls')).toBeVisible();
+ // «Вид» не входит в фильтры: ни чипа, ни числа на кнопке, «Сбросить» в фильтрах его не трогает.
+ await expect(page.locator('.pw-filter-row')).toHaveCount(0);await expect(page.locator('[data-pw=filters] .badge')).toBeHidden();
+ await page.reload();await expect(page.locator('.pw-plan')).toHaveCount(6);if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.pw-fact-mark')).toHaveCount(0);await expect(page.locator('.calendar-window-legend')).toBeVisible();
+ const panel=await filters(page);await panel.locator('[data-pw=draft-reset]').click();await apply(page);await expect(page.locator('.pw-fact-mark')).toHaveCount(0);await expect(page.locator('.calendar-window-legend')).toBeVisible();
+ await setChartView(page,{showFact:true,showLegend:false});await expect(page.locator('.pw-fact-mark')).toHaveCount(4);await expect(page.locator('[data-pw-fact]')).toBeChecked();await expect(page.locator('.calendar-window-legend')).toHaveCount(0);
  await page.locator('[data-pw-fact]').uncheck();await expect(page.locator('.pw-fact-mark')).toHaveCount(0);
  await page.locator('[data-pw-fact]').check();await expect(page.locator('.pw-fact-mark')).toHaveCount(4);expect(await page.evaluate(()=>window.__visualQA.plannerWrites)).toEqual([]);await clean(page,errors);
 });
 
 test('planner worktime: manager crops off-hours without losing data or changing working hours',async({page},info)=>{
- const errors=await boot(page,info);await expect(page.locator('.pw-day').first()).toHaveAttribute('data-start','0');const panel=await filters(page);await panel.locator('[name=hideOffHours]').check();await apply(page);await expect(page.locator('.pw-day').first()).toHaveAttribute('data-start','7');await expect(page.locator('.pw-day').first()).toHaveAttribute('data-end','17');await expect(page.locator('.pw-plan')).toHaveCount(6);await expect(page.locator('.pw-fact-mark')).toHaveCount(4);expect(await page.evaluate(()=>window.__visualQA.staffDayWrites)).toEqual([]);await capture(page,info,'working-hours');await clean(page,errors);
+ const errors=await boot(page,info);await expect(page.locator('.pw-day').first()).toHaveAttribute('data-start','0');await setChartView(page,{hideOffHours:true});await expect(page.locator('.pw-day').first()).toHaveAttribute('data-start','7');await expect(page.locator('.pw-day').first()).toHaveAttribute('data-end','17');await expect(page.locator('.pw-plan')).toHaveCount(6);await expect(page.locator('.pw-fact-mark')).toHaveCount(4);expect(await page.evaluate(()=>window.__visualQA.staffDayWrites)).toEqual([]);await capture(page,info,'working-hours');await clean(page,errors);
 });
 
 test('planner worktime: start and tolerance change only one engineer/day, cancel and survive reload',async({page},info)=>{
@@ -45,7 +50,7 @@ test('planner worktime: start and tolerance change only one engineer/day, cancel
 });
 
 test('planner worktime: engineers keep a personal frame and cannot edit working boundaries',async({page},info)=>{
- const errors=await boot(page,info,'engineer');await expect(page.locator('.pw-day').first()).toHaveAttribute('data-start','7');await expect(page.locator('.pw-day-boundary')).toHaveCount(0);const panel=await filters(page);await expect(panel.locator('[name=showFact]')).toBeVisible();await expect(panel.locator('[name=hideOffHours]')).toHaveCount(0);expect(await page.evaluate(()=>window.__visualQA.staffDayWrites)).toEqual([]);await clean(page,errors);
+ const errors=await boot(page,info,'engineer');await expect(page.locator('.pw-day').first()).toHaveAttribute('data-start','7');await expect(page.locator('.pw-day-boundary')).toHaveCount(0);const mobile=await page.locator('.pw-root.pw-mobile').count();if(mobile)await page.locator('[data-pw=scale]:visible').first().click();else await page.locator('[data-pw=view-menu]').click();await expect(page.locator('[data-pw-view=showFact]').filter({visible:true})).toHaveCount(1);await expect(page.locator('[data-pw-view=hideOffHours],[data-pw-view=showLegend]')).toHaveCount(0);if(mobile)await page.locator('.pw-dialog [data-pw-dialog-close]').first().click();else await page.keyboard.press('Escape');const panel=await filters(page);await expect(panel.locator('[name=colleagues]')).toBeVisible();await expect(panel.locator('[name=person],[name=showFact]')).toHaveCount(0);expect(await page.evaluate(()=>window.__visualQA.staffDayWrites)).toEqual([]);await clean(page,errors);
 });
 
 for(const role of ['admin','engineer'])test(`planner worktime: ${role} weekend shading stays inside each day at every daily zoom`,async({page},info)=>{
@@ -95,7 +100,7 @@ test('planner fact palette: daily ribbons, legend, details and week cards match 
    expect(await ribbon.evaluate(el=>getComputedStyle(el,el.classList.contains('pf-ribbon-first')?'::before':'::after').backgroundColor)).toBe(rgb(color));
   }
  }
- let panel=await filters(page);await panel.locator('[name=showLegend]').check();await apply(page);
+ await setChartView(page,{showLegend:true});
  for(const [tone,color] of Object.entries(colors)){
   const key=page.locator('.pf-legend .pf-key-'+tone);
   if(tone==='gps'||tone==='stop')await expect(key).toHaveCSS('background-color',rgb(color));else expect(await key.evaluate(el=>getComputedStyle(el).backgroundImage)).toContain(rgb(color));

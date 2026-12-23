@@ -1,0 +1,160 @@
+/* «Рабочий обзор» и «Фильтры» (23.12.2026).
+   Обзор — одна очередь «Требует решения»: полоса слева и число показывают срочность
+   (красный — ломает график, жёлтый — ждёт решения, серый — плановое). Фильтры — все
+   условия сразу, без аккордеонов; активные видны чипами под шапкой. «Вид» графика —
+   отдельное меню, он применяется сразу и в фильтры не входит. */
+
+/* ── Тона срочности ─────────────────────────────────────────────────────────────── */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost [data-tone=danger]{--tone:var(--red);--tone-bg:var(--danger-bg)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost [data-tone=warning]{--tone:var(--warning);--tone-bg:var(--warning-bg)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost [data-tone=neutral]{--tone:var(--ink-dim);--tone-bg:color-mix(in srgb,var(--ink) 8%,transparent)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-count{display:inline-flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;min-width:24px;height:22px;padding:0 7px;border-radius:11px;background:var(--tone-bg);color:var(--tone);font:600 12px/22px var(--mono);font-variant-numeric:tabular-nums}
+
+/* ── Шапка: число срочного, чипы фильтров, «Вид» ───────────────────────────────── */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .mobile-top-actions .mobile-overview .badge.pw-count[data-tone]{background:var(--tone-bg)!important;color:var(--tone)!important;border:0!important;font-family:var(--mono)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .mobile-top-actions .toolbar-filter .badge.accent{background:var(--accent)!important;color:var(--on-accent)!important;border:0!important;font-family:var(--mono)!important}
+
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-filter-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:0 32px 12px;min-width:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-filter-row-label{color:var(--ink-dim);font:400 12px/16px var(--sans)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-filter-chip{display:inline-flex;align-items:center;gap:2px;flex:none;box-sizing:border-box;min-height:var(--ui-chip-h,36px);padding:0 2px 0 12px;border:1px solid var(--input-line);border-radius:999px;background:transparent;color:var(--ink);font:500 13px/18px var(--sans);white-space:nowrap}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-filter-chip .pw-filter-chip-remove{display:inline-flex!important;align-items:center;justify-content:center;width:30px!important;height:30px!important;min-width:30px!important;min-height:30px!important;padding:0!important;margin:0!important;border:0!important;border-radius:50%!important;background:transparent!important;color:var(--ink-dim)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-filter-chip .pw-filter-chip-remove :is(.di,svg){width:14px;height:14px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-filter-chip .pw-filter-chip-remove:focus-visible{outline:2px solid var(--focus)!important;outline-offset:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-filter-row .pw-filter-clear{display:inline-flex!important;align-items:center;min-height:var(--ui-chip-h,36px)!important;padding:0 4px!important;border:0!important;background:none!important;color:var(--ink)!important;font:500 13px/18px var(--sans)!important;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-filter-row .pw-filter-clear:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:4px}
+@media(max-width:1100px){html#dlight-ui[data-ui-system] #canonicalPlannerHost .app:not(.mobile) .pw-filter-row{padding-inline:16px}}
+/* На телефоне чипы — одна строка с прокруткой: шапка не растёт больше чем на строку.
+   Строка остаётся и в свёрнутой шапке: активные фильтры видны всегда. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-filter-row{flex-wrap:nowrap;overflow-x:auto;padding:0 12px 10px;scrollbar-width:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-filter-chip{min-height:44px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile.collapsed .top>.pw-filter-row{grid-column:1/-1;padding:0 0 4px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-filter-chip .pw-filter-chip-remove{width:40px!important;height:40px!important;min-width:40px!important;min-height:40px!important}
+
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-view{position:relative;display:inline-flex}
+/* Открытое меню выше закреплённой панели обзора: шапка поднимается над рабочей областью. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-rail:has(.pw-view-menu){position:relative;z-index:60}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-view .pw-view-toggle{display:inline-flex!important;align-items:center;gap:8px!important;min-height:40px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-view .pw-view-toggle :is(.di,svg){width:18px;height:18px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-view .pw-view-toggle[aria-expanded=true]{border-color:var(--accent-line)!important;background:var(--panel-2)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-view-menu{position:absolute;top:calc(100% + 6px);left:0;z-index:40;box-sizing:border-box;width:320px;max-width:calc(100vw - 32px);padding:12px 16px 4px;border:1px solid var(--line);border-radius:12px;background:var(--panel);box-shadow:0 10px 28px rgba(0,0,0,.32)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-view-title{margin:0 0 4px;color:var(--ink);font:600 13px/18px var(--sans)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-switch-row:not(#_){position:relative;display:flex!important;align-items:center;justify-content:space-between;gap:16px!important;min-height:56px!important;padding:10px 0!important;margin:0!important;border-bottom:1px solid var(--line);color:var(--ink);font:400 14px/20px var(--sans)!important;cursor:pointer}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-switch-row:not(#_):last-child{border-bottom:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-switch-text{display:flex;flex-direction:column;gap:2px;min-width:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-switch-text strong{font:500 14px/20px var(--sans)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-switch-text small{color:var(--ink-dim);font:400 12px/16px var(--sans)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-switch-row>input[type=checkbox]{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;margin:0!important;opacity:0;cursor:pointer}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-switch{position:relative;flex:none;box-sizing:border-box;width:38px;height:22px;border:1px solid var(--input-line);border-radius:11px;background:var(--panel-2)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-switch::before{content:'';position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--ink-dim)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-switch-row>input:checked+.pw-switch{border-color:var(--accent-line);background:var(--accent)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-switch-row>input:checked+.pw-switch::before{left:19px;background:var(--on-accent)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-switch-row>input:focus-visible+.pw-switch{outline:2px solid var(--focus);outline-offset:2px}
+@media(forced-colors:active){html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-switch{border-color:ButtonText}html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-switch-row>input:checked+.pw-switch::before{background:Highlight}}
+/* Телефон: те же переключатели в листе «Масштаб и вид». */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-view-switches{margin-top:16px;border-top:1px solid var(--line)}
+
+/* ── Заголовок панели: название, период и команда ─────────────────────────────── */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app :is(.dialog-head,.context-head)>.pw-head-title{display:flex;flex-direction:column;align-items:stretch;gap:2px;flex:1;min-width:0;text-align:left}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app :is(.dialog-head,.context-head)>.pw-head-title>h2{display:block!important;margin:0!important;font:600 18px/25px var(--sans)!important;text-align:left!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-head-sub{overflow:hidden;color:var(--ink-dim);font:400 12px/16px var(--sans)!important;white-space:nowrap;text-overflow:ellipsis}
+
+/* ── Рабочий обзор ────────────────────────────────────────────────────────────── */
+
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-ai-card{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--panel-2)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-ai-card .pw-ai-title{display:flex;align-items:center;gap:8px;margin:0;color:var(--ink);font:600 15px/20px var(--sans)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-ai-title :is(.di,svg){width:18px;height:18px;color:var(--accent-line)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-context .pw-ai-card p{margin:0;color:var(--ink-dim);font:400 13px/19px var(--sans)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-context .pw-ai-card .pw-ai-meta{font:400 12px/16px var(--mono)!important;font-variant-numeric:tabular-nums}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-ai-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-ai-actions>.btn{flex:1 1 140px;width:auto!important;min-height:40px}
+
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-tiles>.pw-tile{display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;gap:2px 4px!important;box-sizing:border-box;width:100%!important;min-height:64px!important;margin:0!important;padding:10px 10px 10px 12px!important;border:1px solid var(--line)!important;border-radius:10px!important;background:var(--panel-2)!important;color:var(--ink)!important;text-align:left;cursor:pointer}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tile small{grid-column:1/-1;overflow:hidden;color:var(--ink-dim);font:400 12px/16px var(--sans);white-space:nowrap;text-overflow:ellipsis}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tile b{font:600 20px/24px var(--mono);font-variant-numeric:tabular-nums}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tile-chevron{display:inline-flex;color:var(--ink-dim)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tile-chevron :is(.di,svg){width:16px;height:16px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tile:focus-visible{outline:2px solid var(--focus)!important;outline-offset:2px}
+
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-attention-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-attention-head h3{margin:0;color:var(--ink);font:600 13px/18px var(--sans)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-attention-hint{margin:6px 0 10px;color:var(--ink-dim);font:400 12px/16px var(--sans)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-queue,html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-queue-items{margin:0;padding:0;list-style:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-queue{overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--panel-2)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-queue>li{border-bottom:1px solid var(--line)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-queue>li:last-child{border-bottom:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-queue .pw-queue-row{position:relative;display:flex!important;align-items:center;gap:12px!important;box-sizing:border-box;width:100%!important;min-height:64px!important;margin:0!important;padding:12px 14px 12px 16px!important;border:0!important;border-radius:0!important;background:transparent!important;color:var(--ink)!important;font:400 14px/19px var(--sans)!important;text-align:left;list-style:none;cursor:pointer}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-queue li.pw-queue-row{cursor:default}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-queue .pw-queue-row::-webkit-details-marker{display:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-queue .pw-queue-row::before{content:''!important;display:block!important;position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 2px 2px 0;background:var(--tone)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-queue .pw-queue-row::after{content:none!important;display:none!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-queue .pw-queue-row:focus-visible{outline:2px solid var(--focus)!important;outline-offset:-2px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-queue-icon{display:inline-flex;flex:none;color:var(--tone)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-queue-icon :is(.di,svg){width:18px;height:18px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-queue-text{display:flex;flex:1 1 auto;flex-direction:column;gap:2px;min-width:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-context .pw-queue-text strong{color:var(--ink);font:500 14px/19px var(--sans)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-context .pw-queue-text small{overflow:hidden;color:var(--ink-dim);font:400 12px/16px var(--sans)!important;white-space:nowrap;text-overflow:ellipsis}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-queue-chevron{display:inline-flex;flex:none;color:var(--ink-dim)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-queue-chevron :is(.di,svg){width:16px;height:16px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-queue-group[open]>summary .pw-queue-chevron{transform:rotate(90deg)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-queue .pw-queue-action:not(#_){flex:none;width:auto!important;min-width:0!important;min-height:36px!important;height:36px!important;padding:0 12px!important;border:1px solid var(--line)!important;border-radius:8px!important;background:var(--panel)!important;color:var(--ink)!important;font:500 13px/18px var(--sans)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-queue-items{padding:0 0 8px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-queue .pw-queue-item{display:flex!important;align-items:center;gap:8px!important;box-sizing:border-box;width:100%!important;min-height:48px!important;margin:0!important;padding:6px 14px 6px 46px!important;border:0!important;border-radius:0!important;background:transparent!important;color:var(--ink)!important;text-align:left;cursor:pointer}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-context .pw-queue-item .pw-queue-text strong{font-size:13px!important;line-height:18px!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-queue .pw-queue-item:focus-visible{outline:2px solid var(--focus)!important;outline-offset:-2px}
+
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-queue-empty{display:flex;align-items:flex-start;gap:12px;padding:14px 16px;border:1px dashed var(--input-line);border-radius:12px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-queue-empty>.di{flex:none;color:var(--green)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-queue-empty>.di svg{width:18px;height:18px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-context .pw-queue-empty small{white-space:normal}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-context .pw-updated{margin:12px 0 0;color:var(--ink-dim);font:400 12px/16px var(--sans)!important}
+
+/* Быстрые действия закреплены внизу панели и при коротком обзоре; заголовок раздела больше не нужен. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-context-body:has(>.pw-quick){display:flex;flex-direction:column}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-context-body>.pw-quick:not(#_){margin-top:auto}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-context-body>.pw-quick .quick-actions .btn{min-height:40px;font-size:14px!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-context-body>.pw-quick .quick-actions .btn{min-height:48px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-queue .pw-queue-action:not(#_){min-height:44px!important;height:44px!important}
+
+/* ── Фильтры ───────────────────────────────────────────────────────────────────── */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-filter-intro{margin:0 0 16px;color:var(--ink-dim);font:400 12px/16px var(--sans)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-filter-field{min-width:0;margin:0 0 20px;padding:0;border:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-filter-field:last-child{margin-bottom:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-filter-field>legend,html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-filter-field-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;box-sizing:border-box;width:100%;margin:0 0 10px;padding:0;color:var(--ink);font:600 13px/18px var(--sans)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app :is(.pw-filter-field>legend,.pw-filter-field-head) small{color:var(--ink-dim);font:400 12px/16px var(--sans)!important;white-space:nowrap}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-filter-field-head .pw-link{display:inline!important;min-width:0!important;min-height:0!important;padding:0!important;margin:0!important;border:0!important;background:none!important;color:var(--ink-dim)!important;font:inherit!important;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-filter-field-head .pw-link:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:2px}
+
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-search{display:flex!important;align-items:center;gap:8px!important;box-sizing:border-box;min-height:40px;margin:0 0 10px;padding:0 12px!important;border:1px solid var(--input-line);border-radius:8px;background:var(--panel);color:var(--ink-dim)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-search:focus-within{outline:2px solid var(--focus);outline-offset:1px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-search :is(.di,svg){flex:none;width:16px;height:16px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-search>input:not(#_){flex:1;min-width:0;min-height:38px!important;padding:0!important;border:0!important;outline:0!important;background:transparent!important;color:var(--ink)!important;font:400 14px/20px var(--sans)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-search{min-height:48px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-search>input:not(#_){font-size:16px!important}
+
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-people{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-person:not(#_){position:relative;display:flex!important;align-items:center;gap:10px!important;box-sizing:border-box;min-width:0;min-height:52px!important;margin:0!important;padding:8px 10px!important;border:1px solid var(--line);border-radius:10px;background:transparent;color:var(--ink);font:500 13px/17px var(--sans)!important;cursor:pointer}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-person[hidden]{display:none!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-person>input{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;margin:0!important;opacity:0;cursor:pointer}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-person:not(#_):has(input:checked){border-color:var(--ink);background:var(--panel-2)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-person:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-person-avatar{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;border-radius:50%;background:color-mix(in srgb,var(--ink) 10%,transparent);color:var(--ink-dim);font:600 11px/1 var(--mono)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-person:has(input:checked) .pw-person-avatar{background:var(--ink);color:var(--panel)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-person-name{display:-webkit-box;flex:1;min-width:0;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-person-check{display:inline-flex;flex:none;visibility:hidden;color:var(--ink)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-person-check :is(.di,svg){width:16px;height:16px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-person:has(input:checked) .pw-person-check{visibility:visible}
+
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-choices{display:flex;flex-wrap:wrap;gap:8px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-choice:not(#_){position:relative;display:inline-flex!important;align-items:center;gap:0!important;box-sizing:border-box;min-height:var(--ui-chip-h,36px)!important;margin:0!important;padding:0 12px!important;border:1px solid var(--input-line);border-radius:999px;background:transparent;color:var(--ink);font:500 13px/18px var(--sans)!important;white-space:nowrap;cursor:pointer}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-choice>input{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;margin:0!important;opacity:0;cursor:pointer}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-choice:not(#_):has(input:checked){border-color:var(--ink);background:var(--ink);color:var(--panel);font-weight:600!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-choice:has(input:focus-visible){outline:2px solid var(--focus);outline-offset:2px}
+@media(forced-colors:active){html#dlight-ui[data-ui-system] #canonicalPlannerHost .app :is(.pw-choice,.pw-person):has(input:checked){outline:2px solid Highlight}}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-choice:not(#_){min-height:44px!important;font-size:14px!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-duration-custom{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-duration-custom[hidden]{display:none}
+
+html#dlight-ui[data-ui-system] #canonicalPlannerHost #pw-filter-panel .dialog-foot{justify-content:flex-start}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost #pw-filter-panel .dialog-foot>[type=submit]{flex:1 1 auto}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost #pw-filter-panel .dialog-foot>[data-pw=draft-reset]{flex:0 0 auto;width:auto!important}
