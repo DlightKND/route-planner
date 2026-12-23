@@ -3,7 +3,7 @@ import {plannerStatistics,plannerWarrantyLoad,plannerFactOvertime,plannerPending
 import {dashboardMetrics,roadPersonHours,resolveStayWarrantyShare} from '../src/core/dashboard-metrics.js';
 import {loadBulletCard,metricBulletCard,statBulletsSection,statKpiTiles,chronoCard} from '../src/fin/stat-bullets.js';
 import {plannerStatisticsHTML} from '../src/planner-statistics-view.js';
-import {loadChronology} from '../src/fin/load-chart.js';
+import {loadChronology,weeklyDays} from '../src/fin/load-chart.js';
 import {branchState} from '../src/ui/branch-state.js';
 
 const settings={dayStart:7,dayEnd:16,toleranceH:1,weekend:[0,6],staffDay:{}};
@@ -107,8 +107,13 @@ describe('Variant A Stacked Bullet Bar components',()=>{
   expect(tiles).toContain('86%');
   expect(tiles).toContain('108%');
   expect(tiles).toContain('88 <i>/</i> 54');
-  expect(html).toContain('Сверхурочные 62 ч');
-  expect(html).toContain('Сверх фонда · <b class="war">факт +36 ч</b>');
+  expect(html).toContain('Сверхурочные <b>62 ч</b> · 12,8% факта');
+  expect(html).toContain('Сверх фонда · <b class="bad">факт +36 ч</b>');
+  // Перерасход — плашкой в шапке и размерной линией от отметки плана до конца факта.
+  expect(html).toContain('<span class="pg-b-status bad">Перерасход +68 ч</span>');
+  expect(html).toContain('class="pg-b-dim bad"');
+  expect(html).toContain('+68 ч · эффективность 86%');
+  expect(html).not.toMatch(/pg-b-bracket|pg-b-planline|pg-b-delta/);
   expect(html).toContain('Гарантия слева');
   expect(chrono).toContain('id="ch"');
   expect(chrono).toContain('22 рабочих дня');
@@ -434,8 +439,7 @@ describe('Variant A · читаемые итоги и границы перио�
   expect(html).toContain('pg-b-seg trip-wait');
   expect(html).toContain('на объектах 9 ч + дорога 4,5 ч + ожидание / прочее 0,5 ч');
   expect(s.road.hours).toBe(9);
-  expect(html).toContain('pg-b-bracket');
-  expect(html).toContain('Сверхурочные 9 ч');
+  expect(html).toContain('Сверхурочные <b>9 ч</b>');
   expect(html).toContain('class="actual-over"');
  });
  it('cannot report savings while one of the trips is still planned',()=>{
@@ -517,7 +521,8 @@ describe('Непринятый план',()=>{
   const card={key:'km',title:'Пробег',unit:'км',plan:200,fact:250,complete:false};
   const html=metricBulletCard({...card,pending:{total:50,war:25}});
   expect(segments(html)).toEqual([['paid-plan',150],['paid-plan pg-plan-pending',50],['paid-part',250]]);
-  expect(html).toContain('Принято 75% плана');
+  expect(html).toContain('<span class="pg-b-status part">Частично · принято 75%</span>');
+  expect(html).toContain('Измерено 125% плана');
   expect(html).not.toContain('гарантия');
   expect(metricBulletCard(card)).not.toContain('pg-plan-pending');
   expect(segments(metricBulletCard({...card,fact:null,pending:{total:200}}))).toEqual([['paid-plan pg-plan-pending',200]]);
@@ -551,8 +556,80 @@ it('separates overtime by employee from fund excess in both series, even with pe
  expect(card).toContain('--ot-width:25%');
  expect(card).toContain('--above-width:10%');
  expect(card).toContain('Сверхурочные по плану <b>5 ч</b>');
- expect(card).toContain('Сверхурочные 3 ч');
+ expect(card).toContain('Сверхурочные <b>3 ч</b>');
  expect(card).toContain('не принято');
  expect(card).not.toMatch(/номинал|сверх нормы/i);
  expect(statKpiTiles({cap:18,plan:20,fact:null})).toContain('Сверх фонда +2 ч');
+});
+
+describe('Доработки графиков 23.12',()=>{
+ it('keeps tiles on the measured part while the fact is incomplete',()=>{
+  const tiles=statKpiTiles({cap:288,plan:110.4,fact:48.8,complete:false,war:{plan:13.4,fact:8.5},overFact:{total:0.7,war:0}});
+  expect(tiles).toContain('измерено 44% плана · итог после подтверждения');
+  expect(tiles).toContain('план 38% · по плану свободно 177,6 ч');
+  expect(tiles).toContain('% измеренного');
+  expect(tiles).toContain('0,7 ч · все основные');
+  expect(tiles).toContain('63% плана гарантии · без разницы до подтверждения');
+  // Пока факт неполный, разницы с полным планом нет ни в одной плитке.
+  expect(tiles).not.toMatch(/−4,9|Свободно 239|Перерасход|Экономия/);
+  expect(tiles.match(/class="pg-b-micro"/g)).toHaveLength(4);
+ });
+ it('shows the warranty tile only when there are warranty hours',()=>{
+  expect(statKpiTiles({cap:36,plan:20,fact:27,complete:true,war:{plan:0,fact:0}})).not.toContain('data-stat-kpi="war"');
+  expect(statKpiTiles({cap:36,plan:20,fact:27,complete:true,war:null})).toContain('style="--n:3"');
+  const done=statKpiTiles({cap:36,plan:20,fact:27,complete:true,war:{plan:4,fact:6}});
+  expect(done).toContain('+2 ч к плану');
+  expect(done).toContain('Перерасход +7 ч к плану 20 ч');
+  expect(done).toContain('план 56% · свободно 9 ч');
+ });
+ it('draws the plan as a thin tick across the fact and shows only the signs used',()=>{
+  const part=loadBulletCard({cap:288,plan:110.4,fact:48.8,complete:false,war:{plan:0,fact:0}});
+  expect(part).toContain('class="pg-b-target"');
+  expect(part).not.toContain('pg-b-dim');
+  expect(part).not.toContain('pg-b-status');
+  expect(part).not.toContain('Гарантия слева');
+  expect(part).not.toMatch(/гарантия|разница с планом|сверх фонда|pg-b-overzone/);
+  expect(part).toContain('<span><i class="fact-solid"></i>факт</span>');
+  expect(part).toContain('Измерено 48,8 из 110,4 ч плана — <b>44%</b>, итог после подтверждения факта');
+  // Шкала по данным: фонд плюс 6%, фонд — на 94,3% ширины дорожки.
+  expect(part).toContain('<span style="--at:calc(var(--k,1) * 94.340%)">Фонд 288 ч</span>');
+  const over=loadBulletCard({cap:18,plan:20,fact:16,complete:true});
+  expect(over).toContain('pg-b-overzone');
+  expect(over).toContain('<span><i class="excess"></i>сверх фонда</span>');
+ });
+ it('keeps yellow for warranty only: waiting time is neutral',()=>{
+  const trip=metricBulletCard({key:'trip',title:'Продолжительность выездов',unit:'ч',plan:208.7,fact:189.8,complete:true,
+   factSegs:[{v:120.3,kind:'paid'},{v:54,kind:'road'},{v:15.5,kind:'wait'}]});
+  expect(trip).toContain('pg-b-seg trip-wait');
+  expect(trip).toContain('<span class="pg-b-status good">Экономия −18,9 ч</span>');
+  expect(trip).toContain('class="pg-b-dim good"');
+  expect(trip).toContain('>−18,9</b>');
+ });
+ it('groups a long period into weeks with the same plan, fact and fund',()=>{
+  const days=[];
+  for(let t=Date.UTC(2026,10,1);t<=Date.UTC(2026,11,16);t+=864e5){
+   const date=new Date(t).toISOString().slice(0,10),wd=new Date(t).getUTCDay(),work=wd>0&&wd<6;
+   days.push({date,plan:work?4:0,cap:work?9:0,war:work?1:0,fact:work&&date<'2026-11-20'?5:0,known:work&&date<'2026-11-20',pending:date==='2026-11-10'?{total:2,war:1}:null});
+  }
+  const weeks=weeklyDays(days);
+  expect(weeks.map(w=>w.date+'…'+w.to)).toEqual(['2026-11-01…2026-11-01','2026-11-02…2026-11-08','2026-11-09…2026-11-15',
+   '2026-11-16…2026-11-22','2026-11-23…2026-11-29','2026-11-30…2026-12-06','2026-12-07…2026-12-13','2026-12-14…2026-12-16']);
+  expect(weeks[2]).toMatchObject({plan:20,cap:45,war:5,fact:25,known:true,pending:{total:2,war:1}});
+  expect(weeks[3]).toMatchObject({fact:20,known:true});
+  expect(weeks[4].known).toBe(false);
+  expect(weeks.reduce((n,w)=>n+w.plan,0)).toBe(days.reduce((n,d)=>n+d.plan,0));
+  const html=loadChronology(weeks,{weeks:true,breakUnknown:true,skipOff:true});
+  expect(html).toContain('data-date="2026-11-09" data-to="2026-11-15"');
+  expect(html).toContain('Неделя 09.11–15.11 · Фонд недели 45 ч');
+  expect(html).toContain('>9–15</span>');
+  const card=chronoCard({chart:html,period:'01.11 — 16.12',workDays:33,cap:288,weeks:true});
+  expect(card).toContain('data-pw="stats-chrono" data-value="weeks" aria-pressed="true"');
+  expect(card).toContain('чел·ч в неделю');
+  expect(chronoCard({chart:html,period:'05.10',workDays:1})).not.toContain('stats-chrono');
+ });
+ it('marks weekends and the first day of a month in the daily chronology',()=>{
+  const html=loadChronology([{date:'2026-11-30',plan:4,cap:9},{date:'2026-12-01',plan:4,cap:9},{date:'2026-12-05',plan:0,cap:0}]);
+  expect(html).toContain('class="pg-chrono-day month"');
+  expect(html).toContain('class="pg-chrono-day off"');
+ });
 });

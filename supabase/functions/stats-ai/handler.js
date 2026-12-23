@@ -46,16 +46,23 @@ export function handler({url,anon,service}, request=fetch) {
       if (access.code) return error(access.code,access.code==='forbidden'?403:200);
       if (!stats) return reply({configured:access.configured===true,...([2,protocol].includes(body.version)?{version:body.version}:{})});
       if (!access.key) return error('missing');
-      const result = await request('https://api.openai.com/v1/responses',{
-        method:'POST',redirect:'error',signal:AbortSignal.timeout(100000),
-        headers:{authorization:'Bearer '+access.key,'Content-Type':'application/json'},
-        body:JSON.stringify(modelRequest(body,stats))
-      });
-      if (!result.ok) return error(({401:'key',403:'access',404:'access',429:'quota'})[result.status]||'provider');
-      const data = await result.json();
+      let data;
+      try {
+        // The gateway waits up to 150 s; leave room for the user and key checks above.
+        const result = await request('https://api.openai.com/v1/responses',{
+          method:'POST',redirect:'error',signal:AbortSignal.timeout(140000),
+          headers:{authorization:'Bearer '+access.key,'Content-Type':'application/json'},
+          body:JSON.stringify(modelRequest(body,stats))
+        });
+        if (!result.ok) return error(({401:'key',403:'access',404:'access',429:'quota'})[result.status]||'provider');
+        data = await result.json();
+      } catch (e) { return error(e?.name==='TimeoutError'?'timeout':'service'); }
+      // The answer did not fit the output budget (reasoning tokens included).
+      if (data.status==='incomplete'&&data.incomplete_details?.reason==='max_output_tokens') return error('long');
       if (data.status!=='completed') return error('provider');
       const value=data.output?.flatMap(o=>o.content||[]).find(c=>c.type==='output_text')?.text;
-      if(typeof value!=='string'||!value.trim()||value.length>answerLimit)return error('provider');
+      if(typeof value==='string'&&value.length>answerLimit)return error('long');
+      if(typeof value!=='string'||!value.trim())return error('provider');
       if(body.version===protocol)return reply({answer:value.trim()});
       const answer=JSON.parse(value);
       if (!fields.every(k=>typeof answer[k]==='string'&&answer[k].trim())) return error('provider');

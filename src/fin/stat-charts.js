@@ -10,31 +10,49 @@ function fitCharts(root){
    path.setAttribute('transform',`translate(${path.classList.contains('plan')?-dx:dx} 0)`);
   }
  }
- // Запас справа рассчитан под длинное число. Центрируем по видимым краям
- // шкалы и подписей, сдвигая обе полосы как целое без смены масштаба.
- const shifts=[],labels=[];
- for(const matrix of root.querySelectorAll('.pg-b-matrix')){
+ // Дорожки занимают всю ширину. Подпись у конца полосы должна поместиться в дорожку:
+ // если не помещается, шкала сжимается целиком (--k), а не обрезается.
+ // Подпись факта, попавшая на отметку плана, встаёт сразу за отметкой.
+ const GAP=6,SAFE=2;
+ const matrices=[...root.querySelectorAll('.pg-b-matrix')];
+ const layout=matrices.map(matrix=>{
   const stage=matrix.querySelector('.pg-b-stage');
-  const plot=matrix.parentElement.getBoundingClientRect();
-  if(!plot.width)continue;
-  let {left,right}=stage.getBoundingClientRect();
-  for(const label of matrix.querySelectorAll('.pg-b-rl,.pg-b-vl,.pg-b-tick,.pg-b-fundhead span,.pg-b-bracket b,.pg-b-readout b')){
-   const r=label.getBoundingClientRect();
-   if(!r.width)continue;
-   left=Math.min(left,r.left);
-   right=Math.max(right,r.right);
-  }
-  const shift=(parseFloat(matrix.style.left)||0)+(plot.left+plot.right-left-right)/2;
-  shifts.push([matrix,Math.round(shift)]);
-  const markers=[...stage.querySelectorAll('.pg-b-planline,.pg-b-fundline')].map(line=>line.getBoundingClientRect());
+  matrix.style.removeProperty('--k');
+  for(const label of matrix.querySelectorAll('.pg-b-vl'))label.style.marginLeft='';
+  return {matrix,stage,width:stage.getBoundingClientRect().width};
+ });
+ for(const item of layout){
+  const {matrix,width}=item;
+  if(!width)continue;
+  const labels=[...matrix.querySelectorAll('.pg-b-vl')].map(label=>({label,at:Number(label.dataset.at)||0,w:label.getBoundingClientRect().width}));
+  const target=Number(matrix.querySelector('.pg-b-target')?.dataset.at);
+  const room=(at,start)=>at>0?(width-SAFE-start)/(at*width):1;
+  let k=Math.min(1,...labels.map(l=>room(l.at,GAP+l.w)));
+  // Отметка плана внутри подписи факта: подпись переносится за отметку, это требует своего места.
+  const fact=labels.find(l=>l.label.closest('.pg-b-lane.fact'));
+  const collides=kk=>fact&&Number.isFinite(target)&&(()=>{
+   const start=fact.at*kk*width+GAP,tick=target*kk*width;
+   return tick>start-5&&tick<start+fact.w+4;
+  })();
+  if(collides(k))k=Math.min(k,room(target,7+fact.w));
+  item.k=Math.max(.35,k);
+  item.shift=collides(item.k)?(target-fact.at)*item.k*width+7-GAP:0;
+  item.fact=fact;
+ }
+ for(const {matrix,k,shift,fact} of layout){
+  if(k<1)matrix.style.setProperty('--k',k.toFixed(4));
+  if(shift&&fact)fact.label.style.marginLeft=(GAP+shift).toFixed(1)+'px';
+ }
+ const hidden=[];
+ for(const {stage} of layout){
+  const markers=[...stage.querySelectorAll('.pg-b-target,.pg-b-fundline')].map(line=>line.getBoundingClientRect());
   for(const number of stage.querySelectorAll('.pg-b-num')){
    const box=number.parentElement.getBoundingClientRect(),r=number.getBoundingClientRect();
    const crossed=markers.some(line=>r.left<line.right+3&&r.right>line.left-3);
-   labels.push([number,crossed||box.width<r.width+8]);
+   hidden.push([number,crossed||box.width<r.width+8]);
   }
  }
- for(const [matrix,shift] of shifts)matrix.style.left=shift+'px';
- for(const [number,hide] of labels)number.style.visibility=hide?'hidden':'';
+ for(const [number,hide] of hidden)number.style.visibility=hide?'hidden':'';
 }
 
 export function mountStatCharts(root){

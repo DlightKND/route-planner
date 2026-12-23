@@ -241,3 +241,22 @@ it('rejects malformed history before external calls and keeps the legacy respons
  expect(legacy.text.format.type).toBe('json_schema');
  expect(legacy.instructions).not.toContain('## Главный вывод');
 });
+
+it('gives deeper analysis a larger answer budget and says when it did not fit or took too long',async()=>{
+ expect([undefined,'low','medium','high'].map(effort=>modelRequest({effort},snapshot(totals())).max_output_tokens)).toEqual([16000,8000,16000,32000]);
+ let reply;
+ const run=handler(config,async url=>{
+  if(url.endsWith('/user'))return Response.json({id:'verified'});
+  if(url.endsWith('/stats_ai_access'))return Response.json({key});
+  return reply();
+ });
+ reply=()=>Response.json({status:'incomplete',incomplete_details:{reason:'max_output_tokens'},output:[{type:'reasoning'}]});
+ expect(await (await run(send('analyze',totals(),{effort:'high'}))).json()).toEqual({code:'long'});
+ reply=()=>{const e=new Error('slow');e.name='TimeoutError';throw e;};
+ expect(await (await run(send('analyze',totals()))).json()).toEqual({code:'timeout'});
+ reply=()=>Response.json({status:'incomplete',incomplete_details:{reason:'content_filter'}});
+ expect(await (await run(send('analyze',totals()))).json()).toEqual({code:'provider'});
+ const message=async code=>(await requestAi({functions:{invoke:async()=>({data:{code}})}},{action:'analyze'})).message;
+ expect(await message('long')).toContain('не уместился');
+ expect(await message('timeout')).toContain('2 минуты');
+});
