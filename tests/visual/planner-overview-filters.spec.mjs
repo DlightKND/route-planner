@@ -70,8 +70,13 @@ test('work overview: statistics open with the AI card that shows model, depth an
  await capture(page,info,'overview-stats');
  await card.getByRole('button',{name:'Получить разбор',exact:true}).click();
  await expect(panel.locator('.ai-report h3').first()).toHaveText('Главный вывод');expect(await page.evaluate(()=>window.__visualQA.analyses)).toBe(1);
+ await expect(panel.locator('.ai-meta small')).toHaveText(/ · GPT-5\.4 mini · 0,04\u00a0\$$/);
  await panel.locator('[data-pw=context-close]').click();const again=await overview(page);
  await expect(again.locator('.pw-ai-card [data-pw=stats-ai]')).toHaveText('Вернуться к разбору');
+ // Другой период: карточка называет цену «около» по прошлому разбору этой модели и глубины.
+ await page.locator('.pw-rail [data-pw=period-next]:visible').first().click();
+ const next=await overview(page);
+ await expect(next.locator('.pw-ai-card .pw-ai-meta')).toHaveText('GPT-5.4 mini · средняя глубина · около 0,04\u00a0$');
  expect(errors).toEqual([]);
 });
 

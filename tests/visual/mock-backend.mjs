@@ -3761,7 +3761,9 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
       if(body.action!=="analyze")return reject("function:" + name);
       audit.analyses=(audit.analyses||0)+1;
       const section="## Ключевые наблюдения\nНа двух выездах **12 чел.-ч** ушло на дорогу. Проверьте состав экипажа и время на объектах перед изменением маршрута.\n";
-      return {data:{answer:body.question?"Ответ на уточнение":"## Главный вывод\nРасходы на транспорт ниже плана на **20 тыс. грн**.\n"+section.repeat(24)}};
+      // Billed tokens as the function returns them: 0,04 $ for the analysis, 0,01 $ for a follow-up on GPT-5.4 mini.
+      const usage=body.question?{input:24000,cached:16000,output:900,reasoning:300}:{input:18400,cached:0,output:6200,reasoning:4800};
+      return {data:{answer:body.question?"Ответ на уточнение":"## Главный вывод\nРасходы на транспорт ниже плана на **20 тыс. грн**.\n"+section.repeat(24),usage}};
     } },
   };
   if(unifiedJournalJourney==='gps-edit'){
