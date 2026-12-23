@@ -579,3 +579,160 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .stat-kpis dd small,html#dl
 @media (pointer:coarse),(max-width:760px){
  html#dlight-ui[data-ui-system] #canonicalPlannerHost :is(.stat-info,.stat-card-head .info-hint-trigger){min-width:48px!important;min-height:48px!important;padding:12px!important}
 }
+
+/* Редизайн графика, 23.12 · брусок (п. 1, 8). Всё в потоке, ничего не наезжает:
+   строки, которым не хватает высоты или ширины, скрываются целиком. Предупреждения — значком «⚠ N». */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan{container-type:inline-size}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan.event .event-time{flex-wrap:nowrap!important;min-width:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan .event-clock{flex:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan.event>:is(.event-time,.entity-event-title,.entity-event-client){flex:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-plan-flag{display:inline-flex;align-items:center;gap:2px;flex:none;margin-left:auto;min-height:18px;padding:0 6px 0 4px;border-radius:999px;box-sizing:border-box;font:600 11px/16px var(--sans);font-variant-numeric:tabular-nums;color:var(--warning);background:var(--warning-bg)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-plan-flag[data-tone=danger]{color:var(--red);background:var(--danger-bg)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-plan-flag :is(.di,svg){width:12px;height:12px;flex:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan .event-footer{margin-top:auto;flex:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan .event-request-tag{position:static!important;margin-left:auto}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan:not(.roomy) .event-footer{display:none!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan.medium .entity-event-client{display:block}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan-notes{display:none;flex-direction:column;gap:2px;min-width:0;flex:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan-notes>.pw-plan-warning{font-size:11px!important;line-height:15px!important;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-plan .pw-plan-notes{display:flex;flex-direction:column;gap:2px;min-width:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-road .pw-plan-notes{display:none!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-road .pw-road-label{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-road .pw-plan-flag{margin-left:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-plan-hint{display:flex;align-items:center;gap:4px;flex:none;min-width:0;margin-top:0;padding:2px 6px;border-radius:6px;font:500 11px/15px var(--sans);color:var(--warning);background:var(--warning-bg)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-plan-hint[data-tone=danger]{color:var(--red);background:var(--danger-bg)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-plan-hint>span:last-child{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-plan-hint :is(.di,svg){width:12px;height:12px;flex:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan:is(.short,.compact) .pw-plan-hint{display:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan.short .event-time .pw-plan-flag{margin-left:2px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan.short[data-flags] .entity-event-title{padding-right:58px!important}
+@container (min-width:240px){
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan.roomy.pw-tall .pw-plan-notes{display:flex}
+}
+/* Мало высоты — сначала уходят клиент и подвал, подсказка «план — факт» остаётся. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan.medium:has(.pw-plan-hint) .entity-event-client{display:none!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan.roomy:not(.pw-tall):has(.pw-plan-hint) .event-footer{display:none!important}
+/* Очень узкий брусок: начало без конца, значок вместо подписи статуса, подсказка — значком с текстом во всплывающей подсказке. */
+@container (max-width:159px){
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan[data-flags] .event-state-label{display:none!important}
+}
+@container (max-width:119px){
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan .pw-clock-end{display:none}
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan .pw-plan-hint>span:last-child{display:none}
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan .pw-plan-hint{align-self:flex-start}
+}
+@container (max-width:179px){
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan .event-footer{display:none!important}
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan .pw-plan-hint{padding:2px 4px}
+}
+
+/* Редизайн графика, 23.12 · шапка дорожки (п. 11): инициалы, «занято из фонда · %», полоса по порогу, предупреждения. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-crew{display:grid!important;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;align-content:center;column-gap:10px!important;row-gap:0!important;padding:8px 12px 12px!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-avatar{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:50%;background:var(--raised);box-shadow:inset 0 0 0 1px var(--line)!important;color:var(--ink);font:600 11px/1 var(--sans)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-crew-text{display:flex;flex-direction:column;gap:1px;min-width:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-crew-text>strong{font:600 13px/18px var(--sans)!important;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-crew .load-value{display:block!important;font:400 12px/16px var(--sans)!important;font-variant-numeric:tabular-nums;color:var(--dim)!important;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-crew-flag{display:inline-flex;align-items:center;gap:2px;min-height:20px;padding:0 6px 0 4px;border-radius:999px;box-sizing:border-box;background:var(--danger-bg);color:var(--red);font:600 12px/16px var(--sans);font-variant-numeric:tabular-nums}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-crew-flag :is(.di,svg){width:12px;height:12px;flex:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .calendar .pw-crew .load-track{position:absolute!important;left:12px;right:12px;bottom:6px;height:3px!important;margin:0!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-crew[data-load=ok] .load-fill{background:var(--green)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-crew[data-load=high] .load-fill{background:var(--warning)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-crew[data-load=over] .load-fill{background:var(--red)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-crew[data-load=over] .load-value{color:var(--red)!important}
+
+/* Строка дня (п. 2, 4): закреплена под шапкой дорожек; дата, «сегодня», у каждой дорожки — рабочие часы. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-bar{position:sticky;top:64px;z-index:26;display:flex;height:36px;box-sizing:border-box;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--panel)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day:first-of-type>.pw-day-bar{border-top:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-bar-gutter{position:sticky;left:0;z-index:1;display:flex;align-items:center;flex:none;width:var(--pw-gutter);padding:0 8px;box-sizing:border-box;border-right:1px solid var(--line);background:var(--panel);font:600 12px/16px var(--mono);color:var(--ink)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-bar-cell{display:flex;align-items:center;gap:8px;flex:none;width:var(--pw-lane);min-width:0;padding:0 4px 0 10px;box-sizing:border-box;border-right:1px solid var(--line)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-title{display:flex;align-items:center;gap:8px;min-width:0;font:600 13px/18px var(--sans);color:var(--ink)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-bar-cell{container-type:inline-size}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-name{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-short{display:none}
+/* Узкая дорожка: короткая дата, без «· до 17:00», затем без даты — она есть слева, в колонке шкалы. */
+@container (max-width:419px){
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-long{display:none}
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-short{display:inline}
+}
+@container (max-width:359px){
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-hours-tail{display:none}
+}
+@container (max-width:279px){
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-name{display:none}
+}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-today-chip{flex:none;padding:0 7px;border-radius:999px;background:var(--accent);color:var(--on-accent);font:600 11px/18px var(--sans)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-hours{display:inline-flex;align-items:center;gap:4px;flex:none;margin-left:auto;min-height:32px;padding:0 6px!important;border:0!important;border-radius:6px!important;background:none!important;box-shadow:none!important;color:var(--dim)!important;font:500 12px/16px var(--mono)!important;white-space:nowrap}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-hours :is(.di,svg){width:14px;height:14px;flex:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost button.pw-day-hours{cursor:pointer}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost button.pw-day-hours:is(:hover,:focus-visible){background:var(--raised)!important;color:var(--ink)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day[data-closed=true] .pw-day-hours{color:var(--warning)!important}
+
+/* Ночь свёрнута в полосу (п. 6): штриховка нерабочего времени, нажатие раскрывает часы этого дня. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-night{position:relative;display:flex;align-items:center;justify-content:flex-start!important;width:100%;height:24px;min-height:24px!important;margin:0;padding:0!important;border:0!important;border-top:1px solid var(--line)!important;border-bottom:1px solid var(--line)!important;border-radius:0!important;box-sizing:border-box;background:repeating-linear-gradient(135deg,var(--raised) 0 6px,var(--panel) 6px 12px)!important;color:var(--dim)!important;font:500 12px/16px var(--sans)!important;text-align:left;cursor:pointer}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-night+.pw-day-body,html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-body+.pw-night{border-top:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-night-time{position:sticky;left:0;display:flex;align-items:center;flex:none;width:var(--pw-gutter);height:100%;padding:0 8px;box-sizing:border-box;border-right:1px solid var(--line);background:var(--panel);font:500 11px/16px var(--mono);color:var(--dim)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-night-label{position:sticky;left:var(--pw-gutter);display:inline-flex;align-items:center;gap:4px;padding:0 10px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-night-label .di{display:inline-flex;width:14px;height:14px;flex:none;transition:transform .15s}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-night-label svg{width:14px;height:14px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-night[aria-expanded=true] .pw-night-label .di{transform:rotate(180deg)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-night:is(:hover,:focus-visible){color:var(--ink)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-night:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+
+/* Полоса рабочих часов у шкалы и «сейчас» (п. 4): линия 2 px и время на шкале. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-axis-window{position:absolute;right:0;width:3px;pointer-events:none;background:var(--green)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-axis-window.tolerance{background:var(--warning)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-now{border-top:2px solid var(--now-line)!important;margin-top:-1px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-now-time{position:absolute;left:6px;z-index:3;transform:translateY(-50%);padding:0 5px;border-radius:4px;background:var(--now-line);color:var(--panel);font:600 11px/18px var(--mono);pointer-events:none}
+
+/* Шапка на компьютере не сворачивается при прокрутке (п. 5). */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app:not(.mobile) .pw-rail .pw-title-row>h1{display:flex!important}
+
+/* Легенда (п. 3, 15): «План» цвета бруска; «Показывать факт» — только в «Вид». */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pf-key-plan{background:color-mix(in srgb,var(--work-repair) var(--work-wash),var(--panel))!important;border:1px solid color-mix(in srgb,var(--work-repair) 60%,var(--line))!important;border-left:3px solid var(--work-repair)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-chart-caption{display:none!important}
+
+/* Факт вплотную к бруску (п. 7): полоса GPS слева в дорожке, бруски сдвинуты на её ширину.
+   Справа остаётся узкая полоса только для ручек границ рабочего дня у администратора (п. 2). */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-calendar{--pw-rail:0px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-lane:has(>.pw-day-boundary){--pw-rail:28px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-lane.pw-has-fact{--pw-fact-track:11px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-lane.pw-has-fact{--pw-fact-track:22px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-lane.pw-has-fact>.pw-plan-area{right:0!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .calendar .pw-fact-mark{left:4px!important;right:auto!important;width:10px!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .calendar .pw-fact-hit{left:0!important;right:auto!important;width:18px!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .calendar .pw-fact-hit{width:24px!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .calendar .pw-plan-hit{left:var(--pw-fact-track,0px)!important}
+/* Метки границ — только при наведении, фокусе и перетаскивании; в покое видна ручка у правого края. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .calendar .calendar-boundary small{opacity:0;transition:opacity .12s;pointer-events:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .calendar .calendar-boundary.pw-day-boundary:is(:hover,:focus-visible,.is-dragging) small{opacity:1}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .calendar .calendar-boundary:not(.pw-day-boundary){visibility:hidden}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .calendar .calendar-boundary.pw-day-boundary::after{content:''!important;display:block!important;position:absolute;right:8px;width:12px;height:5px;border-top:2px solid var(--cyan);border-bottom:2px solid var(--cyan);box-sizing:border-box;pointer-events:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .calendar .calendar-boundary.pw-day-boundary.start::after{top:3px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .calendar .calendar-boundary.pw-day-boundary.tolerance::after{bottom:3px;border-color:var(--warning)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .calendar .calendar-boundary.pw-day-boundary:is(:hover,:focus-visible,.is-dragging)::after{opacity:0}
+
+/* Телефон (п. 9): режим — переключателем «График | Статистика», люди — кнопками над графиком. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .top .pw-title-row>h1,html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .top .pw-mobile-mode{display:none!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .top .pw-title-row .pw-tabs{display:flex!important;flex:none;gap:2px!important;margin:0!important;padding:3px!important;border:0!important;border-radius:10px!important;background:var(--raised)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .top .pw-title-row .pw-tabs>button{display:flex!important;align-items:center;min-height:38px!important;padding:6px 12px!important;border:0!important;border-radius:8px!important;background:none!important;color:var(--dim)!important;font:500 14px/20px var(--sans)!important;box-shadow:none!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .top .pw-title-row .pw-tabs>button[aria-selected=true]{background:var(--panel)!important;color:var(--ink)!important;font-weight:600!important;box-shadow:0 1px 2px color-mix(in srgb,var(--ink) 18%,transparent)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .top .pw-title-row .pw-tabs>button::after{content:none!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile.collapsed .top .pw-title-row .pw-tabs{padding:2px!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile.collapsed .top .pw-title-row .pw-tabs>button{min-height:36px!important;padding:4px 8px!important;font-size:12px!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-lane-switch{display:flex;gap:6px;padding:6px 8px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line);background:var(--panel)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-lane-switch::-webkit-scrollbar{display:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-person-chip{display:inline-flex;align-items:center;gap:6px;flex:none;min-height:40px;padding:4px 10px 4px 4px!important;border:1px solid var(--line)!important;border-radius:999px!important;background:var(--panel)!important;color:var(--ink)!important;font:500 13px/18px var(--sans)!important;box-shadow:none!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-person-chip[aria-pressed=true]{border-color:var(--ink)!important;box-shadow:inset 0 0 0 1px var(--ink)!important;font-weight:600!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-person-chip .pw-avatar{width:30px;height:30px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-person-chip{justify-content:flex-start!important;gap:6px!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-person-chip>*{flex:none!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-person-load{color:var(--dim);font-variant-numeric:tabular-nums}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-person-chip[data-load=over] .pw-person-load{color:var(--red)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-person-chip[data-load=high] .pw-person-load{color:var(--warning)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-crew-head{display:none!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-day-bar{top:0;height:46px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-day-title{font-size:13px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-day-bar-gutter{font-size:11px;padding:0 4px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-day-hours{min-height:44px;font-size:12px!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-now{right:auto!important;width:var(--pw-lanes-width,100%)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-night{max-width:calc(var(--pw-gutter) + var(--pw-lanes-width,100%))}

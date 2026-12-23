@@ -28,10 +28,10 @@ test('approved planner: actual reference CSS in graph, statistics and filters',a
   await expect(page.locator('.pw-title-row')).toHaveCSS('padding','0px '+inset);
   await expect(page.locator('.pw-toolbar')).toHaveCSS('padding','10px '+inset);
  }
- // Crew hours use the audited 64px header with legible help text.
- await expect(page.locator('.pw-crew-head')).toHaveCSS('height','64px');await expect(page.locator('.calendar-person-window').first()).toHaveCSS('font-size',mobile?'13px':'12px');
+ // Редизайн 23.12: на компьютере шапка дорожек 64 px с загрузкой «ч из ч · %», на телефоне люди — кнопками над графиком.
+ if(mobile){await expect(page.locator('.pw-crew-head')).toBeHidden();await expect(page.locator('.pw-person-chip')).toHaveCount(2);}else{await expect(page.locator('.pw-crew-head')).toHaveCSS('height','64px');await expect(page.locator('.pw-crew .load-value').first()).toHaveCSS('font-size','12px');}
  const widths=await page.locator('.pw-calendar').evaluate(e=>({available:e.clientWidth,columns:[...e.querySelectorAll('.pw-crew')].reduce((n,p)=>n+p.getBoundingClientRect().width,0)+Number.parseFloat(getComputedStyle(e).getPropertyValue('--gutter'))}));if(!mobile)expect(widths.columns).toBeCloseTo(widths.available,0);
- await expect(page.locator('.pf-controls [data-pw-fact]')).toBeChecked();if(mobile){await expect(page.locator('.pw-tabs')).toBeHidden();await expect(page.locator('.pw-mobile-mode')).toContainText('Статистика');}await capture(page,info,'manager-graph');await stats(page);if(await reference.locator('.mobile-title-mode').isVisible())await reference.locator('.mobile-title-mode').click();else await reference.locator('.mode-switch [data-action=stats]').click();
+ await expect(page.locator('[data-pw-fact]')).toHaveCount(0);if(mobile){await expect(page.locator('.pw-tabs')).toBeVisible();await expect(page.locator('.pw-mobile-mode')).toBeHidden();}await capture(page,info,'manager-graph');await stats(page);if(await reference.locator('.mobile-title-mode').isVisible())await reference.locator('.mobile-title-mode').click();else await reference.locator('.mode-switch [data-action=stats]').click();
  // Дизайн-система 0.7 меняет у прототипа только радиус карточки: 10 → 12 px.
  const system={'.stat-card':{borderTopLeftRadius:'12px'}};
  for(const selector of ['.stat-card','.stat-topline h2','.stat-kpis>div','.stat-card-head h3'])expect(await appearance(page,'#canonicalPlannerHost '+selector),selector).toEqual({...await appearance(reference,'#dlight-prototype '+selector),...system[selector]});

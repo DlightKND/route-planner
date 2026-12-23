@@ -16,7 +16,7 @@ async function clean(page,errors){expect(errors).toEqual([]);expect(await page.e
 
 test('planner worktime: desktop keeps dates and interactive zoom on scroll; phone keeps the calendar button',async({page},info)=>{
  const errors=await boot(page,info),mobile=await page.locator('.pw-root').evaluate(el=>el.classList.contains('pw-mobile'));
- await expect(page.locator('[data-pw-fact]')).toBeChecked();await expect(page.locator('.calendar-window-legend')).toHaveCount(0);await page.locator('.pw-calendar').evaluate(el=>el.scrollTop=200);await expect(page.locator('.pw-root')).toHaveAttribute('data-collapsed','true');
+ await expect(page.locator('[data-pw-fact]')).toHaveCount(0);await expect(page.locator('.calendar-window-legend')).toHaveCount(0);await page.locator('.pw-calendar').evaluate(el=>el.scrollTop=200);await expect(page.locator('.pw-root')).toHaveAttribute('data-collapsed',String(mobile));
  const period=page.locator('[data-pw=period]');if(mobile){await expect(period.locator('.date-text')).toBeHidden();expect((await period.boundingBox()).width).toBe(44);}else{
   await expect(period.locator('.date-text')).toBeVisible();await expect(page.locator('.period-step').first()).toBeVisible();await expect(page.locator('.desktop-scale')).toBeVisible();const slider=page.locator('.desktop-scale [data-pw-scale]'),before=Number(await slider.inputValue()),scale=await page.locator('.pw-day').first().getAttribute('data-scale');await slider.focus();await slider.press('ArrowRight');await expect(slider).toHaveValue(String(before+1));expect(Number(await page.locator('.pw-day').first().getAttribute('data-scale'))).toBeGreaterThan(Number(scale));
  }
@@ -25,18 +25,16 @@ test('planner worktime: desktop keeps dates and interactive zoom on scroll; phon
 
 test('planner worktime: fact and legend are applied from the chart view at once and remembered',async({page},info)=>{
  const errors=await boot(page,info);await expect(page.locator('.pw-fact-mark')).toHaveCount(4);
- await setChartView(page,{showFact:false,showLegend:true});await expect(page.locator('.pw-fact-mark')).toHaveCount(0);await expect(page.locator('.calendar-window-legend')).toBeVisible();await expect(page.locator('.pf-controls')).toBeVisible();
+ await setChartView(page,{showFact:false,showLegend:true});await expect(page.locator('.pw-fact-mark')).toHaveCount(0);await expect(page.locator('.calendar-window-legend')).toBeVisible();await expect(page.locator('.pf-controls')).toHaveCount(0);
  // «Вид» не входит в фильтры: ни чипа, ни числа на кнопке, «Сбросить» в фильтрах его не трогает.
  await expect(page.locator('.pw-filter-row')).toHaveCount(0);await expect(page.locator('[data-pw=filters] .badge')).toBeHidden();
  await page.reload();await expect(page.locator('.pw-plan')).toHaveCount(6);if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.pw-fact-mark')).toHaveCount(0);await expect(page.locator('.calendar-window-legend')).toBeVisible();
  const panel=await filters(page);await panel.locator('[data-pw=draft-reset]').click();await apply(page);await expect(page.locator('.pw-fact-mark')).toHaveCount(0);await expect(page.locator('.calendar-window-legend')).toBeVisible();
- await setChartView(page,{showFact:true,showLegend:false});await expect(page.locator('.pw-fact-mark')).toHaveCount(4);await expect(page.locator('[data-pw-fact]')).toBeChecked();await expect(page.locator('.calendar-window-legend')).toHaveCount(0);
- await page.locator('[data-pw-fact]').uncheck();await expect(page.locator('.pw-fact-mark')).toHaveCount(0);
- await page.locator('[data-pw-fact]').check();await expect(page.locator('.pw-fact-mark')).toHaveCount(4);expect(await page.evaluate(()=>window.__visualQA.plannerWrites)).toEqual([]);await clean(page,errors);
+ await setChartView(page,{showFact:true,showLegend:false});await expect(page.locator('.pw-fact-mark')).toHaveCount(4);if(!await page.locator('.pw-root.pw-mobile').count())await expect(page.locator('.pf-controls .pf-legend')).toBeVisible();await expect(page.locator('.calendar-window-legend')).toHaveCount(0);expect(await page.evaluate(()=>window.__visualQA.plannerWrites)).toEqual([]);await clean(page,errors);
 });
 
 test('planner worktime: manager crops off-hours without losing data or changing working hours',async({page},info)=>{
- const errors=await boot(page,info);await expect(page.locator('.pw-day').first()).toHaveAttribute('data-start','0');await setChartView(page,{hideOffHours:true});await expect(page.locator('.pw-day').first()).toHaveAttribute('data-start','7');await expect(page.locator('.pw-day').first()).toHaveAttribute('data-end','17');await expect(page.locator('.pw-plan')).toHaveCount(6);await expect(page.locator('.pw-fact-mark')).toHaveCount(4);expect(await page.evaluate(()=>window.__visualQA.staffDayWrites)).toEqual([]);await capture(page,info,'working-hours');await clean(page,errors);
+ const errors=await boot(page,info);await expect(page.locator('.pw-day').first()).toHaveAttribute('data-start','7');await expect(page.locator('.pw-day').first()).toHaveAttribute('data-night','folded');await setChartView(page,{hideOffHours:false});await expect(page.locator('.pw-day').first()).toHaveAttribute('data-start','0');await expect(page.locator('.pw-night')).toHaveCount(0);await setChartView(page,{hideOffHours:true});await expect(page.locator('.pw-day').first()).toHaveAttribute('data-start','7');await expect(page.locator('.pw-day').first()).toHaveAttribute('data-end','17');await expect(page.locator('.pw-day').first().locator('.pw-night')).toHaveCount(2);await expect(page.locator('.pw-plan')).toHaveCount(6);await expect(page.locator('.pw-fact-mark')).toHaveCount(4);expect(await page.evaluate(()=>window.__visualQA.staffDayWrites)).toEqual([]);await capture(page,info,'working-hours');await clean(page,errors);
 });
 
 test('planner worktime: start and tolerance change only one engineer/day, cancel and survive reload',async({page},info)=>{
@@ -129,7 +127,7 @@ test('planner zoom: plus approaches hours; Ctrl+wheel zooms at the pointer witho
  if(await page.locator('.pw-context').isVisible())await page.locator('[data-pw=context-close]').click();
  if(mobile)await page.locator('[data-pw=scale]').click();const slider=page.locator('[data-pw-scale]:visible').first();
  await slider.fill('0');await expect(page.locator('.week-block')).toHaveCount(1);await expect(slider).toHaveAttribute('aria-valuetext','Недели');
- await slider.fill('100');await expect(page.locator('.pw-day')).toHaveCount(2);await expect(slider).toHaveAttribute('aria-valuetext','8 ч');
+ await slider.fill('100');await expect(page.locator('.pw-day')).toHaveCount(2);await expect(slider).toHaveAttribute('aria-valuetext','3 ч');
  await slider.fill('50');const scale=Number(await page.locator('.pw-day').first().getAttribute('data-scale'));await slider.press('ArrowRight');expect(Number(await page.locator('.pw-day').first().getAttribute('data-scale'))).toBeGreaterThan(scale);
  if(mobile)await page.locator('.pw-zoom [data-pw-dialog-close]').first().click();else{
   const before=Number(await slider.inputValue());await page.locator('[data-pw=zoom-in]').click();await expect(slider).toHaveValue(String(before+7));await page.locator('[data-pw=zoom-out]').click();await expect(slider).toHaveValue(String(before));
