@@ -25,9 +25,10 @@ const TONE_ORDER={danger:0,warning:1,neutral:2};
 
 const order=(data,id)=>data.orders.find(o=>o.id===id);
 const trip=(data,id)=>data.trips.find(t=>t.id===id);
-const entityOf=group=>group.kind==='road'||!group.order_id?{kind:'trip',id:group.trip_id}:{kind:'order',id:group.order_id};
+const entityOf=group=>group.kind==='event'?{kind:'event',id:group.event_id,title:group.event?.title}:group.kind==='road'||!group.order_id?{kind:'trip',id:group.trip_id}:{kind:'order',id:group.order_id};
 // Коротко, где случилось: «№101» или «Выезд №12». Полное имя — только в развёрнутом списке.
-function subject(data,{kind,id},full=false){
+function subject(data,{kind,id,title},full=false){
+ if(kind==='event')return `«${title||'Событие'}»`;
  if(kind==='trip')return plannerTripTitle(trip(data,id));
  const task=order(data,id);if(!task)return 'Задание';
  return `№${task.number??'—'}`+(full&&task.title?' · '+task.title:'');

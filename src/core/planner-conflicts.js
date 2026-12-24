@@ -35,6 +35,7 @@ export const plannerHoursLabel=hours=>String(Math.round(hours*100)/100).replace(
 
 function personName(data,id){const p=data.profiles?.find(x=>x.id===id);return p?.full_name||p?.name||p?.email||'Сотрудник';}
 function groupTitle(data,group){
+  if(group.kind==='event')return `событие «${group.event?.title||'Событие'}»`;
   if(group.kind==='road'){const trip=data.trips?.find(t=>t.id===group.trip_id);return `дорога выезда №${trip?.number||'—'}`;}
   const order=data.orders?.find(o=>o.id===group.order_id);return `задание №${order?.number||'—'}`;
 }
@@ -114,7 +115,7 @@ function busyConflicts(groups,data,add){
       if(a.group.trip_id&&a.group.trip_id===b.group.trip_id&&(a.group.booking||b.group.booking))continue;
       const date=a.part.date,from=Math.max(a.part.start,b.part.start),to=Math.min(a.part.end,b.part.end),key='busy:'+person+':'+date+':'+[a.group.source_key,b.group.source_key].sort().join('|');
       for(const [own,other] of [[a.group,b.group],[b.group,a.group]])add(own,{type:'busy',key,person,date,from,to,label:`Двойная занятость · ${personName(data,person)}`,
-        entity:{kind:other.kind==='road'?'trip':'order',id:other.kind==='road'?other.trip_id:other.order_id},
+        entity:other.kind==='event'?{kind:'event',id:other.event_id,source_key:other.source_key}:{kind:other.kind==='road'?'trip':'order',id:other.kind==='road'?other.trip_id:other.order_id},
         detail:`${dayLabel(date)} ${clock(from)}–${clock(to)} у ${personName(data,person)} уже стоит ${groupTitle(data,other)}.`});
     }
   }
