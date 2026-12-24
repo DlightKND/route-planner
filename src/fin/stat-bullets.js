@@ -25,19 +25,22 @@ const at=share=>`calc(var(--k,1) * ${(clamp01(share)*100).toFixed(3)}%)`;
 
 // Число внутри сегмента: у сплошной заливки — цветом на заливке, у ожидания приёмки
 // и сверхурочных — на плашке цвета карточки. Узкий сегмент прячет число сам (stat-charts.js).
-const NUMBERED=new Set(['paid-plan','war-plan','paid-fact','war-fact','paid-part','war-part','trip-road','trip-wait','paid-ot','war-ot']);
+const NUMBERED=new Set(['paid-plan','war-plan','paid-fact','war-fact','paid-part','war-part','trip-road','trip-wait','paid-ot','war-ot','office-plan','office-fact','office-part']);
 const segNum=(s,dec)=>NUMBERED.has(s.cls)?`<b class="pg-b-num" aria-hidden="true">${esc(fmt(s.v,dec))}</b>`:'';
 
+// Офис и совещания — своей частью: прошедшее время события принято, будущее — ещё не прошло.
 function splitByAcceptance(plan,segments,pending,unit,dec){
  if(!(pending?.total>0&&plan>0))return segments;
- const war=segments.find(s=>s.cls==='war-plan')?.v||0;
- const {open,openWar,acceptedWar,acceptedPaid}=planSplit(plan,war,pending);
- const part=(v,w,waiting)=>({
-  v,cls:w?'war-plan':'paid-plan',waiting,
-  label:['План',waiting?'не принято':'принято',war>0?(w?'гарантия':'основные'):'',fmt(v,dec)+' '+unit].filter(Boolean).join(' · ')
+ const war=segments.find(s=>s.cls==='war-plan')?.v||0,office=segments.find(s=>s.cls==='office-plan')?.v||0;
+ const openOffice=Math.min(office,Math.max(0,pending.office||0));
+ const {open,openWar,acceptedWar,acceptedPaid}=planSplit(plan-office,war,{total:Math.max(0,pending.total-openOffice),war:pending.war});
+ const name=kind=>kind==='office'?'офис и совещания':kind==='war'?'гарантия':war>0?'основные':office>0?'работы и дорога':'';
+ const part=(v,kind,waiting)=>({
+  v,cls:kind+'-plan',waiting,
+  label:['План',waiting?(kind==='office'?'ещё не прошло':'не принято'):'принято',name(kind),fmt(v,dec)+' '+unit].filter(Boolean).join(' · ')
  });
- return [part(acceptedPaid,false,false),part(acceptedWar,true,false),
-  part(open-openWar,false,true),part(openWar,true,true)].filter(s=>s.v>1e-9);
+ return [part(acceptedPaid,'paid',false),part(acceptedWar,'war',false),part(office-openOffice,'office',false),
+  part(open-openWar,'paid',true),part(openWar,'war',true),part(openOffice,'office',true)].filter(s=>s.v>1e-9);
 }
 
 // План и факт в одной шкале. Шкала по данным: у «Загрузки» максимум — фонд (или большее
@@ -76,7 +79,8 @@ function plot({title,plan,fact,complete,pending,planSegs,factSegs,unit,dec=1,ton
   else{
    // Торец, числа, фокус клавиатуры и стрелки подсказки идут в одном порядке.
    // Непринятый план и сверхурочный факт всегда справа, в своих рядах.
-   const rank=s=>(s.waiting||s.cls.endsWith('-ot')?2:0)+(s.cls.startsWith('war-')===warFirst?0:1);
+   // Офис и совещания — после основных и гарантии, в каждой из групп.
+   const rank=s=>(s.waiting||s.cls.endsWith('-ot')?4:0)+(s.cls.startsWith('office-')?2:s.cls.startsWith('war-')===warFirst?0:1);
    const live=segs.filter(s=>s.v>0).sort((a,b)=>rank(a)-rank(b));
    const parts=live.map(s=>{
     const help=[s.label||label,hasCap?pct1(s.v,cap)+' фонда':'',pct1(s.v,v)+(side==='plan'?' плана':' факта'),...details].filter(Boolean).join(' · ');
@@ -153,7 +157,7 @@ export function statKpiTiles({cap=0,plan=0,fact=null,complete=false,war=null,war
 
 export function loadBulletCard({
  title='Загрузка отдела (чел·ч и % фонда)',cap=0,plan=0,fact=null,complete=false,
- pending=null,war=null,warLoading=false,overPlan=0,overFact=null,warFirst=false
+ pending=null,war=null,warLoading=false,overPlan=0,overFact=null,warFirst=false,office=null
 }){
  const hasCap=cap>0,hasFact=Number.isFinite(fact),hasPlan=Number.isFinite(plan);
  const planWar=Math.min(plan||0,Math.max(0,war?.plan||0)),factWar=Math.min(fact||0,Math.max(0,war?.fact||0));
@@ -161,14 +165,20 @@ export function loadBulletCard({
  const otWar=war?Math.min(factWar,ot,Math.max(0,overFact?.war||0,ot-(fact-factWar))):0;
  const planOt=Math.min(plan||0,Math.max(0,overPlan));
  const planAbove=aboveFund(plan,cap),factAbove=aboveFund(fact,cap);
+ // Офис и совещания — без гарантии; сверхурочные сначала берутся из основных часов.
+ const planOffice=Math.min(Math.max(0,(plan||0)-planWar),Math.max(0,office?.plan||0));
+ const regularMain=Math.max(0,(fact||0)-factWar-(ot-otWar)),factOffice=hasFact?Math.min(regularMain,Math.max(0,office?.fact||0)):0;
+ const withOffice=planOffice>=.05||factOffice>=.05,main=withOffice&&!(planWar>0||factWar>0)?'работы и дорога':'основные';
  const planSegs=[
-  {v:plan-planWar,cls:'paid-plan',label:'План, основные '+fmt(plan-planWar)+' ч'},
-  {v:planWar,cls:'war-plan',label:'План, гарантия '+fmt(planWar)+' ч'}
+  {v:plan-planWar-planOffice,cls:'paid-plan',label:'План, '+main+' '+fmt(plan-planWar-planOffice)+' ч'},
+  {v:planWar,cls:'war-plan',label:'План, гарантия '+fmt(planWar)+' ч'},
+  {v:planOffice,cls:'office-plan',label:'План, офис и совещания '+fmt(planOffice)+' ч'}
  ];
  const reg=complete?'fact':'part',side=complete?'Факт':'Измерено';
  const factSegs=[
-  {v:fact-factWar-ot+otWar,cls:'paid-'+reg,label:side+', основные '+fmt(fact-factWar-ot+otWar)+' ч'},
+  {v:regularMain-factOffice,cls:'paid-'+reg,label:side+', '+main+' '+fmt(regularMain-factOffice)+' ч'},
   {v:factWar-otWar,cls:'war-'+reg,label:side+', гарантия '+fmt(factWar-otWar)+' ч'},
+  {v:factOffice,cls:'office-'+reg,label:(complete?'Факт':'Прошло')+', офис и совещания '+fmt(factOffice)+' ч · по графику'},
   {v:ot-otWar,cls:'paid-ot',label:'Сверхурочные, основные '+fmt(ot-otWar)+' ч'},
   {v:otWar,cls:'war-ot',label:'Сверхурочные по гарантии '+fmt(otWar)+' ч'}
  ];
@@ -187,7 +197,9 @@ export function loadBulletCard({
   :hasCap?(cap-regular>=.05?'Резерв в сменах <b>'+fmt(cap-regular)+' ч</b>':'Смены заняты полностью'):'',
   waiting?'Принято '+fmt(Math.max(0,plan-pending.total))+' из '+fmt(plan)+' ч плана':'',
   ot>=.05?'Сверхурочные <b>'+fmt(ot)+' ч</b> · '+pct1(ot,fact)+(complete?' факта':' измеренного'):'',
-  planOt>=.05?'Сверхурочные по плану <b>'+fmt(planOt)+' ч</b>':''
+  planOt>=.05?'Сверхурочные по плану <b>'+fmt(planOt)+' ч</b>':'',
+  withOffice?'Офис и совещания <b>'+fmt(planOffice)+' ч</b> · '+pct0(planOffice,plan)+' плана'+
+   (planOffice-factOffice<.05?'':factOffice<.05?' · ещё не прошли':' · прошло '+fmt(factOffice)+' ч'):''
  ];
  const above=[planAbove>=.05?'план +'+fmt(planAbove)+' ч':'',factAbove>=.05?(complete?'факт':'измерено')+' +'+fmt(factAbove)+' ч':''].filter(Boolean);
  if(above.length)said.push('Сверх фонда · <b class="bad">'+above.join(' · ')+'</b>');
@@ -195,7 +207,7 @@ export function loadBulletCard({
  // В легенде — только знаки, которые есть на этом графике.
  const withWar=planWar>0||factWar>0;
  const legend=[
-  swatch('fact-solid',withWar?'основные':'факт'),withWar?swatch('war','гарантия'):'',
+  swatch('fact-solid',withWar?'основные':withOffice?'работы и дорога':'факт'),withWar?swatch('war','гарантия'):'',withOffice?swatch('office','офис и совещания'):'',
   ot>=.05||planOt>=.05?swatch('ot','сверхурочные'):'',otWar>=.05?swatch('war-ot','сверхурочные · гар.'):'',
   swatch('plan-paid','план'),waiting?swatch('pg-plan-pending','не принято'):'',
   hasCap?swatch('fundline','фонд'):'',above.length?swatch('excess','сверх фонда'):'',
@@ -218,10 +230,10 @@ export function loadBulletCard({
 
 // Хронология — своей карточкой под «Загрузкой». weeks: null — переключателя нет (период до 31 дня),
 // false/true — показаны дни или недели.
-export function chronoCard({chart='',period='',workDays=0,war=false,ot=false,cap=0,pending=false,excess=false,weeks=null}){
+export function chronoCard({chart='',period='',workDays=0,war=false,ot=false,cap=0,pending=false,excess=false,weeks=null,office=false}){
  if(!chart)return '';
  const legend=[swatch('plan-paid','план'),swatch('fact-solid','факт'),swatch('line plan-dot','линия плана'),swatch('line fact-line','линия факта'),
-  cap>0?swatch('line fund',weeks?'фонд недели':'фонд смены'):'',war?swatch('war','гарантия в плане'):'',
+  cap>0?swatch('line fund',weeks?'фонд недели':'фонд смены'):'',war?swatch('war','гарантия в плане'):'',office?swatch('office','офис и совещания'):'',
   ot?swatch('ot','сверхурочные'):'',excess?swatch('excess','сверх фонда'):'',pending?swatch('pg-plan-pending','не принято'):''].join('');
  const toggle=weeks==null?'':`<span class="summary-view-switch pg-b-order pg-b-scale" role="group" aria-label="Шаг хронологии">`+
   [['days','Дни'],['weeks','Недели']].map(([value,text])=>{const on=(value==='weeks')===!!weeks;

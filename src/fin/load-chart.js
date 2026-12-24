@@ -65,17 +65,18 @@ export function weeklyDays(days){
  for(const d of days){
   const monday=(new Date(d.date+'T00:00:00Z').getUTCDay()+6)%7===0;
   let w=weeks.at(-1);
-  if(!w||monday){w={date:d.date,to:d.date,plan:0,fact:0,known:false,cap:0,war:0,over:0,actualOver:0,pending:null,who:new Map()};weeks.push(w);}
-  w.to=d.date;w.plan+=d.plan||0;w.cap+=d.cap||0;w.war+=d.war||0;w.over+=dayOver(d);
-  if(d.known){w.known=true;w.fact+=d.fact||0;w.actualOver+=Math.min(d.fact||0,d.actualOver??aboveFund(d.fact,d.cap)??0);}
-  if(d.pending?.total>0){w.pending??={total:0,war:0};w.pending.total+=d.pending.total;w.pending.war+=d.pending.war||0;}
+  if(!w||monday){w={date:d.date,to:d.date,plan:0,fact:0,known:false,cap:0,war:0,office:0,officeFact:0,over:0,actualOver:0,pending:null,who:new Map()};weeks.push(w);}
+  w.to=d.date;w.plan+=d.plan||0;w.cap+=d.cap||0;w.war+=d.war||0;w.office+=d.office||0;w.over+=dayOver(d);
+  if(d.known){w.known=true;w.fact+=d.fact||0;w.officeFact+=d.officeFact||0;w.actualOver+=Math.min(d.fact||0,d.actualOver??aboveFund(d.fact,d.cap)??0);}
+  if(d.pending?.total>0){w.pending??={total:0,war:0,office:0};w.pending.total+=d.pending.total;w.pending.war+=d.pending.war||0;w.pending.office+=d.pending.office||0;}
   for(const [name,h] of d.overWho||[])w.who.set(name,(w.who.get(name)||0)+h);
  }
  return weeks.map(({who,...w})=>({...w,overWho:[...who]}));
 }
 
-// days: [{date, plan, war, fact, known, cap}] — часы за день; war — гарантийная часть плана
-// (null, если гарантия не показывается). complete — факт полный, иначе «измеренная часть».
+// days: [{date, plan, war, office, fact, officeFact, known, cap}] — часы за день; war — гарантийная часть плана
+// (null, если гарантия не показывается), office — офис и совещания: прошедшая часть — под непринятой,
+// ещё не прошедшая — на самом верху столбика. complete — факт полный, иначе «измеренная часть».
 // today — последний день, у которого может быть факт; линия факта идёт сплошной до него.
 // skipOff — кривая плана идёт только по рабочим дням: выходной без плана пропускается,
 // и кривая не ныряет в ноль между рабочими днями. weeks — элементы weeklyDays: подписи и
@@ -106,8 +107,11 @@ export function loadChronology(days,{complete=false,warranty=false,today=null,br
   const [,mm,dd]=d.date.split('-'),[,mm2,dd2]=(d.to||d.date).split('-');
   const first=i===0||(weeks?mm!==days[i-1].date.slice(5,7):dd==='01');
   const {open,openWar,acceptedWar}=planSplit(d.plan,warranty?d.war:0,d.pending);
+  const office=Math.min(d.plan||0,Math.max(0,d.office||0)),openOffice=Math.min(office,open-openWar,Math.max(0,d.pending?.office||0)),doneOffice=office-openOffice;
   const war=(acceptedWar>0?`<i class="war" style="height:${100*acceptedWar/d.plan}%"></i>`:'')+
-   (openWar>0?`<i class="war" style="bottom:${100*(d.plan-open)/d.plan}%;height:${100*openWar/d.plan}%"></i>`:'');
+   (openWar>0?`<i class="war" style="bottom:${100*(d.plan-open)/d.plan}%;height:${100*openWar/d.plan}%"></i>`:'')+
+   (doneOffice>0?`<i class="office" style="bottom:${100*(d.plan-open-doneOffice)/d.plan}%;height:${100*doneOffice/d.plan}%"></i>`:'')+
+   (openOffice>0?`<i class="office" style="bottom:${100*(d.plan-openOffice)/d.plan}%;height:${100*openOffice/d.plan}%"></i>`:'');
   const over=Math.min(dayOver(d),d.plan),who=(d.overWho||[]).map(([name,h])=>name+' '+hours(h)+' ч').join(', ');
   const actualOver=d.known?Math.min(d.fact,d.actualOver??aboveFund(d.fact,d.cap)??0):0;
   const waiting=open>0?', не принято '+hours(open)+' ч'+(openWar>0?' (гарантия '+hours(openWar)+' ч)':''):'';
@@ -117,8 +121,8 @@ export function loadChronology(days,{complete=false,warranty=false,today=null,br
   const detail=[
    (weeks?'Фонд недели ':'Фонд дня ')+hours(d.cap)+' ч',
    'План '+hours(d.plan)+' ч'+overtimeText(over)+(who?' ('+who+')':'')+excessText(planExcess)+
-     (warranty&&d.war>0?', гарантия '+hours(d.war)+' ч':'')+waiting,
-   d.known?(complete?'Факт ':'Измерено ')+hours(d.fact)+' ч'+overtimeText(actualOver)+excessText(factExcess):'Факт неизвестен'
+     (warranty&&d.war>0?', гарантия '+hours(d.war)+' ч':'')+(office>=.05?', офис и совещания '+hours(office)+' ч':'')+waiting,
+   d.known?(complete?'Факт ':'Измерено ')+hours(d.fact)+' ч'+(d.officeFact>=.05?', из них офис '+hours(d.officeFact)+' ч по графику':'')+overtimeText(actualOver)+excessText(factExcess):'Факт неизвестен'
   ].join('\n');
   const label=(weeks?'Неделя '+dd+'.'+mm+'–'+dd2+'.'+mm2:dd+'.'+mm)+' · '+detail;
   const mark=(side,n)=>n>=.05?`<i class="pg-above ${side}" style="bottom:${h(d.cap)}%;height:${h(n)}%"></i>`:'';

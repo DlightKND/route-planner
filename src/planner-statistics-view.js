@@ -40,14 +40,14 @@ const aside=(attrs,label)=>`<button type="button" class="pg-link pg-aside" ${att
 const tripChip=t=>t.status==='done'?'ok':t.status==='finished'?'wait':'none';
 // Дни ветки. В часах — как у «На объектах»; в дереве загрузки (fund) — в п.п. фонда отдела,
 // чтобы дни складывались в строку над ними; часы и смена — в подписи.
-function dailyRows(plan,actual,complete,{fund=0,shift=null}={}){
+function dailyRows(plan,actual,complete,{fund=0,shift=null,done='измерено'}={}){
  const days=new Map();
  const day=date=>{if(!days.has(date))days.set(date,{plan:0,fact:null});return days.get(date);};
  for(const r of plan)day(r.date).plan+=r.end-r.start;
  for(const r of actual){const d=day(r.date);d.fact=(d.fact??0)+r.hours;}
  const pp=h=>h==null?null:h/fund*100;
  return [...days].sort(([a],[b])=>a.localeCompare(b)).map(([date,d])=>({plain:short(date),
-  sub:fund?esc(`${hh(d.plan)} ч${d.fact==null?'':' · измерено '+hh(d.fact)+' ч'}${shift?' · смена '+hh(shift(date))+' ч':''}`):'ч',
+  sub:fund?esc(`${hh(d.plan)} ч${d.fact==null?'':' · '+done+' '+hh(d.fact)+' ч'}${shift?' · смена '+hh(shift(date))+' ч':''}`):'ч',
   link:`<button type="button" class="pg-link" data-pw="stats-day" data-date="${date}">${short(date)} →</button>`,
   m:fund?measure(pp(d.plan),pp(d.fact),complete,true):measure(d.plan,d.fact,complete)}));
 }
@@ -84,26 +84,28 @@ function operations(data,state,actor,summary,people,rows,onTotals){
  const nonFieldDaily=summary.nonField?.daily||[],allWorkActual=[...summary.confirmed,...nonFieldDaily];
  const fieldActual=[...summary.confirmed,...summary.road.daily],capacity=summary.capacity.hours;
  const nonFieldComplete=!summary.nonFieldUnknown&&(summary.nonField?.known||0)>0;
- // Невыездная работа — задания в депо и удалённые; дорога и работа на объектах — выездная.
- // Вся ветка загрузки — в п.п. фонда отдела: инженеры, их выездная и невыездная части и дни
- // складываются в строку над ними. Своя загрузка инженера (% его фонда) — в подписи.
- const office=r=>r.kind==='work'&&['depot','remote'].includes(r.order?.work_mode);
+ // Невыездная работа — задания в депо и удалённые; дорога и работа на объектах — выездная;
+ // офис и совещания — события графика. Вся ветка загрузки — в п.п. фонда отдела: инженеры,
+ // их части и дни складываются в строку над ними. Своя загрузка инженера (% его фонда) — в подписи.
+ const deskWork=r=>r.kind==='work'&&['depot','remote'].includes(r.order?.work_mode),officeDaily=summary.office?.daily||[];
  const share=h=>capacity?h/capacity*100:null,span=xs=>xs.reduce((n,r)=>n+r.end-r.start,0);
  const own=(h,f)=>f?(Math.round(h/f*1000)/10).toLocaleString('ru-RU')+'%':'—';
  const engineers=[];
  const load=top('capacity',personal?'Моя загрузка с дорогой':'Загрузка с дорогой','%',share(summary.plan),
   summary.complete?share(summary.fact):null,people.map(id=>{
    const fund=plannerCapacity([id],state.from,state.to,data.settings).hours,shift=date=>plannerCapacity([id],date,date,data.settings).hours;
-   const planned=rows.filter(r=>r.person===id),field=planned.filter(r=>!office(r)),desk=planned.filter(office);
+   const planned=rows.filter(r=>r.person===id),field=planned.filter(r=>r.kind!=='event'&&!deskWork(r)),desk=planned.filter(deskWork),events=planned.filter(r=>r.kind==='event');
    const fieldMeasured=fieldActual.filter(r=>r.engineer===id),fieldDone=fieldMeasured.reduce((n,r)=>n+r.hours,0);
    const deskMeasured=nonFieldDaily.filter(r=>r.engineer===id),deskDone=deskMeasured.reduce((n,r)=>n+r.hours,0);
-   const work=span(field.filter(r=>r.kind==='work')),road=span(field.filter(r=>r.kind==='road')),deskH=span(desk);
+   const officeMeasured=officeDaily.filter(r=>r.engineer===id),officeDone=officeMeasured.reduce((n,r)=>n+r.hours,0);
+   const work=span(field.filter(r=>r.kind==='work')),road=span(field.filter(r=>r.kind==='road')),deskH=span(desk),officeH=span(events);
    const deskHasFact=deskMeasured.length>0||(nonFieldComplete&&deskH>0);
-   const hasMeasured=fieldMeasured.length>0||deskHasFact,done=fieldDone+deskDone;
+   const hasMeasured=fieldMeasured.length>0||deskHasFact||officeMeasured.length>0,done=fieldDone+deskDone+officeDone;
    if(actor.role==='admin'&&onTotals)engineers.push({engineer:engineers.length+1,fund,
     field:[work+road,fieldMeasured.length?fieldDone:null],nonField:[deskH,deskHasFact?deskDone:null],
-    days:engineerDays(field,desk,fieldMeasured,deskMeasured,summary.road.daily.filter(r=>r.engineer===id),shift)});
-   const lead=personal?'':`своя загрузка ${own(work+road+deskH,fund)} · `;
+    office:events.length||officeMeasured.length?[officeH,officeMeasured.length?officeDone:null]:null,
+    days:engineerDays(field,desk,fieldMeasured,deskMeasured,summary.road.daily.filter(r=>r.engineer===id),shift,events,officeMeasured)});
+   const lead=personal?'':`своя загрузка ${own(work+road+deskH+officeH,fund)} · `;
    const fieldNode={key:'engineer:'+id+':field',label:'Выездная',sub:esc(`${personal?'':'своя '+own(work+road,fund)+' · '}работа на объектах ${hh(work)} ч + дорога ${hh(road)} ч`),
     kids:dailyRows(field,fieldMeasured,summary.complete,{fund:capacity,shift}),chips:!summary.complete&&fieldMeasured.length?['part']:[],
     m:measure(share(work+road),fieldMeasured.length?share(fieldDone):null,summary.complete,true)};
@@ -111,9 +113,14 @@ function operations(data,state,actor,summary,people,rows,onTotals){
    const deskNode={key:'engineer:'+id+':office',label:'Невыездная',sub:esc(`${personal?'':'своя '+own(deskH,fund)+' · '}депо и удалённо · ${hh(deskH)} ч${deskHasFact?` · факт ${hh(deskDone)} ч`:(deskH?' · факта пока нет':'')}`),
     kids:desk.length||deskMeasured.length?dailyRows(desk,deskMeasured,deskReady,{fund:capacity,shift}):[],chips:!deskReady&&deskMeasured.length?['part']:[],
     m:measure(share(deskH),deskHasFact?share(deskDone):null,deskReady,true)};
+   // Офис и совещания: замера нет, факт — прошедшее время событий по графику.
+   const officeNode=events.length||officeMeasured.length?{key:'engineer:'+id+':events',label:'Офис и совещания',
+    sub:esc(`${personal?'':'своя '+own(officeH,fund)+' · '}события графика · ${hh(officeH)} ч${officeMeasured.length?` · прошло ${hh(officeDone)} ч`:' · ещё не прошли'}`),
+    kids:dailyRows(events,officeMeasured,summary.complete,{fund:capacity,shift,done:'прошло'}),chips:!summary.complete&&officeMeasured.length?['part']:[],
+    m:measure(share(officeH),officeMeasured.length?share(officeDone):null,summary.complete,true)}:null;
    return {key:'engineer:'+id,label:esc(plannerPersonName(data,id)),sub:esc(`${personal?'':'вклад в загрузку отдела · '}${lead}фонд ${hh(fund)} ч · план ${hh(span(planned))} ч · измерено ${hasMeasured?hh(done):'—'} ч`),
-    kids:[fieldNode,deskNode],m:measure(share(span(planned)),summary.complete?share(done):null,summary.complete,true)};
-  }),{percent:true,sub:`фонд ${hh(capacity)} ч · план ${hh(summary.plan)} ч · измерено ${summary.known?hh(summary.fact):'—'} ч`});
+    kids:[fieldNode,deskNode,...(officeNode?[officeNode]:[])],m:measure(share(span(planned)),summary.complete?share(done):null,summary.complete,true)};
+  }),{percent:true,sub:`фонд ${hh(capacity)} ч · план ${hh(summary.plan)} ч${summary.office?.plan>0?` · из них офис ${hh(summary.office.plan)} ч`:''} · измерено ${summary.known?hh(summary.fact):'—'} ч`});
  // Гарантийная загрузка: абсолютная — доля фонда, относительная — доля самой загрузки.
  const warLoad=warrantyOn&&wkm?plannerWarrantyLoad(data,rows,allWorkActual,summary.road.daily,id=>wkm.get(id)?.share??null):null;
  if(warrantyOn&&capacity){
@@ -157,9 +164,10 @@ function operations(data,state,actor,summary,people,rows,onTotals){
   }
  }
  const actualOver=new Map();
- const overFact=summary.known?plannerFactOvertime(data,people,allWorkActual,summary.road.daily,withWar?id=>wkm.get(id)?.share??0:null,actualOver):null;
- const pending=plannerPendingPlan(data,rows,source.sources,warrantyOn?wkm:null);
+ const overFact=summary.known?plannerFactOvertime(data,people,[...allWorkActual,...officeDaily],summary.road.daily,withWar?id=>wkm.get(id)?.share??0:null,actualOver):null;
+ const pending=plannerPendingPlan(data,rows,source.sources,warrantyOn?wkm:null,summary.office);
  const chronoDays=summary.daily.map(d=>({date:d.date,plan:d.v,pending:pending.daily.get(d.date),fact:d.f,known:d.known,cap:d.cap,war:withWar?warLoad.daily.get(d.date)?.plan??0:0,
+  office:d.office||0,officeFact:d.officeFact||0,
   actualOver:actualOver.get(d.date)||0,over:overtime.get(d.date)?.hours||0,overWho:people.length>1?(overtime.get(d.date)?.who||[]):[]}));
  const overPlan=plannedOvertime(chronoDays);
  const extraPlan=aboveFund(summary.plan,capacity),extraFact=aboveFund(summary.known?summary.fact:null,capacity);
@@ -225,13 +233,14 @@ function operations(data,state,actor,summary,people,rows,onTotals){
  const loadData={title:personal?'Моя загрузка (чел·ч и % фонда)':'Загрузка отдела (чел·ч и % фонда)',
    cap:capacity,plan:summary.plan,pending:pending.load,fact:summary.known?summary.fact:null,complete:summary.complete&&!pending.load.total,
    war:withWar?{plan:warLoad.plan,fact:warLoad.fact}:null,warLoading:warrantyOn&&!warLoad&&!state.warrantyKm?.error,
+   office:summary.office?.plan>0||summary.office?.fact>0?{plan:summary.office.plan,fact:summary.office.fact}:null,
    overPlan,overFact};
  // Плитки итогов — первыми, над графиками и таблицей.
  const tiles=statKpiTiles(loadData);
  const charts={warFirst:!!state.statsWarFirst,
   load:loadData,
   chrono:{chart,pending:chronoDays.some(d=>d.pending?.total>0),period:short(state.from)+' — '+short(state.to),workDays:chronoDays.filter(d=>d.cap>0).length,
-   war:withWar,ot:overPlan>=.05||overFact?.total>=.05,excess:hasExcess,cap:capacity,weeks:weeksOn?weekly:null},
+   war:withWar,ot:overPlan>=.05||overFact?.total>=.05,excess:hasExcess,cap:capacity,weeks:weeksOn?weekly:null,office:chronoDays.some(d=>d.office>=.05)},
   metrics:[
    {key:'norm',pending:pending.norm,title:personal?'Нормочасы (мои задания)':'Нормочасы (оплаченные работы)',unit:'нормо-ч',dec:1,polarity:'volume',
     plan:m.normPlan,fact:m.normFact,complete:volumeReady,
@@ -281,7 +290,8 @@ function operations(data,state,actor,summary,people,rows,onTotals){
    warrantyKm:kmWar,warrantyOvertime:withWar?overFact?.war:null,
    days:chronoDays.map(d=>({date:d.date,plan:d.plan,fact:d.known?d.fact:null,fund:d.cap,pending:d.pending?.total??0,
     warrantyPlan:withWar?d.war:null,warrantyFact:withWar&&d.known?warLoad.daily.get(d.date)?.fact??0:null,
-    overtime:[d.over,d.known?d.actualOver:null],aboveFund:[aboveFund(d.plan,d.cap),d.known?aboveFund(d.fact,d.cap):null]})),
+    overtime:[d.over,d.known?d.actualOver:null],aboveFund:[aboveFund(d.plan,d.cap),d.known?aboveFund(d.fact,d.cap):null],
+    office:d.office||d.officeFact?[d.office,d.known?d.officeFact:null]:null})),
    tasks:tasks.map(t=>({task:refs.task(t.id),requestRef:refs.request(t.job_id),closed:t.closed,
     norm:[t.plan,t.fact],warrantyNorm:[t.warrantyPlan,t.warrantyFact]})),
    trips:trips.map(t=>({tripRef:refs.trip(t.id),date:t.date,accepted:t.status==='done',km:[t.kmPlan,t.kmFact],
@@ -298,7 +308,8 @@ function operations(data,state,actor,summary,people,rows,onTotals){
   <button type="button" class="stat-text-action" data-pw="stats-table" aria-expanded="${!state.statsTableHidden}" aria-controls="stat-work-table">${state.statsTableHidden?'Показать':'Свернуть'} таблицу</button></span>`;
  return `<section class="stat-card stat-work">${heading('01',personal?'Моя работа':'Выполнение работ',
   'Нормочасы показывают оплаченный объём заданий, человекочасы — фактическое время команды (факт выше плана — перерасход). Выезд относится к периоду по дате начала. Прочерк означает, что данных для сравнения пока нет. '+
-  'Эффективность для затрат — план / факт × 100%. Штриховка показывает сверхурочные по личным сменам. Пунктир отмечает границу фонда. Значение «Сверх фонда» показывает превышение за день в хронологии и за весь период в итогах.'+
+  'Эффективность для затрат — план / факт × 100%. Штриховка показывает сверхурочные по личным сменам. Пунктир отмечает границу фонда. Значение «Сверх фонда» показывает превышение за день в хронологии и за весь период в итогах. '+
+  'Офис и совещания из графика входят в загрузку своей частью: замера у них нет, прошедшее время события считается фактом по графику.'+
   (personal?'':' В таблице вклад инженера указан в процентных пунктах фонда отдела.'),actions)}
   <div class="fin-pf stat-pf"><div class="pf-tree pf-grid">${tiles}${visuals}<div class="pg-b-tablehead">Все показатели таблицей</div><div id="stat-work-table"${state.statsTableHidden?' hidden':''}>${table}</div></div></div>
   ${note(`Принято заданий ${m.accepted} из ${m.tasks}. Подтверждено выездов ${m.completed} из ${m.trips}.${summary.complete?'':' Для расчёта фактической загрузки не хватает данных.'}`)}

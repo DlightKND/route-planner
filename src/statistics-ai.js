@@ -178,6 +178,7 @@ export function periodTotals(state,people,{load,metrics},m,road,actualOver=new M
   tasks:m.tasks,accepted:m.accepted,trips:m.trips,completed:m.completed,
   load:pair(load),fund:load.cap,overtime:pair({plan:load.overPlan,fact:load.overFact?.total,complete:load.complete}),
   warranty:load.war?pair({...load.war,fact:load.fact==null?null:load.war.fact,complete:load.complete}):null,
+  office:load.office?pair({plan:load.office.plan,fact:load.fact==null?null:load.office.fact,pending:{total:load.pending?.office??0},complete:load.complete}):null,
   ...Object.fromEntries(metrics.map(v=>[v.key,pair(v)])),
   partialGpsTrips:road.unknown+(road.partial||0),vehicleRoadHours:m.roadDuration??null,vehicleWaitHours:m.tripWaitDuration??null
  };

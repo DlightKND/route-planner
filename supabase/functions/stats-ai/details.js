@@ -20,8 +20,8 @@ const field={distancePerNorm:n,averageTripKm:n,speed:n,motionTrips:n,motionKm:n,
 const operations={
   workDays:n,vehicleRoadPlan:n,vehicleStopped:n,routeHours:n,gapHours:n,
   warrantyNorm:pair,warrantyPresence:pair,warrantyRoad:pair,warrantyKm:pair,warrantyOvertime:n,
-  days:[{date,plan:n,fact:n,fund:n,pending:n,warrantyPlan:n,warrantyFact:n,overtime:pair,aboveFund:pair}],
-  engineers:[{engineer:n,fund:n,field:pair,nonField:pair,days:[{date,shift:n,field:pair,nonField:pair,road:pair}]}],
+  days:[{date,plan:n,fact:n,fund:n,pending:n,warrantyPlan:n,warrantyFact:n,overtime:pair,aboveFund:pair,office:pair}],
+  engineers:[{engineer:n,fund:n,field:pair,nonField:pair,office:pair,days:[{date,shift:n,field:pair,nonField:pair,road:pair,office:pair}]}],
   tasks:[{task:n,requestRef:n,closed:flag,norm:pair,warrantyNorm:pair}],
   trips:[{tripRef:n,date,accepted:flag,km:pair,presence:pair,duration:pair,roadPersonHours:pair,warrantyShare:n}]
 };

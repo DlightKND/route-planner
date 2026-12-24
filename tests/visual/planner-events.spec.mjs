@@ -80,3 +80,20 @@ test('planner events: a long press on an empty place opens the sheet and creates
  await expect.poll(async()=>(await writes(page)).length).toBe(1);expect((await writes(page))[0].p_changes[0]).toMatchObject({parts:[{date:'2026-10-06',start:14,end:15}],event:{kind:'office',title:'Офисная работа'}});
  expect(errors).toEqual([]);
 });
+test('planner events: statistics shows office and meetings as their own part of the load',async({page},info)=>{
+ const errors=await boot(page,info);
+ await page.locator('[data-pw=mode][data-mode=stats]:visible').first().click();
+ const card=page.locator('[data-stat-bullet=load]');
+ await expect(card.locator('.pg-b-lane.plan .office-plan').first()).toBeVisible();
+ // Обучение 05.10 уже прошло — факт по графику; планёрка и офисная работа 06.10 ещё впереди.
+ await expect(card.locator('.pg-b-lane.fact .office-part')).toHaveCount(1);
+ await expect(card.locator('.pg-b-said')).toContainText('Офис и совещания 5 ч · 20% плана · прошло 1,5 ч');
+ await expect(card.locator('.pg-b-leg')).toContainText('офис и совещания');
+ await expect(page.locator('[data-stat-bullet=chrono] .pg-chrono-bars .plan>.office').first()).toBeAttached();
+ await page.locator('.stat-screen [data-value=all]').click();
+ await expect(page.locator('.stat-work')).toContainText('из них офис 5 ч');
+ await expect(page.locator('.stat-work [data-key$=":events"]')).toHaveCount(2);
+ await capture(page,info,'statistics-office');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);
+ expect(errors).toEqual([]);
+});

@@ -16,21 +16,24 @@ export function references(){
  return {task:seq(),trip:seq(),request:seq()};
 }
 
-export function engineerDays(field,desk,fieldActual,deskActual,roadActual,shift){
+// Офис и совещания — отдельной парой, только у дней с событиями: [план, прошедшее время].
+export function engineerDays(field,desk,fieldActual,deskActual,roadActual,shift,office=[],officeActual=[]){
  const days=new Map();
  function add(rows,key,index){
   for(const r of rows){
    if(!days.has(r.date))days.set(r.date,{date:r.date,shift:shift(r.date),field:[0,null],nonField:[0,null],road:[0,null]});
-   const pair=days.get(r.date)[key];
+   const day=days.get(r.date),pair=day[key]??=[0,null];
    pair[index]=(pair[index]??0)+(index?r.hours:r.end-r.start);
   }
  }
  add(field,'field',0);
  add(desk,'nonField',0);
  add(field.filter(r=>r.kind==='road'),'road',0);
+ add(office,'office',0);
  add(fieldActual,'field',1);
  add(deskActual,'nonField',1);
  add(roadActual,'road',1);
+ add(officeActual,'office',1);
  return [...days.values()].sort((a,b)=>a.date.localeCompare(b.date));
 }
 
