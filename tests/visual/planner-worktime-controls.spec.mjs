@@ -25,7 +25,7 @@ test('planner worktime: desktop keeps dates and interactive zoom on scroll; phon
 
 test('planner worktime: fact and legend are applied from the chart view at once and remembered',async({page},info)=>{
  const errors=await boot(page,info);await expect(page.locator('.pw-fact-mark')).toHaveCount(4);
- await setChartView(page,{showFact:false,showLegend:true});await expect(page.locator('.pw-fact-mark')).toHaveCount(0);await expect(page.locator('.calendar-window-legend')).toBeVisible();await expect(page.locator('.pf-controls')).toHaveCount(0);
+ await setChartView(page,{showFact:false,showLegend:true});await expect(page.locator('.pw-fact-mark')).toHaveCount(0);await expect(page.locator('.calendar-window-legend')).toBeVisible();await expect(page.locator('.pf-controls .pf-legend')).toHaveCount(0);
  // «Вид» не входит в фильтры: ни чипа, ни числа на кнопке, «Сбросить» в фильтрах его не трогает.
  await expect(page.locator('.pw-filter-row')).toHaveCount(0);await expect(page.locator('[data-pw=filters] .badge')).toBeHidden();
  await page.reload();await expect(page.locator('.pw-plan')).toHaveCount(6);if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.pw-fact-mark')).toHaveCount(0);await expect(page.locator('.calendar-window-legend')).toBeVisible();

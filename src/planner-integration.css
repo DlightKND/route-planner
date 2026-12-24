@@ -1028,3 +1028,35 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-load-bar[data-load=
  html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-load{display:none}
  html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-load~.pw-day-hours{margin-left:auto}
 }
+/* Лоток «Без размещения» (п. 16): слева в строке легенды; чипы в одну строку, лишнее — «Ещё N». Легенда — справа. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-chart-caption[data-tray]{flex-wrap:nowrap!important;gap:12px!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-chart-caption[data-tray] .pf-legend{margin-left:auto;flex:0 1 auto;min-width:0;flex-wrap:wrap;justify-content:flex-end;row-gap:2px!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray{display:flex;align-items:center;gap:8px;flex:1 1 auto;min-width:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-head{display:inline-flex;align-items:center;gap:6px;flex:none;min-height:28px;padding:0 4px;border:0;border-radius:6px;background:none;color:var(--ink)!important;font:600 12px/16px var(--sans)!important;cursor:pointer}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-head :is(.di,svg){width:15px;height:15px;flex:none;color:var(--ink-dim)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-count{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 6px;border-radius:999px;box-sizing:border-box;font:600 11px/16px var(--sans);font-variant-numeric:tabular-nums;color:var(--warning);background:var(--warning-bg)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-chips{display:flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0;overflow:hidden}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-chip{display:inline-flex;align-items:center;gap:6px;flex:none;max-width:340px;height:28px;padding:0 10px 0 6px;border:1px solid var(--line);border-radius:999px;box-sizing:border-box;background:var(--panel);color:var(--ink)!important;font:500 12px/16px var(--sans)!important;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:grab;user-select:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-chip[hidden]{display:none!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-chip:hover{border-color:var(--accent-line)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost :is(.pw-tray-chip,.pw-context [data-pw=entity])[data-dragging]{opacity:.45}
+/* Строки «Без размещения» в обзоре тоже тянут на дорожку — для тех, кто не поместился в лоток. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-context details[data-queue=unplanned] [data-pw=entity][data-kind=order][data-placeable]{cursor:grab}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-chip :is(.di,svg){width:14px;height:14px;flex:none;color:var(--ink-dim)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-chip b{font-weight:650}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-title{min-width:0;max-width:180px;overflow:hidden;text-overflow:ellipsis}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-hours{flex:none;color:var(--ink-dim)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-due{flex:none;color:var(--warning)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-due[data-late]{color:var(--red)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-chip[data-blocker]{border-style:dashed;color:var(--ink-dim)!important;cursor:pointer;padding-left:10px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-tag{flex:none;padding:0 6px;border-radius:999px;font-size:11px;color:var(--ink-dim);background:color-mix(in srgb,var(--ink) 8%,transparent)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-more{flex:none;min-height:28px;padding:0 6px;border:0;border-radius:6px;background:none;color:var(--ink)!important;font:600 12px/16px var(--sans)!important;text-decoration:underline;text-underline-offset:3px;cursor:pointer;white-space:nowrap}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-more[hidden]{display:none!important}
+/* Куда встанет задание: дорожка этого дня подсвечена; красным — если сюда нельзя. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-lane.pw-lane-drop{background:color-mix(in srgb,var(--accent) 10%,transparent)!important;outline:2px dashed var(--accent-line);outline-offset:-2px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-lane.pw-lane-drop.invalid{background:var(--danger-bg)!important;outline-color:var(--red)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-token{position:fixed;z-index:200;display:flex;flex-direction:column;align-items:flex-start;gap:4px;pointer-events:none;max-width:360px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-token-chip{display:inline-flex;align-items:center;gap:6px;max-width:340px;height:28px;padding:0 10px 0 6px;border:1px solid var(--accent-line);border-radius:999px;box-sizing:border-box;background:var(--panel);color:var(--ink);font:500 12px/16px var(--sans);white-space:nowrap;overflow:hidden}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-token-chip :is(.di,svg){width:14px;height:14px;flex:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-token small{display:block;max-width:340px;padding:4px 8px;border-radius:6px;background:var(--ink);color:var(--panel);font:500 12px/16px var(--sans);white-space:normal}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-token[data-invalid=true] small{background:var(--red);color:#fff}
