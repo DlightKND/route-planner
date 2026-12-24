@@ -20,6 +20,21 @@ function weekFact(summary,state){
  return `<button type="button" class="pf-week-fact pw-week-fact-summary" data-pw="week-fact" data-trip="${plannerEscape(summary.trip_id)}" data-date="${summary.date}" data-person="${summary.person}" data-selected="${!!selected}" aria-expanded="${!!selected&&!!state.contextOpen}" aria-controls="pw-context" aria-label="Факт выезда · ${plannerShort(summary.date)} · ${plannerClock(summary.start)}–${plannerClock(summary.end)} · дорога ${plannerDurationMinutes(summary.roadMinutes)} · стоянки ${plannerDurationMinutes(summary.stopMinutes)}. Открыть хронологию"><span class="pw-week-fact-strip" aria-hidden="true">${summary.episodes.map(e=>`<i class="${e.tone==='estimated'?'pf-estimated':e.tone==='unknown'?'pf-unknown':'pf-measured'}" data-fact-tone="${e.tone}" data-kind="${e.kind}" data-start="${e.start}" data-end="${e.end}" data-minutes="${e.minutes}" style="height:${e.minutes/summary.minutes*100}%;--pf-fact-color:${factColors[e.tone]}"></i>`).join('')}</span><span class="pw-week-fact-copy"><span class="pw-week-fact-range">${plannerClock(summary.start)}–${plannerClock(summary.end)}</span><span>Дорога ${factDuration(summary.roadMinutes)}</span><span>Стоянки ${factDuration(summary.stopMinutes)}</span></span></button>`;
 }
 export const plannerEscape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Сколько дней стоит в ряд (п. 18): 1 — день, дни друг под другом; 2–6 — дни рядом блоками; 7 — неделя шкалой.
+// На телефоне дни всегда друг под другом, неделя — списком.
+export function plannerRowDays(state){
+ if(state.viewDays>=7)return 7;
+ return state.mobile?1:Math.max(1,Math.min(6,Math.round(state.viewDays||1)));
+}
+export const plannerColumns=state=>!state.mobile&&plannerRowDays(state)>=2;
+// Раскладка графика: при её смене график перестраивается, внутри одной — меняется только масштаб.
+export const plannerLayout=state=>plannerColumns(state)?'columns:'+plannerRowDays(state):state.viewDays>=7?'week-list':'days';
+// Блоки «дней рядом»: неделя — календарная (с понедельника), 2–6 дней — подряд от начала периода.
+export function plannerDayBlocks(from,to,n){
+ if(n>=7)return plannerWeeks(from,to);
+ const blocks=[];for(let date=from;date<=to&&blocks.length<200;date=plannerDate(date,n)){const end=plannerDate(date,n-1);blocks.push({from:date,to:end>to?to:end,visibleFrom:date,visibleTo:end>to?to:end});}return blocks;
+}
+const daysWord=n=>n===1?'день':n<5?'дня':'дней';
 export function plannerWeeks(from,to){
  const weeks=[];for(let date=summaryPreset(from,'week').from;date<=to&&weeks.length<54;date=plannerDate(date,7)){const end=plannerDate(date,6);weeks.push({from:date,to:end,visibleFrom:date<from?from:date,visibleTo:end>to?to:end});}return weeks;
 }
@@ -77,7 +92,11 @@ export function plannerTickHours(frame,pixelsPerHour,lastDay){
  if(frame.span*pixelsPerHour>=24&&(lastDay||frame.end!==24))hours.push(frame.end);
  return hours;
 }
-export const plannerScaleLabel=state=>state.viewDays>=14?'Недели':state.viewDays>=7?'1 неделя':state.viewDays<1?`${Math.max(2,Math.round(state.viewDays*(state.dayHours||24)))} ч`:`${Math.round(state.viewDays||1)} ${Math.round(state.viewDays||1)===1?'день':Math.round(state.viewDays||1)<5?'дня':'дней'}`;
+export const plannerScaleLabel=state=>{
+ if(state.viewDays>=14)return 'Недели';if(state.viewDays>=7)return '1 неделя';
+ if(state.viewDays<1)return `${Math.max(2,Math.round(state.viewDays*(state.dayHours||24)))} ч`;
+ const n=plannerColumns(state)?plannerRowDays(state):Math.round(state.viewDays||1);return `${n} ${daysWord(n)}`;
+};
 const modes=PLANNER_WORK_MODES;
 const status=order=>`<span class="pw-status-badge" data-state="${plannerEscape(order?.status)}">${plannerEscape(ORDER_STATUS[order?.status]||'План')}</span>`;
 export function plannerPersonName(data,id){return data.profiles.find(p=>p.id===id)?.full_name||'Сотрудник';}
@@ -85,10 +104,11 @@ export function plannerPeople(data,state,actor){
  let ids=state.people;if(actor.role==='engineer'){ids=[actor.id];if(state.colleagues)ids=[...new Set([actor.id,...data.groups.filter(g=>g.people.includes(actor.id)||data.orders.some(o=>o.id===g.order_id&&[o.owner_id,o.curator_id].includes(actor.id))).flatMap(g=>g.people)])];}
  return ids.map(id=>data.profiles.find(p=>p.id===id)||{id,full_name:'Сотрудник'});
 }
-export function plannerDayZonesHTML(person,date,frame,px,data,actor,preview=null){
+// boundaries: false — без ручек границ (неделя шкалой: дорожки узкие, часы дня правятся из шапки дня).
+export function plannerDayZonesHTML(person,date,frame,px,data,actor,preview=null,{boundaries=true}={}){
  const w=preview||dayWindow(actor.role==='engineer'?actor.id:person,date,data.settings),area=(kind,a,b)=>{a=Math.max(a,frame.start);b=Math.min(b,frame.end);return b>a?`<span class="pw-zone ${kind}" style="top:${(a-frame.start)*px}px;height:${(b-a)*px}px"></span>`:'';},boundary=(kind,h,text)=>{const y=Math.max(frame.start,Math.min(frame.end,h)),editable=actor.role==='admin'&&['start','tolerance'].includes(kind),label=`<span class="pw-boundary-name">${text} </span>${plannerClock(h)}`;return editable?`<button type="button" class="calendar-boundary pw-day-boundary ${kind}" data-pw="workday-boundary" data-boundary="${kind}" data-person="${person}" data-date="${date}" role="slider" aria-label="${kind==='start'?'Начало рабочего дня':'Граница сверхурочных'} · ${plannerEscape(plannerPersonName(data,person))} · ${date}" aria-valuemin="${kind==='start'?0:w.end}" aria-valuemax="${kind==='start'?24-(w.end-w.start)-w.tol:Math.min(24,w.end+8)}" aria-valuenow="${h}" aria-valuetext="${plannerClock(h)}" title="${text} ${plannerClock(h)}. Удерживайте, затем тяните границу. Стрелки — шаг 15 минут" style="top:${(y-frame.start)*px}px"><small>${label}</small></button>`:`<span class="calendar-boundary ${kind}" title="${text} ${plannerClock(h)}" style="top:${(y-frame.start)*px}px"><small>${label}</small></span>`;};
  if(!w)return area('pw-off calendar-off',frame.start,frame.end);
- return area('pw-off calendar-off',frame.start,w.start)+area('pw-off calendar-off',w.ceiling,frame.end)+(actor.role==='engineer'?'':area('pw-tolerance calendar-allowance',w.end,w.ceiling)+boundary('start',w.start,'Начало')+boundary('end',w.end,'Конец')+(w.ceiling>w.end||actor.role==='admin'?boundary('tolerance',w.ceiling,'Сверхурочные'):''));
+ return area('pw-off calendar-off',frame.start,w.start)+area('pw-off calendar-off',w.ceiling,frame.end)+(actor.role==='engineer'?'':area('pw-tolerance calendar-allowance',w.end,w.ceiling)+(boundaries?boundary('start',w.start,'Начало')+boundary('end',w.end,'Конец')+(w.ceiling>w.end||actor.role==='admin'?boundary('tolerance',w.ceiling,'Сверхурочные'):''):''));
 }
 // Предупреждения бруска — один список для дня и недели: конфликты (красные) и прочие (жёлтые).
 const conflictLabels=(group,data)=>plannerGroupConflicts(group,data).map(c=>c.label);
@@ -109,20 +129,22 @@ export const PLANNER_EVENT_ICONS={office:'briefcase',meeting:'users',training:'c
 // Края для растягивания есть только у того, кто может его править; видны у выбранного события.
 function eventCard(row,frame,px,data,state,actor){
  const {top,height}=plannerGeometry(row,frame,px),group=row.group,kind=group.event?.kind||'office',title=plannerEventTitle(group),picked=plannerSelectionState(row,state.selection,data),w=planWarnings(row,data),conflict=plannerGroupConflicts(group,data)[0]?.type||'';
- const job=data.requests.find(r=>r.id===group.event?.job_id),people=group.people.length,editable=!!actor&&!group.pending&&plannerEventCanManage(group,actor),whenStart=(state.viewDays>=7?weekDay(row.date)+' · ':'')+plannerClock(row.start);
+ const clock=state.weekScale?weekClock:plannerClock,job=data.requests.find(r=>r.id===group.event?.job_id),people=group.people.length,editable=!!actor&&!group.pending&&plannerEventCanManage(group,actor),whenStart=(state.viewDays>=7?weekDay(row.date)+' · ':'')+clock(row.start);
  const meta=[people>1?people+' чел.':'',job?'Заявка №'+(job.number||'—'):''].filter(Boolean).join(' · '),label=(PLANNER_EVENT_KINDS[kind]||'Событие')+' · '+title+', '+plannerShort(row.date)+' '+plannerClock(row.start)+'–'+plannerClock(row.end)+(people>1?', участников: '+people:'')+(group.event?.series_id?', повторяется':'')+(w.all.length?', '+w.all.join(', '):'');
- return `<button type="button" class="pw-plan pw-event ${planDensity(height)}${height>=150?' pw-tall':''}" data-pw="part" data-key="${plannerEscape(row.source_key)}" data-part="${plannerEscape(row.id)}" data-person="${row.person}" data-start="${row.start}" data-end="${row.end}" data-state="${picked}" data-schedule-state="${picked}" data-event-kind="${plannerEscape(kind)}" data-editable="${editable}"${conflict?` data-conflict="${conflict}"`:''}${w.all.length?` data-flags="${w.all.length}"`:''} style="top:${top}px;height:${height}px;left:calc((100% - var(--pw-rail,0px) - var(--pw-fact-track,0px))*${(row.slot||0)/(row.slots||1)} + var(--pw-fact-track,0px) + 5px);width:calc((100% - var(--pw-rail,0px) - var(--pw-fact-track,0px))/${row.slots||1} - 10px);right:auto" aria-pressed="${picked==='primary'}" aria-label="${plannerEscape(label)}"><span class="pw-event-time"><span class="event-clock"><span>${plannerEscape(whenStart)}</span><span class="pw-clock-end">–${plannerClock(row.end)}</span></span><span class="pw-event-kind">${plannerIcon(PLANNER_EVENT_ICONS[kind]||'briefcase')}<span>${plannerEscape(PLANNER_EVENT_KINDS[kind]||'Событие')}</span>${group.event?.series_id?`<span class="pw-event-repeat" title="Повторяется">${plannerIcon('repeat')}</span>`:''}</span>${flagBadge(w)}</span><strong class="pw-event-title">${plannerEscape(title)}</strong>${meta?`<span class="pw-event-meta">${plannerEscape(meta)}</span>`:''}${warningLines(w,group.pending)}${editable?'<span class="pw-event-edge" data-edge="start" aria-hidden="true"></span><span class="pw-event-edge" data-edge="end" aria-hidden="true"></span>':''}</button>`;
+ return `<button type="button" class="pw-plan pw-event ${planDensity(height)}${height>=150?' pw-tall':''}" data-pw="part" data-key="${plannerEscape(row.source_key)}" data-part="${plannerEscape(row.id)}" data-person="${row.person}" data-start="${row.start}" data-end="${row.end}" data-state="${picked}" data-schedule-state="${picked}" data-event-kind="${plannerEscape(kind)}" data-editable="${editable}"${conflict?` data-conflict="${conflict}"`:''}${w.all.length?` data-flags="${w.all.length}"`:''} style="top:${top}px;height:${height}px;left:calc((100% - var(--pw-rail,0px) - var(--pw-fact-track,0px))*${(row.slot||0)/(row.slots||1)} + var(--pw-fact-track,0px) + 5px);width:calc((100% - var(--pw-rail,0px) - var(--pw-fact-track,0px))/${row.slots||1} - 10px);right:auto" aria-pressed="${picked==='primary'}" aria-label="${plannerEscape(label)}"><span class="pw-event-time"><span class="event-clock"${state.weekScale&&(whenStart+clock(row.end)).length>5?' data-clock-long':''}><span>${plannerEscape(whenStart)}</span><span class="pw-clock-end">–${clock(row.end)}</span></span><span class="pw-event-kind">${plannerIcon(PLANNER_EVENT_ICONS[kind]||'briefcase')}<span>${plannerEscape(PLANNER_EVENT_KINDS[kind]||'Событие')}</span>${group.event?.series_id?`<span class="pw-event-repeat" title="Повторяется">${plannerIcon('repeat')}</span>`:''}</span>${flagBadge(w)}</span><strong class="pw-event-title">${plannerEscape(title)}</strong>${meta?`<span class="pw-event-meta">${plannerEscape(meta)}</span>`:''}${warningLines(w,group.pending)}${editable?'<span class="pw-event-edge" data-edge="start" aria-hidden="true"></span><span class="pw-event-edge" data-edge="end" aria-hidden="true"></span>':''}</button>`;
 }
+// Неделя шкалой: целый час — «09», иначе «09:30»; дорога — только время, остальное — в подписи для диктора.
+const weekClock=h=>h%1?plannerClock(h):String(Math.round(h)).padStart(2,'0');
 function planCard(row,frame,px,data,state,actor){
  if(row.kind==='event')return eventCard(row,frame,px,data,state,actor);
  const {top,height}=plannerGeometry(row,frame,px),road=row.kind==='road',order=row.order,request=data.requests.find(r=>r.id===order?.job_id),picked=plannerSelectionState(row,state.selection,data);
  const title=road?'Дорога':`№${order?.number||'—'} · ${order?.title||'Задание'}`,w=planWarnings(row,data),conflict=plannerGroupConflicts(row.group,data)[0]?.type||'';
  const eventState=({in_progress:'active',paused:'paused',review:'review',completed:'complete',cancelled:'cancelled'})[order?.status]||'planned',symbols={active:'▶',paused:'Ⅱ',review:'◷',complete:'✓',cancelled:'×',planned:'◷'};
- const whenStart=(state.viewDays>=7?weekDay(row.date)+' · ':'')+plannerClock(row.start),when=whenStart+'–'+plannerClock(row.end),label=title+', '+plannerShort(row.date)+' '+plannerClock(row.start)+'–'+plannerClock(row.end)+(w.all.length?', '+w.all.join(', '):'');
+ const clock=state.weekScale?weekClock:plannerClock,whenStart=(state.viewDays>=7?weekDay(row.date)+' · ':'')+clock(row.start),when=whenStart+'–'+clock(row.end),label=title+', '+plannerShort(row.date)+' '+plannerClock(row.start)+'–'+plannerClock(row.end)+(w.all.length?', '+w.all.join(', '):'');
  // Всё в потоке: строки, которым не хватает места, скрываются целиком по высоте и ширине бруска, а не наезжают друг на друга.
  const body=road
-  ?`${plannerIcon('car')}<span class="pw-road-label">${plannerEscape(when)} · Дорога · ${plannerEscape(row.trip?.vehicle_label||'Выезд')}</span>${flagBadge(w)}${warningLines(w,row.group.pending)}`
-  :`<span class="event-time pw-plan-time"><span class="event-clock"><span>${plannerEscape(whenStart)}</span><span class="pw-clock-end">–${plannerClock(row.end)}</span></span><span class="event-state-label" data-status-symbol="${symbols[eventState]}">${plannerEscape(row.group.booking?'Бронь':ORDER_STATUS[order?.status]||'План')}</span>${flagBadge(w)}</span><strong class="entity-event-title">${plannerEscape(title)}</strong><span class="entity-event-client">${plannerEscape(request?.clients?.name||modes[order?.work_mode]||'')}</span>${warningLines(w,row.group.pending)}${row.hint?planHint(row.hint):''}<span class="event-footer"><span class="entity-event-kind">${plannerEscape(modes[order?.work_mode]||'Работа')}</span>${request?`<span class="event-request-tag">Заявка №${plannerEscape(request.number||'—')}</span>`:''}</span>`;
+  ?`${plannerIcon('car')}<span class="pw-road-label">${plannerEscape(when)}${state.weekScale?'':' · Дорога · '+plannerEscape(row.trip?.vehicle_label||'Выезд')}</span>${flagBadge(w)}${warningLines(w,row.group.pending)}`
+  :`<span class="event-time pw-plan-time"><span class="event-clock"${state.weekScale&&(whenStart+clock(row.end)).length>5?' data-clock-long':''}><span>${plannerEscape(whenStart)}</span><span class="pw-clock-end">–${clock(row.end)}</span></span><span class="event-state-label" data-status-symbol="${symbols[eventState]}">${plannerEscape(row.group.booking?'Бронь':ORDER_STATUS[order?.status]||'План')}</span>${flagBadge(w)}</span><strong class="entity-event-title">${plannerEscape(title)}</strong><span class="entity-event-client">${plannerEscape(request?.clients?.name||modes[order?.work_mode]||'')}</span>${warningLines(w,row.group.pending)}${row.hint?planHint(row.hint):''}<span class="event-footer"><span class="entity-event-kind">${plannerEscape(modes[order?.work_mode]||'Работа')}</span>${request?`<span class="event-request-tag">Заявка №${plannerEscape(request.number||'—')}</span>`:''}</span>`;
  return `<button type="button" class="pw-plan ${road?'pw-road entity-road':'event'} ${planDensity(height)}${height>=150?' pw-tall':''}" data-pw="part" data-key="${plannerEscape(row.source_key)}" data-part="${plannerEscape(row.id)}" data-person="${row.person}" data-start="${row.start}" data-end="${row.end}" data-state="${picked}" data-schedule-state="${picked}" data-event-state="${eventState}" data-work-kind="${plannerEscape(order?.work_kind||'repair')}" data-status="${order?.status||row.trip?.status||'planned'}"${conflict?` data-conflict="${conflict}"`:''}${w.all.length?` data-flags="${w.all.length}"`:''}${row.group.booking?' data-booking="true"':''} style="top:${top}px;height:${height}px;left:calc((100% - var(--pw-rail,0px) - var(--pw-fact-track,0px))*${(row.slot||0)/(row.slots||1)} + var(--pw-fact-track,0px) + 5px);width:calc((100% - var(--pw-rail,0px) - var(--pw-fact-track,0px))/${row.slots||1} - 10px);right:auto" aria-pressed="${picked==='primary'}" aria-label="${plannerEscape(label)}">${body}</button>`;
 }
 export function plannerOverlapRows(rows){
@@ -180,6 +202,52 @@ function weekTimeline(data,state,actor,people,rows,facts){
    html+=`<div class="week-body pw-week-day" data-date="${date}"><div class="week-spacer pw-week-day-label">${dayDisclosure(date,'<strong>'+plannerEscape(label)+'</strong><span>'+plannerShort(date)+'</span>',state,people,true)}</div>${people.map(p=>{const pairs=weekPairs(dayRows.filter(r=>r.person===p.id),dayFacts.filter(f=>f.person===p.id),data,state);return `<div class="week-lane pw-week-day-lane" data-person="${p.id}">${workDayControl(p.id,date,data,actor).replace('class="pw-day-window-cell"','class="pw-day-window-cell pw-week-day-settings" id="pw-day-settings-'+date+'-'+p.id+'"'+(state.dayControlsDate===date?'':' hidden'))}${weekAbsence(p.id,date,data,state,absences)}${pairs||(plannerAbsenceDay(p.id,date,data.settings)?'':`<span class="pw-week-empty">${dayWindow(p.id,date,data.settings)?'Нет размещений':'Выходной'}</span>`)}</div>`;}).join('')}</div>`;
   }html+='</section>';
  }return html;
+}
+// Неделя шкалой (п. 18): дни колонками на одной шкале времени, у каждого дня — дорожки людей.
+// Внутри дорожки — те же зоны рабочего дня, бруски, отсутствие и факт, что в дне. Телефон оставляет список.
+export const PLANNER_WEEK_HEAD=76,PLANNER_WEEK_LANE_MIN=64,PLANNER_WEEK_LANE_SOFT=56;
+export function plannerWeekFrame(dates,data,actor,facts,state,people){
+ const frames=dates.map(date=>plannerDayFrame(date,data,actor,state.showFact?facts:[],{hideOffHours:state.hideOffHours,people})).filter(f=>!f.closed);
+ if(!frames.length)return {start:7,end:17,span:10,closed:true};
+ const start=Math.min(...frames.map(f=>f.start)),end=Math.max(...frames.map(f=>f.end));
+ return {start,end,span:Math.max(.25,end-start),closed:false};
+}
+// Шкала недели помещается в окно графика: час не мельче 22 px.
+export const plannerWeekPixels=(state,frame)=>Math.max(22,((state.calendarHeight||600)-64-PLANNER_WEEK_HEAD-16)/frame.span);
+function weekDayHead(date,people,data,state,actor,today){
+ const label=new Intl.DateTimeFormat('ru-RU',{weekday:'short',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z')),open=people.some(p=>dayWindow(p.id,date,data.settings));
+ const loads=open?people.map(p=>{const load=plannerWorkload(data,p.id,date,date),pct=load.capacity?Math.round(load.busy/load.capacity*100):0,tone=!load.capacity&&load.busy>0||pct>100?'over':pct>=85?'high':'ok',absent=plannerAbsenceDay(p.id,date,data.settings);
+  return `<span class="pw-week-load" data-person="${p.id}" data-load="${tone}" title="${plannerEscape(plannerPersonName(data,p.id)+': '+(load.capacity?hoursMinutes(load.busy)+' из '+hoursMinutes(load.capacity)+' ч · '+pct+' %':absent?plannerAbsenceLabel(absent.reason):'выходной'))}"><span><b>${plannerEscape(initials(plannerPersonName(data,p.id)))}</b> ${load.capacity?pct+'%':absent?plannerEscape(plannerAbsenceLabel(absent.reason).toLowerCase()):'—'}</span><i style="width:${Math.min(100,pct)}%"></i></span>`;}).join(''):'';
+ const settings=people.map(p=>workDayControl(p.id,date,data,actor).replace('class="pw-day-window-cell"','class="pw-day-window-cell pw-week-day-settings" id="pw-day-settings-'+date+'-'+p.id+'"'+(state.dayControlsDate===date?'':' hidden'))).join('');
+ return `<div class="pw-week-day-head" data-date="${date}" data-today="${date===today}" data-closed="${!open}"><div class="pw-week-day-label">${dayDisclosure(date,'<strong>'+plannerEscape(label)+'</strong><span>'+plannerShort(date)+'</span>',state,people,true)}${date===today?'<span class="pw-today-chip">сегодня</span>':open?'':'<span class="pw-week-off">выходной</span>'}</div>${loads?`<div class="pw-week-loads">${loads}</div>`:''}${settings?`<div class="pw-week-settings">${settings}</div>`:''}</div>`;
+}
+function weekScale(data,state,actor,people,rows,facts){
+ const nowLocal=state.nowLocal||plannerLocalTime(Date.now()),today=nowLocal.date,now=nowLocal.hour,ids=people.map(p=>p.id),absences=viewAbsences(data,state,people);
+ // Бруски — как в дне: время без дня недели, его уже показывает колонка.
+ const cardState={...state,viewDays:1,weekScale:true},n=plannerRowDays(state);
+ // У блоков 2–6 дней колонки одной ширины: короткий последний блок не растягивает свои дни.
+ const periodDays=Math.round((Date.parse(state.to)-Date.parse(state.from))/864e5)+1,width=n>=7?null:Math.min(n,periodDays);
+ let html='';
+ // Неделя — календарные недели; 2–6 дней — блоки подряд от начала периода (последний может быть короче).
+ for(const week of plannerDayBlocks(state.from,state.to,n)){
+  const {from:first,to:end,visibleFrom,visibleTo}=week,partial=n>=7&&(first!==visibleFrom||end!==visibleTo),dates=[];
+  for(let date=visibleFrom;date<=visibleTo;date=plannerDate(date,1))dates.push(date);
+  const frame=plannerWeekFrame(dates,data,actor,facts,state,ids),px=plannerWeekPixels(state,frame),height=frame.span*px,hours=plannerTickHours(frame,px,true);
+  const nowIn=dates.includes(today)&&now>frame.start&&now<frame.end,nowTop=(now-frame.start)*px;
+  const axis=hours.map(h=>`<span data-hour="${h}" class="pw-tick tick${h===frame.start?' first':''}${h===frame.end?' last':''}" style="top:${(h-frame.start)*px}px">${plannerClock(h)}</span>`).join('')
+   +(nowIn?`<span class="pw-week-now-label" style="top:${nowTop}px">${plannerClock(Math.floor(now*4)/4)}</span>`:'');
+  const lane=(p,date,dayFacts)=>{const work=rows.filter(r=>r.date===date&&r.person===p.id),hasFacts=state.showFact&&dayFacts.some(f=>f.people.includes(p.id));
+   return `<div class="pw-week-day-lane pw-lane person-lane${hasFacts?' pw-has-fact':''}" data-person="${p.id}">${plannerDayZonesHTML(p.id,date,frame,px,data,actor,null,{boundaries:false})}${plannerAbsenceBlockHTML(p.id,date,frame,px,data,state,absences)}<div class="pw-plan-area pf-edge-plan-layer">${plannerOverlapRows(work).map(r=>planCard(state.showFact?{...r,hint:plannerPlanHint(r,dayFacts,nowLocal)}:r,frame,px,data,cardState,actor)).join('')}</div>${factsHTML(dayFacts,p.id,frame,px,state)}</div>`;};
+  const column=date=>{
+   const dayFacts=facts.filter(f=>f.date===date),closed=!people.some(p=>dayWindow(p.id,date,data.settings));
+   return `<div class="pw-week-day pw-week-col" data-date="${date}" data-start="${frame.start}" data-end="${frame.end}" data-scale="${px}" data-closed="${closed}" data-today="${date===today}">${people.map(p=>lane(p,date,dayFacts)).join('')}${date===today&&nowIn?`<i class="pw-week-now" style="top:${nowTop}px" aria-hidden="true"></i>`:''}</div>`;
+  };
+  const label=n>=7?'Неделя':dates.length+' '+daysWord(dates.length),range=n>=7?weekRange(first,end):dates.length>1?weekRange(visibleFrom,visibleTo):plannerShort(visibleFrom);
+  html+=`<section class="week-block pw-week-scale" data-days="${n}" data-date="${first}" data-until="${end}" data-visible-from="${visibleFrom}" data-visible-to="${visibleTo}" data-start="${frame.start}" data-end="${frame.end}" data-scale="${px}" style="--pw-week-days:${width??dates.length};--pw-week-people:${people.length};--pw-hour:${px}px;--hour:${px}px">`
+   +`<div class="pw-week-scale-head"><div class="pw-week-range"${partial?` title="Показано ${weekRange(visibleFrom,visibleTo)}"`:''}><strong>${label}</strong><span>${range}</span>${partial?`<span class="pw-sr"> · Показано ${weekRange(visibleFrom,visibleTo)}</span>`:''}</div>${dates.map(date=>weekDayHead(date,people,data,state,actor,today)).join('')}</div>`
+   +`<div class="pw-week-scale-body" style="height:${height}px;--pw-grid-offset:${-(frame.start%1)*px}px"><div class="pw-time-axis time-lane">${axis}</div>${dates.map(column).join('')}</div></section>`;
+ }
+ return html+`<span class="pw-sr">${n>=7?'Неделя шкалой':n+' '+daysWord(n)+' рядом'}: дни колонками, у каждого дня — дорожки людей.</span>`;
 }
 // Часы дня у дорожки: «07:00–16:00 · до 17:00»; для закрытого дня — «Выходной».
 export function plannerWindowLabel(person,date,settings){
@@ -252,8 +320,12 @@ function axisWindow(date,frame,px,people,data){
 }
 export function plannerTimelineHTML(data,state,actor,rows,facts){
  const people=plannerPeople(data,state,actor),dayCount=Math.round((Date.parse(state.to)-Date.parse(state.from))/86400000)+1;
- let html=`<div class="pw-crew-head crew-head"><div class="pw-time-head time-head">${state.viewDays>=7?'День':'Время'}</div>${people.map(p=>crewCell(p,data,state,rows)).join('')}</div>`;
+ // Дни рядом (неделя шкалой, 2–6 дней): люди сверху — сводка за период, а не колонки.
+ const scale=plannerColumns(state);
+ let html=`<div class="pw-crew-head crew-head${scale?' pw-crew-week':''}"><div class="pw-time-head time-head">${scale?'Люди':state.viewDays>=7?'День':'Время'}</div>${people.map(p=>crewCell(p,data,state,rows)).join('')}</div>`;
  if(!people.length)return '<div class="pw-empty"><h3>Выберите инженеров</h3><button type="button" class="btn" data-pw="filters">Открыть фильтры</button></div>';
+ // Дни рядом — на компьютере и планшете (неделя шкалой и 2–6 дней); на телефоне неделя — список по дням.
+ if(plannerColumns(state))return html+weekScale(data,state,actor,people,rows,facts);
  if(state.viewDays>=7)return html+weekTimeline(data,state,actor,people,rows,facts);
  const nowLocal=state.nowLocal||plannerLocalTime(Date.now()),today=nowLocal.date,openNights=state.openNights||[],absences=viewAbsences(data,state,people);let folded=false;
  for(let date=state.from,guard=0;date<=state.to&&guard++<367;date=plannerDate(date,1)){

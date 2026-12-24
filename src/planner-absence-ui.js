@@ -1,6 +1,6 @@
 import {PLANNER_ABSENCE_REASONS,plannerAbsenceLabel,plannerAbsences,plannerAbsenceById,plannerAbsenceIssue,plannerAbsenceSummary,plannerAbsenceRange,plannerAbsenceTitle,plannerWorkDays,plannerNormalWindow} from './core/planner-absence.js';
 import {plannerClock,plannerDate,plannerLocalTime} from './core/planner-workspace.js';
-import {plannerEscape as esc,plannerIcon,plannerPersonName} from './planner-view.js';
+import {plannerEscape as esc,plannerIcon,plannerPersonName,plannerColumns} from './planner-view.js';
 
 // Отсутствие в графике (этап 2, п. 24 и 28): протянуть по дням недели у человека или выбрать
 // «Отсутствие» в карточке события — карточка с причиной и датами; администратор отмечает сразу,
@@ -204,7 +204,8 @@ export function createPlannerAbsence(api){
  // В недельном виде: нажать на пустое место дня у человека и протянуть по соседним дням — отсутствие на эти дни.
  const weekLane=target=>target?.closest?.('.pw-week-day-lane');
  function weekDown(event){
-  if(event.button!==0||state().viewDays<7||api.dialog()?.open)return false;
+  // Протянуть по дням: список недели на телефоне и дни рядом (неделя шкалой, 2–6 дней).
+  if(event.button!==0||!(state().viewDays>=7||plannerColumns(state()))||api.dialog()?.open)return false;
   const lane=weekLane(event.target);if(!lane||event.target.closest('button,a,input,select,[data-pw]'))return false;
   const person=lane.dataset.person,day=lane.closest('.pw-week-day')?.dataset.date;if(!person||!day)return false;
   if(!admin()&&person!==actor().id)return false;

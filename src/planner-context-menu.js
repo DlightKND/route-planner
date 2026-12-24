@@ -33,7 +33,12 @@ export function createPlannerContextMenu(api){
    return {kind:'place',person:lane.dataset.person,date:day.dataset.date,time:Number.isFinite(time)?time:null,closed:day.dataset.closed==='true',element:lane};
   }
   const cell=element.closest?.('.pw-week-day-lane');
-  if(cell){const day=cell.closest('.pw-week-day');return {kind:'place',person:cell.dataset.person,date:day?.dataset.date,time:null,element:cell};}
+  if(cell){
+   // Неделя шкалой (п. 18): час — по высоте в колонке дня; в списке недели на телефоне часа нет.
+   const day=cell.closest('.pw-week-day'),col=cell.closest('.pw-week-col');let time=null;
+   if(col&&y!=null){const start=Number(col.dataset.start),end=Number(col.dataset.end),scale=Number(col.dataset.scale);time=Math.max(start,Math.min(end-.25,floor(start+(y-col.getBoundingClientRect().top)/scale)));}
+   return {kind:'place',person:cell.dataset.person,date:day?.dataset.date,time:Number.isFinite(time)?time:null,closed:day?.dataset.closed==='true',element:cell};
+  }
   return null;
  }
 

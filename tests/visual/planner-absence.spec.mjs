@@ -21,6 +21,8 @@ async function week(page){
  await expect(page.locator('.pw-week-day').first()).toBeVisible();
 }
 const writes=page=>page.evaluate(()=>window.__visualQA.absenceWrites||[]);
+// Список недели (телефон) рисует отсутствие плашкой дня, неделя шкалой — штриховкой в дорожке, как день.
+const absent=(page,filter='')=>page.locator(`:is(.pw-week-absence,.pw-week-scale .pw-absence)${filter}`);
 const lane=(page,date,index)=>page.locator(`.pw-week-day[data-date="${date}"] .pw-week-day-lane`).nth(index);
 async function drag(page,index,from,to){
  const point=async date=>{const target=lane(page,date,index);await target.scrollIntoViewIfNeeded();const box=await target.boundingBox();return {x:box.x+box.width*.5,y:box.y+box.height-10};};
@@ -29,9 +31,9 @@ async function drag(page,index,from,to){
 
 test('planner absence: a vacation is hatched, makes the fund smaller and puts the work on it into the queue',async({page},info)=>{
  const errors=await boot(page,info);await period(page,'2026-10-05','2026-10-11');await week(page);
- const vacation=page.locator('.pw-week-absence[data-reason=vacation]');await expect(vacation).toHaveCount(3);
+ const vacation=absent(page,'[data-reason=vacation]');await expect(vacation).toHaveCount(3);
  await expect(vacation.first()).toHaveAttribute('aria-label','Отпуск · Иван Коваленко · 7–9.10');
- await expect(page.locator('.pw-week-absence[data-requested=true]')).toContainText('Запрос: Отгул');
+ await expect(absent(page,'[data-requested=true]')).toContainText(/Запрос: отгул/i);
  const ivan=page.locator('.pw-crew').nth(1);if(await ivan.isVisible())await expect(ivan).toContainText('отсутствие 27:00');
  const queue=page.locator('[data-pw=overview]').filter({visible:true}).first();if(await queue.getAttribute('aria-expanded')!=='true')await queue.click();
  await expect(page.locator('.pw-queue-row[data-queue=conflict-absence]')).toContainText('№102 · Иван Коваленко · 08.10');
@@ -53,7 +55,7 @@ test('planner absence: drag over days of a week, pick the reason, mark; Del remo
  await card.locator('[data-absence-reason=sick]').click();await card.locator('[type=submit]').click();
  await expect(card).toHaveCount(0);
  expect((await writes(page)).at(-1).p_changes).toEqual([{action:'set',engineer:expect.any(String),from:'2026-10-07',to:'2026-10-08',absence:'sick'}]);
- const sick=page.locator('.pw-week-absence[data-reason=sick]');await expect(sick).toHaveCount(2);
+ const sick=absent(page,'[data-reason=sick]');await expect(sick).toHaveCount(2);
  await expect(page.locator('.pw-context')).toContainText('Больничный');
  await page.keyboard.press('Delete');await expect(sick).toHaveCount(0);
  expect((await writes(page)).at(-1).p_changes[0]).toMatchObject({action:'clear',from:'2026-10-07',to:'2026-10-08'});
