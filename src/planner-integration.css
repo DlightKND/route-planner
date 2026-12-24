@@ -907,7 +907,7 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-context-menu-head{
    Внутри дорожки — те же зоны, бруски, отсутствие и факт, что в дне. На телефоне неделя — список. */
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale{position:relative;display:block;margin:0!important;padding:0!important;border:0!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale+.pw-week-scale{border-top:6px solid var(--line)!important}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale-head{position:sticky;top:64px;z-index:26;display:grid;grid-template-columns:var(--pw-gutter) repeat(var(--pw-week-days),minmax(0,1fr));min-height:0;box-sizing:border-box;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--panel)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale-head{position:sticky;top:64px;z-index:26;display:grid;grid-template-columns:var(--pw-gutter) repeat(var(--pw-week-groups,var(--pw-week-days)),minmax(0,1fr));min-height:0;box-sizing:border-box;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--panel)}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale:first-of-type>.pw-week-scale-head{border-top:0}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-range{position:sticky;left:0;z-index:2;display:flex;flex-direction:column;gap:2px;padding:7px 8px;box-sizing:border-box;border-right:1px solid var(--line);background:var(--panel)}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-range strong{font:600 12px/16px var(--sans);color:var(--ink)}
@@ -936,7 +936,7 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-settings{display:f
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-settings>.pw-day-window-cell{padding:0!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-settings>[hidden]{display:none!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-settings:not(:has(>:not([hidden]))){display:none}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale-body{position:relative;display:grid;grid-template-columns:var(--pw-gutter) repeat(var(--pw-week-days),minmax(0,1fr));--calendar-grid-offset:var(--pw-grid-offset)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale-body{position:relative;display:grid;grid-template-columns:var(--pw-gutter) repeat(var(--pw-week-groups,var(--pw-week-days)),minmax(0,1fr));--calendar-grid-offset:var(--pw-grid-offset)}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale-body>.pw-time-axis{position:sticky;left:0;height:100%;width:auto!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-col{position:relative;display:grid!important;grid-template-columns:repeat(var(--pw-week-people),minmax(0,1fr));min-width:0;min-height:0!important;height:100%;box-sizing:border-box;border-right:1px solid var(--line)}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-col[data-today=true]{background:color-mix(in srgb,var(--accent) 6%,transparent)}
@@ -944,14 +944,18 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-week-day
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-week-day-lane:last-child{border-right:0!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-week-day-lane .pw-plan{--pw-card-gap:3px}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-week-day-lane.pw-absence-ghost{outline-offset:-2px}
+/* В шкале верх дорожки — под закреплённой шапкой дней: подпись отсутствия — внутри, сверху. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-absence-ghost-label{top:8px;left:4px;z-index:6}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-now{position:absolute;left:0;right:0;z-index:12;height:0;border-top:2px solid var(--now-line);margin-top:-1px;pointer-events:none}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-now-label{position:absolute;left:6px;z-index:3;transform:translateY(-50%);padding:0 5px;border-radius:4px;background:var(--now-line);color:var(--panel);font:600 11px/18px var(--mono);pointer-events:none}
 /* Бруски недели: время коротко («09–15»), номер и название в несколько строк; клиент, подсказка, подвал и строки
    предупреждений — в панели и в подписи для диктора, в бруске — значок «⚠ N». */
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan :is(.entity-event-client,.pw-plan-hint,.event-footer,.pw-plan-notes,.event-state-label,.pw-event-meta){display:none!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan{padding:4px 5px!important;gap:2px!important;overflow:hidden}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan :is(.event-time,.pw-event-time){display:flex!important;flex-wrap:nowrap;align-items:center;gap:4px;min-width:0}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan .event-clock{flex:0 1 auto;min-width:0;font:500 11px/15px var(--mono)!important;white-space:nowrap;overflow:hidden;text-overflow:clip}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan :is(.event-time,.pw-event-time){display:flex!important;align-items:center;gap:4px;min-width:0}
+/* Время не сжимается: если рядом не помещается «⚠ 1», флажок уходит строкой ниже. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan :is(.event-time,.pw-event-time){flex-wrap:wrap!important;row-gap:2px!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan .event-clock{flex:0 0 auto;max-width:100%;min-width:0;font:500 11px/15px var(--mono)!important;white-space:nowrap;overflow:hidden;text-overflow:clip}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan :is(.entity-event-title,.pw-event-title){display:-webkit-box!important;-webkit-box-orient:vertical;-webkit-line-clamp:4;white-space:normal!important;overflow:hidden;overflow-wrap:break-word;hyphens:auto;font:600 12px/15px var(--sans)!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan.short :is(.entity-event-title,.pw-event-title){-webkit-line-clamp:1}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan.compact :is(.entity-event-title,.pw-event-title){-webkit-line-clamp:2}
@@ -961,15 +965,34 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-road .pw
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan .pw-plan-flag{margin-left:auto;flex:none}
 /* Шапка людей в неделе — сводка за неделю, а не колонки: дни делят ширину поровну. */
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-crew-head.pw-crew-week{display:flex!important;gap:0}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-crew-head.pw-crew-week>.pw-crew{width:auto!important;flex:0 1 340px!important;min-width:0}
+/* «По дням»: люди сверху — сводка, а не колонки: карточки по содержимому, наведение подсвечивает дорожки человека во всех днях. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-crew-head.pw-crew-week[data-week-group=days]{align-items:center;gap:8px;padding-right:8px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-crew-head.pw-crew-week[data-week-group=days]>.pw-crew{width:auto!important;flex:0 1 300px!important;min-width:0;min-height:48px!important;height:auto;margin:8px 0;border:1px solid var(--line)!important;border-radius:10px!important}
+/* «По людям»: карточка человека стоит над его семью днями. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-crew-head.pw-crew-week[data-week-group=people]{gap:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-crew-head.pw-crew-week[data-week-group=people]>.pw-crew{width:var(--pw-lane)!important;flex:0 0 var(--pw-lane)!important;min-width:0;box-sizing:border-box;border-right:2px solid var(--pw-week-person-line)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost{--pw-week-person-line:color-mix(in srgb,var(--dim) 55%,var(--line))}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost :is(.pw-week-person,.pw-week-person-head){display:grid;grid-template-columns:repeat(var(--pw-week-days),minmax(0,1fr));min-width:0;box-sizing:border-box;border-right:2px solid var(--pw-week-person-line)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-person{height:100%}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale[data-group=people] .pw-week-col:last-child,html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-person-head>.pw-week-day-head:last-child{border-right:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-lane.pw-lane-hl{background-color:color-mix(in srgb,var(--accent) 12%,transparent)}
 /* Очень узкий брусок (пересечение в узкой дорожке): только время и значки, название — в подсказке и панели.
    Блок стоит последним: правило обрезки названия выше имеет ту же силу. */
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan{container-type:inline-size}
 @container (max-width:30px){
  html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan :is(.entity-event-title,.pw-event-title,.pw-event-kind>span,.pw-event-meta){display:none!important}
+ /* В самом узком бруске флажок — только значок: число предупреждений — в подсказке и в панели. */
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan .pw-plan-flag{font-size:0!important;gap:0!important;padding:0 2px!important;min-width:0!important}
 }
-/* Конец не помещается («09–10:30» обрезалось бы в «09–10») — остаётся только начало. */
+/* Брусок-полоска (два наложения в узкой дорожке): только цвет и красная рамка наложения. */
+@container (max-width:10px){
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan :is(.pw-plan-flag,.event-clock){display:none!important}
+}
+/* Конец не помещается («09–10:30» обрезалось бы в «09–10») — остаётся только начало. Короткое «09–15» уходит позже. */
 @container (max-width:56px){
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan .event-clock[data-clock-long] .pw-clock-end{display:none!important}
+}
+@container (max-width:36px){
  html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan .pw-clock-end{display:none!important}
 }
 /* Узкая дорога (панель справа открыта, дорожка 64 px): только значок, как в макете; время — по положению и в подсказке. */
@@ -979,6 +1002,6 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan{con
 /* Узкая шапка дня: «сегодня» и «выходной» уходят из вида (день и так подсвечен или заштрихован), для чтения с экрана остаются. */
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-day-head{container-type:inline-size}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .calendar .pw-week-scale .pw-week-disclosure{flex:none}
-@container (max-width:170px){
+@container (max-width:156px){
  html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-day-label>:is(.pw-today-chip,.pw-week-off){position:absolute!important;width:1px!important;height:1px!important;padding:0!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;white-space:nowrap!important;border:0!important}
 }

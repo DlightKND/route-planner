@@ -29,7 +29,8 @@ export function createPlannerEvents(api){
  const DAYS='.pw-day,.pw-week-col',dayOfLane=lane=>lane?.closest?.(DAYS);
  const bodyOf=day=>api.q('.pw-day-body',day)||day;
  const dayOf=date=>api.qa(DAYS).find(d=>d.dataset.date===date);
- const laneOf=(date,person)=>{const day=dayOf(date);return day?api.qa('.pw-lane',day).find(l=>l.dataset.person===person):null;};
+ // В «Неделе по людям» у каждого человека свой столбец дня: дорожку ищем по дате и человеку.
+ const laneOf=(date,person)=>api.qa(DAYS).filter(d=>d.dataset.date===date).flatMap(d=>api.qa('.pw-lane',d)).find(l=>l.dataset.person===person)||null;
  const areaOf=lane=>lane.querySelector(':scope>.pw-plan-area')||lane;
  const frameOf=day=>({start:Number(day.dataset.start),end:Number(day.dataset.end),scale:Number(day.dataset.scale)});
  const timeAt=(day,y)=>Number(day.dataset.start)+(y-bodyOf(day).getBoundingClientRect().top)/Number(day.dataset.scale);
@@ -69,7 +70,8 @@ export function createPlannerEvents(api){
  }
  function hideHint(){hint?.remove();}
  function hover(event){
-  const s=state();if(!s||s.mobile||event.pointerType==='touch'||api.gesture()||api.editor()||api.dialog()?.open)return hideHint();
+  // С нажатой кнопкой идёт другой жест (например, отсутствие по дням недели): подсказку не показываем.
+  const s=state();if(!s||s.mobile||event.pointerType==='touch'||event.buttons||api.gesture()||api.editor()||api.dialog()?.open)return hideHint();
   const lane=emptyLane(event.target);if(!lane||!plannerEventCanCreate(actor(),lane.dataset.person))return hideHint();
   const day=dayOfLane(lane),f=frameOf(day),t=Math.max(f.start,Math.min(f.end-PLANNER_EVENT_STEP,floor(timeAt(day,event.clientY))));
   if(!hint){hint=document.createElement('div');hint.className='pw-create-hint';hint.setAttribute('aria-hidden','true');hint.innerHTML='<span class="pw-create-hint-label"></span><span class="pw-create-hint-tip">Протяните вниз — новое событие</span>';}
