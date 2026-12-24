@@ -881,3 +881,22 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-absence-actions{display
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-who{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-absence{display:inline-flex;align-items:center;gap:6px;flex:none;margin:-4px -8px 0 0;padding:0 8px;font-size:13px}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-absence-dialog .dialog-foot .pw-absence-clear{margin-right:auto}
+/* Повтор событий (этап 2b): значок серии на бруске, строка в панели, поля «Повтор» и «До» в карточке. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-event .pw-event-kind>.pw-event-repeat{display:inline-flex;flex:none;overflow:visible;margin-left:2px;opacity:.85}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-event .pw-event-repeat .di{width:11px;height:11px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-event-series-line{display:flex;align-items:center;gap:6px;margin:4px 0 0;font-size:13px;line-height:18px;color:var(--dim)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-event-series-line .di,html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-event-dialog .pw-event-series legend .di{width:14px;height:14px;flex:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-event-dialog .pw-event-series legend{display:inline-flex;align-items:center;gap:6px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-event-dialog .pw-event-scope{display:flex;flex-wrap:wrap;gap:6px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-event-dialog .pw-event-repeat-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:end}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-event-dialog .pw-event-repeat-row .pw-event-until[hidden]{display:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-event-dialog .pw-event-repeat-note{margin:-4px 0 0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-event-dialog .pw-event-repeat-note[data-issue=true]{color:var(--danger,#b42318)}
+/* Меню правой кнопкой (п. 23): у курсора, плотнее обычного меню действий. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-context-menu.pw-more-menu{position:fixed!important;z-index:90;min-width:252px;max-width:min(340px,calc(100vw - 16px));max-height:calc(100vh - 16px);overflow:auto;padding:4px 0!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-context-menu.pw-more-menu button{min-height:34px;padding:7px 14px!important;gap:10px;grid-template-columns:20px minmax(0,1fr)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-context-menu .pw-menu-icon{height:20px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-context-menu .pw-menu-icon :is(.di,svg){width:16px;height:16px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-context-menu .pw-menu-caption{padding:6px 14px 2px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-context-menu-head{margin:0;padding:8px 14px 6px;border-bottom:1px solid var(--line);font:600 13px/18px var(--sans);color:var(--ink)}
+

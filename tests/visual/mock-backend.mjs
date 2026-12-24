@@ -998,11 +998,17 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
   const plannerReceipts=new Map();audit.plannerWrites=[];tables.planner_layout_history=[];
   // События графика (п. 19–22): офис, совещание и обучение; обучение пересекается с работой второго инженера.
   const plannerEvents=[];audit.eventWrites=[];
-  const eventGroup=e=>({source_key:'event:'+e.id,kind:'event',event_id:e.id,order_id:null,trip_id:null,people:[...e.people],revision:e.revision,manual:true,deleted:!!e.deleted_at,parts:[{id:'event',date:e.date,start:e.start_h,end:e.end_h,offset:0}],event:{kind:e.kind,title:e.title,job_id:e.job_id,note:e.note,created_by:e.created_by,updated_at:e.updated_at}});
-  if(['events','absence'].includes(canonicalPlanner))plannerEvents.push(
+  const eventGroup=e=>({source_key:'event:'+e.id,kind:'event',event_id:e.id,order_id:null,trip_id:null,people:[...e.people],revision:e.revision,manual:true,deleted:!!e.deleted_at,parts:[{id:'event',date:e.date,start:e.start_h,end:e.end_h,offset:0}],event:{kind:e.kind,title:e.title,job_id:e.job_id,note:e.note,created_by:e.created_by,updated_at:e.updated_at,series_id:e.series_id||null,series:e.series||null}});
+  if(['events','absence','menu'].includes(canonicalPlanner))plannerEvents.push(
     {id:'40000000-0000-4000-8000-000000000001',kind:'office',title:'Отчёт по выезду',people:[engineer],date:'2026-10-06',start_h:9,end_h:10.5,job_id:job,note:'Акт и фотографии — в карточку заявки',revision:1,created_by:engineer,updated_at:stamp,deleted_at:null},
     {id:'40000000-0000-4000-8000-000000000002',kind:'meeting',title:'Планёрка отдела',people:[engineer,other],date:'2026-10-06',start_h:11,end_h:12,job_id:null,note:null,revision:1,created_by:manager,updated_at:stamp,deleted_at:null},
     {id:'40000000-0000-4000-8000-000000000003',kind:'training',title:'Обучение: новый контроллер',people:[other],date:'2026-10-05',start_h:10,end_h:11.5,job_id:null,note:null,revision:1,created_by:manager,updated_at:stamp,deleted_at:null});
+  if(canonicalPlanner==='menu'){
+    // Этап 2b: еженедельная пятиминутка по вторникам (серия) и задание №108 без размещения для меню правой кнопкой.
+    const series='41000000-0000-4000-8000-000000000001',rule={freq:'weekly',until:'2026-11-03'};
+    ['2026-10-06','2026-10-13','2026-10-20','2026-10-27','2026-11-03'].forEach((date,i)=>plannerEvents.push({id:`41000000-0000-4000-8000-00000000001${i}`,kind:'meeting',title:'Пятиминутка',people:[engineer,other],date,start_h:8.5,end_h:9,job_id:null,note:null,revision:1,created_by:manager,updated_at:stamp,deleted_at:null,series_id:series,series:rule}));
+    tables.service_orders.push({...structuredClone(task),id:'20000000-0000-4000-8000-000000000008',number:108,title:'Профилактика насосной станции',status:'assigned',date_from:'2026-10-05',date_to:'2026-10-16',engineer_ids:[],lead_engineer:null,revision:3,trip_service_orders:[],service_order_items:[]});
+  }
   if(canonicalPlanner==='historical'){task.status='completed';ride.status='done';}
   if(canonicalPlanner==='absence'){
     // №102 у Ивана в четверг 8.10 стоит вручную — на его отпуск: строка «Работа в день отсутствия».
@@ -3495,22 +3501,35 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
       }
       if(name==='planner_event_apply'&&canonicalPlanner){
         if(plannerReceipts.has(args.p_operation))return {data:structuredClone(plannerReceipts.get(args.p_operation)),error:null};
-        const me=session.user.id,admin=role==='admin',fail=message=>({data:null,error:{message}}),layouts=[];
+        const me=session.user.id,admin=role==='admin',fail=message=>({data:null,error:{message}}),layouts=[],before=[];
+        if(args.p_changes.length>200)return fail('Некорректное изменение графика');
+        if(args.p_changes.length>1&&args.p_changes.some(c=>c.scope==='following'))return fail('Изменение серии — отдельной операцией');
         for(const c of args.p_changes){
           const id=String(c.source_key).replace(/^event:/,''),row=plannerEvents.find(e=>e.id===id);
           if(row){if(row.revision!==c.expected_revision)return fail('Событие изменено другим пользователем. Обновите график');if(!admin&&(row.created_by!==me||row.people.length!==1||row.people[0]!==me))return fail('Изменять это событие может администратор или автор');}
           else if(c.delete||c.expected_revision)return fail('Событие уже удалено или изменено');
-          if(c.delete){if(row.deleted_at)return fail('Событие уже удалено');Object.assign(row,{deleted_at:stamp,revision:row.revision+1});layouts.push(eventGroup(row));continue;}
+          if(c.scope==='following'&&!row?.series_id)return fail('Событие не входит в серию. Обновите график');
+        }
+        // Как public.planner_event_apply (этап 2b): серия — series_id и правило; «это и следующие» — тем же сдвигом даты.
+        for(const c of [...args.p_changes].sort((a,b)=>a.source_key.localeCompare(b.source_key))){
+          const id=String(c.source_key).replace(/^event:/,''),row=plannerEvents.find(e=>e.id===id),prev=row?structuredClone(row):null;
+          const following=c.scope==='following'?plannerEvents.filter(e=>e.series_id===row.series_id&&!e.deleted_at&&e.id!==row.id&&e.date>row.date).sort((a,b)=>a.date.localeCompare(b.date)):[];
+          if(c.delete){if(row.deleted_at)return fail('Событие уже удалено');Object.assign(row,{deleted_at:stamp,revision:row.revision+1});layouts.push(eventGroup(row));before.push(eventGroup(prev));
+            for(const e of following){before.push(eventGroup(structuredClone(e)));Object.assign(e,{deleted_at:stamp,revision:e.revision+1});layouts.push(eventGroup(e));}continue;}
           const ev=c.event||{},part=c.parts?.[0];
           if(!admin&&(c.people.length!==1||c.people[0]!==me))return fail('Событие можно поставить только себе');
           if(ev.kind==='absence'&&!admin)return fail('Отсутствие отмечает администратор');
           if(!String(ev.title||'').trim())return fail('Укажите название события');
           if(!part||c.parts.length!==1)return fail('У события одна часть на одну дату');
-          const fields={kind:ev.kind,title:String(ev.title).trim(),people:[...c.people],date:part.date,start_h:part.start,end_h:part.end,job_id:ev.job_id||null,note:ev.note||null,updated_at:stamp,deleted_at:null};
+          if(!!ev.series_id!==!!ev.series)return fail('Некорректная серия событий');
+          const series='series_id' in ev?{series_id:ev.series_id||null,series:ev.series_id?{freq:ev.series.freq,until:ev.series.until}:null}:{series_id:row?.series_id||null,series:row?.series||null};
+          const fields={kind:ev.kind,title:String(ev.title).trim(),people:[...c.people],date:part.date,start_h:part.start,end_h:part.end,job_id:ev.job_id||null,note:ev.note||null,updated_at:stamp,deleted_at:null,...series};
           if(row)Object.assign(row,fields,{revision:row.revision+1});else plannerEvents.push({id,...fields,revision:1,created_by:me});
-          const saved=plannerEvents.find(e=>e.id===id);layouts.push(eventGroup(saved));tables.planner_layout_history.push({source_key:'event:'+id,reason:args.p_reason,actor_id:me,created_at:stamp});
+          const saved=plannerEvents.find(e=>e.id===id);layouts.push(eventGroup(saved));before.push(prev?eventGroup(prev):null);tables.planner_layout_history.push({source_key:'event:'+id,reason:args.p_reason,actor_id:me,created_at:stamp});
+          const shift=prev?Math.round((Date.parse(part.date)-Date.parse(prev.date))/864e5):0;
+          for(const e of following){before.push(eventGroup(structuredClone(e)));Object.assign(e,{...fields,date:new Date(Date.parse(e.date+'T00:00:00Z')+shift*864e5).toISOString().slice(0,10),revision:e.revision+1});layouts.push(eventGroup(e));}
         }
-        audit.eventWrites.push(structuredClone(args));const receipt={layouts};plannerReceipts.set(args.p_operation,receipt);return {data:structuredClone(receipt),error:null};
+        audit.eventWrites.push(structuredClone(args));const receipt={layouts,before};plannerReceipts.set(args.p_operation,receipt);return {data:structuredClone(receipt),error:null};
       }
       if(name==='planner_apply'&&canonicalPlanner){
         if(plannerReceipts.has(args.p_operation))return {data:structuredClone(plannerReceipts.get(args.p_operation)),error:null};
@@ -3567,6 +3586,16 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
         tables.service_orders.push({...task,...args.p_data,id,number:109,status:'draft',revision:0,seed_request_id:null,trip_service_orders:[],service_order_items:rows});
         audit.remainderWrites.push({name,args:structuredClone(args)});
         return {data:id,error:null};
+      }
+      if(canonicalPlanner==='menu'&&name==='service_order_organization_save'){
+        // «Разместить задание на этот день»: начало и команда; брусок — первое свободное окно дня (как автоматика).
+        const o=tables.service_orders.find(x=>x.id===args.p_id);if(!o||o.revision!==args.p_expected)return {data:null,error:{message:'Задание изменено другим пользователем'}};
+        Object.assign(o,{date_from:args.p_date_from,date_to:args.p_date_to,engineer_ids:[...args.p_engineer_ids],lead_engineer:args.p_lead_engineer});o.revision++;(audit.placeWrites||(audit.placeWrites=[])).push(structuredClone(args));
+        const day=args.p_date_from,people=[...args.p_engineer_ids],busy=[...plannerGroups.flatMap(g=>g.people.some(p=>people.includes(p))?g.parts.filter(p=>p.date===day).map(p=>[p.start,p.end]):[]),...plannerEvents.filter(e=>!e.deleted_at&&e.date===day&&e.people.some(p=>people.includes(p))).map(e=>[e.start_h,e.end_h])].sort((a,b)=>a[0]-b[0]);
+        let start=7;for(const [a,b] of busy){if(a>=start+3)break;start=Math.max(start,b);}
+        const work=plannerGroups.find(g=>g.kind==='work'),parts=[{id:'placed',date:day,start,end:start+3,offset:0}];
+        plannerGroups.push({...structuredClone(work),source_key:'work:'+o.id+':base',order_id:o.id,trip_id:null,people,auto_people:people,manual:false,parts,auto_parts:structuredClone(parts),order_revision:o.revision,revision:0});
+        return {data:o.revision,error:null};
       }
       if(canonicalPlanner==='conflicts'&&name==='service_order_organization_save'){
         if(args.p_id!==task.id||args.p_expected!==task.revision)return {data:null,error:{message:'Задание изменено другим пользователем',code:'QA'}};

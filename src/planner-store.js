@@ -78,14 +78,16 @@ export function createPlannerStore(ctx){
   const issue=plannerChangeIssue(changes.map(g=>({...g,stale:g.manual===false?false:g.stale})),source,actor());if(issue)throw Error(issue);
  }
  function command(changes,reason,windows){
-  if(changes.every(g=>eventKey(g.source_key)))return {id:crypto.randomUUID(),reason,windows:[],events:true,changes:changes.map(g=>{const before=data.groups.find(x=>x.source_key===g.source_key),expected=g.expected_revision??before?.revision??0;return g.delete?{source_key:g.source_key,expected_revision:expected,delete:true}:{source_key:g.source_key,expected_revision:expected,people:g.people,parts:g.parts.map(({id,date,start,end})=>({id:id||'event',date,start,end,offset:0})),event:{kind:g.event?.kind,title:String(g.event?.title||'').trim(),job_id:g.event?.job_id||null,note:g.event?.note||null}};}),before:clone(changes.map(g=>data.groups.find(x=>x.source_key===g.source_key)||null))};
+  if(changes.every(g=>eventKey(g.source_key)))return {id:crypto.randomUUID(),reason,windows:[],events:true,changes:changes.map(g=>{const before=data.groups.find(x=>x.source_key===g.source_key),expected=g.expected_revision??before?.revision??0;const scope=g.scope?{scope:g.scope}:{};return g.delete?{source_key:g.source_key,expected_revision:expected,delete:true,...scope}:{source_key:g.source_key,expected_revision:expected,people:g.people,parts:g.parts.map(({id,date,start,end})=>({id:id||'event',date,start,end,offset:0})),event:{kind:g.event?.kind,title:String(g.event?.title||'').trim(),job_id:g.event?.job_id||null,note:g.event?.note||null,series_id:g.event?.series_id||null,series:g.event?.series_id?g.event.series:null},...scope};}),before:clone(changes.map(g=>data.groups.find(x=>x.source_key===g.source_key)||null))};
   return {id:crypto.randomUUID(),reason,windows:windows||[],changes:changes.map(g=>{const before=data.groups.find(x=>x.source_key===g.source_key);return {source_key:g.source_key,expected_revision:before.revision,placement_token:before.placement_token,order_revision:before.order_revision,trip_revision:before.trip_revision,people:g.people,parts:g.parts,manual:g.manual!==false,...(g.clock_reset!=null?{clock_reset:g.clock_reset}:{}),...(g.reset_trip?{reset_trip:true}:{})};}),before:clone(changes.map(g=>data.groups.find(x=>x.source_key===g.source_key)))};}
  const send=operation=>operation.events||operation.changes.every(c=>eventKey(c.source_key))?rpc('planner_event_apply',{p_operation:operation.id,p_changes:operation.changes,p_reason:operation.reason}):rpc('planner_apply',{p_operation:operation.id,p_changes:operation.changes,p_reason:operation.reason,p_windows:operation.windows||[]});
  function applyReceipt(operation,receipt){
   for(const row of receipt.layouts||[]){const index=data.groups.findIndex(g=>g.source_key===row.source_key),group=data.groups[index];
    if(row.kind==='event'){if(row.deleted){if(index>=0)data.groups.splice(index,1);}else if(group)Object.assign(group,clone(row),{pending:false,pending_error:null});else data.groups.push({...clone(row),pending:false,pending_error:null});continue;}
    if(group)Object.assign(group,row,{pending:false,pending_error:null,stale:false,source_refresh_required:true});}
-  undo.push({operationId:operation.id,before:operation.before,after:clone(receipt.layouts||[]),windows:receipt.restore_windows||[],events:!!operation.events});if(undo.length>12)undo.shift();
+  // События: состояния «до» — от сервера, в порядке ответа (серия трогает и следующие события вне периода).
+  const before=operation.events&&Array.isArray(receipt.before)&&receipt.before.length===(receipt.layouts||[]).length?clone(receipt.before):operation.before;
+  undo.push({operationId:operation.id,before,after:clone(receipt.layouts||[]),windows:receipt.restore_windows||[],events:!!operation.events});if(undo.length>12)undo.shift();
  }
  // Отсутствие: дни сотрудника в staff_day. Сохраняется только при связи — очередь без сети его не копит.
  // Ответ — дни до и после; по ним же отмена и повтор (restore с проверкой, что день не изменился).
@@ -130,8 +132,10 @@ export function createPlannerStore(ctx){
  // Событие: отмена создания — удаление, отмена удаления — возврат, отмена правки — прежние время, состав и поля.
  // targets — состояния, к которым возвращаемся (null — события не было); sources — что сейчас на сервере после операции.
  function eventChanges(targets,sources){
-  return sources.map((source,index)=>{const target=targets[index]||null,key=source.source_key,current=data.groups.find(g=>g.source_key===key);
-   if(source.deleted?!!current:current?.revision!==source.revision)throw Error('После этого изменения событие уже изменилось. Отмена недоступна.');
+  // Пара — по ключу события (ответ сервера идёт в своём порядке); «до» без ключа — нового события не было.
+  return sources.map((source,index)=>{const key=source.source_key,match=targets.find(t=>t?.source_key===key),target=match!==undefined?match:targets[index]||null,current=data.groups.find(g=>g.source_key===key);
+   // Событие вне загруженного периода (следующие события серии): ревизию проверит сервер.
+   if(current&&(source.deleted||current.revision!==source.revision))throw Error('После этого изменения событие уже изменилось. Отмена недоступна.');
    if(!target||target.deleted)return {source_key:key,kind:'event',delete:true,expected_revision:source.revision};
    return {...clone(target),source_key:key,kind:'event',deleted:false,expected_revision:source.revision};});
  }
