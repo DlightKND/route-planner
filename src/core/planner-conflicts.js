@@ -13,6 +13,7 @@
 // vehicle  — one vehicle is in two trips whose spans overlap.
 // crew     — a task engineer is not in the crew of the trip that carries the task.
 // closed   — the task dates contain no working day for an engineer of its crew.
+// absence  — work or an event of a person stands on their confirmed absence (from the hour it starts).
 // Progress (stage 3)
 // overdue  — the planned work is in the past and the task is not started.
 // overrun  — the planned work is in the past and the started task is still not handed in.
@@ -21,6 +22,7 @@
 
 import {dayWindow} from './schedule.js';
 import {plannerLocalTime} from './planner-workspace.js';
+import {plannerAbsenceDay,plannerAbsenceLabel} from './planner-absence.js';
 
 const CLOSED_ORDERS=new Set(['completed','cancelled','review']);
 const CLOSED_TRIPS=new Set(['finished','done','cancelled']);
@@ -69,7 +71,8 @@ function dateConflicts(group,data){
   if(order.date_from){
     const last=order.date_to&&order.date_to>=order.date_from?order.date_to:order.date_from,days=[];
     for(let day=order.date_from;day<=last&&days.length<31;day=nextDay(day))days.push(day);
-    const person=(group.people||[]).find(id=>days.every(day=>!dayWindow(id,day,data.settings)));
+    // Закрытые отсутствием дни объясняет конфликт «отсутствие»: «откройте день» тут не подходит.
+    const person=(group.people||[]).find(id=>days.every(day=>!dayWindow(id,day,data.settings))&&!days.some(day=>data.settings?.staffDay?.[id+'|'+day]?.absence));
     if(person)result.push({type:'closed',label:'Нерабочий день в датах задания',date:order.date_from,person,
       detail:`${days.length>1?`${dayLabel(days[0])}–${dayLabel(days.at(-1))}`:dayLabel(days[0])} — нерабочее время у ${personName(data,person)}. Откройте день в рабочих часах или перенесите даты задания.`});
   }
@@ -121,6 +124,19 @@ function busyConflicts(groups,data,add){
   }
 }
 
+// Отсутствие подтверждено, а у человека в это время работа или событие: решает администратор —
+// перенести или заменить человека. Запрос отсутствия конфликтом не считается.
+function absenceConflicts(groups,data,add){
+  for(const group of groups)for(const person of new Set(group.people||[]))for(const part of group.parts||[]){
+    const day=plannerAbsenceDay(person,part.date,data.settings);
+    if(!day||day.requested||day.partial&&part.end<=day.from+EPS)continue;
+    const what=plannerAbsenceLabel(day.reason);
+    add(group,{type:'absence',key:'absence:'+person+':'+part.date+':'+group.source_key,person,date:part.date,
+      label:`${what} · ${personName(data,person)}`,
+      detail:`${dayLabel(part.date)}: ${personName(data,person)} — ${what.toLowerCase()}${day.partial?' с '+clock(day.from):''}. В это время стоит ${groupTitle(data,group)}. Перенесите его или замените человека.`});
+  }
+}
+
 function vehicleConflicts(groups,data,add){
   const spans=new Map();
   for(const group of groups){
@@ -152,13 +168,17 @@ function compute(data){
   const today=data.today||plannerLocalTime(new Date()).date;
   for(const group of groups)progressConflicts(group,data,today,add);
   busyConflicts(groups,data,add);
+  absenceConflicts(groups,data,add);
   vehicleConflicts(groups,data,add);
   return conflicts;
 }
 
 // One computation per layout: the view asks for every block, the overview and the cards.
 const memo=new WeakMap();
-function signature(data){let sum=(data.groups||[]).length;for(const g of data.groups||[])for(const p of g.parts||[])sum=(sum*31+dayNumber(p.date)+p.start*7+p.end*13)%1e9;return sum+':'+(data.orders||[]).length+':'+(data.trips||[]).length+':'+(data.today||plannerLocalTime(new Date()).date);}
+function signature(data){let sum=(data.groups||[]).length;for(const g of data.groups||[])for(const p of g.parts||[])sum=(sum*31+dayNumber(p.date)+p.start*7+p.end*13)%1e9;
+  // Отсутствие меняет конфликты без перестановки брусков.
+  const absent=Object.entries(data.settings?.staffDay||{}).filter(([,r])=>r?.absence||r?.proposed_absence).map(([k,r])=>k+':'+r.absence+':'+r.end_h).join(',');
+  return sum+':'+(data.orders||[]).length+':'+(data.trips||[]).length+':'+(data.today||plannerLocalTime(new Date()).date)+':'+absent;}
 export function plannerConflicts(data){
   const sign=signature(data),hit=memo.get(data);
   if(hit&&hit.groups===data.groups&&hit.sign===sign)return hit.map;

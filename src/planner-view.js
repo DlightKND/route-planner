@@ -8,6 +8,7 @@ import {plannerFactDays,plannerFactTone} from './core/planner-week.js';
 import {plannerGroupConflicts} from './core/planner-conflicts.js';
 import {plannerPlanHint} from './core/planner-hints.js';
 import {PLANNER_EVENT_KINDS,plannerEventTitle,plannerEventCanManage,plannerEventCanCreate} from './core/planner-events.js';
+import {plannerAbsenceDay,plannerAbsences,plannerAbsenceLabel,plannerAbsenceTitle,plannerAbsenceHours} from './core/planner-absence.js';
 export function plannerFactAppearance(fact){
  const tone=plannerFactTone(fact);
  return {tone,color:({gps:TRACK_STYLE.measured,stop:TRACK_STYLE.stop,estimated:TRACK_STYLE.road,unknown:TRACK_STYLE.gap})[tone],label:tone==='unknown'?'Нет GPS':tone==='estimated'?'Достроено':'Измерено по GPS',part:tone==='unknown'?'pf-unknown':tone==='estimated'?'pf-estimated':'pf-measured'};
@@ -170,40 +171,61 @@ function weekPairs(rows,summaries,data,state){
  }).join('');
 }
 function weekTimeline(data,state,actor,people,rows,facts){
- const summaries=state.showFact?plannerFactDays(facts.filter(f=>f.date>=state.from&&f.date<=state.to),people.map(p=>p.id)):[];
+ const summaries=state.showFact?plannerFactDays(facts.filter(f=>f.date>=state.from&&f.date<=state.to),people.map(p=>p.id)):[],absences=viewAbsences(data,state,people);
  let html='';for(const week of plannerWeeks(state.from,state.to)){
   const {from:first,to:end,visibleFrom,visibleTo}=week,partial=first!==visibleFrom||end!==visibleTo;
   html+=`<section class="week-block" data-date="${first}" data-until="${end}" data-visible-from="${visibleFrom}" data-visible-to="${visibleTo}"><div class="calendar-date-overlay pw-week-date"><span class="calendar-date-pill" ${partial?`title="Показано ${weekRange(visibleFrom,visibleTo)}"`:''}>Неделя · ${weekRange(first,end)}${partial?`<span class="pw-sr"> · Показано ${weekRange(visibleFrom,visibleTo)}</span>`:''}</span></div>`;
   for(let date=visibleFrom;date<=visibleTo;date=plannerDate(date,1)){
    const dayFacts=summaries.filter(f=>f.date===date),dayRows=rows.filter(r=>r.date===date),label=new Intl.DateTimeFormat('ru-RU',{weekday:'short',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
-   html+=`<div class="week-body pw-week-day" data-date="${date}"><div class="week-spacer pw-week-day-label">${dayDisclosure(date,'<strong>'+plannerEscape(label)+'</strong><span>'+plannerShort(date)+'</span>',state,people,true)}</div>${people.map(p=>{const pairs=weekPairs(dayRows.filter(r=>r.person===p.id),dayFacts.filter(f=>f.person===p.id),data,state);return `<div class="week-lane pw-week-day-lane" data-person="${p.id}">${workDayControl(p.id,date,data,actor).replace('class="pw-day-window-cell"','class="pw-day-window-cell pw-week-day-settings" id="pw-day-settings-'+date+'-'+p.id+'"'+(state.dayControlsDate===date?'':' hidden'))}${pairs||`<span class="pw-week-empty">${dayWindow(p.id,date,data.settings)?'Нет размещений':'Выходной'}</span>`}</div>`;}).join('')}</div>`;
+   html+=`<div class="week-body pw-week-day" data-date="${date}"><div class="week-spacer pw-week-day-label">${dayDisclosure(date,'<strong>'+plannerEscape(label)+'</strong><span>'+plannerShort(date)+'</span>',state,people,true)}</div>${people.map(p=>{const pairs=weekPairs(dayRows.filter(r=>r.person===p.id),dayFacts.filter(f=>f.person===p.id),data,state);return `<div class="week-lane pw-week-day-lane" data-person="${p.id}">${workDayControl(p.id,date,data,actor).replace('class="pw-day-window-cell"','class="pw-day-window-cell pw-week-day-settings" id="pw-day-settings-'+date+'-'+p.id+'"'+(state.dayControlsDate===date?'':' hidden'))}${weekAbsence(p.id,date,data,state,absences)}${pairs||(plannerAbsenceDay(p.id,date,data.settings)?'':`<span class="pw-week-empty">${dayWindow(p.id,date,data.settings)?'Нет размещений':'Выходной'}</span>`)}</div>`;}).join('')}</div>`;
   }html+='</section>';
  }return html;
 }
 // Часы дня у дорожки: «07:00–16:00 · до 17:00»; для закрытого дня — «Выходной».
 export function plannerWindowLabel(person,date,settings){
- const w=dayWindow(person,date,settings),row=settings.staffDay?.[person+'|'+date];
- return (w?plannerClock(w.start)+'–'+plannerClock(w.end)+(w.ceiling>w.end?' · до '+plannerClock(w.ceiling):''):'Выходной')+(row?.proposed_end_h!=null?' · запрос':'');
+ const w=dayWindow(person,date,settings),row=settings.staffDay?.[person+'|'+date],absent=plannerAbsenceDay(person,date,settings),what=absent?plannerAbsenceLabel(absent.reason):'';
+ // Отсутствие (этап 2): закрытый день — причина вместо «Выходной», с часа — «· отпуск с 12:00», запрос — «· запрос: отпуск».
+ if(absent&&!absent.requested&&!w)return what;
+ return (w?plannerClock(w.start)+'–'+plannerClock(w.end)+(w.ceiling>w.end?' · до '+plannerClock(w.ceiling):''):'Выходной')
+  +(absent?absent.requested?' · запрос: '+what.toLowerCase()+(absent.partial?' с '+plannerClock(absent.from):''):' · '+what.toLowerCase()+' с '+plannerClock(absent.from):'')
+  +(row?.proposed_end_h!=null&&!row?.proposed_absence?' · запрос':'');
+}
+// Отсутствие в дорожке дня (этап 2): штриховка на отсутствующую часть, подпись — причина; запрос — пунктиром.
+export function plannerAbsenceBlockHTML(person,date,frame,px,data,state,absences=[]){
+ const day=plannerAbsenceDay(person,date,data.settings);if(!day)return '';
+ const a=Math.max(day.from,frame.start),b=Math.min(day.to,frame.end);if(b<=a)return '';
+ const entity=absences.find(x=>x.person===person&&x.from<=date&&x.to>=date),id=entity?.id||'absence:'+person+':'+date,selected=state.selection?.kind==='absence'&&state.selection.id===id;
+ const what=plannerAbsenceLabel(day.reason)+(day.partial?' с '+plannerClock(day.from):''),title=plannerAbsenceTitle(entity||{...day,from:date,to:date,partial:day.partial?day.from:null},plannerPersonName(data,person));
+ return `<button type="button" class="pw-absence" data-pw="absence" data-id="${plannerEscape(id)}" data-person="${person}" data-date="${date}" data-reason="${day.reason}" data-requested="${day.requested}" aria-pressed="${selected}" style="top:${(a-frame.start)*px}px;height:${(b-a)*px}px" aria-label="${plannerEscape(title)}"><span class="pw-absence-label">${plannerIcon('away')}<span>${plannerEscape(day.requested?'Запрос: '+what.toLowerCase():what)}</span></span></button>`;
+}
+function weekAbsence(person,date,data,state,absences){
+ const day=plannerAbsenceDay(person,date,data.settings);if(!day)return '';
+ const entity=absences.find(x=>x.person===person&&x.from<=date&&x.to>=date),id=entity?.id||'absence:'+person+':'+date,selected=state.selection?.kind==='absence'&&state.selection.id===id;
+ const title=plannerAbsenceTitle(entity||{...day,from:date,to:date,partial:day.partial?day.from:null},plannerPersonName(data,person));
+ return `<button type="button" class="pw-week-absence" data-pw="absence" data-id="${plannerEscape(id)}" data-person="${person}" data-date="${date}" data-reason="${day.reason}" data-requested="${day.requested}" aria-pressed="${selected}" aria-label="${plannerEscape(title)}">${plannerIcon('away')}<span><strong>${plannerEscape((day.requested?'Запрос: ':'')+plannerAbsenceLabel(day.reason))}</strong><small>${day.partial?'с '+plannerClock(day.from):'весь день'}</small></span></button>`;
 }
 const hoursMinutes=hours=>{const m=Math.round(Math.max(0,hours)*60);return Math.floor(m/60)+':'+String(m%60).padStart(2,'0');};
+// Отсутствия вокруг показанного периода: чтобы у отпуска, начатого раньше, были верные даты и один id.
+const viewAbsences=(data,state,people)=>plannerAbsences(data.settings,people.map(p=>p.id),plannerDate(state.from,-62),plannerDate(state.to,62));
 const initials=name=>String(name||'').split(/\s+/).filter(Boolean).slice(0,2).map(word=>word[0]).join('').toUpperCase()||'?';
 // Загрузка человека за период: «занято из фонда · %», порог для цвета и предупреждения без повторов
 // (общее пересечение двух брусков считается один раз, чужие пересечения — у их хозяина).
 function laneLoad(p,data,state,rows){
- const load=plannerWorkload(data,p.id,state.from,state.to),pct=load.capacity?Math.round(load.busy/load.capacity*100):0,tone=pct>100?'over':pct>=85?'high':'ok';
+ const load=plannerWorkload(data,p.id,state.from,state.to),pct=load.capacity?Math.round(load.busy/load.capacity*100):0,tone=!load.capacity&&load.busy>0||pct>100?'over':pct>=85?'high':'ok',absent=plannerAbsenceHours(data.settings,[p.id],state.from,state.to).total;
  const flagged=[...new Set([...new Map(rows.filter(r=>r.person===p.id).map(r=>[r.source_key,r])).values()].flatMap(r=>[...plannerGroupConflicts(r.group,data).filter(c=>!c.person||c.person===p.id).map(c=>c.label),...planWarnings(r,data).other]))];
- return {pct,tone,flagged,capacity:load.capacity,office:load.office,officePct:load.capacity?Math.min(pct,Math.round(Math.min(load.office,load.busy)/load.capacity*100)):0,text:load.capacity?`${hoursMinutes(load.busy)} из ${hoursMinutes(load.capacity)} ч · ${pct} %`:`${hoursMinutes(load.busy)} ч · нет рабочих часов`};
+ // Нет рабочих часов (весь период в отсутствии), а работа стоит — перегрузка, а не «0 %».
+ return {pct,pctText:load.capacity?pct+' %':'—',tone,flagged,absent,capacity:load.capacity,office:load.office,officePct:load.capacity?Math.min(pct,Math.round(Math.min(load.office,load.busy)/load.capacity*100)):0,text:load.capacity?`${hoursMinutes(load.busy)} из ${hoursMinutes(load.capacity)} ч · ${pct} %`:`${hoursMinutes(load.busy)} ч · нет рабочих часов`};
 }
 const crewFlag=flagged=>flagged.length?`<span class="pw-crew-flag" title="${plannerEscape(flagged.join('\n'))}" aria-hidden="true">${plannerIcon('alert')}${flagged.length}</span>`:'';
 // Шапка дорожки (п. 11): инициалы, «занято из фонда · %», цвет полосы по порогу, число предупреждений.
 function crewCell(p,data,state,rows){
- const {pct,tone,flagged,text,office,officePct}=laneLoad(p,data,state,rows),officeText=office>0?' · офис '+hoursMinutes(office):'';
+ const {pct,tone,flagged,text,office,officePct,absent}=laneLoad(p,data,state,rows),officeText=(office>0?' · офис '+hoursMinutes(office):'')+(absent>0?' · отсутствие '+hoursMinutes(absent):'');
  return `<button type="button" class="pw-crew crew-cell${pct>100?' overcapacity':''}" data-pw="person" data-person="${p.id}" data-load="${tone}" aria-label="${plannerEscape(p.full_name+'. Загрузка '+text+officeText+(flagged.length?'. Предупреждений: '+flagged.length:''))}"><span class="pw-avatar" aria-hidden="true">${plannerEscape(initials(p.full_name))}</span><span class="pw-crew-text"><strong>${plannerEscape(p.full_name)}</strong><span class="load-value">${text}${officeText?`<span class="pw-load-office">${officeText}</span>`:''}</span></span>${crewFlag(flagged)}<span class="load-track" aria-hidden="true"><span class="load-fill" style="width:${Math.min(100,pct)-Math.min(100,officePct)}%"></span>${officePct>0?`<span class="load-fill pw-load-fill-office" style="width:${Math.min(100,officePct)}%"></span>`:''}</span><small class="calendar-person-window calendar-person-hours" hidden></small></button>`;
 }
 // Телефон (п. 9): все люди кнопками над графиком; нажатие листает к дорожке человека.
 export function plannerPeopleChipsHTML(data,state,actor,rows){
  const people=plannerPeople(data,state,actor);if(!people.length)return '';
- return `<div class="pw-lane-switch" role="group" aria-label="Люди на графике">${people.map((p,i)=>{const {pct,tone,flagged,text}=laneLoad(p,data,state,rows);return `<button type="button" class="pw-person-chip" data-pw="focus-person" data-person="${p.id}" data-load="${tone}" aria-pressed="${i===0}" aria-label="${plannerEscape(p.full_name+'. Загрузка '+text+(flagged.length?'. Предупреждений: '+flagged.length:''))}"><span class="pw-avatar" aria-hidden="true">${plannerEscape(initials(p.full_name))}</span><span class="pw-person-name">${plannerEscape(String(p.full_name||'').split(/\s+/)[0])}</span><span class="pw-person-load">${pct} %</span>${crewFlag(flagged)}</button>`;}).join('')}</div>`;
+ return `<div class="pw-lane-switch" role="group" aria-label="Люди на графике">${people.map((p,i)=>{const {pctText,tone,flagged,text}=laneLoad(p,data,state,rows);return `<button type="button" class="pw-person-chip" data-pw="focus-person" data-person="${p.id}" data-load="${tone}" aria-pressed="${i===0}" aria-label="${plannerEscape(p.full_name+'. Загрузка '+text+(flagged.length?'. Предупреждений: '+flagged.length:''))}"><span class="pw-avatar" aria-hidden="true">${plannerEscape(initials(p.full_name))}</span><span class="pw-person-name">${plannerEscape(String(p.full_name||'').split(/\s+/)[0])}</span><span class="pw-person-load">${pctText}</span>${crewFlag(flagged)}</button>`;}).join('')}</div>`;
 }
 const capital=text=>text.charAt(0).toUpperCase()+text.slice(1);
 // Строка дня (п. 2, 4): закреплена под шапкой, дата и «сегодня», у каждой дорожки — её рабочие часы.
@@ -233,13 +255,13 @@ export function plannerTimelineHTML(data,state,actor,rows,facts){
  let html=`<div class="pw-crew-head crew-head"><div class="pw-time-head time-head">${state.viewDays>=7?'День':'Время'}</div>${people.map(p=>crewCell(p,data,state,rows)).join('')}</div>`;
  if(!people.length)return '<div class="pw-empty"><h3>Выберите инженеров</h3><button type="button" class="btn" data-pw="filters">Открыть фильтры</button></div>';
  if(state.viewDays>=7)return html+weekTimeline(data,state,actor,people,rows,facts);
- const nowLocal=state.nowLocal||plannerLocalTime(Date.now()),today=nowLocal.date,openNights=state.openNights||[];let folded=false;
+ const nowLocal=state.nowLocal||plannerLocalTime(Date.now()),today=nowLocal.date,openNights=state.openNights||[],absences=viewAbsences(data,state,people);let folded=false;
  for(let date=state.from,guard=0;date<=state.to&&guard++<367;date=plannerDate(date,1)){
   const compact=plannerDayFrame(date,data,actor,state.showFact?facts:[],{hideOffHours:state.hideOffHours,people:people.map(p=>p.id)}),partial=!compact.closed&&(compact.start>0||compact.end<24),open=partial&&openNights.includes(date);
   const frame=open?{start:0,end:24,span:24,closed:false,scaleSpan:compact.scaleSpan??compact.span}:compact,px=plannerPixels(state,frame),height=frame.span*px,hours=plannerTickHours(frame,px,date===state.to);
   folded||=partial&&!open;
   const customWindow=people.some(p=>{const row=data.settings.staffDay?.[p.id+'|'+date];const w=dayWindow(p.id,date,data.settings);return (row?.start_h!=null||row?.end_h!=null)&&!!w||!w&&(rows.some(r=>r.person===p.id&&r.date===date)||state.showFact&&facts.some(f=>f.date===date&&f.people.includes(p.id))); }),dayFacts=facts.filter(f=>f.date===date);
-  const lanes=people.map(p=>{const work=rows.filter(r=>r.date===date&&r.person===p.id),hasFacts=state.showFact&&dayFacts.some(f=>f.people.includes(p.id));return `<div class="pw-lane person-lane${hasFacts?' pw-has-fact':''}" data-person="${p.id}"${!frame.closed&&data.eventsReady&&plannerEventCanCreate(actor,p.id)?' data-create="true"':''}>${plannerDayZonesHTML(p.id,date,frame,px,data,actor)}<div class="pw-plan-area pf-edge-plan-layer">${plannerOverlapRows(work).map(r=>planCard(state.showFact?{...r,hint:plannerPlanHint(r,dayFacts,nowLocal)}:r,frame,px,data,state,actor)).join('')}${state.mobile?plannerPlanHitsHTML(work,frame,px):''}</div>${factsHTML(dayFacts,p.id,frame,px,state)}</div>`;}).join('');
+  const lanes=people.map(p=>{const work=rows.filter(r=>r.date===date&&r.person===p.id),hasFacts=state.showFact&&dayFacts.some(f=>f.people.includes(p.id));return `<div class="pw-lane person-lane${hasFacts?' pw-has-fact':''}" data-person="${p.id}"${!frame.closed&&data.eventsReady&&plannerEventCanCreate(actor,p.id)?' data-create="true"':''}>${plannerDayZonesHTML(p.id,date,frame,px,data,actor)}${plannerAbsenceBlockHTML(p.id,date,frame,px,data,state,absences)}<div class="pw-plan-area pf-edge-plan-layer">${plannerOverlapRows(work).map(r=>planCard(state.showFact?{...r,hint:plannerPlanHint(r,dayFacts,nowLocal)}:r,frame,px,data,state,actor)).join('')}${state.mobile?plannerPlanHitsHTML(work,frame,px):''}</div>${factsHTML(dayFacts,p.id,frame,px,state)}</div>`;}).join('');
   const axis=frame.closed?'<span class="pw-closed-day">Выходной</span>':axisWindow(date,frame,px,people,data)+[...hours].map(h=>`<span data-hour="${h}" class="pw-tick tick${h===frame.start?' first':''}${h===frame.end?' last':''}" style="top:${(h-frame.start)*px}px">${plannerClock(h)}</span>`).join('');
   html+=`<section class="pw-day calendar-day" data-date="${date}" data-start="${frame.start}" data-end="${frame.end}" data-scale="${px}" data-scale-span="${frame.scaleSpan??frame.span}" data-closed="${frame.closed}" data-custom-window="${customWindow}" data-night="${open?'open':partial?'folded':'none'}">`
    +dayBar(date,data,actor,state,people,today)

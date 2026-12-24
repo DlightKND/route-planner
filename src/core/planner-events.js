@@ -9,8 +9,9 @@ export const PLANNER_EVENT_TITLES={office:'Офисная работа',meeting:
 export const PLANNER_EVENT_STEP=.25;
 export const isPlannerEvent=group=>group?.kind==='event';
 export const plannerEventKey=id=>'event:'+id;
-// Отсутствие на этапе 1 отмечает администратор; инженер отправит его запросом на этапе 2.
-export const plannerEventKinds=actor=>Object.keys(PLANNER_EVENT_KINDS).filter(kind=>kind!=='absence'||actor?.role==='admin');
+// «Отсутствие» в карточке события открывает карточку отсутствия (этап 2): администратор отмечает его,
+// инженер — запрашивает себе. Само событие такого типа больше не создаётся.
+export const plannerEventKinds=()=>Object.keys(PLANNER_EVENT_KINDS);
 const quarter=value=>Math.abs(value*4-Math.round(value*4))<1e-7;
 export const plannerEventSnap=value=>Math.round(value*4)/4;
 
@@ -55,7 +56,8 @@ export function plannerEventIssue(change,data,actor){
  if(change.delete)return old?'':'Событие уже удалено.';
  const fields={...(old?.event||{}),...(change.event||{})};
  if(!PLANNER_EVENT_KINDS[fields.kind])return 'Укажите тип события.';
- if(!plannerEventKinds(actor).includes(fields.kind))return 'Отсутствие отмечает администратор.';
+ // Новое отсутствие — не событие, а закрытые дни (карточка отсутствия); прежнее событие-отсутствие правит администратор.
+ if(fields.kind==='absence'&&(!old||actor.role!=='admin'))return old?'Отсутствие отмечает администратор.':'Отсутствие отмечается своей карточкой: дни и причина.';
  if(!String(fields.title||'').trim())return 'Укажите название события.';
  if(String(fields.title).trim().length>200)return 'Название события — до 200 знаков.';
  const people=change.people||[];

@@ -81,6 +81,13 @@ export function plannerJointWindow(people,date,settings){
   const windows=people.map(id=>dayWindow(id,date,settings));if(!windows.length||windows.some(w=>!w))return null;
   const start=Math.max(...windows.map(w=>w.start)),end=Math.min(...windows.map(w=>w.end)),ceiling=Math.min(...windows.map(w=>w.ceiling));return ceiling>start?{start,end,ceiling}:null;
 }
+// Обычное окно дня без отсутствия (этап 2): у отмеченного дня — прежние часы из absence_prev.
+export function plannerNormalWindow(person,date,settings){
+  const row=settings?.staffDay?.[person+'|'+date];
+  if(!row?.absence)return dayWindow(person,date,settings);
+  const prev=row.absence_prev||{},staffDay={...settings.staffDay,[person+'|'+date]:{...row,start_h:prev.start_h??null,end_h:prev.end_h??null,tol_h:prev.tol_h??null}};
+  return dayWindow(person,date,{...settings,staffDay});
+}
 export function plannerCapacity(people,from,to,settings){
   let hours=0;const daily=[];
   for(let date=from;date<=to;date=plannerDate(date,1)){let capacity=0;for(const person of people){const window=dayWindow(person,date,settings);if(window)capacity+=Math.max(0,window.end-window.start);}daily.push({date,capacity});hours+=capacity;}
@@ -96,7 +103,8 @@ export function plannerDayFrame(date,data,actor,facts=[],view={}){
   const personal=actor.role==='engineer';
   if(!personal&&!view.hideOffHours)return {start:0,end:24,span:24,closed:false};
   const people=personal?[actor.id]:(view.people||[...new Set(plannerAssignments(data).map(p=>p.person))]);
-  const windows=people.map(id=>dayWindow(id,date,data.settings)).filter(Boolean),rows=plannerAssignments(data).filter(p=>p.date===date&&people.includes(p.person)),actual=facts.filter(f=>f.date===date&&f.people.some(id=>people.includes(id)));
+  // День отсутствия показывает обычные часы: на них — штриховка с причиной.
+  const windows=people.map(id=>dayWindow(id,date,data.settings)||(data.settings?.staffDay?.[id+'|'+date]?.absence?plannerNormalWindow(id,date,data.settings):null)).filter(Boolean),rows=plannerAssignments(data).filter(p=>p.date===date&&people.includes(p.person)),actual=facts.filter(f=>f.date===date&&f.people.some(id=>people.includes(id)));
   // Keep every booking and measurement in the selected columns, even outside a shift.
   const starts=[...windows.map(w=>w.start),...rows.map(p=>p.start),...actual.map(p=>p.start)],ends=[...windows.map(w=>w.ceiling),...rows.map(p=>p.end),...actual.map(p=>p.end)];
   if(!starts.length)return {start:0,end:24,span:24,closed:true};
@@ -111,7 +119,13 @@ export function plannerWorkDayValues({start,end,tolerance,closed=false,propose=f
  return {start,end,tolerance};
 }
 export const plannerWorkDayFields=['start_h','end_h','tol_h','proposed_end_h','proposed_by','proposed_at'];
-export function plannerWorkDayReceipt(row){return Object.fromEntries(plannerWorkDayFields.map(k=>[k,row?.[k]??null]));}
+// Отсутствие возвращается вместе с часами дня; строки старой схемы (до миграции отсутствия) этих полей не имеют.
+export const plannerAbsenceFields=['absence','absence_prev','proposed_absence'];
+export function plannerWorkDayReceipt(row){
+ const receipt=Object.fromEntries(plannerWorkDayFields.map(k=>[k,row?.[k]??null]));
+ if(row&&plannerAbsenceFields.some(k=>k in row))for(const k of plannerAbsenceFields)receipt[k]=row[k]??null;
+ return receipt;
+}
 export function plannerWorkWindowChange(window,boundary,value){
   if(!window||!Number.isFinite(value))throw Error('Рабочее окно недоступно.');
   if(boundary==='start'){

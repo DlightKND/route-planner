@@ -999,11 +999,17 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
   // События графика (п. 19–22): офис, совещание и обучение; обучение пересекается с работой второго инженера.
   const plannerEvents=[];audit.eventWrites=[];
   const eventGroup=e=>({source_key:'event:'+e.id,kind:'event',event_id:e.id,order_id:null,trip_id:null,people:[...e.people],revision:e.revision,manual:true,deleted:!!e.deleted_at,parts:[{id:'event',date:e.date,start:e.start_h,end:e.end_h,offset:0}],event:{kind:e.kind,title:e.title,job_id:e.job_id,note:e.note,created_by:e.created_by,updated_at:e.updated_at}});
-  if(canonicalPlanner==='events')plannerEvents.push(
+  if(['events','absence'].includes(canonicalPlanner))plannerEvents.push(
     {id:'40000000-0000-4000-8000-000000000001',kind:'office',title:'Отчёт по выезду',people:[engineer],date:'2026-10-06',start_h:9,end_h:10.5,job_id:job,note:'Акт и фотографии — в карточку заявки',revision:1,created_by:engineer,updated_at:stamp,deleted_at:null},
     {id:'40000000-0000-4000-8000-000000000002',kind:'meeting',title:'Планёрка отдела',people:[engineer,other],date:'2026-10-06',start_h:11,end_h:12,job_id:null,note:null,revision:1,created_by:manager,updated_at:stamp,deleted_at:null},
     {id:'40000000-0000-4000-8000-000000000003',kind:'training',title:'Обучение: новый контроллер',people:[other],date:'2026-10-05',start_h:10,end_h:11.5,job_id:null,note:null,revision:1,created_by:manager,updated_at:stamp,deleted_at:null});
   if(canonicalPlanner==='historical'){task.status='completed';ride.status='done';}
+  if(canonicalPlanner==='absence'){
+    // №102 у Ивана в четверг 8.10 стоит вручную — на его отпуск: строка «Работа в день отсутствия».
+    Object.assign(activeTask,{date_from:'2026-10-07',date_to:'2026-10-08',engineer_ids:[other],lead_engineer:other});
+    const work=plannerGroups.find(g=>g.kind==='work'),parts=[{id:'thu',date:'2026-10-08',start:10,end:14,offset:0}];
+    plannerGroups.push({...structuredClone(work),source_key:'work:'+activeTask.id+':depot',order_id:activeTask.id,trip_id:null,people:[other],auto_people:[other],manual:true,parts,auto_parts:structuredClone(parts),order_revision:activeTask.revision});
+  }
   // Спокойный период: всё размещено и проверено, очередь обзора пуста.
   if(canonicalPlanner==='calm')activeTask.status='completed';
   if(canonicalPlanner==='overview'){
@@ -1016,6 +1022,12 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
   }
   if(canonicalPlanner){
     tables.staff_day=JSON.parse(localStorage.getItem('qa:planner-staff-days')||'[]');audit.staffDayRows=tables.staff_day;audit.staffDayWrites=[];
+    // Отсутствие (этап 2): отпуск Ивана ср–пт и запрос Анны на отгул в пятницу с 14:00.
+    if(canonicalPlanner==='absence'&&!localStorage.getItem('qa:planner-staff-days')){
+     const prev={row:false,start_h:null,end_h:null,tol_h:null};
+     for(const date of ['2026-10-07','2026-10-08','2026-10-09'])tables.staff_day.push({engineer:other,date,start_h:0,end_h:0,tol_h:0,absence:'vacation',absence_prev:{...prev},proposed_end_h:null,proposed_absence:null,proposed_by:null,proposed_at:null});
+     tables.staff_day.push({engineer,date:'2026-10-09',start_h:null,end_h:null,tol_h:null,absence:null,absence_prev:null,proposed_end_h:14,proposed_absence:'dayoff',proposed_by:engineer,proposed_at:stamp});
+    }
     if(canonicalPlanner==='palette')tables.trip_tracks.push({trip_id:trip,data:{segments:[{kind:'track',km:20,fromTs:'2026-10-05T04:00Z',toTs:'2026-10-05T05:00Z'},{kind:'road',km:20,fromTs:'2026-10-05T05:00Z',toTs:'2026-10-05T06:00Z'},{kind:'line',km:20,fromTs:'2026-10-05T06:00Z',toTs:'2026-10-05T07:00Z'}]}});
     stays.splice(0,stays.length);stays.push({id:'planner-stay',trip_id:trip,job_id:job,service_order_id:order,status:'detected',crew_source:'snapshot',crew_ids:[engineer,other],minutes_raw:120,stay_from:'2026-10-05T07:30:00Z',stay_to:'2026-10-05T10:30:00Z',presence_evidence:{gps_intervals:[{from:'2026-10-05T07:30:00Z',to:'2026-10-05T09:30:00Z'}],recovery_parts:[{key:'extension',from:'2026-10-05T09:30:00Z',to:'2026-10-05T10:30:00Z',side:'after',minutes:60}]}});
   }
@@ -3461,6 +3473,26 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
       }
       if(name==='planner_snapshot')return {data:{overdue:canonicalPlanner==='progress'?[{kind:'order',id:order,type:'overdue',date:'2026-10-02'},{kind:'trip',id:trip,type:'late',date:'2026-10-02'}]:canonicalPlanner==='overview'?[{kind:'order',id:'20000000-0000-4000-8000-000000000002',type:'overrun',date:'2026-10-04'}]:[],groups:structuredClone(plannerGroups.filter(g=>g.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to)||g.trip_id&&plannerGroups.some(h=>h.trip_id===g.trip_id&&h.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to)))),events:plannerEvents.filter(e=>!e.deleted_at&&e.date>=args.p_from&&e.date<=args.p_to&&(role!=='engineer'||e.people.includes(engineer)||e.created_by===engineer)).map(eventGroup)},error:null};
       // Как public.planner_event_apply: ревизии, права автора и участника, мягкое удаление, повтор операции.
+      if(name==='planner_absence_apply'&&canonicalPlanner){
+        // Как public.planner_absence_apply, упрощённо: рабочие дни, закрытие с причиной, запрос, решение, возврат.
+        audit.absenceWrites=audit.absenceWrites||[];audit.absenceWrites.push(structuredClone(args));
+        const rows=tables.staff_day,find=(p,d)=>rows.find(r=>r.engineer===p&&r.date===d),view=r=>r?(({engineer:x,date:y,...rest})=>(void x,void y,structuredClone(rest)))(r):null;
+        const put=(p,d,v)=>{const i=rows.findIndex(r=>r.engineer===p&&r.date===d);if(v==null){if(i>=0)rows.splice(i,1);return null;}const row={engineer:p,date:d,...v};if(i>=0)rows[i]=row;else rows.push(row);return row;};
+        const next=d=>new Date(Date.parse(d+'T00:00:00Z')+864e5).toISOString().slice(0,10),days=[];
+        for(const c of args.p_changes)for(let d=c.from;d<=(c.to||c.from);d=next(d)){
+          const cur=find(c.engineer,d),before=view(cur),weekend=[0,6].includes(new Date(d+'T12:00:00Z').getUTCDay())&&cur?.start_h==null;let after;
+          if(c.action==='restore'){if(JSON.stringify(before)!==JSON.stringify(c.expected??null))return {data:null,error:{message:'День уже изменился. Отмена недоступна'}};after=put(c.engineer,d,c.row);}
+          else if(weekend)continue;
+          else if(c.action==='set'||c.action==='accept'){if(role!=='admin')return {data:null,error:{message:'Отсутствие отмечает администратор'}};const reason=c.action==='accept'?cur?.proposed_absence:c.absence;if(!reason)continue;const from=c.action==='accept'?cur?.proposed_end_h??null:c.from_h??null;
+            after=put(c.engineer,d,{start_h:from!=null?7:0,end_h:from??0,tol_h:0,absence:reason,absence_prev:cur?.absence_prev||{row:!!cur&&cur.start_h!=null,start_h:cur?.start_h??null,end_h:cur?.end_h??null,tol_h:cur?.tol_h??null},proposed_end_h:null,proposed_absence:null,proposed_by:null,proposed_at:null});}
+          else if(c.action==='clear'){if(!cur?.absence)continue;const p=cur.absence_prev||{};after=put(c.engineer,d,p.row?{...cur,start_h:p.start_h,end_h:p.end_h,tol_h:p.tol_h,absence:null,absence_prev:null}:null);}
+          else if(c.action==='request'){after=put(c.engineer,d,{start_h:null,end_h:null,tol_h:null,absence:null,absence_prev:null,...(cur||{}),proposed_end_h:c.from_h??null,proposed_absence:c.absence,proposed_by:session.user.id,proposed_at:stamp});}
+          else if(c.action==='cancel'||c.action==='decline'){if(!cur?.proposed_absence)continue;after=put(c.engineer,d,cur.start_h==null&&!cur.absence?null:{...cur,proposed_end_h:null,proposed_absence:null,proposed_by:null,proposed_at:null});}
+          days.push({engineer:c.engineer,date:d,before,after:view(after)});
+        }
+        localStorage.setItem('qa:planner-staff-days',JSON.stringify(rows));
+        return {data:{days},error:null};
+      }
       if(name==='planner_event_apply'&&canonicalPlanner){
         if(plannerReceipts.has(args.p_operation))return {data:structuredClone(plannerReceipts.get(args.p_operation)),error:null};
         const me=session.user.id,admin=role==='admin',fail=message=>({data:null,error:{message}}),layouts=[];

@@ -145,7 +145,7 @@ export function dayWindow(engineer, iso, settings) {
   const end=o.end_h==null?+s.dayEnd:+o.end_h;
   const tol=o.tol_h==null?+s.toleranceH:+o.tol_h;
   if(!(end>start)) return null;
-  return {start,end,tol,ceiling:Math.min(24,end+Math.max(0,tol)),proposedEnd:o.proposed_end_h==null?null:+o.proposed_end_h};
+  return {start,end,tol,ceiling:Math.min(24,end+Math.max(0,tol)),proposedEnd:o.proposed_end_h==null||o.proposed_absence?null:+o.proposed_end_h};
 }
 function stepOpen(ms,dir,engineer,s){
   let x=ms+dir*DAY;

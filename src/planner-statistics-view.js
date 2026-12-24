@@ -9,7 +9,8 @@ import {plannerWarrantyLoad,plannerFactOvertime,plannerPendingPlan} from './core
 import {measureTable} from './fin/plan-fact-grid.js';
 import {statBulletsSection,statKpiTiles} from './fin/stat-bullets.js';
 import {loadChronology,weeklyDays,plannedOvertime,aboveFund} from './fin/load-chart.js';
-import {plannerCapacity,plannerLocalTime} from './core/planner-workspace.js';
+import {plannerCapacity,plannerLocalTime,plannerDate} from './core/planner-workspace.js';
+import {plannerAbsenceHours,plannerAbsenceDay,plannerAbsenceLabel} from './core/planner-absence.js';
 
 const heading=(step,title,hint,right='')=>`<header class="stat-card-head"><span class="stat-step">${step}</span><h3>${esc(title)}</h3>${infoHint(hint,'О разделе '+title).replace('class="qm"','class="qm stat-info"').replace('>?</button>','>'+icon('info')+'</button>')}${right}</header>`;
 
@@ -51,6 +52,12 @@ function dailyRows(plan,actual,complete,{fund=0,shift=null,done='измерен�
   link:`<button type="button" class="pg-link" data-pw="stats-day" data-date="${date}">${short(date)} →</button>`,
   m:fund?measure(pp(d.plan),pp(d.fact),complete,true):measure(d.plan,d.fact,complete)}));
 }
+// «отпуск» — если за период у всех отсутствие с одной причиной, иначе «отсутствие».
+function absenceLabel(data,people,state){
+ const reasons=new Set();
+ for(const person of people)for(let date=state.from;date<=state.to;date=plannerDate(date,1)){const day=plannerAbsenceDay(person,date,data.settings);if(day&&!day.requested&&day.lost)reasons.add(day.reason);}
+ return reasons.size===1?plannerAbsenceLabel([...reasons][0]).toLowerCase():'отсутствие';
+}
 // Блок 01 — то же дерево, что у финансов: рейки, чипы, «План · Факт · ±».
 function operations(data,state,actor,summary,people,rows,onTotals){
  const source=summary.metrics,{tasks,trips}=source.sources,personal=actor.role==='engineer';
@@ -90,6 +97,8 @@ function operations(data,state,actor,summary,people,rows,onTotals){
  const deskWork=r=>r.kind==='work'&&['depot','remote'].includes(r.order?.work_mode),officeDaily=summary.office?.daily||[];
  const share=h=>capacity?h/capacity*100:null,span=xs=>xs.reduce((n,r)=>n+r.end-r.start,0);
  const own=(h,f)=>f?(Math.round(h/f*1000)/10).toLocaleString('ru-RU')+'%':'—';
+ // Отсутствие (этап 2) уменьшает фонд: в подписи — на сколько и почему.
+ const absent=plannerAbsenceHours(data.settings,people,state.from,state.to);
  const engineers=[];
  const load=top('capacity',personal?'Моя загрузка с дорогой':'Загрузка с дорогой','%',share(summary.plan),
   summary.complete?share(summary.fact):null,people.map(id=>{
@@ -118,7 +127,8 @@ function operations(data,state,actor,summary,people,rows,onTotals){
     sub:esc(`${personal?'':'своя '+own(officeH,fund)+' · '}события графика · ${hh(officeH)} ч${officeMeasured.length?` · прошло ${hh(officeDone)} ч`:' · ещё не прошли'}`),
     kids:dailyRows(events,officeMeasured,summary.complete,{fund:capacity,shift,done:'прошло'}),chips:!summary.complete&&officeMeasured.length?['part']:[],
     m:measure(share(officeH),officeMeasured.length?share(officeDone):null,summary.complete,true)}:null;
-   return {key:'engineer:'+id,label:esc(plannerPersonName(data,id)),sub:esc(`${personal?'':'вклад в загрузку отдела · '}${lead}фонд ${hh(fund)} ч · план ${hh(span(planned))} ч · измерено ${hasMeasured?hh(done):'—'} ч`),
+   const away=absent.byPerson.get(id)||0;
+   return {key:'engineer:'+id,label:esc(plannerPersonName(data,id)),sub:esc(`${personal?'':'вклад в загрузку отдела · '}${lead}фонд ${hh(fund)} ч${away?` (отсутствие −${hh(away)} ч)`:''} · план ${hh(span(planned))} ч · измерено ${hasMeasured?hh(done):'—'} ч`),
     kids:[fieldNode,deskNode,...(officeNode?[officeNode]:[])],m:measure(share(span(planned)),summary.complete?share(done):null,summary.complete,true)};
   }),{percent:true,sub:`фонд ${hh(capacity)} ч · план ${hh(summary.plan)} ч${summary.office?.plan>0?` · из них офис ${hh(summary.office.plan)} ч`:''} · измерено ${summary.known?hh(summary.fact):'—'} ч`});
  // Гарантийная загрузка: абсолютная — доля фонда, относительная — доля самой загрузки.
@@ -234,6 +244,7 @@ function operations(data,state,actor,summary,people,rows,onTotals){
    cap:capacity,plan:summary.plan,pending:pending.load,fact:summary.known?summary.fact:null,complete:summary.complete&&!pending.load.total,
    war:withWar?{plan:warLoad.plan,fact:warLoad.fact}:null,warLoading:warrantyOn&&!warLoad&&!state.warrantyKm?.error,
    office:summary.office?.plan>0||summary.office?.fact>0?{plan:summary.office.plan,fact:summary.office.fact}:null,
+   absence:absent.total>0?{hours:absent.total,label:absenceLabel(data,people,state)}:null,
    overPlan,overFact};
  // Плитки итогов — первыми, над графиками и таблицей.
  const tiles=statKpiTiles(loadData);
