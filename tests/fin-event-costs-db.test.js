@@ -43,7 +43,7 @@ beforeAll(async()=>{
  insert into public.jobs values('${JOB}',101,null),('${JOB2}',102,null),('${GONE}',103,'2026-10-01');
  insert into fin.cost_rates(valid_from,labor_cost) values('2026-01-01',700),('2026-10-07',800);
  `);
- await db.exec(readFileSync('supabase/migrations/20261224150000_fin_event_costs.sql','utf8'));
+ await db.exec(readFileSync('supabase/migrations/20261224135517_fin_event_costs.sql','utf8'));
  // Прошедшее, идущее сейчас и будущее время; отсутствие, удалённое и другая заявка не входят.
  await event(1,{title:'Отчёт по выезду',date:'2026-10-06',start:9,end:10.5});
  await event(2,{kind:'meeting',title:'Разбор с клиентом',people:[id(ENGINEER),id(OTHER)],date:'2026-10-07',start:12,end:13});
