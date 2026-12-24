@@ -88,7 +88,14 @@ test('planner menu: Shift + F10 on a bar opens its menu, arrows move, Esc return
  for(let i=0;i<10&&!await page.locator('.pw-week-day').first().isVisible();i++)await page.getByRole('button',{name:'Уменьшить масштаб',exact:true}).filter({visible:true}).first().click();
  const cell=page.locator('.pw-week-day[data-date="2026-10-08"] .pw-week-day-lane').first();await cell.scrollIntoViewIfNeeded();
  const box=await cell.boundingBox();await page.mouse.click(box.x+box.width-12,box.y+box.height-8,{button:'right'});
- await expect(menu(page).locator('.pw-context-menu-head')).toHaveText('Чт 8.10 · Анна Смирнова');
- await expect(menu(page).locator('[data-pw=menu-absence]')).toHaveText(['Отсутствие на день…']);
+ // Неделя шкалой — с часом, как день; список недели на телефоне — на весь день.
+ if(await page.locator('.pw-week-scale').count()){
+  await expect(menu(page).locator('.pw-context-menu-head')).toHaveText(/^Чт 8\.10 · \d\d:\d\d · Анна Смирнова$/);
+  // Щелчок у низа дорожки — в запасе после рабочего окна: «с часа» не предлагается, только на день.
+  await expect(menu(page).locator('[data-pw=menu-absence]')).toHaveText(['Отсутствие на день…']);
+ }else{
+  await expect(menu(page).locator('.pw-context-menu-head')).toHaveText('Чт 8.10 · Анна Смирнова');
+  await expect(menu(page).locator('[data-pw=menu-absence]')).toHaveText(['Отсутствие на день…']);
+ }
  expect(errors).toEqual([]);
 });

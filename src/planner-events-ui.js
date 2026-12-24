@@ -25,12 +25,18 @@ export function createPlannerEvents(api){
  const eventOf=key=>data()?.groups.find(g=>g.kind==='event'&&g.source_key===key);
  const editable=group=>!!group&&!group.pending&&plannerEventCanManage(group,actor());
  const copyable=group=>!!group&&group.people.every(id=>plannerEventCanCreate(actor(),id));
- const dayOf=date=>api.qa('.pw-day').find(d=>d.dataset.date===date);
+ // День — секция дня или столбец «Недели шкалой»: у столбца верх и есть начало его часов.
+ const DAYS='.pw-day,.pw-week-col',dayOfLane=lane=>lane?.closest?.(DAYS);
+ const bodyOf=day=>api.q('.pw-day-body',day)||day;
+ const dayOf=date=>api.qa(DAYS).find(d=>d.dataset.date===date);
  const laneOf=(date,person)=>{const day=dayOf(date);return day?api.qa('.pw-lane',day).find(l=>l.dataset.person===person):null;};
  const areaOf=lane=>lane.querySelector(':scope>.pw-plan-area')||lane;
  const frameOf=day=>({start:Number(day.dataset.start),end:Number(day.dataset.end),scale:Number(day.dataset.scale)});
- const timeAt=(day,y)=>Number(day.dataset.start)+(y-api.q('.pw-day-body',day).getBoundingClientRect().top)/Number(day.dataset.scale);
- const dayAt=y=>api.qa('.pw-day').find(d=>{const box=api.q('.pw-day-body',d).getBoundingClientRect();return y>=box.top&&y<box.bottom;});
+ const timeAt=(day,y)=>Number(day.dataset.start)+(y-bodyOf(day).getBoundingClientRect().top)/Number(day.dataset.scale);
+ // Дни идут столбцами только в неделе: там важен и x; секции дня лежат одна под другой.
+ const dayAt=(x,y)=>api.qa(DAYS).find(d=>{const box=bodyOf(d).getBoundingClientRect();return y>=box.top&&y<box.bottom&&(!d.classList.contains('pw-week-col')||x>=box.left&&x<box.right);});
+ // Неделя на телефоне — список без шкалы часов: жестов событий там нет.
+ const timeless=s=>s.viewDays>=7&&s.mobile;
  function busyText(row){
   const group=row.group;
   if(group.kind==='event')return `«${plannerEventTitle(group)}»`;
@@ -56,16 +62,16 @@ export function createPlannerEvents(api){
   if(free){const target=dayOf(free.date);if(target)for(const person of value.people){const lane=laneOf(free.date,person);if(lane)ghost(lane,target,free.start,free.end,'pw-ev-free','');}}
  }
  function emptyLane(target){
-  const s=state();if(!s||s.viewDays>=7||s.mode!=='graph')return null;
-  const lane=target?.closest?.('.pw-lane');if(!lane||!lane.closest('.pw-day-body')||!data()?.eventsReady)return null;
+  const s=state();if(!s||timeless(s)||s.mode!=='graph')return null;
+  const lane=target?.closest?.('.pw-lane');if(!lane||!lane.closest('.pw-day-body,.pw-week-col')||!data()?.eventsReady)return null;
   if(target.closest('.pw-plan,.pw-plan-hit,.pw-fact-hit,.pw-fact-mark,.calendar-boundary,.pw-cut-line,.pw-ghost,button,a,input,select,textarea'))return null;
-  return lane.closest('.pw-day')?.dataset.closed==='true'?null:lane;
+  return dayOfLane(lane)?.dataset.closed==='true'?null:lane;
  }
  function hideHint(){hint?.remove();}
  function hover(event){
   const s=state();if(!s||s.mobile||event.pointerType==='touch'||api.gesture()||api.editor()||api.dialog()?.open)return hideHint();
   const lane=emptyLane(event.target);if(!lane||!plannerEventCanCreate(actor(),lane.dataset.person))return hideHint();
-  const day=lane.closest('.pw-day'),f=frameOf(day),t=Math.max(f.start,Math.min(f.end-PLANNER_EVENT_STEP,floor(timeAt(day,event.clientY))));
+  const day=dayOfLane(lane),f=frameOf(day),t=Math.max(f.start,Math.min(f.end-PLANNER_EVENT_STEP,floor(timeAt(day,event.clientY))));
   if(!hint){hint=document.createElement('div');hint.className='pw-create-hint';hint.setAttribute('aria-hidden','true');hint.innerHTML='<span class="pw-create-hint-label"></span><span class="pw-create-hint-tip">Протяните вниз — новое событие</span>';}
   if(hint.parentElement!==areaOf(lane)){if(hintTips<3&&lane.clientWidth>=200){hintTips++;hint.dataset.tip='true';}else delete hint.dataset.tip;areaOf(lane).append(hint);}
   hint.style.top=(t-f.start)*f.scale+'px';hint.style.height=Math.max(2,f.scale/4)+'px';hint.firstChild.textContent='+ '+plannerClock(t);
@@ -88,7 +94,7 @@ export function createPlannerEvents(api){
  function createDown(event,lane){
   const person=lane.dataset.person;if(!plannerEventCanCreate(actor(),person))return false;
   event.preventDefault();hideHint();
-  const day=lane.closest('.pw-day'),f=frameOf(day),lanes=api.qa('.pw-lane',day),from=lanes.indexOf(lane),pid=event.pointerId,x0=event.clientX,y0=event.clientY;
+  const day=dayOfLane(lane),f=frameOf(day),lanes=api.qa('.pw-lane',day),from=lanes.indexOf(lane),pid=event.pointerId,x0=event.clientX,y0=event.clientY;
   const anchor=Math.max(f.start,Math.min(f.end-PLANNER_EVENT_STEP,floor(timeAt(day,event.clientY))));
   let moved=false,last=event,value={key:null,date:day.dataset.date,start:anchor,end:anchor+PLANNER_EVENT_STEP,people:[person]};
   const update=()=>{
@@ -109,7 +115,7 @@ export function createPlannerEvents(api){
  // Телефон: удержать палец на пустом месте — лист нового события на час с этого времени.
  function longPress(event,lane){
   const person=lane.dataset.person;if(!plannerEventCanCreate(actor(),person))return;
-  const day=lane.closest('.pw-day'),x0=event.clientX,y0=event.clientY,pid=event.pointerId;let timer=null;
+  const day=dayOfLane(lane),x0=event.clientX,y0=event.clientY,pid=event.pointerId;let timer=null;
   const stop=()=>{window.clearTimeout(timer);document.removeEventListener('pointermove',move,true);document.removeEventListener('pointerup',stop,true);document.removeEventListener('pointercancel',stop,true);};
   const move=e=>{if(e.pointerId===pid&&Math.hypot(e.clientX-x0,e.clientY-y0)>8)stop();};
   timer=window.setTimeout(()=>{stop();if(api.dialog()?.open||api.gesture()||api.editor()||!day.isConnected)return;const f=frameOf(day),start=Math.max(f.start,Math.min(f.end-1,floor(timeAt(day,y0))));pressedAt=Date.now();navigator.vibrate?.(12);api.suppressClick();swallowRelease(pid);openCard({key:null,date:day.dataset.date,start,end:Math.min(24,start+1),people:[person]});},480);
@@ -136,7 +142,7 @@ export function createPlannerEvents(api){
   const update=()=>{
    copy=!edge&&last.altKey;
    if(edge)changed=plannerEventResized(group,edge,timeAt(origin,last.clientY));
-   else{const day=dayAt(last.clientY);if(!day||day.dataset.closed==='true')return;changed=plannerEventMoved(group,day.dataset.date,timeAt(day,last.clientY)-offset);}
+   else{const day=dayAt(last.clientX,last.clientY);if(!day||day.dataset.closed==='true')return;changed=plannerEventMoved(group,day.dataset.date,timeAt(day,last.clientY)-offset);}
    const p=changed.parts[0];paintDraft({key:copy?null:group.source_key,date:p.date,start:p.start,end:p.end,people:group.people},{prefix:copy?'Копия · ':''});
    api.qa('.pw-plan').filter(el=>el.dataset.key===group.source_key).forEach(el=>el.dataset.moving=String(!copy));
   };
@@ -157,7 +163,7 @@ export function createPlannerEvents(api){
  }
  // Вызывается из общего pointerdown графика; true — жест события начат и общий жест не нужен.
  function pointerDown(event){
-  const s=state();if(!s||s.mode!=='graph'||s.viewDays>=7||event.button>0||!data())return false;
+  const s=state();if(!s||s.mode!=='graph'||timeless(s)||event.button>0||!data())return false;
   const grip=event.target.closest('[data-pw=drag-grip]');
   if(grip){const group=api.selectedGroup();return group?.kind==='event'?cardDown(event,group,{grip:true}):false;}
   const card=event.target.closest('.pw-plan');
@@ -330,7 +336,7 @@ export function createPlannerEvents(api){
  function reveal(group){
   const part=group?.parts[0],day=part&&dayOf(part.date),cal=api.q('.pw-calendar');if(!day||!cal)return;
   const lane=laneOf(part.date,group.people.find(id=>laneOf(part.date,id))||group.people[0]);
-  cal.scrollTop=api.calendarTop(api.q('.pw-day-body',day))+(Math.max(part.start,Number(day.dataset.start))-Number(day.dataset.start))*Number(day.dataset.scale)-api.stickyTop()-24;
+  cal.scrollTop=api.calendarTop(bodyOf(day))+(Math.max(part.start,Number(day.dataset.start))-Number(day.dataset.start))*Number(day.dataset.scale)-api.stickyTop()-24;
   if(lane){const box=lane.getBoundingClientRect(),view=cal.getBoundingClientRect();if(box.left<view.left||box.right>view.right)cal.scrollLeft+=box.left-view.left-api.gutter();}
  }
  function focusCard(group,person){const card=api.qa('.pw-plan').find(el=>el.dataset.key===group.source_key&&(!person||el.dataset.person===person))||api.qa('.pw-plan').find(el=>el.dataset.key===group.source_key);card?.focus({preventScroll:true});}

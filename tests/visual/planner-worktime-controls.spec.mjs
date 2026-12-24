@@ -116,7 +116,11 @@ test('planner fact palette: daily ribbons, legend, details and week cards match 
  expect(await page.locator('.pf-sources .pf-key-estimated').evaluate(el=>getComputedStyle(el).backgroundImage)).toContain(rgb(TRACK_STYLE.road));
  await capture(page,info,'fact-palette');await page.locator('.pf-popover-head [data-pw=selection-clear], [data-pw=context-close]').filter({visible:true}).first().click();
  const mobile=await page.locator('.pw-root').evaluate(el=>el.classList.contains('pw-mobile'));if(mobile)await page.locator('[data-pw=scale]').click();await page.locator('[data-pw-scale]:visible').first().press('Home');
- await expect(page.locator('.pf-week-fact')).toHaveCount(2);
+ if(await page.locator('.pw-week-scale').count()){
+  // Неделя шкалой: факт — те же ленты, что в дне, с той же палитрой.
+  await expect(page.locator('.pw-week-scale .pf-ribbon')).toHaveCount(10);
+  for(const [tone,color] of Object.entries(colors))for(const ribbon of await page.locator('.pw-week-scale .pf-ribbon[data-fact-tone='+tone+']').all()){if(tone==='gps'||tone==='stop')await expect(ribbon.locator('.pf-part')).toHaveCSS('background-color',rgb(color));else expect(await ribbon.locator('.pf-part').evaluate(el=>getComputedStyle(el).backgroundImage)).toContain(rgb(color));}
+ }else await expect(page.locator('.pf-week-fact')).toHaveCount(2);
  for(const [tone,color] of Object.entries(colors))for(const segment of await page.locator('.pw-week-fact-strip [data-fact-tone='+tone+']').all()){if(tone==='gps'||tone==='stop')await expect(segment).toHaveCSS('background-color',rgb(color));else{const image=await segment.evaluate(el=>getComputedStyle(el).backgroundImage);expect(image).toContain('repeating-linear-gradient');expect(image).toContain(rgb(color));}}
  if(mobile)await page.locator('.pw-dialog [data-pw-dialog-close]').first().click();await capture(page,info,'fact-palette-week');
  expect(await page.evaluate(()=>window.__visualQA.plannerWrites)).toEqual([]);expect(await page.evaluate(()=>window.__visualQA.staffDayWrites)).toEqual([]);await clean(page,errors);
