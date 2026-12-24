@@ -56,7 +56,7 @@ begin
 end $function$;
  insert into public.profiles(id,role,full_name) values('${id(ADMIN)}','admin','Админ'),('${id(ENGINEER)}','engineer','Анна'),('${id(OTHER)}','engineer','Иван');`);
  await db.exec(readFileSync(new URL('../supabase/migrations/20261224035957_planner_events.sql',import.meta.url),'utf8'));
- await db.exec(readFileSync(new URL('../supabase/migrations/20261224130000_planner_event_series.sql',import.meta.url),'utf8'));
+ await db.exec(readFileSync(new URL('../supabase/migrations/20261224110709_planner_event_series.sql',import.meta.url),'utf8'));
 });
 afterAll(async()=>{await db?.close();});
 
