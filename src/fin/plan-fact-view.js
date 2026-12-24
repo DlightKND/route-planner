@@ -5,7 +5,8 @@ import {branchState,isOpen,setBranch,toggleAllButtons} from '../ui/branch-state.
 import {esc} from './plan-fact-ui.js';
 import {finSpan} from './format.js';
 import {num,plus,sum,minus,money,travel,canReview,canAccept} from './plan-fact-data.js';
-import {gridTable,hotKeys,calcCard,routeLine,volumeTable,warrantyRings,kop,chip} from './plan-fact-grid.js';
+import {gridTable,hotKeys,calcCard,routeLine,volumeTable,kop,chip} from './plan-fact-grid.js';
+import {metricBulletCard} from './stat-bullets.js';
 import {tripFieldWork} from './field-work.js';
 
 const decimal=x=>x==null?'—':String(Math.round(x*100)/100).replace('.',',').replace('-','−');
@@ -336,11 +337,39 @@ function volume(u,state,ctx){
  const billed=money&&u.level==='task'?warrantyKm(u,ctx,true):null;
  const wars=u.level==='trip'?[[km,km!=null]]:u.level==='request'?[[hours,hours!=null],[km,km!=null]]:[[hours,hours!=null],[km,km!=null],[billed,billed!=null]];
  const body=volumeTable('Показатель',rows.filter(Boolean).flatMap((r,i)=>volumeRow(r,money?wars[i]:null)));
- const ring=(title,unit,row,w)=>w==null||!row?null:{title,unit,plan:[w[0],row.plan],fact:row.fact==null||w[1]==null?null:[w[1],row.fact]};
- const rings=money?[u.level==='trip'?null:ring('Нормочасы',u.level==='request'?'чел·ч':'чел·ч',rows[0],hours),ring('Километры','км',u.level==='trip'?rows[0]:rows[1],km)].filter(Boolean):[];
+ const title=u.level==='trip'?'Пробег и время выезда':'Трудозатраты и пробег';
+ const charts=money?volumeBullets(title,[u.level==='trip'?null:{key:'hours',dec:1,row:rows[0],war:hours,none:'гарантийных работ нет'},
+  {key:'km',dec:0,row:u.level==='trip'?rows[0]:rows[1],war:km,none:'гарантийных кругов нет'}]):'';
  const h=u.hours;
  const staff=u.level==='task'&&h?`<div class="pg-vol-note"><span>Присутствие · <b>${finSpan(h.presence)}</b></span><span>Распределено · <b>${finSpan(h.distributed)}</b></span><span>Остаток · <b class="${Number(h.remainder)?'accent':''}">${finSpan(h.remainder)}</b></span></div>`:'';
- return `<section class="pg-more" id="pf-${u.level}-volume"><button type="button" class="pg-more-head" data-tree="more:volume" aria-expanded="${open}"><i class="pg-chev${open?' down':''}" aria-hidden="true"></i><b>${u.level==='trip'?'Пробег и время выезда':'Трудозатраты и пробег'}</b></button>${open?body+warrantyRings(rings)+staff:''}</section>`;
+ return `<section class="pg-more" id="pf-${u.level}-volume"><button type="button" class="pg-more-head" data-tree="more:volume" aria-expanded="${open}"><i class="pg-chev${open?' down':''}" aria-hidden="true"></i><b>${title}</b></button>${open?body+charts+staff:''}</section>`;
+}
+
+// Графики объёмов — буллеты статистики: план и факт на одной шкале, гарантия — своим сегментом,
+// отметка плана на факте и разница с планом. Пока условия работ и круги не загружены —
+// полосы без деления на гарантию.
+const pctOf=(part,total)=>part==null||!(total>0)?'—':Math.round(part/total*100)+'%';
+function volumeBullets(title,items){
+ const cards=items.filter(x=>x?.row&&(x.row.plan>0||x.row.fact>0)).map(({key,dec,row,war,none})=>{
+  const {plan,fact,unit}=row,complete=fact!=null&&!row.partial;
+  // Нет общего факта — нет и факта гарантии.
+  const w=war&&[war[0],fact==null?null:war[1]];
+  const split=(total,part,side)=>{
+   if(!(total>0))return null;
+   const wv=Math.min(total,Math.max(0,part??0)),pv=total-wv;
+   if(!w||!(wv>0))return [{v:total,kind:'paid',label:side+': '+decimal(total)+' '+unit}];
+   return [...(pv>0?[{v:pv,kind:'paid',label:side+': платные '+decimal(pv)+' '+unit}]:[]),{v:wv,kind:'war',label:side+': гарантия '+decimal(wv)+' '+unit}];
+  };
+  const withWar=!!w&&(w[0]>0||w[1]>0);
+  const sub=!w?'гарантия: загружаем…':withWar?`гарантия ${decimal(w[0])} (${pctOf(w[0],plan)}) → ${w[1]==null?'—':`${decimal(w[1])} (${pctOf(w[1],fact)})`} ${unit}`:none;
+  const paid=plan>(w?.[0]||0)||fact>(w?.[1]||0);
+  return {key,dec,unit,plan,fact,complete,sub,title:`${row.label} (${unit})`,
+   planSegs:split(plan,w?.[0],'План'),factSegs:split(fact,w?.[1],complete?'Факт':'Измерено'),
+   legend:withWar?[...(paid?[{cls:'fact-solid',label:'платные'}]:[]),{cls:'war',label:'гарантия'}]:null};
+ });
+ if(!cards.length)return '';
+ const html=cards.map(c=>metricBulletCard({...c,polarity:'cost',wide:cards.length===1})).join('');
+ return `<div class="pg-rings pg-bullets pg-b-volume" role="group" aria-label="${esc(title)}: план и факт"><div class="pg-b-grid">${html}</div></div>`;
 }
 
 // Очередь для статистики: что мешает посчитать разницу полностью.
