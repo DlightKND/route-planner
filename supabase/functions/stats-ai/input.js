@@ -79,7 +79,7 @@ export function snapshot(s) {
     peak,drivers,from:s.from,to:s.to,teamSize:number(s.teamSize),limited:s.limited===true,
     tasks:number(s.tasks),acceptedTasks:number(s.accepted),trips:number(s.trips),acceptedTrips:number(s.completed),
     load,fund,aboveFund:fund!=null && (load.complete || load.fact>fund) ? Math.max(0,difference(fund,load.fact,true)) : null,
-    overtime:pair(s.overtime),warrantyLoad:s.warranty ? pair(s.warranty) : null,
+    overtime:pair(s.overtime),warrantyLoad:s.warranty ? pair(s.warranty) : null,office:s.office ? pair(s.office) : null,
     norm:pair(s.norm),presence:pair(s.presence),road:pair(s.road),km:pair(s.km),trip:pair(s.trip),
     partialGpsTrips:number(s.partialGpsTrips),vehicleRoadHours:number(s.vehicleRoadHours),
     vehicleWaitOrOtherHours:number(s.vehicleWaitHours),finance

@@ -234,6 +234,7 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 .fin-pf .pf-grid .pg-chrono-bars>.cap{left:6%;right:6%;border-radius:3px 3px 0 0;background:var(--cap)}
 .fin-pf .pf-grid .pg-chrono-bars>.plan{left:14%;width:34%;background:var(--paid);border-radius:2px 2px 0 0;overflow:hidden}
 .fin-pf .pf-grid .pg-chrono-bars>.plan>.war{position:absolute;left:0;right:0;bottom:0;display:block;background:var(--war)}
+.fin-pf .pf-grid .pg-chrono-bars>.plan>.office{position:absolute;left:0;right:0;display:block}
 .fin-pf .pf-grid .pg-chrono-bars>.fact{left:52%;width:34%;border:1px solid var(--fact);border-radius:2px 2px 0 0;background:repeating-linear-gradient(45deg,var(--fact) 0 1.5px,transparent 1.5px 4px)}
 .fin-pf .pf-grid .pg-chrono-bars>.dot{z-index:3;width:6px;height:6px;margin:0 0 -3px -3px;border-radius:50%;background:var(--ink)}
 .fin-pf .pf-grid .pg-chrono-bars>.dot{left:50%}
@@ -318,6 +319,8 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
  --good-bg:rgba(52,211,153,.12);--bad-bg:rgba(255,130,126,.13);--neutral-bg:rgba(242,240,232,.07);
  --ot-fill:#163a40;--ot-stroke:#34d4ea;--ot-gold:#4d411b;--ot-warn:#ffd139;
  --pending-paid:color-mix(in srgb,var(--paid-plan) 54%,var(--panel));--pending-war:color-mix(in srgb,var(--war-plan) 65%,var(--panel));
+ --office:#ad96f6;--office-edge:#cdbfff;--office-end:#e6deff;--on-office:#1d1533;
+ --office-plan:#2f2650;--office-rim:#9a83ee;--on-office-plan:#e3dbff;--pending-office:color-mix(in srgb,var(--office-plan) 62%,var(--panel));
  --legend:#c2c3ba;--chart-grid:#ffffff16;--chart-tip:#111517;--chart-text:#fff;--chart-border:#62828a
 }
 [data-theme=light] .fin-pf .pf-grid :is(.pg-b-tiles,.pg-bullets){
@@ -331,6 +334,8 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
  --good-bg:rgba(4,120,87,.09);--bad-bg:rgba(185,28,28,.08);--neutral-bg:rgba(48,43,37,.055);
  --chron-line:#007692;--dot:#007692;
  --ot-fill:#b2e5ea;--ot-stroke:#08647d;--ot-gold:#fff5cb;--ot-warn:#9a6800;
+ --office:#6d4fc2;--office-edge:#4b3596;--office-end:#cdbdf7;--on-office:#fff;
+ --office-plan:#ebe4fb;--office-rim:#8a70d6;--on-office-plan:#3d2a82;
  --legend:#625e55;--chart-grid:#27272124;--chart-tip:#fffdf8;--chart-text:#242621;--chart-border:#839493
 }
 
@@ -359,10 +364,11 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 .fin-pf .pf-grid .pg-b-seg+.pg-b-seg::before{content:"";position:absolute;inset:0 auto 0 -.5px;width:1px;background:var(--cut)}
 .fin-pf .pf-grid .pg-bullets .pg-b-bar .pg-b-seg:is(.pg-b-active,:focus-visible){outline:1.5px solid var(--ink);outline-offset:1px}
 /* Торец — конец измеренного факта. */
-.fin-pf .pf-grid .pg-b-lane.fact .pg-b-seg:last-child:is(.paid-fact,.paid-part,.war-fact,.war-part,.paid-ot,.war-ot)::after{
+.fin-pf .pf-grid .pg-b-lane.fact .pg-b-seg:last-child:is(.paid-fact,.paid-part,.war-fact,.war-part,.office-fact,.office-part,.paid-ot,.war-ot)::after{
  content:"";position:absolute;inset:0 0 0 auto;width:min(3px,22%);background:var(--end);
  border-radius:0 2px 2px 0;border-left:1px solid #071416ab;box-sizing:content-box;pointer-events:none}
 .fin-pf .pf-grid .pg-b-seg:is(.war-fact,.war-part,.war-ot){--end:var(--war-end)}
+.fin-pf .pf-grid .pg-b-seg:is(.office-fact,.office-part){--end:var(--office-end)}
 /* Отметка плана — тонкий штрих поперёк факта, как цель в bullet chart. */
 .fin-pf .pf-grid .pg-b-target{position:absolute;z-index:4;top:50%;width:2px;height:calc(var(--bar-h) + 10px);margin-left:-1px;transform:translateY(-50%);border-radius:1px;background:var(--pin);outline:1px solid var(--cut);pointer-events:none}
 
@@ -375,6 +381,11 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
  background:var(--war-plan);outline:1px solid var(--war-rim);outline-offset:-1px}
 .fin-pf .pf-grid .pg-bullets :is(.war-fact,.war-part,.pg-b-hero .pg-chrono-leg i.war){
  background:var(--war);outline:1px solid var(--war-edge);outline-offset:-1px}
+/* Офис и совещания — фиолетовый, как события в графике: время не на заявки. */
+.fin-pf .pf-grid .pg-bullets :is(.office-plan,.pg-chrono-bars .plan>.office,.pg-b-chrono-card .pg-chrono-leg i.office){
+ background:var(--office-plan);outline:1px solid var(--office-rim);outline-offset:-1px}
+.fin-pf .pf-grid .pg-bullets :is(.office-fact,.office-part,.pg-b-hero .pg-chrono-leg i.office){
+ background:var(--office);outline:1px solid var(--office-edge);outline-offset:-1px}
 .fin-pf .pf-grid .pg-bullets .trip-road{background:var(--paid);outline:1px solid var(--road-edge);outline-offset:-1px}
 .fin-pf .pf-grid .pg-bullets .trip-wait{background:var(--wait-fill);outline:1px solid var(--wait-edge);outline-offset:-1px}
 .fin-pf .pf-grid .pg-bullets :is(.paid-ot,.war-ot,.actual-over,.pg-chrono-leg i.ot){
@@ -389,6 +400,7 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
  background-image:var(--dots);background-size:6px 6px}
 .fin-pf .pf-grid .pg-bullets .pg-b-lane.plan .pg-b-seg.pg-plan-pending{background-color:var(--pending-paid);outline-style:dashed}
 .fin-pf .pf-grid .pg-bullets .pg-b-lane.plan .war-plan.pg-plan-pending{background-color:var(--pending-war)}
+.fin-pf .pf-grid .pg-bullets .pg-b-lane.plan .office-plan.pg-plan-pending{background-color:var(--pending-office)}
 .fin-pf .pf-grid .pg-bullets .pg-b-seg:not(.pg-plan-pending)+.pg-plan-pending::before{background:var(--pin);z-index:1}
 .fin-pf .pf-grid .pg-bullets .pg-chrono-leg i.pg-plan-pending{
  display:inline-block;width:12px;height:12px;border-radius:2px;background-color:var(--paid-plan);
@@ -476,6 +488,9 @@ html#dlight-ui[data-ui-system] :is(#canonicalPlannerHost,body) .fin-pf .pf-grid 
 .fin-pf .pf-grid .pg-b-numbox[data-pending] b{background:var(--pending-paid);border-radius:3px;line-height:14px;padding:0 2px}
 .fin-pf .pf-grid .pg-b-numbox[data-pending][data-seg=war-plan] b{background:var(--pending-war)}
 .fin-pf .pf-grid .pg-b-numbox[data-seg=war-plan] b{color:var(--on-war-plan)}
+.fin-pf .pf-grid .pg-b-numbox[data-seg=office-plan] b{color:var(--on-office-plan)}
+.fin-pf .pf-grid .pg-b-numbox[data-pending][data-seg=office-plan] b{background:var(--pending-office)}
+.fin-pf .pf-grid .pg-b-numbox:is([data-seg=office-fact],[data-seg=office-part]) b{color:var(--on-office)}
 .fin-pf .pf-grid .pg-b-numbox:is([data-seg=paid-fact],[data-seg=paid-part]) b{color:var(--on-fact)}
 .fin-pf .pf-grid .pg-b-numbox:is([data-seg=war-fact],[data-seg=war-part]) b{color:var(--on-war)}
 .fin-pf .pf-grid .pg-b-numbox[data-seg=trip-road] b{color:var(--on-road)}
@@ -508,7 +523,7 @@ html#dlight-ui[data-ui-system] :is(#canonicalPlannerHost,body) .fin-pf .pf-grid 
 .fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars{width:100%;max-width:108px;align-self:center}
 .fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>.cap{display:none}
 .fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>.actual-over{left:52%;width:34%;z-index:1;border-radius:2px 2px 0 0}
-.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>i.plan:not(.dot):not(:has(.war))::after{content:"";position:absolute;inset:0 0 auto;height:min(100%,2px);background:var(--plan-edge)}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>i.plan:not(.dot):not(:has(.war,.office))::after{content:"";position:absolute;inset:0 0 auto;height:min(100%,2px);background:var(--plan-edge)}
 .fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>i.fact:not(.dot),.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>i.actual-over{
  outline:1px solid var(--chron-line);outline-offset:-1px}
 .fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>i:is(.fact:not(.dot),.actual-over)::after{

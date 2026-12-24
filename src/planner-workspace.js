@@ -5,7 +5,7 @@ import {plannerAssignments,plannerFilter,plannerFacts,plannerClock,plannerDate,p
 import {plannerShellHTML,plannerPeople,plannerPersonName,plannerEscape as esc,plannerShort as short,plannerNumber as num,plannerTripTitle,plannerHitClusters,plannerScaleLabel,plannerIcon,plannerPending,plannerTimelineHTML,plannerDayZonesHTML,plannerFactAppearance,plannerDurationMinutes,plannerViewSwitchesHTML,plannerViewMenuHTML,plannerFilterChips,PLANNER_WORK_MODES,PLANNER_DURATIONS,plannerDurationPreset} from './planner-view.js';
 import {overviewQueue,overviewSummary,overviewQueueHTML,overviewTilesHTML,plural} from './planner-overview.js';
 import {ORDER_STATUS,nextOrderStates,orderTransitionBlocker} from './service-orders.js';
-import {plannerStatistics} from './core/planner-statistics.js';
+import {plannerStatistics,plannerStatsRows} from './core/planner-statistics.js';
 import {mountStatCharts} from './fin/stat-charts.js';
 import {plannerStatisticsHTML} from './planner-statistics-view.js';
 import {mountPeriodPlanFact} from './fin/period-plan-fact.js';
@@ -379,7 +379,7 @@ export function createPlannerWorkspace(ctx){
   unmountCharts=mountStatCharts(q('.pg-bullets',next));
   if(active)q('[data-key="'+window.CSS.escape(active)+'"]',next)?.focus({preventScroll:true});
  }
- function statsRows(){return actor().role==='engineer'?rows().filter(r=>r.person===actor().id):rows();}
+ function statsRows(){return plannerStatsRows(actor().role==='engineer'?rows().filter(r=>r.person===actor().id):rows(),state);}
  let statsView,unmountCharts;
  function paintStats(reuse=false){
   const node=q('.pw-statistics');if(!node||!data()||state.mode!=='stats')return;
