@@ -107,7 +107,7 @@ it('lets an engineer only request an absence for themselves',async()=>{
  const f=await mount(engineer);
  // Инженер открывает свой день из панели загрузки: «Запросить изменение дня».
  f.root.querySelector('.pw-crew[data-person=a]').click();f.root.querySelector('.pw-context [data-pw=workday-edit]').click();
- expect(win.document.querySelector('[data-pw=absence-new]').textContent).toContain('Запросить отсутствие');
+ expect(win.document.querySelector('[data-pw=absence-new]').getAttribute('aria-label')).toBe('Запросить отсутствие');
  win.document.querySelector('[data-pw=absence-new]').click();
  const dialog=win.document.querySelector('.pw-absence-dialog'),form=dialog.querySelector('form');
  expect(dialog.querySelector('h2').textContent).toBe('Запрос отсутствия');expect(form.elements.namedItem('person')).toBeNull();

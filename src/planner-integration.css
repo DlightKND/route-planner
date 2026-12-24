@@ -878,5 +878,6 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-absence-part-row input[
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-absence-part-row input[type=time]:disabled{display:none}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-absence-work{margin:4px 0 12px;padding-left:18px;color:var(--ink);font:400 13px/20px var(--sans)}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-absence-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-absence{display:inline-flex;align-items:center;gap:6px;margin:0 0 10px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-who{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-workday-absence{display:inline-flex;align-items:center;gap:6px;flex:none;margin:-4px -8px 0 0;padding:0 8px;font-size:13px}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-absence-dialog .dialog-foot .pw-absence-clear{margin-right:auto}
