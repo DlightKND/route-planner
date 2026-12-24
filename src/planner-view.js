@@ -218,10 +218,15 @@ export function plannerWeekFrame(dates,data,actor,facts,state,people){
 export const plannerWeekPixels=(state,frame)=>Math.max(22,((state.calendarHeight||600)-64-PLANNER_WEEK_HEAD-16)/frame.span);
 // Загрузка людей в день — в шапке дня недели шкалой и в строке дня списка недели на телефоне:
 // процент рабочего фонда дня; отсутствие — причиной, нерабочий день человека — «—». Весь день выходной — пусто.
+// Загрузка человека в день: доля рабочего фонда дня, тон (больше 100 % или работа без фонда — «over»),
+// подпись (отсутствие — причиной, нерабочий день — «—») и подсказка с часами.
+function dayLoad(person,date,data){
+ const load=plannerWorkload(data,person,date,date),pct=load.capacity?Math.round(load.busy/load.capacity*100):0,tone=!load.capacity&&load.busy>0||pct>100?'over':pct>=85?'high':'ok',absent=plannerAbsenceDay(person,date,data.settings);
+ return {pct,tone,text:load.capacity?pct+'%':absent?plannerAbsenceLabel(absent.reason).toLowerCase():'—',title:plannerPersonName(data,person)+': '+(load.capacity?hoursMinutes(load.busy)+' из '+hoursMinutes(load.capacity)+' ч · '+pct+' %':absent?plannerAbsenceLabel(absent.reason):'выходной')};
+}
 function weekLoads(date,people,data){
  if(!people.some(p=>dayWindow(p.id,date,data.settings)))return '';
- return people.map(p=>{const load=plannerWorkload(data,p.id,date,date),pct=load.capacity?Math.round(load.busy/load.capacity*100):0,tone=!load.capacity&&load.busy>0||pct>100?'over':pct>=85?'high':'ok',absent=plannerAbsenceDay(p.id,date,data.settings);
-  return `<span class="pw-week-load" data-person="${p.id}" data-load="${tone}" title="${plannerEscape(plannerPersonName(data,p.id)+': '+(load.capacity?hoursMinutes(load.busy)+' из '+hoursMinutes(load.capacity)+' ч · '+pct+' %':absent?plannerAbsenceLabel(absent.reason):'выходной'))}"><span><b>${plannerEscape(initials(plannerPersonName(data,p.id)))}</b> ${load.capacity?pct+'%':absent?plannerEscape(plannerAbsenceLabel(absent.reason).toLowerCase()):'—'}</span><i style="width:${Math.min(100,pct)}%"></i></span>`;}).join('');
+ return people.map(p=>{const l=dayLoad(p.id,date,data);return `<span class="pw-week-load" data-person="${p.id}" data-load="${l.tone}" title="${plannerEscape(l.title)}"><span><b>${plannerEscape(initials(plannerPersonName(data,p.id)))}</b> ${plannerEscape(l.text)}</span><i style="width:${Math.min(100,l.pct)}%"></i></span>`;}).join('');
 }
 function weekDayHead(date,people,data,state,actor,today){
  const label=new Intl.DateTimeFormat('ru-RU',{weekday:'short',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z')),open=people.some(p=>dayWindow(p.id,date,data.settings));
@@ -307,11 +312,12 @@ const capital=text=>text.charAt(0).toUpperCase()+text.slice(1);
 // Строка дня (п. 2, 4): закреплена под шапкой, дата и «сегодня», у каждой дорожки — её рабочие часы.
 // Часы для показа: основное окно и «· до 17:00» отдельно, чтобы узкая дорожка прятала хвост, а не наезжала.
 function hoursHTML(label){const [main,...rest]=label.split(' · ');return `<span class="pw-hours-main">${plannerEscape(main)}</span>${rest.length?`<span class="pw-hours-tail"> · ${plannerEscape(rest.join(' · '))}</span>`:''}`;}
-// Строка дня (п. 2, 4): закреплена под шапкой, дата и «сегодня», у каждой дорожки — её рабочие часы.
+// Строка дня (п. 2, 4): закреплена под шапкой, дата и «сегодня», у каждой дорожки — её рабочие часы
+// и загрузка дня (тот же процент и тон, что в шапке недели и в строке списка на телефоне).
 // Длинная и короткая дата — обе в разметке: ширина дорожки сама выбирает, какую показать.
 function dayBar(date,data,actor,state,people,today){
  const day=new Date(date+'T12:00:00Z'),long=capital(new Intl.DateTimeFormat('ru-RU',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(day)),short=capital(new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(day));
- return `<div class="pw-day-bar" data-today="${date===today}"><div class="pw-day-bar-gutter"><strong>${Number(date.slice(8,10))}.${date.slice(5,7)}</strong></div>${people.map((p,i)=>{const label=plannerWindowLabel(p.id,date,data.settings),open=!!dayWindow(p.id,date,data.settings);return `<div class="pw-day-bar-cell" data-person="${p.id}">${i===0?`<span class="pw-day-title"><span class="pw-day-name" title="${plannerEscape(long)}"><span class="pw-day-long">${plannerEscape(long)}</span><span class="pw-day-short">${plannerEscape(short)}</span></span>${date===today?'<span class="pw-today-chip">сегодня</span>':''}</span>`:''}${actor.role==='admin'?`<button type="button" class="pw-day-hours" data-pw="workday-edit" data-person="${p.id}" data-date="${date}" data-closed="${!open}" aria-haspopup="dialog" aria-label="${open?'Изменить рабочие часы':'Открыть рабочий день'} · ${plannerEscape(plannerPersonName(data,p.id))} · ${date} · ${plannerEscape(label)}">${hoursHTML(label)}${plannerIcon('down')}</button>`:`<span class="pw-day-hours" title="${plannerEscape(label)}">${hoursHTML(label)}</span>`}</div>`;}).join('')}</div>`;
+ return `<div class="pw-day-bar" data-today="${date===today}"><div class="pw-day-bar-gutter"><strong>${Number(date.slice(8,10))}.${date.slice(5,7)}</strong></div>${people.map((p,i)=>{const label=plannerWindowLabel(p.id,date,data.settings),open=!!dayWindow(p.id,date,data.settings);return `<div class="pw-day-bar-cell" data-person="${p.id}">${i===0?`<span class="pw-day-title"><span class="pw-day-name" title="${plannerEscape(long)}"><span class="pw-day-long">${plannerEscape(long)}</span><span class="pw-day-short">${plannerEscape(short)}</span></span>${date===today?'<span class="pw-today-chip">сегодня</span>':''}</span>`:''}${open?(l=>`<span class="pw-day-load" data-load="${l.tone}" title="${plannerEscape(l.title)}">${plannerEscape(l.text)}</span><i class="pw-day-load-bar" data-load="${l.tone}" aria-hidden="true"><b style="width:${Math.min(100,l.pct)}%"></b></i>`)(dayLoad(p.id,date,data)):''}${actor.role==='admin'?`<button type="button" class="pw-day-hours" data-pw="workday-edit" data-person="${p.id}" data-date="${date}" data-closed="${!open}" aria-haspopup="dialog" aria-label="${open?'Изменить рабочие часы':'Открыть рабочий день'} · ${plannerEscape(plannerPersonName(data,p.id))} · ${date} · ${plannerEscape(label)}">${hoursHTML(label)}${plannerIcon('down')}</button>`:`<span class="pw-day-hours" title="${plannerEscape(label)}">${hoursHTML(label)}</span>`}</div>`;}).join('')}</div>`;
 }
 const bandHour=h=>h%1?plannerClock(h):String(h).padStart(2,'0');
 // Ночь свёрнута в полосу (п. 6): над и под рабочими часами, раскрывается нажатием только у этого дня.
