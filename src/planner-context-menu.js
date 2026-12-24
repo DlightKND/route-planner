@@ -1,5 +1,5 @@
 import {PLANNER_EVENT_KINDS,PLANNER_EVENT_TITLES,plannerEventCanCreate,plannerSeriesOf} from './core/planner-events.js';
-import {plannerClock} from './core/planner-workspace.js';
+import {plannerClock,plannerUnplanned} from './core/planner-workspace.js';
 import {plannerEscape as esc,plannerIcon,plannerPersonName,PLANNER_EVENT_ICONS} from './planner-view.js';
 import {plannerEventDayLabel} from './planner-events-ui.js';
 import {dayWindow} from './core/schedule.js';
@@ -59,10 +59,9 @@ export function createPlannerContextMenu(api){
  }
  // Задания без размещения в периоде (как строка «Без размещения» в обзоре), которые может делать этот человек.
  function unplanned(t){
-  const s=state(),planned=new Set(data().groups.filter(g=>g.order_id&&(g.parts||[]).some(p=>p.date>=s.from&&p.date<=s.to)).map(g=>g.order_id));
-  return data().orders.filter(o=>!['completed','cancelled','review'].includes(o.status)&&!planned.has(o.id)&&(!o.date_from||o.date_from<=s.to&&(!o.date_to||o.date_to>=s.from)))
-   .filter(o=>{const crew=crewOf(o);return !crew.length||crew.includes(t.person);})
-   .sort((a,b)=>String(a.date_to||'9999').localeCompare(String(b.date_to||'9999')));
+  // Как лоток «Без размещения»: только те, что график может поставить (не в выезде, с плановыми часами).
+  const s=state();
+  return plannerUnplanned(data(),s.from,s.to).filter(x=>!x.blocker).map(x=>x.order).filter(o=>{const crew=crewOf(o);return !crew.length||crew.includes(t.person);});
  }
  // Событие: изменить, дублировать, повторять, передать (администратор), удалить.
  function eventHTML(t){

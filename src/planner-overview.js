@@ -3,7 +3,7 @@
 // занимают места: без срочного остаётся одна строка «Решений и предупреждений нет».
 // Здесь только данные очереди и разметка; права и действия остаются у рабочего места.
 import {plannerEscape as esc,plannerShort as short,plannerIcon as icon,plannerTripTitle,plannerPersonName} from './planner-view.js';
-import {plannerClock as clock} from './core/planner-workspace.js';
+import {plannerClock as clock,plannerUnplanned} from './core/planner-workspace.js';
 import {plannerGroupConflicts} from './core/planner-conflicts.js';
 import {plannerAbsences,plannerAbsenceLabel,plannerAbsenceRange,plannerWorkDays} from './core/planner-absence.js';
 
@@ -89,12 +89,9 @@ export function overviewQueue(data,{from,to},{admin=false,stale={trips:[],orders
  const review=data.orders.filter(o=>o.status==='review'),finished=data.trips.filter(t=>t.status==='finished');
  if(review.length)rows.push({id:'results',tone:'warning',icon:'tasks',title:'Результаты заданий',count:review.length,detail:'проверить объём и остаток · все даты',target:{pw:'review-index',kind:'order'}});
  if(finished.length)rows.push({id:'gps',tone:'warning',icon:'route',title:'GPS и присутствие',count:finished.length,detail:'завершённые выезды · все даты',target:{pw:'review-index',kind:'trip'}});
- const planned=new Set(period.map(g=>g.order_id));
- // Задание на проверке уже не размещают: оно в строке «Результаты заданий».
- const unplanned=data.orders.filter(o=>!['completed','cancelled','review'].includes(o.status)&&!planned.has(o.id)&&(!o.date_from||o.date_from<=to&&(!o.date_to||o.date_to>=from)))
-  .sort((a,b)=>String(a.date_to||'9999').localeCompare(String(b.date_to||'9999')));
- rows.push(row('unplanned','warning','inbox','Без размещения',unplanned.map(o=>({
-  title:subject(data,{kind:'order',id:o.id},true),detail:`№${o.number??'—'} · ${o.date_to?'срок '+short(o.date_to):'без срока'}`,target:{pw:'entity',kind:'order',id:o.id}}))));
+ // Задание на проверке уже не размещают: оно в строке «Результаты заданий». Размещённое в другом периоде — не «без размещения».
+ rows.push(row('unplanned','warning','inbox','Без размещения',plannerUnplanned(data,from,to).map(({order:o,blocker})=>({
+  title:subject(data,{kind:'order',id:o.id},true),detail:`№${o.number??'—'} · ${o.date_to?'срок '+short(o.date_to):'без срока'}${blocker==='trip'?' · в выезде':blocker==='hours'?' · нет плановых часов':''}`,target:{pw:'entity',kind:'order',id:o.id,...(blocker?{}:{placeable:'true'})}}))));
  const byEntity=groups=>[...new Map(groups.map(g=>[entityOf(g).kind+':'+entityOf(g).id,g])).values()];
  const entry=group=>{const entity=entityOf(group);return {title:subject(data,entity,true),detail:subject(data,entity,true),target:{pw:'entity',...entity}};};
  rows.push(row('team','warning','crew','Уточните команду задания',byEntity(period.filter(g=>g.needs_assignment)).map(entry)));

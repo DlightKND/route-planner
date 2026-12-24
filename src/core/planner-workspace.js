@@ -71,6 +71,16 @@ function plannerDetachPart(group,result,part){
   for(const p of after)p.carry_root=after[0].id;
   part.carry_root=part.id;
 }
+// Задания без размещения (п. 16): активные, без бруска и в этом периоде, и в другом (часы плана есть только у размещённых),
+// без даты или с окном, пересекающим период. blocker: 'trip' — время задаёт выезд, 'hours' — нет плановых часов.
+// Сначала те, что можно поставить на график, внутри — по сроку.
+export function plannerUnplanned(data,from,to){
+  const planned=new Set((data.groups||[]).filter(g=>g.order_id&&(g.parts||[]).some(p=>p.date>=from&&p.date<=to)).map(g=>g.order_id)),elsewhere=data.orderPlanHours||{};
+  const trips=new Set((data.trips||[]).filter(t=>!t.deleted_at&&t.status!=='cancelled').map(t=>t.id)),inTrip=new Set((data.links||[]).filter(l=>trips.has(l.trip_id)).map(l=>l.order_id));
+  return (data.orders||[]).filter(o=>!['completed','cancelled','review'].includes(o.status)&&!planned.has(o.id)&&elsewhere[o.id]==null&&(!o.date_from||o.date_from<=to&&(!o.date_to||o.date_to>=from)))
+    .map(order=>{const hours=order.fin_summary?Math.max(0,Number(order.fin_summary.chain_hours)||0):null;return {order,hours,blocker:inTrip.has(order.id)?'trip':hours===0?'hours':''};})
+    .sort((a,b)=>(a.blocker?1:0)-(b.blocker?1:0)||String(a.order.date_to||'9999').localeCompare(String(b.order.date_to||'9999'))||String(a.order.number??'').localeCompare(String(b.order.number??''),'ru',{numeric:true}));
+}
 export function plannerAssignments(data){
   const orders=byId(data.orders),trips=byId(data.trips);
   return data.groups.flatMap(g=>g.parts.flatMap(part=>plannerPartPeople(g,part).map(person=>({...part,person,source_key:g.source_key,kind:g.kind,order_id:g.order_id,trip_id:g.trip_id,group:g,order:orders.get(g.order_id),trip:trips.get(g.trip_id)}))));

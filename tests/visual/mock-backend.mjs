@@ -1011,11 +1011,27 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
     {id:'40000000-0000-4000-8000-000000000001',kind:'office',title:'Отчёт по выезду',people:[engineer],date:'2026-10-06',start_h:9,end_h:10.5,job_id:job,note:'Акт и фотографии — в карточку заявки',revision:1,created_by:engineer,updated_at:stamp,deleted_at:null},
     {id:'40000000-0000-4000-8000-000000000002',kind:'meeting',title:'Планёрка отдела',people:[engineer,other],date:'2026-10-06',start_h:11,end_h:12,job_id:null,note:null,revision:1,created_by:manager,updated_at:stamp,deleted_at:null},
     {id:'40000000-0000-4000-8000-000000000003',kind:'training',title:'Обучение: новый контроллер',people:[other],date:'2026-10-05',start_h:10,end_h:11.5,job_id:null,note:null,revision:1,created_by:manager,updated_at:stamp,deleted_at:null});
+  // Плановые часы заданий без размещения (fin_task_summaries.chain_hours): без часов график задание не ставит.
+  const trayHours={};
   if(canonicalPlanner==='menu'){
     // Этап 2b: еженедельная пятиминутка по вторникам (серия) и задание №108 без размещения для меню правой кнопкой.
     const series='41000000-0000-4000-8000-000000000001',rule={freq:'weekly',until:'2026-11-03'};
     ['2026-10-06','2026-10-13','2026-10-20','2026-10-27','2026-11-03'].forEach((date,i)=>plannerEvents.push({id:`41000000-0000-4000-8000-00000000001${i}`,kind:'meeting',title:'Пятиминутка',people:[engineer,other],date,start_h:8.5,end_h:9,job_id:null,note:null,revision:1,created_by:manager,updated_at:stamp,deleted_at:null,series_id:series,series:rule}));
-    tables.service_orders.push({...structuredClone(task),id:'20000000-0000-4000-8000-000000000008',number:108,title:'Профилактика насосной станции',status:'assigned',date_from:'2026-10-05',date_to:'2026-10-16',engineer_ids:[],lead_engineer:null,revision:3,trip_service_orders:[],service_order_items:[]});
+    tables.service_orders.push({...structuredClone(task),id:'20000000-0000-4000-8000-000000000008',number:108,title:'Профилактика насосной станции',status:'assigned',date_from:'2026-10-05',date_to:'2026-10-16',engineer_ids:[],lead_engineer:null,revision:3,trip_service_orders:[],service_order_items:[]});trayHours['20000000-0000-4000-8000-000000000008']=3;
+  }
+  // П. 16: лоток «Без размещения». №108 и №111 — без команды, №109 — только Иван и до 06.10, №112 — до 09.10,
+  // №113 — в выезде (время задаёт выезд), №110 — без плановых часов. №102 стоит у Ивана в среду, чтобы не мешать.
+  if(canonicalPlanner==='tray'){
+    const add=(n,extra,hours)=>{const id='20000000-0000-4000-8000-000000000'+n;tables.service_orders.push({...structuredClone(task),id,number:n,status:'draft',date_from:null,date_to:null,engineer_ids:[],lead_engineer:null,revision:1,trip_service_orders:[],service_order_items:[],...extra});trayHours[id]=hours;return id;};
+    add(108,{title:'Профилактика насосной станции',status:'assigned',date_from:'2026-10-05',date_to:'2026-10-16'},3);
+    add(109,{title:'Замена фильтров',date_to:'2026-10-06',engineer_ids:[other],lead_engineer:other},2);
+    add(110,{title:'Осмотр после аварии'},0);
+    add(111,{title:'Диагностика компрессора'},2.5);
+    add(112,{title:'Ремонт задвижки',date_to:'2026-10-09'},4);
+    const inTrip=add(113,{title:'Замена манометра'},1);tables.trip_service_orders.push({trip_id:trip,order_id:inTrip,service_orders:tables.service_orders.at(-1),trips:ride});
+    Object.assign(activeTask,{date_from:'2026-10-07',date_to:'2026-10-07',engineer_ids:[other],lead_engineer:other});
+    const work=plannerGroups.find(g=>g.kind==='work'),parts=[{id:'wed',date:'2026-10-07',start:9,end:12,offset:0}];
+    plannerGroups.push({...structuredClone(work),source_key:'work:'+activeTask.id+':base',order_id:activeTask.id,trip_id:null,people:[other],auto_people:[other],manual:false,parts,auto_parts:structuredClone(parts),order_revision:activeTask.revision});
   }
   if(canonicalPlanner==='historical'){task.status='completed';ride.status='done';}
   if(canonicalPlanner==='absence'){
@@ -2268,7 +2284,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
         fact_hours_by_person: byPerson,
         presence: presenceOf(tid),
         task_id: tid,
-        chain_hours: v.chain.hours,
+        chain_hours: trayHours[tid] ?? v.chain.hours,
         chain_person_name: v.chain.person_name,
         works_count: v.totals.works_count,
         done_works_count: v.totals.done_works_count,
@@ -3614,13 +3630,13 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
         audit.remainderWrites.push({name,args:structuredClone(args)});
         return {data:id,error:null};
       }
-      if(canonicalPlanner==='menu'&&name==='service_order_organization_save'){
+      if(['menu','tray'].includes(canonicalPlanner)&&name==='service_order_organization_save'){
         // «Разместить задание на этот день»: начало и команда; брусок — первое свободное окно дня (как автоматика).
         const o=tables.service_orders.find(x=>x.id===args.p_id);if(!o||o.revision!==args.p_expected)return {data:null,error:{message:'Задание изменено другим пользователем'}};
         Object.assign(o,{date_from:args.p_date_from,date_to:args.p_date_to,engineer_ids:[...args.p_engineer_ids],lead_engineer:args.p_lead_engineer});o.revision++;(audit.placeWrites||(audit.placeWrites=[])).push(structuredClone(args));
         const day=args.p_date_from,people=[...args.p_engineer_ids],busy=[...plannerGroups.flatMap(g=>g.people.some(p=>people.includes(p))?g.parts.filter(p=>p.date===day).map(p=>[p.start,p.end]):[]),...plannerEvents.filter(e=>!e.deleted_at&&e.date===day&&e.people.some(p=>people.includes(p))).map(e=>[e.start_h,e.end_h])].sort((a,b)=>a[0]-b[0]);
-        let start=7;for(const [a,b] of busy){if(a>=start+3)break;start=Math.max(start,b);}
-        const work=plannerGroups.find(g=>g.kind==='work'),parts=[{id:'placed',date:day,start,end:start+3,offset:0}];
+        let start=7;for(const [a,b] of busy){if(a>=start+(trayHours[o.id]||3))break;start=Math.max(start,b);}
+        const length=trayHours[o.id]||3,work=plannerGroups.find(g=>g.kind==='work'),parts=[{id:'placed',date:day,start,end:start+length,offset:0}];
         plannerGroups.push({...structuredClone(work),source_key:'work:'+o.id+':base',order_id:o.id,trip_id:null,people,auto_people:people,manual:false,parts,auto_parts:structuredClone(parts),order_revision:o.revision,revision:0});
         return {data:o.revision,error:null};
       }
@@ -3925,7 +3941,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
   const savedPlanner=canonicalPlanner?Object.fromEntries(['dlight:planner-view:https://anqfbljgfimoaziztdxe.supabase.co:'+session.user.id,'qa:planner-staff-days'].map(k=>[k,localStorage.getItem(k)])):{};
   localStorage.clear();
   for(const [key,value] of Object.entries(savedPlanner))if(value!==null)localStorage.setItem(key,value);
-  if(!canonicalPlanner||!localStorage.getItem('dlight:planner-view:https://anqfbljgfimoaziztdxe.supabase.co:'+session.user.id))localStorage.setItem('dlight:planner-view:https://anqfbljgfimoaziztdxe.supabase.co:'+session.user.id,JSON.stringify({from:'2026-10-05',to:'2026-10-06',people:[engineer,other,...(canonicalPlanner==='transfer'?['00000000-0000-4000-8000-000000000004']:[])]}));
+  if(!canonicalPlanner||!localStorage.getItem('dlight:planner-view:https://anqfbljgfimoaziztdxe.supabase.co:'+session.user.id))localStorage.setItem('dlight:planner-view:https://anqfbljgfimoaziztdxe.supabase.co:'+session.user.id,JSON.stringify({from:'2026-10-05',to:canonicalPlanner==='tray'?'2026-10-11':'2026-10-06',people:[engineer,other,...(canonicalPlanner==='transfer'?['00000000-0000-4000-8000-000000000004']:[])]}));
   localStorage.setItem(
     "dl_range_gt",
     JSON.stringify({ from: "2026-10-05", to: "2026-10-18" }),
