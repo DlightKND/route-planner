@@ -32,6 +32,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
       color: "#8069b6",
     },
   ];
+  if(canonicalPlanner==='transfer')people.push({id:'00000000-0000-4000-8000-000000000004',full_name:'Олег Петренко',role:'engineer',active:true,color:'#8a5cc2',theme:{mode:theme}});
   const client = {
     id: "client-a",
     name: "Коммунальное предприятие · обслуживание насосной станции на удалённом объекте",
@@ -969,6 +970,13 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
     task.date_from='2026-10-05';task.date_to='2026-10-05';
     const work=plannerGroups.find(g=>g.kind==='work');work.parts=[{id:'work-first',date:'2026-10-05',start:9,end:15,offset:0},{id:'work-late',date:'2026-10-06',start:7,end:9,offset:6}];work.auto_parts=structuredClone(work.parts);
     plannerGroups.push({...structuredClone(work),source_key:'work:'+order+':booking',booking:true,conflict:'order',parts:[{id:'booking',date:'2026-10-06',start:11,end:14,offset:0}],auto_parts:[{id:'booking',date:'2026-10-06',start:11,end:14,offset:0}]});
+  }
+  if(canonicalPlanner==='transfer'){
+    // Этап 3б: работа на два дня командой Анна + Иван; Олег — инженер вне команды задания (ему часть не передаётся).
+    task.date_to='2026-10-07';
+    const work=plannerGroups.find(g=>g.kind==='work'),back=plannerGroups.find(g=>g.source_key==='road:'+trip+':1');
+    work.parts=[{id:'work-first',date:'2026-10-05',start:9,end:15,offset:0},{id:'work-next',date:'2026-10-06',start:9,end:12,offset:6}];work.auto_parts=structuredClone(work.parts);
+    back.parts=[{id:'road-last',date:'2026-10-06',start:12,end:14,offset:0}];back.auto_parts=structuredClone(back.parts);
   }
   if(canonicalPlanner==='resources'){
     // The same engineers are booked by a standalone block in the middle of the trip work.
@@ -3917,7 +3925,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
   const savedPlanner=canonicalPlanner?Object.fromEntries(['dlight:planner-view:https://anqfbljgfimoaziztdxe.supabase.co:'+session.user.id,'qa:planner-staff-days'].map(k=>[k,localStorage.getItem(k)])):{};
   localStorage.clear();
   for(const [key,value] of Object.entries(savedPlanner))if(value!==null)localStorage.setItem(key,value);
-  if(!canonicalPlanner||!localStorage.getItem('dlight:planner-view:https://anqfbljgfimoaziztdxe.supabase.co:'+session.user.id))localStorage.setItem('dlight:planner-view:https://anqfbljgfimoaziztdxe.supabase.co:'+session.user.id,JSON.stringify({from:'2026-10-05',to:'2026-10-06',people:[engineer,other]}));
+  if(!canonicalPlanner||!localStorage.getItem('dlight:planner-view:https://anqfbljgfimoaziztdxe.supabase.co:'+session.user.id))localStorage.setItem('dlight:planner-view:https://anqfbljgfimoaziztdxe.supabase.co:'+session.user.id,JSON.stringify({from:'2026-10-05',to:'2026-10-06',people:[engineer,other,...(canonicalPlanner==='transfer'?['00000000-0000-4000-8000-000000000004']:[])]}));
   localStorage.setItem(
     "dl_range_gt",
     JSON.stringify({ from: "2026-10-05", to: "2026-10-18" }),

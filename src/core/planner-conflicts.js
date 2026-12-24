@@ -21,7 +21,7 @@
 // route    — the route still passes a task stop with no active task left (server: route_stale).
 
 import {dayWindow} from './schedule.js';
-import {plannerLocalTime} from './planner-workspace.js';
+import {plannerLocalTime,plannerPartPeople} from './planner-workspace.js';
 import {plannerAbsenceDay,plannerAbsenceLabel} from './planner-absence.js';
 
 const CLOSED_ORDERS=new Set(['completed','cancelled','review']);
@@ -107,7 +107,7 @@ function progressConflicts(group,data,today,add){
 
 function busyConflicts(groups,data,add){
   const byPerson=new Map();
-  for(const group of groups)for(const person of new Set(group.people||[]))for(const part of group.parts||[]){
+  for(const group of groups)for(const part of group.parts||[])for(const person of new Set(plannerPartPeople(group,part))){
     if(!byPerson.has(person))byPerson.set(person,[]);byPerson.get(person).push({group,part});
   }
   for(const [person,rows] of byPerson){
@@ -127,7 +127,7 @@ function busyConflicts(groups,data,add){
 // Отсутствие подтверждено, а у человека в это время работа или событие: решает администратор —
 // перенести или заменить человека. Запрос отсутствия конфликтом не считается.
 function absenceConflicts(groups,data,add){
-  for(const group of groups)for(const person of new Set(group.people||[]))for(const part of group.parts||[]){
+  for(const group of groups)for(const part of group.parts||[])for(const person of new Set(plannerPartPeople(group,part))){
     const day=plannerAbsenceDay(person,part.date,data.settings);
     if(!day||day.requested||day.partial&&part.end<=day.from+EPS)continue;
     const what=plannerAbsenceLabel(day.reason);

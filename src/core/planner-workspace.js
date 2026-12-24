@@ -39,9 +39,41 @@ export function normalizePlannerData(input={}){
   for(const g of groups)if(g.order_id&&g.trip_id&&!links.some(l=>l.order_id===g.order_id&&l.trip_id===g.trip_id))links.push({order_id:g.order_id,trip_id:g.trip_id});
   return {...input,orders,trips,links,groups,requests:input.requests||[],profiles:input.profiles||[],stays:journalStays(input.stays||[]),tracks:input.tracks||[],settings:input.settings||{dayStart:7,dayEnd:16,toleranceH:0,weekend:[0,6],staffDay:{}}};
 }
+// Люди части (этап 3б): у части может быть свой список — подмножество команды бруска; без него часть делает вся команда.
+// Участник, которого уже нет в команде, не учитывается; пустой остаток — снова вся команда.
+export function plannerPartPeople(group,part){
+  const crew=group?.people||[],own=Array.isArray(part?.people)?part.people.filter(id=>crew.includes(id)):[];
+  return own.length?own:crew;
+}
+// Передать часть (этап 3б): участок (карточка дня) переходит от одного участника к другому внутри команды задания.
+// Кто делал его вместе с ним — остаётся; список, равный всей команде, не хранится. Дорогу едут все.
+// Участок с другим составом отделяется от соседних (как разрез): общий перенос по рабочим часам идёт одним составом.
+export function transferPlannerPart(group,partId,from,to){
+  if(group.kind!=='work')throw Error('Дорогу выезда едут все его участники.');
+  if(!group.people.includes(to))throw Error('Передать часть можно только участнику команды задания.');
+  const result={...clone(group),manual:true},part=result.parts.find(p=>p.id===partId);if(!part)throw Error('Участок не найден.');
+  const current=plannerPartPeople(group,part);if(from===to||!current.includes(from))throw Error('Этот участник не делает эту часть — передавать нечего.');
+  const next=group.people.filter(id=>id===to||id!==from&&current.includes(id));
+  plannerDetachPart(group,result,part);
+  if(next.length===group.people.length)delete part.people;else part.people=next;
+  return result;
+}
+// Вернуть участок всей команде: свой список участка снимается, участок остаётся на месте.
+export function resetPlannerPartPeople(group,partId){
+  const result={...clone(group),manual:true},part=result.parts.find(p=>p.id===partId);if(!part)throw Error('Участок не найден.');
+  delete part.people;return result;
+}
+function plannerDetachPart(group,result,part){
+  // Автоматический брусок — один непрерывный кусок через ночи (как при разрезе), его участки — одна цепочка.
+  if(group.manual===false&&result.parts.length>1)for(const p of result.parts)p.carry_root=result.parts[0].id;
+  if(!part.carry_root)return;
+  const after=result.parts.filter(p=>p!==part&&p.carry_root===part.carry_root&&p.offset>part.offset).sort((a,b)=>a.offset-b.offset);
+  for(const p of after)p.carry_root=after[0].id;
+  part.carry_root=part.id;
+}
 export function plannerAssignments(data){
   const orders=byId(data.orders),trips=byId(data.trips);
-  return data.groups.flatMap(g=>g.parts.flatMap(part=>g.people.map(person=>({...part,person,source_key:g.source_key,kind:g.kind,order_id:g.order_id,trip_id:g.trip_id,group:g,order:orders.get(g.order_id),trip:trips.get(g.trip_id)}))));
+  return data.groups.flatMap(g=>g.parts.flatMap(part=>plannerPartPeople(g,part).map(person=>({...part,person,source_key:g.source_key,kind:g.kind,order_id:g.order_id,trip_id:g.trip_id,group:g,order:orders.get(g.order_id),trip:trips.get(g.trip_id)}))));
 }
 export function plannerRelations(selection,data){
   if(!selection)return {groups:new Set(),people:new Set()};
@@ -170,10 +202,11 @@ export function movePlannerPart(group,partId,date,start,settings){
   if(!Number.isFinite(start)||start<0||start>24||plannerDate(date)!==date||!(length>0))throw Error('Укажите корректные дату и время переноса.');
   if(!group.people.length)throw Error('Для переноса по рабочим часам нужна назначенная команда.');
   const chain=plannerPartChain(group,partId).map(p=>result.parts.find(q=>q.id===p.id)),first=chain[0],moving=new Set(chain.map(p=>p.id));length=groupHours({parts:chain});
-  ({date,start}=plannerCarryStart(group.people,date,start,part.offset-first.offset,settings));
+  const crew=plannerPartPeople(group,first);
+  ({date,start}=plannerCarryStart(crew,date,start,part.offset-first.offset,settings));
   const round=value=>Math.round(value*1e8)/1e8,parts=[],ids=new Set(result.parts.filter(p=>!moving.has(p.id)).map(p=>p.id));let left=length,used=0,clock=start;
   for(let guard=0;left>1e-8&&guard<400;guard++,date=plannerDate(date,1),clock=0){
-    const window=plannerJointWindow(group.people,date,settings);if(!window)continue;
+    const window=plannerJointWindow(crew,date,settings);if(!window)continue;
     clock=Math.max(window.start,clock);const room=round(window.ceiling-clock);if(room<=1e-8)continue;
     let take=Math.min(left,room);
     // Preserve minute-precision durations while respecting the RPC's 15-minute minimum for new fragments.
@@ -182,16 +215,17 @@ export function movePlannerPart(group,partId,date,start,settings){
     let id=first.id;if(parts.length){const base=first.id.slice(0,120)+':carry:'+round(used);id=base;for(let suffix=2;ids.has(id);suffix++)id=base+':'+suffix;}
     ids.add(id);parts.push({...first,id,date,start:clock,end:round(clock+take),offset:round(first.offset+used),carry_root:first.carry_root||first.id});used=round(used+take);left=round(length-used);
   }
-  if(left>1e-8)throw Error('Не удалось найти достаточно общих рабочих часов команды в ближайшие 400 дней.');
+  if(left>1e-8)throw Error(crew.length<group.people.length?'Не удалось найти достаточно рабочих часов у тех, кто делает эту часть, в ближайшие 400 дней.':'Не удалось найти достаточно общих рабочих часов команды в ближайшие 400 дней.');
   result.parts=result.parts.filter(p=>!moving.has(p.id)).concat(parts).sort((a,b)=>a.offset-b.offset);return result;
 }
 export function joinPlannerParts(group,aId,bId,settings){
   const result={...clone(group),manual:true},a=result.parts.find(p=>p.id===aId),b=result.parts.find(p=>p.id===bId);if(!a||!b||a===b)throw Error('Выберите две части одного исходного бруска.');
+  const team=part=>[...plannerPartPeople(group,part)].sort().join();if(team(a)!==team(b))throw Error('Эти части делают разные люди — сначала передайте их одному составу.');
   if(settings){
    const left=plannerPartChain(group,aId),right=plannerPartChain(group,bId);if(left.some(p=>right.some(q=>p.id===q.id)))return clone(group);
    const [first,last]=left[0].offset<right[0].offset?[left,right]:[right,left],hours=groupHours({parts:first}),firstPart=first[0];
    if(Math.abs(firstPart.offset+hours-last[0].offset)>1e-7)throw Error('Можно сцепить только соседние части.');
-   const anchor=plannerCarryStart(group.people,b.date,b.start,b.offset-firstPart.offset,settings),removed=new Set([...first,...last].map(p=>p.id));
+   const anchor=plannerCarryStart(plannerPartPeople(group,firstPart),b.date,b.start,b.offset-firstPart.offset,settings),removed=new Set([...first,...last].map(p=>p.id));
    const joined={...firstPart,date:anchor.date,start:anchor.start,end:anchor.start+hours+groupHours({parts:last}),carry_root:firstPart.id};
    result.parts=result.parts.filter(p=>!removed.has(p.id)).concat(joined).sort((p,q)=>p.offset-q.offset);
    return movePlannerPart(result,joined.id,joined.date,joined.start,settings);
@@ -240,7 +274,7 @@ export function plannerChangeIssue(changes,data,actor){
   }
   const next=data.groups.map(g=>changed.get(g.source_key)||g),parts=next.flatMap(g=>g.parts.map(p=>({...p,group:g})));
   // Пересечение с событием не запрещено, как и на сервере: его покажет «Требует решения».
-  for(const g of changes)for(const p of g.parts){if(g.kind==='event')continue;const conflict=parts.find(q=>q.group.source_key!==g.source_key&&q.group.kind!=='event'&&intersects(p,q)&&g.people.some(id=>q.group.people.includes(id)));if(conflict)return 'В это время у участника уже есть работа или дорога. Учитываются и скрытые назначения.';}
+  for(const g of changes)for(const p of g.parts){if(g.kind==='event')continue;const mine=plannerPartPeople(g,p),conflict=parts.find(q=>q.group.source_key!==g.source_key&&q.group.kind!=='event'&&intersects(p,q)&&mine.some(id=>plannerPartPeople(q.group,q).includes(id)));if(conflict)return 'В это время у участника уже есть работа или дорога. Учитываются и скрытые назначения.';}
   return '';
 }
 
