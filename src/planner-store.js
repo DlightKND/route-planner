@@ -13,6 +13,12 @@ export async function readPlannerRows(db,table,columns,{tripIds=null,order='id'}
  for(const batch of batches)for(let start=0;;start+=1000){let query=db.from(table).select(columns);for(const column of orderColumns)query=query.order(column);if(batch)query=query.in('trip_id',batch);const {data,error}=await query.range(start,start+999);if(error)throw error;rows.push(...data||[]);if(!data||data.length<1000)break;}
  return rows;
 }
+// Рабочие дни людей. Пока на сервере нет колонок отсутствия (до миграции), читаем прежние.
+const STAFF_DAY='engineer,date,start_h,end_h,tol_h,proposed_end_h,proposed_by,proposed_at';
+export async function readStaffDays(db){
+ try{return await readPlannerRows(db,'staff_day',STAFF_DAY+',absence,absence_prev,proposed_absence',{order:'date'});}
+ catch(error){if(!/absence/.test(error?.message||''))throw error;return readPlannerRows(db,'staff_day',STAFF_DAY,{order:'date'});}
+}
 function settingsForPlanner(settings,days){
  // A booking outside the calendar never silently creates ordinary working hours.
  return {dayStart:Number(settings.day_start??7),dayEnd:Number(settings.day_end??16),toleranceH:Number(settings.tolerance_h??0),weekend:[0,6],staffDay:Object.fromEntries(days.map(d=>[d.engineer+'|'+d.date,d]))};
@@ -39,7 +45,7 @@ export function createPlannerStore(ctx){
     readPlannerRows(db(),'service_orders','id,number,title,status,work_mode,date_from,date_to,lead_engineer,engineer_ids,owner_id,curator_id,revision,job_id,seed_request_id,created_by,created_at,result_note,instructions'),
     readPlannerRows(db(),'jobs','id,number,title,status,due_date,owner_id,curator_id,clients(name),equipment(model)'),
     readPlannerRows(db(),'trips','id,date_from,date_to,lead_engineer,engineer_ids,owner_id,curator_id,status,vehicle_id,vehicle_label,vehicles(name,plate),started_at,finished_at,fact_km,workbench_revision,day_plan,route_plan,deleted_at'),
-    readPlannerRows(db(),'staff_day','engineer,date,start_h,end_h,tol_h,proposed_end_h,proposed_by,proposed_at',{order:'date'}),
+    readStaffDays(db()),
     rpc('planner_snapshot',{p_from:period.from,p_to:period.to})
    ]);
    const live=trips.filter(t=>!t.deleted_at),tripIds=live.filter(t=>t.date_from<=period.to&&(t.date_to||t.date_from)>=period.from||t.started_at&&plannerLocalTime(t.started_at).date<=period.to&&(!t.finished_at||plannerLocalTime(t.finished_at).date>=period.from)).map(t=>t.id);
@@ -81,6 +87,30 @@ export function createPlannerStore(ctx){
    if(group)Object.assign(group,row,{pending:false,pending_error:null,stale:false,source_refresh_required:true});}
   undo.push({operationId:operation.id,before:operation.before,after:clone(receipt.layouts||[]),windows:receipt.restore_windows||[],events:!!operation.events});if(undo.length>12)undo.shift();
  }
+ // Отсутствие: дни сотрудника в staff_day. Сохраняется только при связи — очередь без сети его не копит.
+ // Ответ — дни до и после; по ним же отмена и повтор (restore с проверкой, что день не изменился).
+ function applyDays(days){
+  const staffDay=data.settings.staffDay;
+  for(const day of days){const key=day.engineer+'|'+day.date;if(day.after)staffDay[key]={engineer:day.engineer,date:day.date,...clone(day.after)};else delete staffDay[key];}
+ }
+ // Возврат дней — в обратном порядке: операция может трогать день дважды (снять старое, поставить новое).
+ const restoreChanges=days=>days.slice().reverse().map(day=>({action:'restore',engineer:day.engineer,from:day.date,row:day.before,expected:day.after}));
+ async function sendAbsence(changes,reason){
+  bindIdentity();if(busy)throw Error('Предыдущее изменение ещё сохраняется.');if(!data)throw Error('График ещё не загружен.');
+  if(state.offline)throw Error('Отсутствие сохраняется только при связи с сервером.');
+  const identityAtStart=identity;busy=true;state.status='saving';state.error='';emit();
+  try{
+   const receipt=await rpc('planner_absence_apply',{p_operation:crypto.randomUUID(),p_changes:changes,p_reason:reason});
+   assertIdentity(identityAtStart);applyDays(receipt.days||[]);state.status='ready';state.savedAt=Date.now();try{cache();}catch{state.error='Изменение принято сервером. Копия на устройстве не обновилась.';}
+   await load(data.period,{silent:true}).catch(()=>{});return receipt;
+  }catch(error){if(identityAtStart===identity&&identityAtStart===key()){state.status='ready';state.error=plannerNetworkError(error)?'Нет связи: отсутствие не сохранено.':error.message||'Не удалось сохранить отсутствие';}throw error;}
+  finally{if(identityAtStart===identity&&identityAtStart===key()){busy=false;emit();}}
+ }
+ async function saveAbsence(changes,reason){
+  const receipt=await sendAbsence(changes,reason);redo=[];
+  if(receipt.days?.length){undo.push({absence:true,days:clone(receipt.days)});if(undo.length>12)undo.shift();}
+  emit();return {saved:true,receipt};
+ }
  async function save(changes,reason,{windows=[],keepRedo=false}={}){
   bindIdentity();if(!keepRedo)redo=[];if(busy)throw Error('Предыдущее изменение ещё сохраняется.');validate(changes);const operation=command(changes,reason,windows),identityAtStart=identity;busy=true;state.status='saving';state.error='';emit();
   try{
@@ -111,15 +141,17 @@ export function createPlannerStore(ctx){
  }
  async function redoLast(reason='Повтор изменения графика'){
   if(!redo.length)throw Error('Нет изменения для повтора.');const entry=redo.at(-1);
+  if(entry.absence){const receipt=await sendAbsence(restoreChanges(entry.days),reason);redo.pop();undo.push({absence:true,days:clone(receipt.days||[])});emit();return {saved:true,receipt};}
   const result=await save(eventChanges(entry.after,entry.undone),reason,{keepRedo:true});if(result.queued)return result;redo.pop();emit();return result;
  }
  async function undoLast(reason='Отмена изменения графика'){
-  if(!undo.length)throw Error('Нет изменения для отмены.');if(undo.at(-1).events)return undoEvents(undo.at(-1),reason);const last=undo.at(-1),changes=last.before.map(before=>{const current=data.groups.find(g=>g.source_key===before.source_key),after=last.after.find(g=>g.source_key===before.source_key);if(!current||current.revision!==after?.revision)throw Error('После этого изменения график уже обновился. Отмена недоступна.');return {...before,revision:current.revision,order_revision:current.order_revision,trip_revision:current.trip_revision,stale:false};});
+  if(!undo.length)throw Error('Нет изменения для отмены.');if(undo.at(-1).events)return undoEvents(undo.at(-1),reason);
+  if(undo.at(-1).absence){const entry=undo.at(-1),receipt=await sendAbsence(restoreChanges(entry.days),reason);undo.pop();redo.push({absence:true,days:clone(receipt.days||[])});emit();return {saved:true,receipt};}const last=undo.at(-1),changes=last.before.map(before=>{const current=data.groups.find(g=>g.source_key===before.source_key),after=last.after.find(g=>g.source_key===before.source_key);if(!current||current.revision!==after?.revision)throw Error('После этого изменения график уже обновился. Отмена недоступна.');return {...before,revision:current.revision,order_revision:current.order_revision,trip_revision:current.trip_revision,stale:false};});
   const result=await save(changes,reason,{windows:last.windows});if(result.queued)return result;undo.splice(Math.max(0,undo.length-2),2);
   // Our own undo creates a new revision. Rebase only the identical restored state,
   // so the next local undo remains available without accepting somebody else's edit.
   for(const restored of result.receipt?.layouts||[]){const previous=undo.at(-1)?.after.find(g=>g.source_key===restored.source_key);if(previous&&previous.manual===restored.manual&&JSON.stringify(previous.parts)===JSON.stringify(restored.parts)&&JSON.stringify(previous.people)===JSON.stringify(restored.people))previous.revision=restored.revision;}
   emit();return result;
  }
- return {load,save,flush,retry,discardPending,undoLast,redoLast,get canRedo(){return redo.length>0;},get undoGroups(){return clone(undo.at(-1)?.before||[]);},get data(){return data;},get state(){return {...state,busy,pending:clone(pending),canUndo:undo.length>0};},editIssue:group=>group.pending?'Изменение ожидает отправки.':plannerEditIssue(group,data,actor())};
+ return {load,save,saveAbsence,flush,retry,discardPending,undoLast,redoLast,get canRedo(){return redo.length>0;},get undoGroups(){return clone(undo.at(-1)?.before||[]);},get data(){return data;},get state(){return {...state,busy,pending:clone(pending),canUndo:undo.length>0};},editIssue:group=>group.pending?'Изменение ожидает отправки.':plannerEditIssue(group,data,actor())};
 }

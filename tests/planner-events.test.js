@@ -38,13 +38,15 @@ describe('planner events: who may do what',()=>{
   expect(plannerEventCanManage(event({people:['a'],created_by:'a'}),anna)).toBe(true);
   expect(plannerEventCanManage(event({people:['a'],created_by:'boss'}),anna)).toBe(false);
   expect(plannerEventCanCreate(anna,'a')).toBe(true);expect(plannerEventCanCreate(anna,'b')).toBe(false);expect(plannerEventCanCreate(admin,'b')).toBe(true);
-  expect(plannerEventKinds(anna)).not.toContain('absence');expect(plannerEventKinds(admin)).toContain('absence');
+  // «Отсутствие» в карточке есть у всех: оно открывает карточку отсутствия (этап 2), событием не становится.
+  expect(plannerEventKinds(anna)).toContain('absence');expect(plannerEventKinds(admin)).toContain('absence');
  });
  it('explains a refusal before the server does',()=>{
   const d=data([event()]);
   expect(plannerEventIssue(event({event_id:'new',source_key:'event:new',revision:0}),d,admin)).toBe('');
   expect(plannerEventIssue({...event({id:'n2'}),people:['b']},d,anna)).toBe('Событие можно поставить только себе.');
-  expect(plannerEventIssue({...event({id:'n3',people:['a'],kind:'absence'})},d,anna)).toBe('Отсутствие отмечает администратор.');
+  expect(plannerEventIssue({...event({id:'n3',people:['a'],kind:'absence'})},d,anna)).toBe('Отсутствие отмечается своей карточкой: дни и причина.');
+  expect(plannerEventIssue({...event({id:'n3',people:['a'],kind:'absence'})},d,admin)).toBe('Отсутствие отмечается своей карточкой: дни и причина.');
   expect(plannerEventIssue({...event({id:'n4'}),parts:[{id:'event',date:monday,start:10.1,end:11,offset:0}]},d,admin)).toMatch(/шагом 15 минут/);
   expect(plannerEventIssue({...event({id:'n5'}),people:['a','a']},d,admin)).toBe('Участник повторяется.');
   expect(plannerEventIssue({...event({id:'n6'}),event:{kind:'office',title:'  '}},d,admin)).toBe('Укажите название события.');

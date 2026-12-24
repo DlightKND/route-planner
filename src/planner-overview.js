@@ -5,6 +5,7 @@
 import {plannerEscape as esc,plannerShort as short,plannerIcon as icon,plannerTripTitle,plannerPersonName} from './planner-view.js';
 import {plannerClock as clock} from './core/planner-workspace.js';
 import {plannerGroupConflicts} from './core/planner-conflicts.js';
+import {plannerAbsences,plannerAbsenceLabel,plannerAbsenceRange,plannerWorkDays} from './core/planner-absence.js';
 
 const form=(n,[one,few,many])=>{const a=n%10,b=n%100;return a===1&&b!==11?one:a>=2&&a<=4&&(b<12||b>14)?few:many;};
 export const plural=(n,variants)=>n+' '+form(n,variants);
@@ -12,6 +13,7 @@ export const plural=(n,variants)=>n+' '+form(n,variants);
 // Конфликты графика: одна строка на вид, от того, что сильнее ломает день.
 const CONFLICTS={
  busy:'Пересечение в графике',
+ absence:'Работа в день отсутствия',
  vehicle:'Машина занята другим выездом',
  overflow:'Не помещается в срок',
  order:'Порядок маршрута противоречит датам',
@@ -36,6 +38,7 @@ function subject(data,{kind,id,title},full=false){
 function conflictDetail(data,group,conflict){
  const where=subject(data,entityOf(group));
  if(conflict.type==='busy')return plannerPersonName(data,conflict.person)+' · '+short(conflict.date)+(conflict.from!=null?`, ${clock(conflict.from)}–${clock(conflict.to)}`:'');
+ if(conflict.type==='absence')return `${where} · ${plannerPersonName(data,conflict.person)} · ${short(conflict.date)}`;
  if(conflict.type==='overflow')return `${where} · +${String(conflict.hours).replace('.',',')} ч к сроку ${short(conflict.date)}`;
  if(conflict.type==='vehicle')return `${where} · занята в ${plannerTripTitle(trip(data,conflict.entity?.id))}`;
  if(conflict.type==='crew')return `${where} · ${plannerTripTitle(trip(data,conflict.entity?.id))}`;
@@ -77,7 +80,10 @@ export function overviewQueue(data,{from,to},{admin=false,stale={trips:[],orders
  }
  rows.push(row('overdue','danger','clock','Просрочено',[...late.values()].sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(item=>({
   title:LATE[item.type]||'Просрочено',detail:lateDetail(data,item),target:{pw:'entity',kind:item.kind,id:item.id,overdue:item.type}}))));
- // 2. Решения: проверка результатов и GPS, размещение, команда.
+ // 2. Решения: запросы отсутствия (администратор решает, все даты), проверка результатов и GPS, размещение, команда.
+ if(admin)rows.push(row('absence-requests','warning','away','Запросы отсутствия',absenceRequests(data).map(a=>({
+  title:`${plannerPersonName(data,a.person)} · ${plannerAbsenceLabel(a.reason)}`,detail:`${a.partial!=null?short(a.from)+' с '+clock(a.partial):plannerAbsenceRange(a.from,a.to)} · ${plannerWorkDays(a.days.length)}`,
+  target:{pw:'absence-open',id:a.id,person:a.person,date:a.from}}))));
  const review=data.orders.filter(o=>o.status==='review'),finished=data.trips.filter(t=>t.status==='finished');
  if(review.length)rows.push({id:'results',tone:'warning',icon:'tasks',title:'Результаты заданий',count:review.length,detail:'проверить объём и остаток · все даты',target:{pw:'review-index',kind:'order'}});
  if(finished.length)rows.push({id:'gps',tone:'warning',icon:'route',title:'GPS и присутствие',count:finished.length,detail:'завершённые выезды · все даты',target:{pw:'review-index',kind:'trip'}});
@@ -109,6 +115,12 @@ export function overviewQueue(data,{from,to},{admin=false,stale={trips:[],orders
  return rows.filter(Boolean).sort((a,b)=>TONE_ORDER[a.tone]-TONE_ORDER[b.tone]);
 }
 
+// Запросы отсутствия за все даты: по строкам рабочих дней, где есть proposed_absence.
+function absenceRequests(data){
+ const rows=Object.values(data.settings?.staffDay||{}).filter(r=>r?.proposed_absence&&!r.absence);if(!rows.length)return [];
+ const dates=rows.map(r=>r.date).sort();
+ return plannerAbsences(data.settings,[...new Set(rows.map(r=>r.engineer))],dates[0],dates.at(-1)).filter(a=>a.requested).sort((a,b)=>a.from.localeCompare(b.from));
+}
 // Число на кнопке «Рабочий обзор» и в заголовке очереди: сумма строк, тон — самой срочной.
 export function overviewSummary(rows){
  return {count:rows.reduce((n,r)=>n+r.count,0),tone:rows[0]?.tone||null};

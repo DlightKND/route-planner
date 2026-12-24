@@ -179,7 +179,8 @@ export function createPlannerEvents(api){
  }
  const stepper=(field,label,value)=>`<div class="pw-event-field pw-event-clock"><label for="pw-event-${field}">${label}</label><span class="pw-stepper"><button type="button" class="pw-step" data-event-step="${field}" data-delta="-1" aria-label="${label}: на 15 минут раньше">−</button><input id="pw-event-${field}" type="time" name="${field}" step="900" value="${timeValue(value)}" required><button type="button" class="pw-step" data-event-step="${field}" data-delta="1" aria-label="${label}: на 15 минут позже">+</button></span></div>`;
  function cardBody(d){
-  const kinds=plannerEventKinds(actor()).map(kind=>`<label class="pw-event-kind-choice" data-event-kind="${kind}"><input type="radio" name="kind" value="${kind}"${d.kind===kind?' checked':''}><span>${kindIcon(kind)}${esc(kindLabel(kind))}</span></label>`).join('');
+  // «Отсутствие» открывает свою карточку (этап 2): у уже созданного события его нет.
+  const kinds=plannerEventKinds(actor()).filter(kind=>kind!=='absence'||!d.key).map(kind=>`<label class="pw-event-kind-choice" data-event-kind="${kind}"><input type="radio" name="kind" value="${kind}"${d.kind===kind?' checked':''}><span>${kindIcon(kind)}${esc(kindLabel(kind))}</span></label>`).join('');
   return `<div class="pw-event-form"><fieldset class="pw-event-group"><legend>Что это</legend><div class="pw-event-kinds">${kinds}</div></fieldset>`
    +`<label class="pw-event-field"><span>Название</span><input name="title" value="${esc(d.title)}" maxlength="200" required autocomplete="off"></label>`
    +`<div class="pw-event-when"><label class="pw-event-field pw-event-date"><span>Дата</span><input type="date" name="date" value="${esc(d.date)}" required></label>${stepper('start','Начало',d.start)}${stepper('end','Конец',d.end)}</div>`
@@ -214,7 +215,9 @@ export function createPlannerEvents(api){
   let touched=!!existing,previousKind=draft.kind;
   const dialog=api.createDialog(existing?'Событие':'Новое событие',cardBody(draft),async()=>save(form,existing),existing?'Сохранить':'Создать',{event:true,subtitle:esc(when(draft))});
   const form=dialog.querySelector('form'),checkNode=dialog.querySelector('[data-event-check]'),people=dialog.querySelector('[data-event-people]');
-  const sync=()=>{const next=readForm(form,draft);if(next.kind!==previousKind){if(!touched||!next.title.trim()||next.title===PLANNER_EVENT_TITLES[previousKind]){form.elements.namedItem('title').value=PLANNER_EVENT_TITLES[next.kind];next.title=PLANNER_EVENT_TITLES[next.kind];touched=false;}previousKind=next.kind;}
+  const sync=()=>{if(!dialog.open)return;const next=readForm(form,draft);
+   if(next.kind==='absence'&&!existing&&api.absenceCard){const w=dayWindow(next.people[0],next.date,data().settings),from_h=w&&Number.isFinite(next.start)&&next.start>w.start+1e-7&&next.start<w.end-1e-7?next.start:null;dialog.close();api.absenceCard({person:next.people[0],from:next.date,to:next.date,from_h});return;}
+   if(next.kind!==previousKind){if(!touched||!next.title.trim()||next.title===PLANNER_EVENT_TITLES[previousKind]){form.elements.namedItem('title').value=PLANNER_EVENT_TITLES[next.kind];next.title=PLANNER_EVENT_TITLES[next.kind];touched=false;}previousKind=next.kind;}
    draft=next;const sub=dialog.querySelector('.pw-head-sub');if(sub)sub.textContent=when(draft);const result=check(draft);checkNode.innerHTML=result.html;
    // Правка без изменений времени и состава: на месте остаётся само событие, призрак его не закрывает.
    const p=existing?.parts[0],same=!!p&&draft.date===p.date&&draft.start===p.start&&draft.end===p.end&&draft.people.length===existing.people.length&&draft.people.every(id=>existing.people.includes(id));

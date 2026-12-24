@@ -157,7 +157,7 @@ export function statKpiTiles({cap=0,plan=0,fact=null,complete=false,war=null,war
 
 export function loadBulletCard({
  title='Загрузка отдела (чел·ч и % фонда)',cap=0,plan=0,fact=null,complete=false,
- pending=null,war=null,warLoading=false,overPlan=0,overFact=null,warFirst=false,office=null
+ pending=null,war=null,warLoading=false,overPlan=0,overFact=null,warFirst=false,office=null,absence=null
 }){
  const hasCap=cap>0,hasFact=Number.isFinite(fact),hasPlan=Number.isFinite(plan);
  const planWar=Math.min(plan||0,Math.max(0,war?.plan||0)),factWar=Math.min(fact||0,Math.max(0,war?.fact||0));
@@ -203,6 +203,8 @@ export function loadBulletCard({
  ];
  const above=[planAbove>=.05?'план +'+fmt(planAbove)+' ч':'',factAbove>=.05?(complete?'факт':'измерено')+' +'+fmt(factAbove)+' ч':''].filter(Boolean);
  if(above.length)said.push('Сверх фонда · <b class="bad">'+above.join(' · ')+'</b>');
+ // Отсутствие (этап 2): фонд уже без отсутствующих часов — показываем, из чего он сложился.
+ if(absence?.hours>=.05&&hasCap)said.push('Фонд <b>'+fmt(cap)+' ч</b> = '+fmt(cap+absence.hours)+' ч − '+esc(absence.label||'отсутствие')+' '+fmt(absence.hours)+' ч');
  if(warLoading)said.push('Загружаем гарантию…');
  // В легенде — только знаки, которые есть на этом графике.
  const withWar=planWar>0||factWar>0;
