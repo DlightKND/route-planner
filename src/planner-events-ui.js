@@ -112,14 +112,17 @@ export function createPlannerEvents(api){
   const day=lane.closest('.pw-day'),x0=event.clientX,y0=event.clientY,pid=event.pointerId;let timer=null;
   const stop=()=>{window.clearTimeout(timer);document.removeEventListener('pointermove',move,true);document.removeEventListener('pointerup',stop,true);document.removeEventListener('pointercancel',stop,true);};
   const move=e=>{if(e.pointerId===pid&&Math.hypot(e.clientX-x0,e.clientY-y0)>8)stop();};
-  timer=window.setTimeout(()=>{stop();if(api.dialog()?.open||api.gesture()||api.editor()||!day.isConnected)return;const f=frameOf(day),start=Math.max(f.start,Math.min(f.end-1,floor(timeAt(day,y0))));pressedAt=Date.now();navigator.vibrate?.(12);api.suppressClick();swallowRelease();openCard({key:null,date:day.dataset.date,start,end:Math.min(24,start+1),people:[person]});},480);
+  timer=window.setTimeout(()=>{stop();if(api.dialog()?.open||api.gesture()||api.editor()||!day.isConnected)return;const f=frameOf(day),start=Math.max(f.start,Math.min(f.end-1,floor(timeAt(day,y0))));pressedAt=Date.now();navigator.vibrate?.(12);api.suppressClick();swallowRelease(pid);openCard({key:null,date:day.dataset.date,start,end:Math.min(24,start+1),people:[person]});},480);
   document.addEventListener('pointermove',move,true);document.addEventListener('pointerup',stop,true);document.addEventListener('pointercancel',stop,true);
  }
  // Палец отпускают уже над открытым листом: это отпускание не нажимает поле под ним.
- function swallowRelease(){
-  const block=event=>{event.preventDefault();event.stopPropagation();};
-  for(const type of ['mousedown','mouseup','click'])document.addEventListener(type,block,true);
-  window.setTimeout(()=>{for(const type of ['mousedown','mouseup','click'])document.removeEventListener(type,block,true);},700);
+ // Глушим только его: щелчки мыши, которые браузер шлёт сразу после того, как этот палец поднят.
+ function swallowRelease(pointerId){
+  const types=['mousedown','mouseup','click'],block=event=>{event.preventDefault();event.stopPropagation();};
+  const off=()=>{for(const type of types)document.removeEventListener(type,block,true);document.removeEventListener('pointerup',lifted,true);document.removeEventListener('pointercancel',lifted,true);};
+  const lifted=event=>{if(event.pointerId===pointerId)window.setTimeout(off,300);};
+  for(const type of types)document.addEventListener(type,block,true);
+  document.addEventListener('pointerup',lifted,true);document.addEventListener('pointercancel',lifted,true);window.setTimeout(off,5000);
  }
  // Событие ведёт себя как брусок: тянуть — перенос (день тоже), край — длительность, Alt — копия.
  function cardDown(event,group,{grip=false}={}){

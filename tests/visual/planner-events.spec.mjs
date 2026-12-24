@@ -75,7 +75,8 @@ test('planner events: a long press on an empty place opens the sheet and creates
  const errors=await boot(page,info),at=await spot(page,1,0,14);await hold(page,at);
  const sheet=page.locator('.pw-event-dialog');await expect(sheet).toBeVisible();await expect(sheet.locator('.pw-head-sub')).toHaveText('Вт 6.10 · 14:00–15:00 · 1 ч');
  await expect(sheet.locator('select:focus')).toHaveCount(0);await capture(page,info,'sheet');
- await sheet.locator('[type=submit]').click();await expect(sheet).toBeHidden();
+ // Человек поднимает палец и только потом нажимает «Создать».
+ await page.waitForTimeout(500);await sheet.locator('[type=submit]').click();await expect(sheet).toBeHidden();
  await expect.poll(async()=>(await writes(page)).length).toBe(1);expect((await writes(page))[0].p_changes[0]).toMatchObject({parts:[{date:'2026-10-06',start:14,end:15}],event:{kind:'office',title:'Офисная работа'}});
  expect(errors).toEqual([]);
 });
