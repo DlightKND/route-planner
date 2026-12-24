@@ -1,4 +1,4 @@
-import {plannerDate} from './planner-workspace.js';
+import {plannerDate,plannerPartPeople} from './planner-workspace.js';
 import {dayWindow} from './schedule.js';
 
 // События графика: время людей вне выездов. В данных графика событие — группа kind 'event'
@@ -114,7 +114,7 @@ export function plannerBusyRows(data,people,date,start,end,except=null){
   if(group.source_key===except)continue;
   for(const part of group.parts||[]){
    if(part.date!==date||!(part.start<end-1e-7&&start<part.end-1e-7))continue;
-   for(const person of new Set(group.people||[]))if(wanted.has(person))rows.push({person,group,part,from:Math.max(start,part.start),to:Math.min(end,part.end)});
+   for(const person of new Set(plannerPartPeople(group,part)))if(wanted.has(person))rows.push({person,group,part,from:Math.max(start,part.start),to:Math.min(end,part.end)});
   }
  }
  return rows.sort((a,b)=>a.from-b.from||String(a.person).localeCompare(String(b.person)));

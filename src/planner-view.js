@@ -1,7 +1,7 @@
 import {summaryPreset} from './core/summary-period.js';
 import {journalIcon} from './journal-icons.js';
 import {ORDER_STATUS} from './service-orders.js';
-import {plannerClock,plannerDate,plannerDayFrame,plannerGeometry,plannerLocalTime,plannerSelectionState,plannerWorkload,uniquePeople} from './core/planner-workspace.js';
+import {plannerClock,plannerDate,plannerDayFrame,plannerGeometry,plannerLocalTime,plannerSelectionState,plannerWorkload,plannerPartPeople,uniquePeople} from './core/planner-workspace.js';
 import {dayWindow} from './core/schedule.js';
 import {TRACK_STYLE} from './core/track-style.js';
 import {plannerFactDays,plannerFactTone} from './core/planner-week.js';
@@ -135,16 +135,23 @@ function eventCard(row,frame,px,data,state,actor){
 }
 // Неделя шкалой: целый час — «09», иначе «09:30»; дорога — только время, остальное — в подписи для диктора.
 const weekClock=h=>h%1?plannerClock(h):String(Math.round(h)).padStart(2,'0');
+// Часть, которую делает не вся команда задания (этап 3б): «1 из 2» и кто именно.
+function partPeople(row,data,compact=false){
+ if(row.kind!=='work')return {html:'',label:''};
+ const team=plannerPartPeople(row.group,row),crew=row.group.people.length;if(team.length>=crew)return {html:'',label:''};
+ const label=`Эту часть делает ${team.length} из ${crew}: ${team.map(id=>plannerPersonName(data,id)).join(', ')}`;
+ return {label,html:`<span class="pw-part-people" title="${plannerEscape(label)}">${plannerIcon('users')}<span>${compact?team.length+'/'+crew:team.length+' из '+crew}</span></span>`};
+}
 function planCard(row,frame,px,data,state,actor){
  if(row.kind==='event')return eventCard(row,frame,px,data,state,actor);
  const {top,height}=plannerGeometry(row,frame,px),road=row.kind==='road',order=row.order,request=data.requests.find(r=>r.id===order?.job_id),picked=plannerSelectionState(row,state.selection,data);
  const title=road?'Дорога':`№${order?.number||'—'} · ${order?.title||'Задание'}`,w=planWarnings(row,data),conflict=plannerGroupConflicts(row.group,data)[0]?.type||'';
  const eventState=({in_progress:'active',paused:'paused',review:'review',completed:'complete',cancelled:'cancelled'})[order?.status]||'planned',symbols={active:'▶',paused:'Ⅱ',review:'◷',complete:'✓',cancelled:'×',planned:'◷'};
- const clock=state.weekScale?weekClock:plannerClock,whenStart=(state.viewDays>=7?weekDay(row.date)+' · ':'')+clock(row.start),when=whenStart+'–'+clock(row.end),label=title+', '+plannerShort(row.date)+' '+plannerClock(row.start)+'–'+plannerClock(row.end)+(w.all.length?', '+w.all.join(', '):'');
+ const own=partPeople(row,data,state.weekScale),clock=state.weekScale?weekClock:plannerClock,whenStart=(state.viewDays>=7?weekDay(row.date)+' · ':'')+clock(row.start),when=whenStart+'–'+clock(row.end),label=title+', '+plannerShort(row.date)+' '+plannerClock(row.start)+'–'+plannerClock(row.end)+(own.label?', '+own.label:'')+(w.all.length?', '+w.all.join(', '):'');
  // Всё в потоке: строки, которым не хватает места, скрываются целиком по высоте и ширине бруска, а не наезжают друг на друга.
  const body=road
   ?`${plannerIcon('car')}<span class="pw-road-label">${plannerEscape(when)}${state.weekScale?'':' · Дорога · '+plannerEscape(row.trip?.vehicle_label||'Выезд')}</span>${flagBadge(w)}${warningLines(w,row.group.pending)}`
-  :`<span class="event-time pw-plan-time"><span class="event-clock"${state.weekScale&&(whenStart+clock(row.end)).length>5?' data-clock-long':''}><span>${plannerEscape(whenStart)}</span><span class="pw-clock-end">–${clock(row.end)}</span></span><span class="event-state-label" data-status-symbol="${symbols[eventState]}">${plannerEscape(row.group.booking?'Бронь':ORDER_STATUS[order?.status]||'План')}</span>${flagBadge(w)}</span><strong class="entity-event-title">${plannerEscape(title)}</strong><span class="entity-event-client">${plannerEscape(request?.clients?.name||modes[order?.work_mode]||'')}</span>${warningLines(w,row.group.pending)}${row.hint?planHint(row.hint):''}<span class="event-footer"><span class="entity-event-kind">${plannerEscape(modes[order?.work_mode]||'Работа')}</span>${request?`<span class="event-request-tag">Заявка №${plannerEscape(request.number||'—')}</span>`:''}</span>`;
+  :`<span class="event-time pw-plan-time"><span class="event-clock"${state.weekScale&&(whenStart+clock(row.end)).length>5?' data-clock-long':''}><span>${plannerEscape(whenStart)}</span><span class="pw-clock-end">–${clock(row.end)}</span></span><span class="event-state-label" data-status-symbol="${symbols[eventState]}">${plannerEscape(row.group.booking?'Бронь':ORDER_STATUS[order?.status]||'План')}</span>${own.html}${flagBadge(w)}</span><strong class="entity-event-title">${plannerEscape(title)}</strong><span class="entity-event-client">${plannerEscape(request?.clients?.name||modes[order?.work_mode]||'')}</span>${warningLines(w,row.group.pending)}${row.hint?planHint(row.hint):''}<span class="event-footer"><span class="entity-event-kind">${plannerEscape(modes[order?.work_mode]||'Работа')}</span>${request?`<span class="event-request-tag">Заявка №${plannerEscape(request.number||'—')}</span>`:''}</span>`;
  return `<button type="button" class="pw-plan ${road?'pw-road entity-road':'event'} ${planDensity(height)}${height>=150?' pw-tall':''}" data-pw="part" data-key="${plannerEscape(row.source_key)}" data-part="${plannerEscape(row.id)}" data-person="${row.person}" data-start="${row.start}" data-end="${row.end}" data-state="${picked}" data-schedule-state="${picked}" data-event-state="${eventState}" data-work-kind="${plannerEscape(order?.work_kind||'repair')}" data-status="${order?.status||row.trip?.status||'planned'}"${conflict?` data-conflict="${conflict}"`:''}${w.all.length?` data-flags="${w.all.length}"`:''}${row.group.booking?' data-booking="true"':''} style="top:${top}px;height:${height}px;left:calc((100% - var(--pw-rail,0px) - var(--pw-fact-track,0px))*${(row.slot||0)/(row.slots||1)} + var(--pw-fact-track,0px) + 5px);width:calc((100% - var(--pw-rail,0px) - var(--pw-fact-track,0px))/${row.slots||1} - 10px);right:auto" aria-pressed="${picked==='primary'}" aria-label="${plannerEscape(label)}">${body}</button>`;
 }
 export function plannerOverlapRows(rows){
@@ -180,8 +187,8 @@ function weekEvent(row,data,state){
 }
 function weekPlan(row,data,state){
  const picked=plannerSelectionState(row,state.selection,data),road=row.kind==='road',order=row.order,title=road?'Дорога':`№${order?.number||'—'} · ${order?.title||'Задание'}`,eventState=({in_progress:'active',paused:'paused',review:'review',completed:'complete',cancelled:'cancelled'})[order?.status]||'planned';
- const w=planWarnings(row,data);
- return `<button type="button" class="pw-plan pw-week-plan ${road?'pw-road entity-road':'event'}" data-pw="part" data-key="${plannerEscape(row.source_key)}" data-part="${plannerEscape(row.id)}" data-person="${row.person}" data-state="${picked}" data-schedule-state="${picked}" data-event-state="${eventState}" data-work-kind="${plannerEscape(order?.work_kind||'repair')}" data-status="${order?.status||row.trip?.status||'planned'}"${w.conflicts.length?` data-conflict="${plannerGroupConflicts(row.group,data)[0].type}"`:''}${row.group.booking?' data-booking="true"':''} aria-pressed="${picked==='primary'}" aria-label="${plannerEscape(title+', '+plannerShort(row.date)+' '+plannerClock(row.start)+'–'+plannerClock(row.end)+(w.all.length?', '+w.all.join(', '):''))}"><span class="pw-week-plan-time">${plannerClock(row.start)}–${plannerClock(row.end)}</span><strong>${plannerEscape(title)}</strong>${warningLines(w)}</button>`;
+ const w=planWarnings(row,data),own=partPeople(row,data,true);
+ return `<button type="button" class="pw-plan pw-week-plan ${road?'pw-road entity-road':'event'}" data-pw="part" data-key="${plannerEscape(row.source_key)}" data-part="${plannerEscape(row.id)}" data-person="${row.person}" data-state="${picked}" data-schedule-state="${picked}" data-event-state="${eventState}" data-work-kind="${plannerEscape(order?.work_kind||'repair')}" data-status="${order?.status||row.trip?.status||'planned'}"${w.conflicts.length?` data-conflict="${plannerGroupConflicts(row.group,data)[0].type}"`:''}${row.group.booking?' data-booking="true"':''} aria-pressed="${picked==='primary'}" aria-label="${plannerEscape(title+', '+plannerShort(row.date)+' '+plannerClock(row.start)+'–'+plannerClock(row.end)+(own.label?', '+own.label:'')+(w.all.length?', '+w.all.join(', '):''))}"><span class="pw-week-plan-time">${plannerClock(row.start)}–${plannerClock(row.end)}${own.html}</span><strong>${plannerEscape(title)}</strong>${warningLines(w)}</button>`;
 }
 function weekPairs(rows,summaries,data,state){
  const pairs=new Map();for(const row of rows){const id=row.kind==='event'?row.source_key:row.trip_id?'trip:'+row.trip_id:'order:'+(row.order_id||row.source_key);if(!pairs.has(id))pairs.set(id,{trip_id:row.trip_id,event:row.kind==='event',rows:[],summary:null});pairs.get(id).rows.push(row);}

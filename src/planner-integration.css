@@ -588,6 +588,11 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan .event-clo
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan.event>:is(.event-time,.entity-event-title,.entity-event-client){flex:none}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-plan-flag{display:inline-flex;align-items:center;gap:2px;flex:none;margin-left:auto;min-height:18px;padding:0 6px 0 4px;border-radius:999px;box-sizing:border-box;font:600 11px/16px var(--sans);font-variant-numeric:tabular-nums;color:var(--warning);background:var(--warning-bg)}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-plan-flag[data-tone=danger]{color:var(--red);background:var(--danger-bg)}
+/* Часть, которую делает не вся команда (этап 3б): нейтральная метка «1 из 2» перед флажками. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-part-people{display:inline-flex;align-items:center;gap:3px;flex:none;margin-left:auto;min-height:18px;padding:0 6px 0 4px;border-radius:999px;box-sizing:border-box;font:600 11px/16px var(--sans);font-variant-numeric:tabular-nums;color:var(--ink);background:color-mix(in srgb,var(--ink) 9%,transparent)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-part-people :is(.di,svg){width:12px;height:12px;flex:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-part-people+.pw-plan-flag{margin-left:4px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-plan-time .pw-part-people{margin-left:6px;vertical-align:middle}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-plan-flag :is(.di,svg){width:12px;height:12px;flex:none}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan .event-footer{margin-top:auto;flex:none}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day .pw-plan .event-request-tag{position:static!important;margin-left:auto}

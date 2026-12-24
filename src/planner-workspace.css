@@ -127,6 +127,12 @@
 .pw-preview-note{font-size:11px;line-height:1.5;color:var(--ink-dim);margin:10px 0}
 .pw-ghost{position:absolute;left:4px;right:28px;z-index:20;background:color-mix(in srgb,var(--accent) 10%,var(--panel));border:2px dashed var(--accent-line);border-radius:5px;padding:4px;font-size:10px;color:var(--ink);box-sizing:border-box;pointer-events:none}
 .pw-ghost.invalid{background:var(--danger-bg);border-color:var(--red)}
+.pw-ghost.leaving{display:flex;align-items:center;justify-content:center;text-align:center;font-weight:650;color:var(--ink-dim);border-color:var(--ink-dim);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--ink-dim) 16%,transparent) 0 6px,transparent 6px 12px)}
+.pw-ghost.refusal{display:flex;align-items:center;justify-content:center;text-align:center;font-weight:650;line-height:1.25;color:var(--red);overflow:hidden}
+.pw-ghost.leaving>span,.pw-ghost.refusal>span{overflow:hidden;overflow-wrap:anywhere}
+.pw-ghost.leaving>span{padding:2px 8px;border-radius:999px;background:var(--panel);color:var(--ink);font-size:11px;line-height:14px;border:1px solid var(--line)}
+.pw-ghost.pw-ghost-on-card{inset:-2px;left:-2px;right:-2px;border-radius:inherit;padding:0}
+.pw-ghost.refusal>span{font-size:11px}
 .pw-statistics{flex:1;min-width:0;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain;padding:8px 12px 24px}
 .pw-statistics .summary-section{margin-bottom:16px}
 .pw-stat-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
