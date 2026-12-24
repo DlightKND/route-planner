@@ -1,7 +1,6 @@
 import {describe,it,expect} from 'vitest';
 import {plannerWarrantyLoad} from '../src/core/planner-statistics.js';
 import {orderWarrantyShare} from '../src/core/dashboard-metrics.js';
-import {warrantyRings,loadCard} from '../src/fin/plan-fact-grid.js';
 import {loadChronology,smoothPath,plannedOvertime} from '../src/fin/load-chart.js';
 
 const works=(rows,status='in_progress')=>({status,fin_summary:{works:rows}});
@@ -30,27 +29,6 @@ describe('warranty load',()=>{
   const r=plannerWarrantyLoad(data,rows,[{orderId:'a',hours:4,date:'2026-11-02'}],[],()=>.5);
   expect(r.daily.get('2026-11-02')).toEqual({plan:3,fact:3});
   expect(r.daily.get('2026-11-03')).toEqual({plan:1,fact:0});
- });
- it('draws the load card against the whole fund with the fund named',()=>{
-  const html=loadCard({cap:36,plan:20,fact:null,complete:false,war:{plan:12,fact:0},chart:'<i id="chart"></i>',period:'01.11 — 06.12'});
-  expect(html).toContain('pg-ring-card pg-load');
-  expect(html).toContain('фонд 36 ч · план 20 ч · измерено — ч · факт неполный');
-  expect(html).toContain('aria-label="План: загрузка 56% фонда, гарантия 33% фонда, 60% загрузки, 12 из 20 ч"');
-  expect(html).toMatch(/<text x="60" y="60">56%<\/text><text class="sub" x="60" y="76">гарантия 33%<\/text>/);
-  expect(html).toContain('aria-label="Факт: нет данных"');
-  expect(html).toContain('id="chart"');
-  expect(html).toContain('граница фонда');
- });
- it('shows load without a warranty arc to those who do not see warranty',()=>{
-  const html=loadCard({cap:40,plan:10,fact:8,complete:true});
-  expect(html).toContain('aria-label="План: загрузка 25% фонда, 10 из 40 ч фонда"');
-  expect(html).not.toContain('гарантия');
- });
- it('puts the explanation next to each share ring',()=>{
-  const html=warrantyRings([{title:'Нормочасы',unit:'нормо-ч',plan:[36,96],fact:[12,48],factNote:'по принятой части'}]);
-  expect(html).toContain('pg-ring-pair');
-  expect(html).toContain('<small>гарантия 36 нормо-ч</small><small>из 96 нормо-ч</small>');
-  expect(html).toContain('<small>по принятой части</small>');
  });
 });
 

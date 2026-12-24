@@ -3,6 +3,7 @@ import {parseFinError} from './errors.js';
 import {canAccept,canReview,requestTask} from './plan-fact-data.js';
 import {initialTree,renderTree} from './plan-fact-tree.js';
 import {initialGridState,renderPlanFact} from './plan-fact-view.js';
+import {mountStatCharts} from './stat-charts.js';
 
 import {branchState,isOpen,setBranch} from '../ui/branch-state.js';
 import {trackMotion} from '../core/dashboard-metrics.js';
@@ -92,7 +93,7 @@ export function mountTree(options,level,build,builders={}){
  const host=root.ownerDocument.createElement('div');
  host.className='pf-host';
  root.replaceChildren(host);
- let version=0,unit,state,active=0,frame=0,resizeWidth=-1,destroyed=false;
+ let version=0,unit,state,active=0,frame=0,resizeWidth=-1,destroyed=false,unmountCharts=null;
  const details=new Map(),routes=new Map(),estimates=new Map(),tracks=new Map(),queue=[],inFlight=new Set();
  const button=key=>[...host.querySelectorAll('button[data-tree]')].find(el=>el.dataset.tree===key);
  const widthObserver=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{
@@ -126,6 +127,12 @@ export function mountTree(options,level,build,builders={}){
  }
  root.ownerDocument.addEventListener('scroll',onScroll,true);
 
+ // Графики объёмов — буллеты статистики: подписи у концов полос и подсказки сегментов.
+ function charts(){
+  unmountCharts?.();
+  const bullets=host.querySelector('.pg-bullets');
+  unmountCharts=bullets&&typeof globalThis.ResizeObserver==='function'?mountStatCharts(bullets):null;
+ }
  function paint(focus){
   if(!unit||destroyed||host.hasAttribute('aria-busy'))return;
   const prev=root.ownerDocument.activeElement;
@@ -140,6 +147,7 @@ export function mountTree(options,level,build,builders={}){
    host.innerHTML=draw(unit,state,{...options,details,routes,tracks,onOpenFact:options.onOpenFact||null});
   }
   fitAmounts(host);
+  charts();
   if(keepFocus){
    const dest=button(key)||[...host.querySelectorAll('a')].find(a=>a.href===prev?.href)||button('metric:'+state.metric);
    dest?.focus({preventScroll:true});
@@ -277,7 +285,7 @@ export function mountTree(options,level,build,builders={}){
     [await request(db,'fin_request_view',{p_job_id:jobId})];
    if(destroyed||snapshot!==version)return;
    if(!result.some(Boolean)){
-    unit=null;host.innerHTML=empty('План-факт пока не рассчитан.');return null;
+    unit=null;unmountCharts?.();unmountCharts=null;host.innerHTML=empty('План-факт пока не рассчитан.');return null;
    }
    const first=!unit;
    unit=build(...result);
@@ -287,7 +295,7 @@ export function mountTree(options,level,build,builders={}){
    return result[0];
   }catch(e){
    if(destroyed||snapshot!==version)return;
-   unit=null;
+   unit=null;unmountCharts?.();unmountCharts=null;
    host.innerHTML=`<p class="fin-pf-error" role="alert">Не удалось загрузить план-факт. ${esc(parseFinError(e).message)}</p><button type="button" class="btn" data-tree="reload">Повторить</button>`;
    return null;
   }finally{
@@ -361,7 +369,8 @@ export function mountTree(options,level,build,builders={}){
   if(el&&!el.disabled)run(el.dataset.tree,el);
  };
  host.onkeydown=e=>{
-  if(e.key!=='Escape'||!state)return;
+  // Esc, закрывший подсказку графика, не сворачивает раздел.
+  if(e.key!=='Escape'||!state||e.defaultPrevented)return;
   const own=e.target.closest('[data-tree][aria-expanded=true]');
   const parent=e.target.closest('.pf-children');
   const trigger=own||parent?.previousElementSibling?.closest('[aria-expanded=true]')||
@@ -373,7 +382,7 @@ export function mountTree(options,level,build,builders={}){
  return {load,period:()=>level==='period'?unit?.fin:null,act(key){if(unit&&state)run(key,host)},destroy(){
   root.ownerDocument.removeEventListener('scroll',onScroll,true);
   destroyed=true;version++;queue.length=0;
-  observer?.disconnect();widthObserver?.disconnect();
+  observer?.disconnect();widthObserver?.disconnect();unmountCharts?.();
   if(frame)globalThis.cancelAnimationFrame(frame);
   root.querySelectorAll('.pf-dialog[open]').forEach(d=>d.close());
   host.remove();

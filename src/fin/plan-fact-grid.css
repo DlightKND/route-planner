@@ -154,6 +154,8 @@ html[data-theme=light] .fin-pf .pf-grid .pg-link:hover{color:#806900}
 .fin-pf .pf-grid .pg-vol-row>*{padding-right:12px}
 .fin-pf .pf-grid .pg-vol-row>:first-child{text-align:left}
 .fin-pf .pf-grid .pg-vol-row small{margin-left:6px;font-size:12px;color:var(--ink-dim)}
+/* Единица у названия показателя не рвётся посередине («чел·ч»). */
+.fin-pf .pf-grid .pg-vol-row>:first-child small{white-space:nowrap}
 .fin-pf .pf-grid .pg-vol-head{background:var(--head);font-size:12px;color:var(--ink-dim);padding-block:8px}
 .fin-pf .pf-grid .pg-vol-row b{font-weight:600}
 .fin-pf .pf-grid .pg-vol-row .empty,.fin-pf .pf-grid .pg-vol-row .still{font-weight:400;color:var(--ink-dim)}
@@ -171,45 +173,12 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 .fin-pf .pf-grid .pg-war-elbow{position:absolute;left:8px;top:-2px;width:10px;height:12px;border-left:1.5px solid var(--rail);border-bottom:1.5px solid var(--rail)}
 .fin-pf .pf-grid .pg-war-share{display:block;font-size:12px;color:var(--ink-dim)}
 
+/* Карточки графиков (буллеты статистики) и их контейнер: container ring управляет узкой раскладкой. */
 .fin-pf .pf-grid .pg-rings{display:flex;flex-direction:column;gap:16px;padding:16px var(--pad);border-top:1px solid var(--rule)}
-.fin-pf .pf-grid .pg-rings-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
 .fin-pf .pf-grid .pg-ring-card{container:ring / inline-size;display:flex;flex-direction:column;gap:16px;padding:16px;border:1px solid var(--line);border-radius:12px;min-width:0}
-.fin-pf .pf-grid .pg-ring-pair{display:grid;grid-template-columns:1fr 1fr;align-items:center}
-.fin-pf .pf-grid .pg-ring-key{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 16px;min-width:0}
-.fin-pf .pf-grid .pg-ring-key b{font-size:15px;color:var(--ink);font-weight:600}
-.fin-pf .pf-grid .pg-ring-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink-dim)}
-.fin-pf .pf-grid .pg-ring-leg i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:var(--paid)}
-.fin-pf .pf-grid .pg-ring-leg i.war{background:var(--war)}
-.fin-pf .pf-grid .pg-ring-leg i.free{background:none;outline:1px solid var(--line);outline-offset:-1px}
-.fin-pf .pf-grid .pg-ring-item{display:flex;align-items:center;justify-content:center;gap:16px;min-width:0;text-align:left;padding:0 8px}
-.fin-pf .pf-grid .pg-ring-item+.pg-ring-item{border-left:1px solid var(--rule)}
-.fin-pf .pf-grid .pg-ring-item span{display:flex;flex-direction:column;gap:4px;font-size:13px;min-width:0}
-.fin-pf .pf-grid .pg-ring-item b{font-size:14px;font-weight:600}
-.fin-pf .pf-grid .pg-ring-item small{font-size:12px;color:var(--ink-dim)}
-.fin-pf .pf-grid .pg-ring{width:104px;height:104px;flex:none}
-.fin-pf .pf-grid .pg-ring circle{fill:none;stroke:var(--paid);stroke-width:13}
-.fin-pf .pf-grid .pg-ring circle.war{stroke:var(--war)}
-.fin-pf .pf-grid .pg-ring circle.free{stroke:var(--cap)}
-.fin-pf .pf-grid .pg-ring.empty circle{stroke:var(--line);stroke-dasharray:6 6}
-.fin-pf .pf-grid .pg-ring text{font:600 24px/1 var(--sans,'IBM Plex Sans',sans-serif);fill:var(--ink);text-anchor:middle}
-/* Подпись под числом — мельче и ближе к центру: между текстом и дугой всегда есть зазор. */
-.fin-pf .pf-grid .pg-ring text.sub{font-size:10.3px;font-weight:400;fill:var(--ink-dim)}
-.fin-pf .pf-grid .pg-ring.empty text{font-weight:400;fill:var(--ink-dim)}
 .fin-pf .pf-grid .pg-row.war{background:var(--warbg);border-top:1px dashed var(--rule)}
-/* Карточка «Загрузка»: во второй строке колец, на всю ширину; кольца друг под другом, справа хронология. */
 /* Факт на хронологии — бирюзовый палитры планировщика (--cyan), план — цветом текста. */
 .fin-pf .pf-grid{--fact:var(--cyan,var(--ink))}
-.fin-pf .pf-grid .pg-load .pg-ring-key{justify-content:flex-start;align-items:baseline;gap:4px 14px}
-.fin-pf .pf-grid .pg-load-sum{font-size:13px;color:var(--ink-dim)}
-.fin-pf .pf-grid .pg-load-body{display:grid;grid-template-columns:320px 1px minmax(0,1fr);gap:0 24px;align-items:stretch}
-.fin-pf .pf-grid .pg-load-rings{display:flex;flex-direction:column;justify-content:space-between;gap:16px;padding:4px 0}
-.fin-pf .pf-grid .pg-load-rings .pg-ring-item{justify-content:flex-start;padding:0;border:0}
-.fin-pf .pf-grid .pg-load-rings .pg-ring{width:140px;height:140px}
-.fin-pf .pf-grid .pg-load-hr{display:block;height:1px;background:var(--rule)}
-.fin-pf .pf-grid .pg-load-vr{display:block;width:1px;background:var(--rule)}
-.fin-pf .pf-grid .pg-load-chart{display:flex;flex-direction:column;gap:12px;min-width:0}
-.fin-pf .pf-grid .pg-load-ch{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--ink-dim)}
-.fin-pf .pf-grid .pg-load-ch b{color:var(--ink);font-weight:600}
 .fin-pf .pf-grid .pg-chrono{--plot:200px;display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px}
 .fin-pf .pf-grid .pg-chrono-y{position:relative;height:var(--plot);font-size:12px;line-height:1;color:var(--ink-dim)}
 .fin-pf .pf-grid .pg-chrono-y span{position:absolute;right:0;transform:translateY(-50%)}
@@ -264,7 +233,7 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 /* Блок 01 статистики: Stacked Bullet Bar в дизайн-системе DLIGHT 0.7 (чистый HTML/CSS, сетка 1 + 5). */
 /* Палитра статистики (21.12.2026, таблица токенов): данные — циан (--data факт, --data-dim план),
    гарантия и предупреждение — жёлтый (--warn), статусы — --good / --bad, активный элемент — --accent.
-   Локальна для плиток и графиков блока 01; кольца и таблицы план-факта не меняются.
+   Локальна для плиток и графиков блока 01 и графиков объёмов план-факта; таблицы план-факта не меняются.
    Светлая тема — те же оттенки, подобранные под контраст на светлом фоне. */
 .fin-pf .pf-grid :is(.pg-b-tiles,.pg-bullets){
  --fact:#22d3ee;--paid-plan:#0e7490;--paid:#646d78;--war:#facc15;--war-plan:#7f6c1c;--war-ink:#facc15;--cap:#2a2e34;
@@ -273,6 +242,8 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
  --fact:#0e7490;--paid-plan:#b4dde6;--paid:#9aa3ad;--war:#facc15;--war-plan:#fbe38a;--war-ink:#a16207;--cap:#eceff2;
  --good:#047857;--bad:#b91c1c;--on-fact:#fff}
 .fin-pf .pf-grid .pg-bullets{gap:16px;padding:16px 0 0;border-top:0}
+/* Графики объёмов в план-факте задания, заявки и выезда — под таблицей «Показатель», с полями раздела. */
+.fin-pf .pf-grid .pg-bullets.pg-b-volume{padding:16px var(--pad);border-top:1px solid var(--rule)}
 .fin-pf .pf-grid .pg-b-short{display:none}
 .fin-pf .pf-grid .pg-b-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .fin-pf .pf-grid .pg-b-card{min-width:0;gap:10px;padding:16px;border:1px solid var(--line);border-radius:var(--r-md,12px);background:var(--panel)}
@@ -580,9 +551,6 @@ html#dlight-ui[data-ui-system] :is(#canonicalPlannerHost,body) .fin-pf .pf-grid 
 /* Средняя карточка (800–959 px): таблица остаётся широкой — девять столбцов и рейки дерева;
    длинное название и метки переносятся на вторую строку, а не наезжают на суммы. */
 @container pf (max-width:959px){
- .fin-pf .pf-grid .pg-load-body{grid-template-columns:minmax(0,1fr);gap:14px}
- .fin-pf .pf-grid .pg-load-vr{display:none}
- .fin-pf .pf-grid .pg-load-rings{gap:12px}
  .fin-pf .pf-grid .pg-line{flex-wrap:wrap;row-gap:2px}
  .fin-pf .pf-grid .pg-t{white-space:normal}
  .fin-pf .pf-grid .pg-sub{margin-top:0}
@@ -672,9 +640,7 @@ html#dlight-ui[data-ui-system] :is(#canonicalPlannerHost,body) .fin-pf .pf-grid 
  .fin-pf .pf-grid .pg-b-kpi{align-items:flex-start}
 }
 @container pf (max-width:520px){
- .fin-pf .pf-grid .pg-load-rings .pg-ring{width:140px;height:140px}
  .fin-pf .pf-grid .pg-chrono{--plot:170px}
- .fin-pf .pf-grid .pg-ring{width:96px;height:96px}
  .fin-pf .pf-grid .pg-ring-card{padding:12px}
  .fin-pf .pf-grid .pg-b-card{padding:14px 13px;gap:8px}
  .fin-pf .pf-grid .pg-b-kpi b{font-size:16px;line-height:22px}
@@ -734,13 +700,6 @@ html#dlight-ui[data-ui-system] :is(#canonicalPlannerHost,body) .fin-pf .pf-grid 
 }
 @media (prefers-reduced-motion:reduce){
  .fin-pf .pf-grid .pg-b-seg{transition:none}
-}
-
-/* Узкая карточка колец: план и факт — строками, кольцо слева, пояснение справа. */
-@container ring (max-width:520px){
- .fin-pf .pf-grid .pg-ring-pair{grid-template-columns:minmax(0,1fr);row-gap:12px}
- .fin-pf .pf-grid .pg-ring-pair .pg-ring-item{justify-content:flex-start;padding:0}
- .fin-pf .pf-grid .pg-ring-pair .pg-ring-item+.pg-ring-item{border-left:0;border-top:1px solid var(--rule);padding-top:12px}
 }
 
 /* «Выездная работа» выезда — три карточки, как в результатах отдела. */
