@@ -998,3 +998,28 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .calendar .pw-week-scale .p
 @container (max-width:156px){
  html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-day-label>:is(.pw-today-chip,.pw-week-off){position:absolute!important;width:1px!important;height:1px!important;padding:0!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;white-space:nowrap!important;border:0!important}
 }
+/* Телефон, список недели: загрузка всех людей под днём — кто свободен, видно без переключения человека.
+   Строка того, чья дорожка сейчас на экране, — тёмным; тона полоски — как в шапке дня недели шкалой. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-row-loads{display:flex;flex-direction:column;gap:3px;align-self:stretch;width:100%;margin-top:-2px;min-width:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-row-loads .pw-week-load{gap:1px;font:500 10.5px/13px var(--mono);color:var(--dim);background-size:100% 2px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-row-loads .pw-week-load i{height:2px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-row-loads .pw-week-load b{font-weight:500;color:inherit}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-row-loads .pw-week-load[data-current=true]{color:var(--ink)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-row-loads .pw-week-load[data-current=true] b{font-weight:700}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-row-loads .pw-week-load[data-load=over]{color:var(--red)}
+
+/* Строка дня в дневном масштабе: загрузка человека в этот день — процент перед часами и тонкая полоса по низу ячейки.
+   Тона — как в шапке дня недели шкалой и в строке списка недели на телефоне. В узкой ячейке остаётся только полоса. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-bar-cell{position:relative}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-load{flex:none;margin:0 4px 0 auto;font:500 11px/16px var(--mono);color:var(--dim);white-space:nowrap}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-load~.pw-day-hours{margin-left:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-load[data-load=high]{color:var(--warning)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-load[data-load=over]{color:var(--red)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-load-bar{position:absolute;left:10px;right:8px;bottom:2px;height:2px;border-radius:2px;background:color-mix(in srgb,var(--line) 70%,transparent);pointer-events:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-load-bar>b{display:block;height:100%;border-radius:inherit;background:var(--green)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-load-bar[data-load=high]>b{background:var(--warning)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-load-bar[data-load=over]>b{background:var(--red)}
+@container (max-width:200px){
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-load{display:none}
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-load~.pw-day-hours{margin-left:auto}
+}

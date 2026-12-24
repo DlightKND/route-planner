@@ -94,3 +94,19 @@ test('planner absence: the admin confirms a request and the statistics show the 
  await capture(page,info,'stats');
  expect(errors).toEqual([]);
 });
+
+test('planner absence: on a phone each day of the week list shows everybody\u2019s load, the vacation by its reason',async({page},info)=>{
+ const errors=await boot(page,info);
+ test.skip(!await page.locator('.pw-root.pw-mobile').count(),'список недели — в режиме телефона');
+ await period(page,'2026-10-05','2026-10-11');await week(page);
+ const loads=date=>page.locator(`.pw-week-day[data-date="${date}"] .pw-week-row-loads .pw-week-load`);
+ // Кто свободен в этот день, видно без переключения человека: отпуск — причиной, выходной — без загрузки.
+ await expect(loads('2026-10-07')).toHaveText([/^АС \d+%$/,'ИК отпуск']);
+ await expect(page.locator('.pw-week-day[data-date="2026-10-10"] .pw-week-row-loads')).toHaveCount(0);
+ // Строка того, чья дорожка на экране, выделена; переключение человека её переносит.
+ await expect(loads('2026-10-07').first()).toHaveAttribute('data-current','true');
+ await page.locator('.pw-person-chip').nth(1).click();
+ await expect(loads('2026-10-07').nth(1)).toHaveAttribute('data-current','true');await expect(loads('2026-10-07').first()).toHaveAttribute('data-current','false');
+ await capture(page,info,'phone-week-loads');expect(errors).toEqual([]);
+});
+

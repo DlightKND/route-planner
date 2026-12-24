@@ -21,8 +21,8 @@ it('labels partial weeks and bar dates without including out-of-period work or d
  const sections=[...win.document.querySelectorAll('.week-block')];
  expect(sections.map(s=>s.querySelector('.calendar-date-pill').textContent)).toEqual(['Неделя · 26.10–01.11 · Показано 29.10–01.11','Неделя · 02.11–08.11 · Показано 02.11–02.11']);
  expect([...win.document.querySelectorAll('.pw-plan')].map(b=>b.dataset.part)).toEqual(['p1','p2']);
- expect(sections[0].querySelector('.pw-plan').textContent).toContain('09:00–10:00');expect(sections[0].querySelector('.pw-week-day-label').textContent).toBe('чт29.10');
- expect(sections[1].querySelector('.pw-plan').textContent).toContain('09:00–10:00');expect(sections[1].querySelector('.pw-week-day-label').textContent).toBe('пн02.11');expect(win.document.querySelector('.pw-time-head').textContent).toBe('День');
+ expect(sections[0].querySelector('.pw-plan').textContent).toContain('09:00–10:00');expect(sections[0].querySelector('.pw-week-day-label .pw-day-disclosure').textContent).toBe('чт29.10');
+ expect(sections[1].querySelector('.pw-plan').textContent).toContain('09:00–10:00');expect(sections[1].querySelector('.pw-week-day-label .pw-day-disclosure').textContent).toBe('пн02.11');expect(win.document.querySelector('.pw-time-head').textContent).toBe('День');
  expect([...win.document.querySelectorAll('[data-pw=workday-edit]')].map(b=>b.dataset.date)).toEqual(['2026-10-29','2026-10-30','2026-10-31','2026-11-01','2026-11-02']);
 });
 it('draws the desktop week as day columns on one hour scale with a lane and a load per person',()=>{
@@ -66,3 +66,27 @@ it('puts 2–6 days side by side in blocks on a desktop and keeps stacked days o
  // Телефон и один день — прежние секции дней.
  for(const state of [{...base,viewDays:3,mobile:true},{...base,viewDays:1}]){win.document.body.innerHTML=plannerTimelineHTML(data,state,{id:'m',role:'admin'},plannerAssignments(data),[]);expect(win.document.querySelectorAll('.pw-week-scale')).toHaveLength(0);expect(win.document.querySelectorAll('.pw-day')).toHaveLength(7);}
 });
+it('shows everybody\u2019s load under each day of the phone week list: absence by its reason, nothing on a day off',()=>{
+ const data=normalizePlannerData({trips:[{id:'t'}],profiles:[{id:'a',full_name:'Анна Смирнова'},{id:'b',full_name:'Борис Петров'}],settings:{dayStart:7,dayEnd:16,toleranceH:1,weekend:[0,6],staffDay:{'b|2026-10-07':{start_h:0,end_h:0,tol_h:0,absence:'vacation'}}},groups:[{source_key:'road:1',trip_id:'t',kind:'road',people:['a'],parts:[{id:'p1',date:'2026-10-05',start:9,end:13.5,offset:0}]}]});
+ win=new Window();win.document.body.innerHTML=plannerTimelineHTML(data,{from:'2026-10-05',to:'2026-10-11',people:['a','b'],viewDays:7,mobile:true},{id:'m',role:'admin'},plannerAssignments(data),[]);
+ const row=date=>win.document.querySelector(`.pw-week-day[data-date="${date}"]`),loads=date=>[...row(date).querySelectorAll('.pw-week-row-loads .pw-week-load')].map(l=>l.textContent.trim()+':'+l.dataset.load);
+ // Загрузка — под подписью дня, у всех людей; доля рабочего фонда дня (9 ч), тон — как в шапке недели шкалой.
+ expect(row('2026-10-05').querySelector('.pw-week-day-label .pw-week-row-loads')).not.toBeNull();
+ expect(loads('2026-10-05')).toEqual(['АС 50%:ok','БП 0%:ok']);
+ expect(loads('2026-10-07')).toEqual(['АС 0%:ok','БП отпуск:ok']);
+ expect(row('2026-10-07').querySelector('.pw-week-load[data-person=b]').getAttribute('title')).toBe('Борис Петров: Отпуск');
+ expect(row('2026-10-10').querySelector('.pw-week-row-loads')).toBeNull();
+});
+it('shows each person\u2019s day load in the day separator row of the day scale, with the same tones as the week',()=>{
+ const data=normalizePlannerData({trips:[{id:'t'}],profiles:[{id:'a',full_name:'Анна Смирнова'},{id:'b',full_name:'Борис Петров'}],settings:{dayStart:7,dayEnd:16,toleranceH:1,weekend:[0,6]},groups:[{source_key:'road:1',trip_id:'t',kind:'road',people:['a'],parts:[{id:'p1',date:'2026-10-05',start:7,end:17,offset:0}]},{source_key:'road:2',trip_id:'t',kind:'road',people:['b'],parts:[{id:'p2',date:'2026-10-05',start:9,end:12,offset:0}]}]});
+ win=new Window();win.document.body.innerHTML=plannerTimelineHTML(data,{from:'2026-10-05',to:'2026-10-10',people:['a','b'],viewDays:1,zoom:30,calendarHeight:700},{id:'m',role:'admin'},plannerAssignments(data),[]);
+ const cells=date=>[...win.document.querySelector(`.pw-day[data-date="${date}"] .pw-day-bar`).querySelectorAll('.pw-day-bar-cell')];
+ const loads=date=>cells(date).map(c=>{const l=c.querySelector('.pw-day-load'),bar=c.querySelector('.pw-day-load-bar');return l?[l.textContent,l.dataset.load,bar.dataset.load,bar.firstElementChild.style.width].join(' '):null;});
+ // 10 ч из 9 — перегруз, полоса упирается в край; 3 ч из 9 — треть.
+ expect(loads('2026-10-05')).toEqual(['111% over over 100%','33% ok ok 33%']);
+ expect(cells('2026-10-05')[0].querySelector('.pw-day-load').getAttribute('title')).toBe('Анна Смирнова: 10:00 из 9:00 ч · 111 %');
+ // Процент стоит перед часами дня, кнопка часов остаётся последней.
+ expect([...cells('2026-10-06')[0].children].map(e=>e.className)).toEqual(['pw-day-title','pw-day-load','pw-day-load-bar','pw-day-hours']);
+ expect(loads('2026-10-10')).toEqual([null,null]);
+});
+
