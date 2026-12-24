@@ -21,6 +21,8 @@ export function plannerCanManage(row,actor){
 }
 export function plannerEditIssue(group,data,actor){
   const order=data.orders.find(o=>o.id===group.order_id),trip=data.trips.find(t=>t.id===group.trip_id);
+  // Событие правит администратор или его автор, если участник один — он сам.
+  if(group.kind==='event')return actor?.id&&actor.active!==false&&(actor.role==='admin'||(group.people||[]).length===1&&group.people[0]===actor.id&&(group.event?.created_by==null||group.event.created_by===actor.id))?'':'Изменять это событие может администратор или автор.';
   if(group.trip_id&&!trip)return 'Контекст выезда доступен только для просмотра. Откройте задание для проверки размещения.';
   if(group.schedule_only)return 'Исторический план без подтверждённого экипажа доступен только для просмотра.';
   if(group.booking)return 'Бронирование не переносится: сначала согласуйте порядок маршрута и даты задания.';
@@ -33,7 +35,7 @@ export function plannerEditIssue(group,data,actor){
 export function normalizePlannerData(input={}){
   const orders=(input.orders||[]).filter(o=>!o.deleted_at),trips=(input.trips||[]).filter(t=>!t.deleted_at),orderIds=new Set(orders.map(o=>o.id)),tripIds=new Set(trips.map(t=>t.id));
   const links=(input.links||[]).filter(l=>orderIds.has(l.order_id));
-  const groups=(input.groups||[]).filter(g=>g.kind==='work'?orderIds.has(g.order_id):tripIds.has(g.trip_id)).map(g=>({...g,people:[...new Set(g.people||[])],parts:clone(g.parts||[]).sort((a,b)=>a.offset-b.offset)}));
+  const groups=(input.groups||[]).filter(g=>g.kind==='event'?!g.deleted:g.kind==='work'?orderIds.has(g.order_id):tripIds.has(g.trip_id)).map(g=>({...g,people:[...new Set(g.people||[])],parts:clone(g.parts||[]).sort((a,b)=>a.offset-b.offset)}));
   for(const g of groups)if(g.order_id&&g.trip_id&&!links.some(l=>l.order_id===g.order_id&&l.trip_id===g.trip_id))links.push({order_id:g.order_id,trip_id:g.trip_id});
   return {...input,orders,trips,links,groups,requests:input.requests||[],profiles:input.profiles||[],stays:journalStays(input.stays||[]),tracks:input.tracks||[],settings:input.settings||{dayStart:7,dayEnd:16,toleranceH:0,weekend:[0,6],staffDay:{}}};
 }
@@ -47,6 +49,8 @@ export function plannerRelations(selection,data){
   if(selection.kind==='order')orderIds.add(selection.id);
   if(selection.kind==='request')data.orders.filter(o=>o.job_id===selection.id).forEach(o=>orderIds.add(o.id));
   if(['trip','fact'].includes(selection.kind))tripIds.add(selection.trip_id||selection.id);
+  // Событие, связанное с заявкой, подсвечивает её задания.
+  if(selection.kind==='event'){const job=data.groups.find(g=>g.source_key===selection.source_key)?.event?.job_id;if(job)data.orders.filter(o=>o.job_id===job).forEach(o=>orderIds.add(o.id));}
   if(orderIds.size)data.links.filter(l=>orderIds.has(l.order_id)).forEach(l=>tripIds.add(l.trip_id));
   const groups=data.groups.filter(g=>selection.kind==='trip'||selection.kind==='fact'?tripIds.has(g.trip_id):g.order_id&&orderIds.has(g.order_id)||g.kind==='road'&&tripIds.has(g.trip_id));
   return {groups:new Set(groups.map(g=>g.source_key)),people:new Set(groups.flatMap(g=>g.people))};
@@ -86,7 +90,7 @@ export function plannerWorkload(data,person,from,to){
  const rows=plannerAssignments(data).filter(p=>p.person===person&&p.date>=from&&p.date<=to),union=parts=>{let end=-Infinity,total=0;for(const p of [...parts].sort((a,b)=>a.start-b.start)){total+=Math.max(0,p.end-Math.max(p.start,end));end=Math.max(end,p.end);}return total;};
  let busy=0,overlap=0,outside=0,excess=0;
  for(let date=from;date<=to;date=plannerDate(date,1)){const parts=rows.filter(p=>p.date===date),hours=union(parts),w=dayWindow(person,date,data.settings),inside=w?union(parts.map(p=>({...p,start:Math.max(w.start,p.start),end:Math.min(w.end,p.end)})).filter(p=>p.end>p.start)):0;busy+=hours;overlap+=parts.reduce((n,p)=>n+partHours(p),0)-hours;outside+=hours-inside;excess+=Math.max(0,hours-(w?w.end-w.start:0));}
- const capacity=plannerCapacity([person],from,to,data.settings).hours;return {busy,overlap,outside,excess,capacity,free:Math.max(0,capacity-(busy-outside)),percent:capacity?busy/capacity*100:null,work:rows.filter(p=>p.kind==='work').reduce((n,p)=>n+partHours(p),0),road:rows.filter(p=>p.kind==='road').reduce((n,p)=>n+partHours(p),0)};
+ const capacity=plannerCapacity([person],from,to,data.settings).hours;return {busy,overlap,outside,excess,capacity,free:Math.max(0,capacity-(busy-outside)),percent:capacity?busy/capacity*100:null,work:rows.filter(p=>p.kind==='work').reduce((n,p)=>n+partHours(p),0),road:rows.filter(p=>p.kind==='road').reduce((n,p)=>n+partHours(p),0),office:rows.filter(p=>p.kind==='event').reduce((n,p)=>n+partHours(p),0)};
 }
 export function plannerDayFrame(date,data,actor,facts=[],view={}){
   const personal=actor.role==='engineer';
@@ -208,6 +212,8 @@ export function shiftPlannerTrip(groups,tripId,days,hours=0){return groups.filte
 export function plannerChangeIssue(changes,data,actor){
   const changed=new Map(changes.map(g=>[g.source_key,g]));
   for(const group of changes){const old=data.groups.find(g=>g.source_key===group.source_key),issue=plannerEditIssue(group,data,actor);if(issue)return issue;
+    // Событие растягивается и меняет состав: его остальные правила — в core/planner-events.js.
+    if(group.kind==='event')continue;
     if(old&&Math.abs(groupHours(old)-groupHours(group))>1e-6)return 'Общая длительность исходного бруска должна сохраниться.';
     let offset=0,previous=null;const ids=new Set();
     for(const p of [...group.parts].sort((a,b)=>a.offset-b.offset)){
@@ -219,7 +225,8 @@ export function plannerChangeIssue(changes,data,actor){
     }
   }
   const next=data.groups.map(g=>changed.get(g.source_key)||g),parts=next.flatMap(g=>g.parts.map(p=>({...p,group:g})));
-  for(const g of changes)for(const p of g.parts){const conflict=parts.find(q=>q.group.source_key!==g.source_key&&intersects(p,q)&&g.people.some(id=>q.group.people.includes(id)));if(conflict)return 'В это время у участника уже есть работа или дорога. Учитываются и скрытые назначения.';}
+  // Пересечение с событием не запрещено, как и на сервере: его покажет «Требует решения».
+  for(const g of changes)for(const p of g.parts){if(g.kind==='event')continue;const conflict=parts.find(q=>q.group.source_key!==g.source_key&&q.group.kind!=='event'&&intersects(p,q)&&g.people.some(id=>q.group.people.includes(id)));if(conflict)return 'В это время у участника уже есть работа или дорога. Учитываются и скрытые назначения.';}
   return '';
 }
 

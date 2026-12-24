@@ -996,6 +996,13 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
     audit.maintenanceWrites=[];audit.serviceWrites=[];
   }
   const plannerReceipts=new Map();audit.plannerWrites=[];tables.planner_layout_history=[];
+  // События графика (п. 19–22): офис, совещание и обучение; обучение пересекается с работой второго инженера.
+  const plannerEvents=[];audit.eventWrites=[];
+  const eventGroup=e=>({source_key:'event:'+e.id,kind:'event',event_id:e.id,order_id:null,trip_id:null,people:[...e.people],revision:e.revision,manual:true,deleted:!!e.deleted_at,parts:[{id:'event',date:e.date,start:e.start_h,end:e.end_h,offset:0}],event:{kind:e.kind,title:e.title,job_id:e.job_id,note:e.note,created_by:e.created_by,updated_at:e.updated_at}});
+  if(canonicalPlanner==='events')plannerEvents.push(
+    {id:'40000000-0000-4000-8000-000000000001',kind:'office',title:'Отчёт по выезду',people:[engineer],date:'2026-10-06',start_h:9,end_h:10.5,job_id:job,note:'Акт и фотографии — в карточку заявки',revision:1,created_by:engineer,updated_at:stamp,deleted_at:null},
+    {id:'40000000-0000-4000-8000-000000000002',kind:'meeting',title:'Планёрка отдела',people:[engineer,other],date:'2026-10-06',start_h:11,end_h:12,job_id:null,note:null,revision:1,created_by:manager,updated_at:stamp,deleted_at:null},
+    {id:'40000000-0000-4000-8000-000000000003',kind:'training',title:'Обучение: новый контроллер',people:[other],date:'2026-10-05',start_h:10,end_h:11.5,job_id:null,note:null,revision:1,created_by:manager,updated_at:stamp,deleted_at:null});
   if(canonicalPlanner==='historical'){task.status='completed';ride.status='done';}
   // Спокойный период: всё размещено и проверено, очередь обзора пуста.
   if(canonicalPlanner==='calm')activeTask.status='completed';
@@ -3452,7 +3459,27 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
               plan:{income:i===0?1750:3000,cost:i===0?1050:2000},fact:i===0?{income:1600,cost:1150}:null}))})),
           plan:side(18000,9500,2400,12000,6100,1500),fact:side(6000,3200,800,4100,2300,500)},error:null};
       }
-      if(name==='planner_snapshot')return {data:{overdue:canonicalPlanner==='progress'?[{kind:'order',id:order,type:'overdue',date:'2026-10-02'},{kind:'trip',id:trip,type:'late',date:'2026-10-02'}]:canonicalPlanner==='overview'?[{kind:'order',id:'20000000-0000-4000-8000-000000000002',type:'overrun',date:'2026-10-04'}]:[],groups:structuredClone(plannerGroups.filter(g=>g.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to)||g.trip_id&&plannerGroups.some(h=>h.trip_id===g.trip_id&&h.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to))))},error:null};
+      if(name==='planner_snapshot')return {data:{overdue:canonicalPlanner==='progress'?[{kind:'order',id:order,type:'overdue',date:'2026-10-02'},{kind:'trip',id:trip,type:'late',date:'2026-10-02'}]:canonicalPlanner==='overview'?[{kind:'order',id:'20000000-0000-4000-8000-000000000002',type:'overrun',date:'2026-10-04'}]:[],groups:structuredClone(plannerGroups.filter(g=>g.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to)||g.trip_id&&plannerGroups.some(h=>h.trip_id===g.trip_id&&h.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to)))),events:plannerEvents.filter(e=>!e.deleted_at&&e.date>=args.p_from&&e.date<=args.p_to&&(role!=='engineer'||e.people.includes(engineer)||e.created_by===engineer)).map(eventGroup)},error:null};
+      // Как public.planner_event_apply: ревизии, права автора и участника, мягкое удаление, повтор операции.
+      if(name==='planner_event_apply'&&canonicalPlanner){
+        if(plannerReceipts.has(args.p_operation))return {data:structuredClone(plannerReceipts.get(args.p_operation)),error:null};
+        const me=session.user.id,admin=role==='admin',fail=message=>({data:null,error:{message}}),layouts=[];
+        for(const c of args.p_changes){
+          const id=String(c.source_key).replace(/^event:/,''),row=plannerEvents.find(e=>e.id===id);
+          if(row){if(row.revision!==c.expected_revision)return fail('Событие изменено другим пользователем. Обновите график');if(!admin&&(row.created_by!==me||row.people.length!==1||row.people[0]!==me))return fail('Изменять это событие может администратор или автор');}
+          else if(c.delete||c.expected_revision)return fail('Событие уже удалено или изменено');
+          if(c.delete){if(row.deleted_at)return fail('Событие уже удалено');Object.assign(row,{deleted_at:stamp,revision:row.revision+1});layouts.push(eventGroup(row));continue;}
+          const ev=c.event||{},part=c.parts?.[0];
+          if(!admin&&(c.people.length!==1||c.people[0]!==me))return fail('Событие можно поставить только себе');
+          if(ev.kind==='absence'&&!admin)return fail('Отсутствие отмечает администратор');
+          if(!String(ev.title||'').trim())return fail('Укажите название события');
+          if(!part||c.parts.length!==1)return fail('У события одна часть на одну дату');
+          const fields={kind:ev.kind,title:String(ev.title).trim(),people:[...c.people],date:part.date,start_h:part.start,end_h:part.end,job_id:ev.job_id||null,note:ev.note||null,updated_at:stamp,deleted_at:null};
+          if(row)Object.assign(row,fields,{revision:row.revision+1});else plannerEvents.push({id,...fields,revision:1,created_by:me});
+          const saved=plannerEvents.find(e=>e.id===id);layouts.push(eventGroup(saved));tables.planner_layout_history.push({source_key:'event:'+id,reason:args.p_reason,actor_id:me,created_at:stamp});
+        }
+        audit.eventWrites.push(structuredClone(args));const receipt={layouts};plannerReceipts.set(args.p_operation,receipt);return {data:structuredClone(receipt),error:null};
+      }
       if(name==='planner_apply'&&canonicalPlanner){
         if(plannerReceipts.has(args.p_operation))return {data:structuredClone(plannerReceipts.get(args.p_operation)),error:null};
         if(role==='engineer')return {data:null,error:{message:'Нет права изменять это задание'}};
