@@ -27,7 +27,7 @@ export function treeAction(state,key){
   const branches=setBranch(state.branches,'group:'+group+':'+value,true);
   return {...state,branches:setBranch(branches,path,true)};
  }
- if(!['branch','entry','expand','more','circle','group','works','transport','art','side','ring'].includes(action))return state;
+ if(!['branch','entry','expand','more','circle','group','works','transport','office','art','side','ring'].includes(action))return state;
  return {...state,hunt:false,branches:setBranch(state.branches,key)};
 }
 
@@ -278,13 +278,17 @@ export function mountTree(options,level,build,builders={}){
   if(!unit)host.innerHTML='<div class="shim" role="status" aria-label="Загрузка план-факта"></div>';
   host.setAttribute('aria-busy','true');
   try{
-   const result=level==='period'?[await request(db,'fin_period_finance',{p_from:options.from,p_to:options.to,p_engineer_ids:options.people?.length?options.people:null})]:
+   // Время событий графика по заявкам (этап 3а) — дополнение: без него план-факт показывается как раньше.
+   const events=args=>request(db,'fin_event_costs',args).catch(()=>null);
+   const people=options.people?.length?options.people:null;
+   const result=level==='period'?await Promise.all([request(db,'fin_period_finance',{p_from:options.from,p_to:options.to,p_engineer_ids:people}),
+    events({p_job_id:null,p_from:options.from,p_to:options.to,p_people:people})]):
     level==='trip'?await Promise.all([
     request(db,'fin_trip_view',{p_trip_id:tripId}),request(db,'fin_trip_fact_view',{p_trip_id:tripId})
    ]):level==='task'?[await request(db,'fin_task_economics_view',{p_task_id:taskId})]:
-    [await request(db,'fin_request_view',{p_job_id:jobId})];
+    await Promise.all([request(db,'fin_request_view',{p_job_id:jobId}),events({p_job_id:jobId})]);
    if(destroyed||snapshot!==version)return;
-   if(!result.some(Boolean)){
+   if(level==='trip'?!result.some(Boolean):!result[0]){
     unit=null;unmountCharts?.();unmountCharts=null;host.innerHTML=empty('План-факт пока не рассчитан.');return null;
    }
    const first=!unit;

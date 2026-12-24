@@ -187,6 +187,7 @@ export function createPlannerEvents(api){
    +`<fieldset class="pw-event-group"><legend>Кто</legend><div class="pw-event-people" data-event-people>${peopleHTML(d.people)}</div></fieldset>`
    +'<div class="pw-event-check" data-event-check aria-live="polite"></div>'+repeatHTML(d)
    +`<label class="pw-event-field"><span>Связать с заявкой · необязательно</span><select name="job_id">${jobOptions(d.job_id)}</select></label>`
+   +'<p class="pw-event-note" data-event-job-note aria-live="polite" hidden></p>'
    +`<label class="pw-event-field"><span>Заметка · необязательно</span><textarea name="note" rows="1" maxlength="2000">${esc(d.note||'')}</textarea></label></div>`;
  }
  // Повтор (п. 20, 27): у нового или одиночного события — «как повторять» и «до»; у события серии — что менять.
@@ -243,6 +244,9 @@ export function createPlannerEvents(api){
    const untilField=form.elements.namedItem('until'),repeatNote=dialog.querySelector('[data-event-repeat]');
    if(untilField){untilField.closest('label').hidden=!next.repeat;if(next.repeat&&next.repeat!==draft.repeat&&(!untilField.value||untilField.dataset.auto==='true')){untilField.value=plannerSeriesUntil(next.date,next.repeat);untilField.dataset.auto='true';next.until=untilField.value;}}
    if(repeatNote){const plan=seriesPlan(next);repeatNote.hidden=!plan;repeatNote.textContent=seriesNote(plan);repeatNote.dataset.issue=String(!!plan?.issue);}
+   // Этап 3а: время события по заявке входит в её затраты — человекочасы по себестоимости часа.
+   const jobNote=dialog.querySelector('[data-event-job-note]'),manHours=next.job_id&&next.kind!=='absence'&&Number.isFinite(next.start)&&Number.isFinite(next.end)&&next.end>next.start?(next.end-next.start)*next.people.length:0;
+   if(jobNote){jobNote.hidden=!manHours;jobNote.textContent=manHours?`Время войдёт в затраты заявки: ${String(Math.round(manHours*100)/100).replace('.',',')} чел·ч${seriesPlan(next)?' за каждое событие':''}.`:'';}
    draft=next;const sub=dialog.querySelector('.pw-head-sub');if(sub)sub.textContent=when(draft);const result=check(draft);checkNode.innerHTML=result.html;
    // Правка без изменений времени и состава: на месте остаётся само событие, призрак его не закрывает.
    const p=existing?.parts[0],same=!!p&&draft.date===p.date&&draft.start===p.start&&draft.end===p.end&&draft.people.length===existing.people.length&&draft.people.every(id=>existing.people.includes(id));

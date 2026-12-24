@@ -4,7 +4,7 @@
 import {branchState,isOpen,setBranch,toggleAllButtons} from '../ui/branch-state.js';
 import {esc} from './plan-fact-ui.js';
 import {finSpan} from './format.js';
-import {num,plus,sum,minus,money,travel,canReview,canAccept} from './plan-fact-data.js';
+import {num,plus,sum,minus,money,travel,canReview,canAccept,officeCosts} from './plan-fact-data.js';
 import {gridTable,hotKeys,calcCard,routeLine,volumeTable,kop,chip} from './plan-fact-grid.js';
 import {metricBulletCard} from './stat-bullets.js';
 import {tripFieldWork} from './field-work.js';
@@ -196,6 +196,18 @@ function taskRoot(x,ctx){
  return {label:'Всё задание',v:x.values,partial:x.partial,chips:x.closed?['closed']:[],
   kids:[{key:'branch:'+x.id,label:'Работы и материалы',v:x.laborSum,partial:x.workPending,extra:transfers(x),kids:workKids(x,ctx.options.catalogHref)},taskTransport(x,ctx)]};
 }
+// Время событий графика по заявке (этап 3а): расход «на нас», прихода нет; факт — прошедшее время по графику.
+const EVENT_KINDS={office:'Офис',meeting:'Совещание',training:'Обучение',warehouse:'Склад'};
+const clock=h=>String(Math.floor(h)).padStart(2,'0')+':'+String(Math.round(h%1*60)).padStart(2,'0');
+const EVENT_STATE={done:['ok','Прошло'],now:['part','Идёт'],ahead:['none','Впереди']};
+function officeBranch(o,key,period=false){
+ const kids=o.events.map(e=>({label:esc(e.title),chips:[chip(...EVENT_STATE[e.state])],tag:'cost',show:'cost',v:e.values,
+  sub:join([period&&e.jobNumber!=null?'Заявка №'+esc(e.jobNumber):'',esc(EVENT_KINDS[e.kind]||'Событие'),
+   esc((e.date||'').split('-').reverse().slice(0,2).join('.'))+(e.start!=null&&e.end!=null?', '+clock(e.start)+'–'+clock(e.end):''),
+   esc(e.people.join(', ')),decimal(e.hours[0])+'\u00a0чел·ч'])}));
+ return {key,label:'Офис и совещания',tag:'cost',show:'cost',v:o.values,partial:o.pending,kids,
+  sub:join([plural(o.events.length,'событие','события','событий')+(period?' по заявкам':''),decimal(o.hours[0])+'\u00a0чел·ч по себестоимости часа','факт — по графику'])};
+}
 function requestRoot(u,ctx){
  const [work,parts,road]=u.articles;
  const tasks=u.tasks.map(t=>{
@@ -215,7 +227,8 @@ function requestRoot(u,ctx){
  });
  return {label:'Вся заявка',v:u.values,partial:u.partial,kids:[
   {key:'works:'+u.id,label:'Работы и материалы',v:sum([work,parts]),partial:u.workPending,kids:tasks,sub:tasks.length?'':'Заданий нет'},
-  {key:'transport:'+u.id,label:'Транспорт',v:road,partial:u.tripPending,kids:trips,sub:trips.length?join([plural(trips.length,'выезд','выезда','выездов'),'только доля этой заявки']):'Выездов нет'}]};
+  {key:'transport:'+u.id,label:'Транспорт',v:road,partial:u.tripPending,kids:trips,sub:trips.length?join([plural(trips.length,'выезд','выезда','выездов'),'только доля этой заявки']):'Выездов нет'},
+  ...(u.office?[officeBranch(u.office,'office:'+u.id)]:[])]};
 }
 function tripRoot(u,ctx){
  return {label:'Весь выезд',v:u.values,partial:u.partial,
@@ -242,7 +255,8 @@ function periodRoot(u,ctx){
  return {label:'Всё за период',v:u.values,partial:u.partial,kids:[
   {key:'works:period',label:'Работы и материалы',v:u.works,partial:u.tasksClosed<u.tasks.length,kids:tasks,sub:tasks.length?'':'Заданий нет'},
   {key:'transport:period',label:'Транспорт',v:u.road,partial:u.tripsAccepted<u.trips.length,kids:trips,
-   sub:trips.length?plural(trips.length,'выезд','выезда','выездов')+' · каждый учтён один раз':'Выездов нет'}]};
+   sub:trips.length?plural(trips.length,'выезд','выезда','выездов')+' · каждый учтён один раз':'Выездов нет'},
+  ...(u.office?[officeBranch(u.office,'office:period',true)]:[])]};
 }
 
 // ── Строка состояния и действия ──────────────────────────────────────────
@@ -256,7 +270,9 @@ function status(u){
   if(route)text=u.status==='in_progress'?'Выезд в пути. Факт появится после сверки GPS.':canReview(u)?'После сверки GPS появятся фактический пробег и суммы.':'Факт появится после приёмки выезда.';
   else{
    const waiting=trips.filter(canReview);
-   text=(waiting.length?'Сверка GPS · '+waiting.map(t=>'№'+(t.number??'—')).join(', ')+'.':trips.some(t=>!t.accepted)?'Не все выезды приняты.':'Осталось принять работы.')+
+   const works=u.level==='request'?u.workPending:u.level==='period'?u.tasksClosed<u.tasks.length:true;
+   text=(waiting.length?'Сверка GPS · '+waiting.map(t=>'№'+(t.number??'—')).join(', ')+'.':trips.some(t=>!t.accepted)?'Не все выезды приняты.':
+    !works&&u.office?.pending?'Часть событий по заявке ещё впереди.':'Осталось принять работы.')+
     ' Разница считается по принятой части.';
   }
  }else if(warning)text='Расход превышает фактический приход на '+kop(u.values[3]-u.values[1])+' '+'грн.';
@@ -329,7 +345,7 @@ function volumeRow(r,war){
 }
 function volume(u,state,ctx){
  if(u.level==='period')return '';
- const rows=u.level==='trip'?[u.rows[0],u.days,u.nights]:u.level==='request'?u.rows.slice(0,2):u.rows;
+ const rows=u.level==='trip'?[u.rows[0],u.days,u.nights]:u.level==='request'?[...u.rows.slice(0,2),u.officeRow]:u.rows;
  const open=isOpen(state.branches,'more:volume');
  const money=!u.hideMoney;
  const hours=money&&u.level!=='trip'?warrantyHours(u,ctx):null;
@@ -383,7 +399,9 @@ function review(u){
   group('Выезды в плане и в пути',future.map(t=>row(tripLink(t.id,t.number),esc(join([t.title,t.date])))));
  const stage=u.complete?'Всё принято':u.fact?'Частичный факт':u.trips.length?'Нет подтверждений':'Нет выездов';
  const margin=n=>num(n)==null?'—':decimal(Math.round(num(n)*10)/10)+'%';
- const marginText='Маржа · план '+margin(u.fin.plan?.margin)+' · факт '+(u.complete?margin(u.fin.fact?.margin):'—');
+ // С временем событий по заявкам маржа — по итогам строки «Всё за период», а не по серверной.
+ const own=(i,c)=>u.values[i]?(u.values[i]-u.values[c])/u.values[i]*100:null;
+ const marginText='Маржа · план '+margin(u.office?own(0,2):u.fin.plan?.margin)+' · факт '+(u.complete?margin(u.office?own(1,3):u.fin.fact?.margin):'—');
  return `<section class="pg-queue st-review" aria-label="Готовность финансов"><div class="pg-queue-top"><b>${stage}</b><span>Принято выездов ${u.tripsAccepted} из ${u.trips.length}. Закрыто заданий ${u.tasksClosed} из ${u.tasks.length}.</span><span class="pg-queue-margin">${marginText}</span></div>${body||'<div class="pg-queue-row"><span class="dim">Всё принято — разница посчитана полностью.</span></div>'}</section>`;
 }
 
@@ -427,15 +445,20 @@ export function initialGridState(unit,{fromTask,fromTrip,inherit,remembered,metr
 }
 
 // Данные периода из fin_period_finance: те же четыре суммы в копейках.
-export function buildPeriodPlanFact(fin){
+// events — ответ fin_event_costs за период: время событий по заявкам в расходе периода (этап 3а).
+export function buildPeriodPlanFact(fin,events=null){
  if(!fin)return null;
+ const office=officeCosts(events);
  const p=fin.plan||{},f=fin.fact||null;
  const tasks=(fin.tasks||[]).map(t=>({...t,values:money(add(t.plan?.work,t.plan?.parts),t.fact?add(t.fact.work,t.fact.parts):null,
   add(t.plan?.labor,t.plan?.parts_cost),t.fact?add(t.fact.labor,t.fact.parts_cost):null)}));
  const trips=(fin.trips||[]).map(t=>({...t,parts:t.parts||[],values:sum((t.parts||[]).map(x=>money(x.plan?.income,x.fact?.income,x.plan?.cost,x.fact?.cost)))}));
  const tasksClosed=fin.tasks_closed??tasks.filter(t=>t.closed).length,tripsAccepted=fin.trips_accepted??trips.filter(t=>t.accepted).length;
- return {level:'period',id:'period',from:fin.from,to:fin.to,fin,complete:!!fin.complete,fact:!!f,tasks,trips,tasksClosed,tripsAccepted,
-  partial:!fin.complete,values:money(p.revenue,f?.revenue,p.cost,f?.cost),
+ // Расход периода — с временем событий по заявкам; факт событий — когда у периода уже есть факт.
+ const values=money(p.revenue,f?.revenue,p.cost,f?.cost);
+ if(office){values[2]=(values[2]??0)+(office.values[2]??0);if(values[3]!=null)values[3]+=office.values[3]??0;}
+ return {level:'period',id:'period',from:fin.from,to:fin.to,fin,complete:!!fin.complete&&!office?.pending,fact:!!f,tasks,trips,tasksClosed,tripsAccepted,
+  partial:!fin.complete||!!office?.pending,values,office,
   works:money(add(p.work,p.parts),f&&tasksClosed?add(f.work,f.parts):null,add(p.labor,p.parts_cost),f&&tasksClosed?add(f.labor,f.parts_cost):null),
   road:money(p.road,f&&tripsAccepted?f.road:null,p.travel_cost,f&&tripsAccepted?f.travel_cost:null)};
 }
