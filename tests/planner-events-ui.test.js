@@ -59,7 +59,7 @@ it('selects an event, shows its details and edits it in the floating card',async
  dialog.querySelector('[data-event-step=end][data-delta="1"]').click();expect(form.elements.namedItem('end').value).toBe('14:45');
  form.requestSubmit();
  await vi.waitFor(()=>expect(eventCalls(f)).toHaveLength(1));
- expect(eventCalls(f)[0].args.p_changes).toEqual([{source_key:'event:e1',expected_revision:1,people:['a'],parts:[{id:'event',date:day,start:13,end:14.75,offset:0}],event:{kind:'office',title:'Отчёт и акт',job_id:null,note:null}}]);
+ expect(eventCalls(f)[0].args.p_changes).toEqual([{source_key:'event:e1',expected_revision:1,people:['a'],parts:[{id:'event',date:day,start:13,end:14.75,offset:0}],event:{kind:'office',title:'Отчёт и акт',job_id:null,note:null,series_id:null,series:null}}]);
  await vi.waitFor(()=>expect(win.document.querySelector('.pw-event-dialog')).toBeNull());
  expect(card(f).querySelector('.pw-event-title').textContent).toBe('Отчёт и акт');
 });

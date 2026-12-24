@@ -1,4 +1,4 @@
-import {PLANNER_EVENT_KINDS,PLANNER_EVENT_TITLES,PLANNER_EVENT_STEP,plannerEventKinds,plannerEventGroup,plannerEventTitle,plannerEventCanManage,plannerEventCanCreate,plannerBusyRows,plannerNearestFreeWindow,plannerEventCopyDate,plannerEventMoved,plannerEventResized,plannerEventCopy} from './core/planner-events.js';
+import {PLANNER_EVENT_KINDS,PLANNER_EVENT_TITLES,PLANNER_EVENT_STEP,PLANNER_SERIES,PLANNER_SERIES_SHORT,plannerEventKinds,plannerEventGroup,plannerEventTitle,plannerEventCanManage,plannerEventCanCreate,plannerBusyRows,plannerNearestFreeWindow,plannerEventCopyDate,plannerEventMoved,plannerEventResized,plannerEventCopy,plannerSeriesDates,plannerSeriesIssue,plannerSeriesUntil,plannerSeriesOf} from './core/planner-events.js';
 import {plannerClock} from './core/planner-workspace.js';
 import {plannerEscape as esc,plannerIcon,plannerPersonName,plannerDurationMinutes,PLANNER_EVENT_ICONS} from './planner-view.js';
 import {dayWindow} from './core/schedule.js';
@@ -185,14 +185,34 @@ export function createPlannerEvents(api){
    +`<label class="pw-event-field"><span>Название</span><input name="title" value="${esc(d.title)}" maxlength="200" required autocomplete="off"></label>`
    +`<div class="pw-event-when"><label class="pw-event-field pw-event-date"><span>Дата</span><input type="date" name="date" value="${esc(d.date)}" required></label>${stepper('start','Начало',d.start)}${stepper('end','Конец',d.end)}</div>`
    +`<fieldset class="pw-event-group"><legend>Кто</legend><div class="pw-event-people" data-event-people>${peopleHTML(d.people)}</div></fieldset>`
-   +'<div class="pw-event-check" data-event-check aria-live="polite"></div>'
+   +'<div class="pw-event-check" data-event-check aria-live="polite"></div>'+repeatHTML(d)
    +`<label class="pw-event-field"><span>Связать с заявкой · необязательно</span><select name="job_id">${jobOptions(d.job_id)}</select></label>`
    +`<label class="pw-event-field"><span>Заметка · необязательно</span><textarea name="note" rows="1" maxlength="2000">${esc(d.note||'')}</textarea></label></div>`;
+ }
+ // Повтор (п. 20, 27): у нового или одиночного события — «как повторять» и «до»; у события серии — что менять.
+ function repeatHTML(d){
+  const series=plannerSeriesOf(d.key?eventOf(d.key):null);
+  if(series)return `<fieldset class="pw-event-group pw-event-series"><legend>${plannerIcon('repeat')}Серия · ${esc(PLANNER_SERIES_SHORT[series.freq]||'повтор')}</legend><div class="pw-event-scope">`
+   +[['one','Только это событие'],['following','Это и следующие']].map(([value,label])=>`<label class="pw-event-kind-choice"><input type="radio" name="scope" value="${value}"${(d.scope||'one')===value?' checked':''}><span>${label}</span></label>`).join('')+'</div></fieldset>';
+  return `<div class="pw-event-repeat-row"><label class="pw-event-field"><span>Повтор</span><select name="repeat"><option value="">Не повторять</option>${Object.entries(PLANNER_SERIES).map(([value,label])=>`<option value="${value}"${d.repeat===value?' selected':''}>${label}</option>`).join('')}</select></label>`
+   +`<label class="pw-event-field pw-event-until"${d.repeat?'':' hidden'}><span>До</span><input type="date" name="until" value="${esc(d.until||'')}"></label></div><p class="pw-event-note pw-event-repeat-note" data-event-repeat aria-live="polite"${d.repeat?'':' hidden'}></p>`;
+ }
+ // Даты повтора и причина, если повторить нельзя.
+ function seriesPlan(d){
+  if(!d.repeat)return null;const rule={freq:d.repeat,until:d.until},result=plannerSeriesDates(data(),d.people,d.date,rule);
+  return {rule,dates:result.dates,skipped:result.skipped,issue:plannerSeriesIssue(rule,d.date,result)};
+ }
+ const eventsWord=n=>n%10===1&&n%100!==11?'событие':[2,3,4].includes(n%10)&&![12,13,14].includes(n%100)?'события':'событий';
+ function seriesNote(plan){
+  if(!plan)return '';if(plan.issue)return plan.issue;
+  const last=plan.dates.at(-1),skipped=plan.rule.freq==='workdays'?0:plan.skipped.length;
+  return `${plan.dates.length} ${eventsWord(plan.dates.length)}: ${plannerEventDayLabel(plan.dates[0])} — ${plannerEventDayLabel(last)}${skipped?` · без нерабочих дней: ${skipped}`:''}`;
  }
  const when=d=>Number.isFinite(d.start)&&Number.isFinite(d.end)&&d.end>d.start?`${plannerEventDayLabel(d.date)} · ${span(d.start,d.end)} · ${plannerDurationMinutes((d.end-d.start)*60)}`:plannerEventDayLabel(d.date);
  function readForm(form,d){
   const field=key=>form.elements.namedItem(key)?.value??'',start=parseTime(field('start')),end=parseTime(field('end'));
-  return {...d,kind:form.querySelector('[name=kind]:checked')?.value||d.kind,title:field('title'),date:field('date')||d.date,start,end:end===0&&start>0?24:end,people:[...form.querySelectorAll('[data-event-person]')].map(chip=>chip.dataset.eventPerson),job_id:field('job_id')||null,note:String(field('note')).trim()||null};
+  return {...d,kind:form.querySelector('[name=kind]:checked')?.value||d.kind,title:field('title'),date:field('date')||d.date,start,end:end===0&&start>0?24:end,people:[...form.querySelectorAll('[data-event-person]')].map(chip=>chip.dataset.eventPerson),job_id:field('job_id')||null,note:String(field('note')).trim()||null,
+   repeat:field('repeat')||'',until:field('until')||'',scope:form.querySelector('[name=scope]:checked')?.value||'one'};
  }
  // Кто в это время занят и где ближайшее общее свободное окно; создать можно и с пересечением.
  function check(d){
@@ -211,18 +231,23 @@ export function createPlannerEvents(api){
  }
  function openCard(value){
   const existing=value.key?eventOf(value.key):null,kind=existing?.event?.kind||value.kind||'office';
-  draft={...value,people:[...(existing?.people||value.people)],kind,title:existing?plannerEventTitle(existing):value.title||PLANNER_EVENT_TITLES[kind],job_id:existing?.event?.job_id||value.job_id||'',note:existing?.event?.note||value.note||''};
+  draft={...value,people:[...(existing?.people||value.people)],kind,title:existing?plannerEventTitle(existing):value.title||PLANNER_EVENT_TITLES[kind],job_id:existing?.event?.job_id||value.job_id||'',note:existing?.event?.note||value.note||'',
+   repeat:value.repeat||'',until:value.repeat?value.until||plannerSeriesUntil(value.date,value.repeat):'',scope:value.scope||'one'};
   let touched=!!existing,previousKind=draft.kind;
   const dialog=api.createDialog(existing?'Событие':'Новое событие',cardBody(draft),async()=>save(form,existing),existing?'Сохранить':'Создать',{event:true,subtitle:esc(when(draft))});
   const form=dialog.querySelector('form'),checkNode=dialog.querySelector('[data-event-check]'),people=dialog.querySelector('[data-event-people]');
   const sync=()=>{if(!dialog.open)return;const next=readForm(form,draft);
    if(next.kind==='absence'&&!existing&&api.absenceCard){const w=dayWindow(next.people[0],next.date,data().settings),from_h=w&&Number.isFinite(next.start)&&next.start>w.start+1e-7&&next.start<w.end-1e-7?next.start:null;dialog.close();api.absenceCard({person:next.people[0],from:next.date,to:next.date,from_h});return;}
    if(next.kind!==previousKind){if(!touched||!next.title.trim()||next.title===PLANNER_EVENT_TITLES[previousKind]){form.elements.namedItem('title').value=PLANNER_EVENT_TITLES[next.kind];next.title=PLANNER_EVENT_TITLES[next.kind];touched=false;}previousKind=next.kind;}
+   // Повтор: «до» по умолчанию — от выбранного правила; под полями — сколько событий и до какого дня.
+   const untilField=form.elements.namedItem('until'),repeatNote=dialog.querySelector('[data-event-repeat]');
+   if(untilField){untilField.closest('label').hidden=!next.repeat;if(next.repeat&&next.repeat!==draft.repeat&&(!untilField.value||untilField.dataset.auto==='true')){untilField.value=plannerSeriesUntil(next.date,next.repeat);untilField.dataset.auto='true';next.until=untilField.value;}}
+   if(repeatNote){const plan=seriesPlan(next);repeatNote.hidden=!plan;repeatNote.textContent=seriesNote(plan);repeatNote.dataset.issue=String(!!plan?.issue);}
    draft=next;const sub=dialog.querySelector('.pw-head-sub');if(sub)sub.textContent=when(draft);const result=check(draft);checkNode.innerHTML=result.html;
    // Правка без изменений времени и состава: на месте остаётся само событие, призрак его не закрывает.
    const p=existing?.parts[0],same=!!p&&draft.date===p.date&&draft.start===p.start&&draft.end===p.end&&draft.people.length===existing.people.length&&draft.people.every(id=>existing.people.includes(id));
    if(Number.isFinite(draft.start)&&Number.isFinite(draft.end)&&draft.end>draft.start&&draft.people.length)paintDraft(draft,{solid:true,free:result.free,self:!same});else clearGhosts();position();};
-  form.addEventListener('input',event=>{if(event.target.name==='title')touched=true;sync();});
+  form.addEventListener('input',event=>{if(event.target.name==='title')touched=true;if(event.target.name==='until')event.target.dataset.auto='false';sync();});
   form.addEventListener('change',event=>{const add=event.target.closest('[data-event-add]');if(add?.value){const list=[...draft.people,add.value];people.innerHTML=peopleHTML(list);}sync();});
   dialog.addEventListener('click',event=>{
    const step=event.target.closest('[data-event-step]'),remove=event.target.closest('[data-event-remove]'),free=event.target.closest('[data-event-free]');
@@ -231,6 +256,8 @@ export function createPlannerEvents(api){
    else if(free){const [date,start,end]=free.dataset.eventFree.split('|');form.elements.namedItem('date').value=date;form.elements.namedItem('start').value=timeValue(Number(start));form.elements.namedItem('end').value=timeValue(Number(end));sync();dialog.querySelector('[type=submit]')?.focus({preventScroll:true});}
   });
   dialog.addEventListener('close',()=>{draft=null;clearGhosts();});
+  // Повтор, выбранный заранее («Повторять…»), — значением поля, а не только атрибутом разметки.
+  const repeatField=form.elements.namedItem('repeat');if(repeatField&&draft.repeat)repeatField.value=draft.repeat;
   sync();const title=form.elements.namedItem('title');if(!state().mobile){title.focus({preventScroll:true});title.select();}
   return dialog;
  }
@@ -239,10 +266,14 @@ export function createPlannerEvents(api){
   if(!Number.isFinite(d.start)||!Number.isFinite(d.end))throw Error('Укажите время начала и конца события.');
   if(d.end<=d.start)throw Error('Конец события должен быть позже начала.');
   const fields={kind:d.kind,title:d.title.trim(),job_id:d.job_id,note:d.note};
-  const group=existing?{...clone(existing),people:d.people,parts:[{id:existing.parts[0].id||'event',date:d.date,start:d.start,end:d.end,offset:0}],event:{...existing.event,...fields}}
-   :plannerEventGroup({id:crypto.randomUUID(),...fields,people:d.people,date:d.date,start:d.start,end:d.end,created_by:actor().id});
-  await api.applyChanges([group],existing?'Изменение события':'Новое событие');
-  api.saved(existing?'Событие изменено':'Событие создано');api.pick({key:group.source_key,part:group.parts[0].id,person:d.people.includes(state().selection?.person)?state().selection.person:d.people[0]});revealIfHidden(group);focusCard(group,state().selection?.person);
+  const series=plannerSeriesOf(existing),plan=series?null:seriesPlan(d);if(plan?.issue)throw Error(plan.issue);
+  const seriesId=plan?crypto.randomUUID():null,seriesFields=plan?{series_id:seriesId,series:plan.rule}:{};
+  const group=existing?{...clone(existing),people:d.people,parts:[{id:existing.parts[0].id||'event',date:d.date,start:d.start,end:d.end,offset:0}],event:{...existing.event,...fields,...seriesFields},...(series&&d.scope==='following'?{scope:'following'}:{})}
+   :plannerEventGroup({id:crypto.randomUUID(),...fields,...seriesFields,people:d.people,date:d.date,start:d.start,end:d.end,created_by:actor().id});
+  // Серия — одной операцией: первое событие и следующие даты по правилу.
+  const rest=plan?plan.dates.slice(1).map(date=>plannerEventGroup({id:crypto.randomUUID(),...fields,...seriesFields,people:d.people,date,start:d.start,end:d.end,created_by:actor().id})):[];
+  await api.applyChanges([group,...rest],plan?(existing?'Повтор события':'Новая серия событий'):group.scope?'Изменение событий серии':existing?'Изменение события':'Новое событие',plan||group.scope?{keepPeriod:true}:{});
+  api.saved(plan?`Создано ${plan.dates.length} ${eventsWord(plan.dates.length)} · до ${plannerEventDayLabel(plan.dates.at(-1))}`:group.scope?'Изменены это и следующие события':existing?'Событие изменено':'Событие создано');api.pick({key:group.source_key,part:group.parts[0].id,person:d.people.includes(state().selection?.person)?state().selection.person:d.people[0]});revealIfHidden(group);focusCard(group,state().selection?.person);
  }
  // Карточка — рядом с выделением: справа от крайней дорожки, а если места нет — слева.
  function position(){
@@ -263,6 +294,27 @@ export function createPlannerEvents(api){
   api.paint();api.saved('Событие удалено');
   // Карточки больше нет: фокус — на «Отменить», чтобы Enter или Ctrl + Z вернули событие.
   api.q('.pw-save-state [data-pw=undo]')?.focus({preventScroll:true});
+ }
+ // «Удалить это и следующие» — следующие события серии сервер находит сам; Ctrl + Z возвращает все.
+ async function removeFollowing(group){
+  if(!group||!plannerSeriesOf(group))return;const issue=api.editIssue(group);if(issue)return api.notify(issue);
+  await api.applyChanges([{source_key:group.source_key,kind:'event',delete:true,scope:'following',people:group.people,parts:clone(group.parts),event:clone(group.event||{})}],'Удаление событий серии',{keepPeriod:true});
+  const s=state();if(s.selection?.source_key===group.source_key){s.selection=null;s.contextOpen=s.contextOpen&&!s.mobile&&s.contextKind!=='event';s.contextKind='overview';}
+  api.paint();api.saved('Удалены это и следующие события');api.q('.pw-save-state [data-pw=undo]')?.focus({preventScroll:true});
+ }
+ // Передать событие: участник from уступает место участнику to (только администратор).
+ async function pass(group,from,to){
+  if(!group||!editable(group)||actor().role!=='admin')return api.notify('Передать событие может администратор.');
+  if(!to||group.people.includes(to))return;const people=[...new Set(group.people.map(id=>id===from?to:id))];
+  await api.applyChanges([{...clone(group),people}],'Передача события');api.saved('Событие передано: '+name(to));
+  api.pick({key:group.source_key,part:group.parts[0].id||'event',person:to});revealIfHidden(group);
+ }
+ // «Повторять…» — карточка события с выбранным повтором.
+ function repeatCard(group){
+  if(!editable(group))return api.notify(api.editIssue(group)||'Изменять это событие может администратор или автор.');
+  if(plannerSeriesOf(group))return api.notify('Событие уже входит в серию.');
+  const p=group.parts[0],dialog=openCard({key:group.source_key,date:p.date,start:p.start,end:p.end,people:group.people,repeat:'weekly'});
+  dialog?.querySelector('[name=repeat]')?.focus({preventScroll:true});return dialog;
  }
  async function duplicate(group){
   if(!copyable(group))return api.notify('Копию события может поставить администратор или участник себе.');
@@ -287,6 +339,8 @@ export function createPlannerEvents(api){
   if(action==='event-edit'){if(!editable(group))return api.notify(api.editIssue(group)||'Изменять это событие может администратор или автор.');const p=group.parts[0];openCard({key:group.source_key,date:p.date,start:p.start,end:p.end,people:group.people});}
   else if(action==='event-copy')await duplicate(group);
   else if(action==='event-delete')await remove(group);
+  else if(action==='event-delete-following')await removeFollowing(group);
+  else if(action==='event-repeat')repeatCard(group);
  }
  // Del — удалить, Ctrl + D — копия на следующий рабочий день, Alt + ↑/↓ — сдвиг на 15 минут.
  async function keydown(event){
@@ -303,9 +357,11 @@ export function createPlannerEvents(api){
   const group=eventOf(selection.source_key)||data().groups.find(g=>g.kind==='event'&&g.event_id===selection.id);
   if(!group)return '<p class="pw-caption">Событие удалено или вне загруженного периода.</p>';
   const part=group.parts[0],kind=group.event?.kind||'office',job=data().requests.find(r=>r.id===group.event?.job_id),author=group.event?.created_by,can=editable(group);
-  const actions=api.cardActions(can?'<button type="button" class="btn primary amber" data-pw="event-edit">Изменить</button>':'',[copyable(group)&&api.menuItem('event-copy','copy','Дублировать · Ctrl + D'),can&&api.menuItem('event-delete','trash','Удалить · Del','',true),api.menuItem('layout-history','history','История изменений')]);
+  const series=plannerSeriesOf(group);
+  const actions=api.cardActions(can?'<button type="button" class="btn primary amber" data-pw="event-edit">Изменить</button>':'',[copyable(group)&&api.menuItem('event-copy','copy','Дублировать · Ctrl + D'),can&&!series&&api.menuItem('event-repeat','repeat','Повторять…'),can&&api.menuItem('event-delete','trash',series?'Удалить только это · Del':'Удалить · Del','',true),can&&series&&api.menuItem('event-delete-following','trash','Удалить это и следующие','',true),api.menuItem('layout-history','history','История изменений')]);
   return `<div class="entity-title-row"><h2>${esc(plannerEventTitle(group))}</h2><span class="pw-event-chip" data-event-kind="${esc(kind)}">${kindIcon(kind)}${esc(kindLabel(kind))}</span></div>`
    +`<p class="entity-subtitle">${esc(plannerEventDayLabel(part.date))} · ${span(part.start,part.end)} · ${esc(plannerDurationMinutes((part.end-part.start)*60))}</p>`
+   +(series?`<p class="pw-event-series-line">${plannerIcon('repeat')}Повторяется ${esc(PLANNER_SERIES_SHORT[series.freq]||'')}</p>`:'')
    +api.conflictsHTML(group,[group])
    +`<h3 class="entity-section-title">Участники</h3>${api.crewAvatars(group.people)}`
    +(job?`<h3 class="entity-section-title">Заявка</h3>${api.requestLink(job)}`:'')
@@ -324,5 +380,5 @@ export function createPlannerEvents(api){
  }
  // Долгое нажатие на телефоне не открывает меню браузера.
  const contextMenu=event=>{if(Date.now()-pressedAt<1500&&event.target.closest?.('#canonicalPlannerHost .pw-lane'))event.preventDefault();};
- return {pointerDown,hover,hideHint,openCard,position,click,keydown,contextHTML,floatingHTML,contextMenu,reveal,label:plannerEventLabel,clearGhosts,get draft(){return draft;}};
+ return {pointerDown,hover,hideHint,openCard,position,click,keydown,contextHTML,floatingHTML,contextMenu,reveal,pass,repeatCard,removeFollowing,duplicate,remove,editable,copyable,label:plannerEventLabel,clearGhosts,get draft(){return draft;}};
 }

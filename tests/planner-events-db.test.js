@@ -38,6 +38,8 @@ end $function$;
  insert into public.profiles(id,role,active,full_name) values('${id(5)}','engineer',false,'Уволен');
  insert into public.jobs(id,owner_id) values('${JOB}','${id(ADMIN)}');`);
  await db.exec(readFileSync(new URL('../supabase/migrations/20261224035957_planner_events.sql',import.meta.url),'utf8'));
+ // Этап 2b меняет planner_event_apply (серии): прежние правила этапа 1 проверяются на новой функции.
+ await db.exec(readFileSync(new URL('../supabase/migrations/20261224130000_planner_event_series.sql',import.meta.url),'utf8'));
 });
 afterAll(async()=>{await db?.close();});
 

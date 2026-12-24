@@ -15,9 +15,9 @@ export const plannerEventKinds=()=>Object.keys(PLANNER_EVENT_KINDS);
 const quarter=value=>Math.abs(value*4-Math.round(value*4))<1e-7;
 export const plannerEventSnap=value=>Math.round(value*4)/4;
 
-export function plannerEventGroup({id,kind='office',title='',people=[],date,start,end,job_id=null,note=null,created_by=null,revision=0}){
+export function plannerEventGroup({id,kind='office',title='',people=[],date,start,end,job_id=null,note=null,created_by=null,revision=0,series_id=null,series=null}){
  return {source_key:plannerEventKey(id),kind:'event',event_id:id,order_id:null,trip_id:null,people:[...new Set(people)],revision,manual:true,
-  parts:[{id:'event',date,start,end,offset:0}],event:{kind,title:title||PLANNER_EVENT_TITLES[kind]||'Событие',job_id,note,created_by}};
+  parts:[{id:'event',date,start,end,offset:0}],event:{kind,title:title||PLANNER_EVENT_TITLES[kind]||'Событие',job_id,note,created_by,series_id:series_id||null,series:series_id?series:null}};
 }
 export const plannerEventTitle=group=>group?.event?.title||PLANNER_EVENT_TITLES[group?.event?.kind]||'Событие';
 const clone=value=>JSON.parse(JSON.stringify(value));
@@ -40,6 +40,39 @@ export function plannerEventCopy(group,{id,date,start,people,created_by=null}){
  return plannerEventGroup({id,kind:group.event?.kind,title:plannerEventTitle(group),people:people||group.people,date:date||old.date,start:from,end:from+length,job_id:group.event?.job_id||null,note:group.event?.note||null,created_by});
 }
 
+// Повтор (этап 2b): серия — обычные события с общим series_id и правилом {freq, until}.
+// Каждое событие серии двигают и правят отдельно; «это и следующие» сервер применяет к следующим событиям серии.
+export const PLANNER_SERIES={workdays:'Каждый рабочий день',weekly:'Каждую неделю',biweekly:'Каждые 2 недели',monthly:'Каждый месяц'};
+export const PLANNER_SERIES_SHORT={workdays:'каждый рабочий день',weekly:'каждую неделю',biweekly:'раз в две недели',monthly:'каждый месяц'};
+export const PLANNER_SERIES_MAX=200;
+export const plannerSeriesOf=group=>group?.event?.series_id?{id:group.event.series_id,...(group.event.series||{})}:null;
+// Срок повтора по умолчанию: рабочие дни — месяц, недели — три месяца, месяцы — полгода.
+export const plannerSeriesUntil=(date,freq)=>{const d=new Date(date+'T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+(freq==='monthly'?6:freq==='workdays'?1:3));return d.toISOString().slice(0,10);};
+// Даты серии: первая — сама дата события, дальше по правилу до until включительно;
+// день, где рабочего дня нет ни у одного участника, пропускается (skipped).
+export function plannerSeriesDates(data,people,date,{freq,until}={}){
+ const dates=[date],skipped=[];if(!PLANNER_SERIES[freq]||!/^\d{4}-\d{2}-\d{2}$/.test(until||'')||until<=date)return {dates,skipped};
+ const push=day=>{if(people.some(id=>dayWindow(id,day,data.settings)))dates.push(day);else skipped.push(day);};
+ if(freq==='monthly'){
+  const [year,month,dayOfMonth]=date.split('-').map(Number);
+  for(let i=1;i<=24&&dates.length<=PLANNER_SERIES_MAX;i++){
+   const m=month-1+i,y=year+Math.floor(m/12),mm=m%12,last=new Date(Date.UTC(y,mm+1,0)).getUTCDate();
+   const day=`${y}-${String(mm+1).padStart(2,'0')}-${String(Math.min(dayOfMonth,last)).padStart(2,'0')}`;if(day>until)break;push(day);
+  }
+ }else{const step=freq==='workdays'?1:freq==='weekly'?7:14;for(let day=plannerDate(date,step);day<=until&&dates.length<=PLANNER_SERIES_MAX;day=plannerDate(day,step))push(day);}
+ return {dates,skipped};
+}
+// Правило до отправки: конец — после первого дня и не дальше года, в серии от двух событий и не больше 200.
+export function plannerSeriesIssue(rule,date,result){
+ if(!PLANNER_SERIES[rule?.freq])return 'Выберите, как повторять событие.';
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(rule.until||'')||plannerDate(rule.until)!==rule.until)return 'Укажите, до какой даты повторять.';
+ if(rule.until<=date)return 'Повтор заканчивается не раньше следующего дня.';
+ if(rule.until>plannerDate(date,366))return 'Повтор — не дальше чем на год вперёд.';
+ if(result.dates.length>PLANNER_SERIES_MAX)return `Больше ${PLANNER_SERIES_MAX} событий: сократите срок повтора.`;
+ if(result.dates.length<2)return 'До этой даты других рабочих дней нет.';
+ return '';
+}
+
 // Админ правит всё; остальные — только своё событие, где участник один — он сам.
 export function plannerEventCanManage(group,actor){
  if(!actor?.id||actor.active===false)return false;
@@ -53,11 +86,14 @@ export const plannerEventCanCreate=(actor,person)=>!!actor?.id&&actor.active!==f
 export function plannerEventIssue(change,data,actor){
  const old=data.groups.find(g=>g.source_key===change.source_key);
  if(old&&!plannerEventCanManage(old,actor))return 'Изменять это событие может администратор или автор.';
+ if(change.scope&&change.scope!=='following')return 'Некорректное изменение серии.';
+ if(change.scope==='following'&&!old?.event?.series_id)return 'Событие не входит в серию.';
  if(change.delete)return old?'':'Событие уже удалено.';
  const fields={...(old?.event||{}),...(change.event||{})};
  if(!PLANNER_EVENT_KINDS[fields.kind])return 'Укажите тип события.';
  // Новое отсутствие — не событие, а закрытые дни (карточка отсутствия); прежнее событие-отсутствие правит администратор.
  if(fields.kind==='absence'&&(!old||actor.role!=='admin'))return old?'Отсутствие отмечает администратор.':'Отсутствие отмечается своей карточкой: дни и причина.';
+ if(!!fields.series_id!==!!fields.series)return 'Некорректная серия событий.';
  if(!String(fields.title||'').trim())return 'Укажите название события.';
  if(String(fields.title).trim().length>200)return 'Название события — до 200 знаков.';
  const people=change.people||[];

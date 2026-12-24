@@ -236,5 +236,11 @@ export function createPlannerAbsence(api){
   dialog.style.left=x+'px';dialog.style.right='auto';dialog.style.top=Math.max(8,Math.min(base.height-box.height-8,top-base.top-8))+'px';
  }
  const label=()=>{const absence=selected();return absence?plannerAbsenceTitle(absence,name(absence.person)):'';};
- return {openCard,click,keydown,contextHTML,floatingHTML,personalHTML,weekDown,position,select,reveal,label,selected,clearGhost,get draft(){return draft;}};
+ // Пункты меню правой кнопки для отсутствия: те же действия, что в панели.
+ function menuHTML(absence,item,group){
+  if(absence.requested&&admin())return group('Запрос отсутствия',[item('absence-accept','check','Подтвердить'),item('absence-decline','close','Отклонить'),item('absence-edit','pencil','Изменить…')]);
+  if(absence.requested)return canCancel(absence)?group('Запрос отсутствия',[item('absence-cancel','close','Отменить запрос',{risky:true})]):'';
+  return canEdit(absence)?group('Отсутствие',[item('absence-edit','pencil','Изменить…'),item('absence-clear','trash','Снять',{hint:'Del',risky:true})]):'';
+ }
+ return {openCard,click,keydown,contextHTML,floatingHTML,personalHTML,menuHTML,weekDown,position,select,reveal,label,selected,clearGhost,get draft(){return draft;}};
 }
