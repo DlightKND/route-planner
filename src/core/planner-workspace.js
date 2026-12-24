@@ -119,7 +119,13 @@ export function plannerWorkDayValues({start,end,tolerance,closed=false,propose=f
  return {start,end,tolerance};
 }
 export const plannerWorkDayFields=['start_h','end_h','tol_h','proposed_end_h','proposed_by','proposed_at'];
-export function plannerWorkDayReceipt(row){return Object.fromEntries(plannerWorkDayFields.map(k=>[k,row?.[k]??null]));}
+// Отсутствие возвращается вместе с часами дня; строки старой схемы (до миграции отсутствия) этих полей не имеют.
+export const plannerAbsenceFields=['absence','absence_prev','proposed_absence'];
+export function plannerWorkDayReceipt(row){
+ const receipt=Object.fromEntries(plannerWorkDayFields.map(k=>[k,row?.[k]??null]));
+ if(row&&plannerAbsenceFields.some(k=>k in row))for(const k of plannerAbsenceFields)receipt[k]=row[k]??null;
+ return receipt;
+}
 export function plannerWorkWindowChange(window,boundary,value){
   if(!window||!Number.isFinite(value))throw Error('Рабочее окно недоступно.');
   if(boundary==='start'){
