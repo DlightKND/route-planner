@@ -37,7 +37,7 @@ end $function$;
  insert into public.profiles(id,role,full_name) values('${id(ADMIN)}','admin','Админ'),('${id(ENGINEER)}','engineer','Анна'),('${id(OTHER)}','engineer','Иван'),('${id(LOGIST)}','logist','Логист');
  insert into public.profiles(id,role,active,full_name) values('${id(5)}','engineer',false,'Уволен');
  insert into public.jobs(id,owner_id) values('${JOB}','${id(ADMIN)}');`);
- await db.exec(readFileSync(new URL('../supabase/migrations/20261224090000_planner_events.sql',import.meta.url),'utf8'));
+ await db.exec(readFileSync(new URL('../supabase/migrations/20261224035957_planner_events.sql',import.meta.url),'utf8'));
 });
 afterAll(async()=>{await db?.close();});
 
