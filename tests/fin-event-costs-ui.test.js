@@ -20,7 +20,7 @@ const events=(list)=>{
 };
 const done=events([ev('e1','Отчёт по выезду','2026-10-06',9,10.5,['Иван'],'done'),ev('e2','Разбор с клиентом','2026-10-07',12,13,['Анна','Иван'],'done',{kind:'meeting'})]);
 const later=events([...done.events,ev('e3','Подготовка документов','2026-10-08',9,11,['Иван'],'ahead',{kind:'training'})]);
-const text=html=>html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
+const text=html=>html.replace(/<[^>]+>/g,' ').replace(/\u00a0/g,' ').replace(/\s+/g,' ');
 const row=(html,label)=>text(html.split(`<span class="pg-t"`).find(x=>x.includes('>'+label+'<'))||'');
 
 describe('office time of a request',()=>{

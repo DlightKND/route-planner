@@ -204,9 +204,9 @@ function officeBranch(o,key,period=false){
  const kids=o.events.map(e=>({label:esc(e.title),chips:[chip(...EVENT_STATE[e.state])],tag:'cost',show:'cost',v:e.values,
   sub:join([period&&e.jobNumber!=null?'Заявка №'+esc(e.jobNumber):'',esc(EVENT_KINDS[e.kind]||'Событие'),
    esc((e.date||'').split('-').reverse().slice(0,2).join('.'))+(e.start!=null&&e.end!=null?', '+clock(e.start)+'–'+clock(e.end):''),
-   esc(e.people.join(', ')),decimal(e.hours[0])+' чел·ч'])}));
+   esc(e.people.join(', ')),decimal(e.hours[0])+'\u00a0чел·ч'])}));
  return {key,label:'Офис и совещания',tag:'cost',show:'cost',v:o.values,partial:o.pending,kids,
-  sub:join([plural(o.events.length,'событие','события','событий')+(period?' по заявкам':''),decimal(o.hours[0])+' чел·ч по себестоимости часа','факт — по графику'])};
+  sub:join([plural(o.events.length,'событие','события','событий')+(period?' по заявкам':''),decimal(o.hours[0])+'\u00a0чел·ч по себестоимости часа','факт — по графику'])};
 }
 function requestRoot(u,ctx){
  const [work,parts,road]=u.articles;
