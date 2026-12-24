@@ -41,7 +41,7 @@ beforeAll(async()=>{
  await db.exec(readFileSync(new URL('../supabase/migrations/20261124141702_planner_progress_early_only.sql',import.meta.url),'utf8'));
  await db.exec(readFileSync(new URL('../supabase/migrations/20261124142021_planner_snapshot_overdue.sql',import.meta.url),'utf8'));
  await db.exec(readFileSync(new URL('../supabase/migrations/20261124145531_planner_stop_task_dates.sql',import.meta.url),'utf8'));
- await db.exec(readFileSync(new URL('../supabase/migrations/20261225090000_planner_part_people.sql',import.meta.url),'utf8'));
+ await db.exec(readFileSync(new URL('../supabase/migrations/20261224215331_planner_part_people.sql',import.meta.url),'utf8'));
  // The fixture scenarios were written with one approved overtime hour per day.
  await db.exec('update settings set tolerance_h=1 where id');
 },30000);
