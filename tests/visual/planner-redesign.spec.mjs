@@ -8,7 +8,8 @@ async function boot(page,info,role='admin'){
 async function capture(page,info,name){const dir='test-results/planner-redesign/'+info.project.name;mkdirSync(dir,{recursive:true});await page.screenshot({path:dir+'/'+name+'.png'});}
 const mobile=page=>page.locator('.pw-root').evaluate(e=>e.classList.contains('pw-mobile'));
 // Видимые части бруска (и части строки времени) не пересекаются; обрезанное краем бруска не считается.
-const overlaps=page=>page.locator('.pw-day .pw-plan').evaluateAll(cards=>cards.flatMap(card=>{
+// Строки карточки не наезжают и в секциях дней, и в днях рядом (2–6 дней, неделя шкалой).
+const overlaps=page=>page.locator(':is(.pw-day,.pw-week-scale) .pw-plan').evaluateAll(cards=>cards.flatMap(card=>{
  const box=card.getBoundingClientRect(),visible=els=>els.filter(e=>getComputedStyle(e).display!=='none'&&e.getClientRects().length).map(e=>({e,r:e.getBoundingClientRect()})).filter(({r})=>r.height>0&&r.width>0&&r.top<box.bottom-1&&r.left<box.right-1);
  const groups=[visible([...card.children]),...[...card.querySelectorAll('.event-time')].map(row=>visible([...row.children]))],bad=[];
  for(const items of groups)for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){const a=items[i].r,b=items[j].r;if(a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1)bad.push(card.dataset.part+':'+items[i].e.className+'×'+items[j].e.className);}
@@ -21,7 +22,7 @@ test('planner redesign: card lines never overlap and warnings are a counted badg
  for(const zoom of ['100','60']){
   if(await mobile(page)){await page.locator('[data-pw=scale]').click();await page.locator('.pw-zoom [data-pw-scale]').fill(zoom);await page.locator('.pw-zoom [data-pw-scale]').dispatchEvent('input');await page.locator('.pw-zoom .dialog-head [data-pw-dialog-close]').click();}
   else{await page.locator('.desktop-scale [data-pw-scale]').fill(zoom);await page.locator('.desktop-scale [data-pw-scale]').dispatchEvent('input');}
-  await expect(page.locator('.pw-day').first()).toBeVisible();expect(await overlaps(page),'zoom '+zoom).toEqual([]);
+  await expect(page.locator(':is(.pw-day,.pw-week-scale)').first()).toBeVisible();expect(await overlaps(page),'zoom '+zoom).toEqual([]);
  }
  await capture(page,info,'cards');expect(errors).toEqual([]);
 });

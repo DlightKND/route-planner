@@ -4,21 +4,22 @@ import {mkdirSync} from 'node:fs';
 // Неделя шкалой (п. 18): дни колонками на одной шкале часов, у каждого дня — дорожки людей и загрузка.
 // Бруски переносятся между днями, события создаются и тянутся, как в дне; протянуть в другой день — отсутствие.
 // На телефоне неделя остаётся списком (planner-week-facts.spec).
-async function boot(page,info,{role='admin',scenario=true}={}){
+async function boot(page,info,{role='admin',scenario=true,slider='30',layout='.pw-week-scale'}={}){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
  await page.clock.install({time:new Date('2026-10-05T10:00Z')});
  await page.addInitScript(installMockBackend,{role,theme:info.project.metadata.theme,canonicalPlanner:scenario});
- await page.goto('/#/schedule');if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
+ await page.addLocatorHandler(page.locator('#todayOverlay.on #todayLater'),b=>b.click());
+ await page.goto('/#/schedule');
  await expect(page.locator('.pw-calendar').first()).toBeVisible();
  // Узкий экран (телефон, планшет в портрете) — режим телефона: там неделя списком.
  test.skip(await page.locator('.pw-root.pw-mobile').count()>0,'в режиме телефона неделя — списком');
  await page.locator('[data-pw=period]:visible').first().click();const d=page.locator('#pw-dialog');
  await d.locator('[name=from]').fill('2026-10-05');await d.locator('[name=to]').fill('2026-10-11');await d.locator('[type=submit]').click();await expect(d).toHaveCount(0);
  if(!await page.locator('[data-pw-scale]').filter({visible:true}).count())await page.locator('[data-pw=scale]').filter({visible:true}).first().click();
- await page.locator('[data-pw-scale]').filter({visible:true}).first().evaluate(el=>{el.value='30';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});
+ await page.locator('[data-pw-scale]').filter({visible:true}).first().evaluate((el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));},slider);
  const close=page.locator('.pw-zoom [data-pw-dialog-close]').filter({visible:true}).first();if(await close.count())await close.click();
- await expect(page.locator('.pw-week-scale')).toHaveCount(1);
+ await expect(page.locator(layout).first()).toBeVisible();
  const context=page.locator('[data-pw=context-close]').filter({visible:true}).first();if(await context.count())await context.click();
  return errors;
 }
@@ -105,4 +106,25 @@ test('planner week scale: fact is drawn as the day ribbons in the lane, without 
  expect(await ribbons.evaluateAll(list=>list.every(el=>{const lane=el.closest('.pw-lane').getBoundingClientRect(),box=el.getBoundingClientRect();return box.left>=lane.left-.5&&box.right<=lane.right+.5;}))).toBe(true);
  await capture(page,info,'facts');
  expect(await page.evaluate(()=>window.__visualQA.plannerWrites)).toEqual([]);expect(errors).toEqual([]);
+});
+
+test('planner days side by side: 2–6 days stand as columns in blocks like the week; one day goes back to sections',async({page},info)=>{
+ const errors=await boot(page,info,{scenario:'events',slider:'50'});
+ // 7 дней периода при масштабе «3 дня»: блоки 3 + 3 + 1, у каждого дня — дорожки людей, люди сверху — сводка.
+ const blocks=page.locator('.pw-week-scale');await expect(blocks).toHaveCount(3);await expect(page.locator('[data-pw-scale-label]').filter({visible:true}).first()).toHaveText('3 дня');
+ await expect(blocks.first().locator('.pw-week-range')).toHaveText('3 дня05.10–07.10');await expect(blocks.nth(2).locator('.pw-week-range')).toHaveText('1 день11.10');
+ expect(await blocks.first().locator('.pw-week-col').evaluateAll(cols=>cols.map(c=>c.dataset.date+':'+c.querySelectorAll('.pw-lane').length))).toEqual(['2026-10-05:2','2026-10-06:2','2026-10-07:2']);
+ // Колонки короткого последнего блока той же ширины, что у полных.
+ const widths=await blocks.evaluateAll(list=>list.map(b=>Math.round(b.querySelector('.pw-week-col').getBoundingClientRect().width)));expect(Math.max(...widths)-Math.min(...widths)).toBeLessThanOrEqual(1);
+ await expect(page.locator('.pw-day')).toHaveCount(0);await expect(page.locator('.pw-crew-head')).toHaveClass(/pw-crew-week/);await expect(page.locator('.pw-time-head')).toHaveText('Люди');
+ await capture(page,info,'days-3');
+ if(!info.project.use.hasTouch){
+  // Протянуть со вторника на среду внутри блока — отсутствие на эти дни.
+  const a=await at(page,'2026-10-06',0,14),b=await at(page,'2026-10-07',0,14.5);await page.mouse.move(a.x,a.y);await page.mouse.down();await page.mouse.move(b.x,b.y,{steps:10});await page.mouse.move(b.x+2,b.y+2,{steps:2});await page.mouse.up();
+  const away=page.locator('.pw-absence-dialog');await expect(away).toBeVisible();await expect(away.locator('.pw-head-sub')).toHaveText('Анна Смирнова · 6–7.10');await page.keyboard.press('Escape');await expect(away).toHaveCount(0);
+ }
+ // Один день — снова секции дней друг под другом.
+ await page.locator('[data-pw-scale]').filter({visible:true}).first().evaluate(el=>{el.value='74';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});
+ await expect(page.locator('.pw-week-scale')).toHaveCount(0);await expect(page.locator('.pw-day')).toHaveCount(7);
+ expect(await page.evaluate(()=>window.__visualQA.eventWrites)).toEqual([]);expect(errors).toEqual([]);
 });

@@ -907,7 +907,7 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-context-menu-head{
    Внутри дорожки — те же зоны, бруски, отсутствие и факт, что в дне. На телефоне неделя — список. */
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale{position:relative;display:block;margin:0!important;padding:0!important;border:0!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale+.pw-week-scale{border-top:6px solid var(--line)!important}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale-head{position:sticky;top:64px;z-index:26;display:grid;grid-template-columns:var(--pw-gutter) repeat(var(--pw-week-groups,var(--pw-week-days)),minmax(0,1fr));min-height:0;box-sizing:border-box;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--panel)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale-head{position:sticky;top:64px;z-index:26;display:grid;grid-template-columns:var(--pw-gutter) repeat(var(--pw-week-days),minmax(0,1fr));min-height:0;box-sizing:border-box;border-top:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--panel)}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale:first-of-type>.pw-week-scale-head{border-top:0}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-range{position:sticky;left:0;z-index:2;display:flex;flex-direction:column;gap:2px;padding:7px 8px;box-sizing:border-box;border-right:1px solid var(--line);background:var(--panel)}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-range strong{font:600 12px/16px var(--sans);color:var(--ink)}
@@ -936,7 +936,7 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-settings{display:f
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-settings>.pw-day-window-cell{padding:0!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-settings>[hidden]{display:none!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-settings:not(:has(>:not([hidden]))){display:none}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale-body{position:relative;display:grid;grid-template-columns:var(--pw-gutter) repeat(var(--pw-week-groups,var(--pw-week-days)),minmax(0,1fr));--calendar-grid-offset:var(--pw-grid-offset)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale-body{position:relative;display:grid;grid-template-columns:var(--pw-gutter) repeat(var(--pw-week-days),minmax(0,1fr));--calendar-grid-offset:var(--pw-grid-offset)}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale-body>.pw-time-axis{position:sticky;left:0;height:100%;width:auto!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-col{position:relative;display:grid!important;grid-template-columns:repeat(var(--pw-week-people),minmax(0,1fr));min-width:0;min-height:0!important;height:100%;box-sizing:border-box;border-right:1px solid var(--line)}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-col[data-today=true]{background:color-mix(in srgb,var(--accent) 6%,transparent)}
@@ -965,16 +965,9 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-road .pw
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan .pw-plan-flag{margin-left:auto;flex:none}
 /* Шапка людей в неделе — сводка за неделю, а не колонки: дни делят ширину поровну. */
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-crew-head.pw-crew-week{display:flex!important;gap:0}
-/* «По дням»: люди сверху — сводка, а не колонки: карточки по содержимому, наведение подсвечивает дорожки человека во всех днях. */
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-crew-head.pw-crew-week[data-week-group=days]{align-items:center;gap:8px;padding-right:8px}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-crew-head.pw-crew-week[data-week-group=days]>.pw-crew{width:auto!important;flex:0 1 300px!important;min-width:0;min-height:48px!important;height:auto;margin:8px 0;border:1px solid var(--line)!important;border-radius:10px!important}
-/* «По людям»: карточка человека стоит над его семью днями. */
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-crew-head.pw-crew-week[data-week-group=people]{gap:0}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-crew-head.pw-crew-week[data-week-group=people]>.pw-crew{width:var(--pw-lane)!important;flex:0 0 var(--pw-lane)!important;min-width:0;box-sizing:border-box;border-right:2px solid var(--pw-week-person-line)}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost{--pw-week-person-line:color-mix(in srgb,var(--dim) 55%,var(--line))}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost :is(.pw-week-person,.pw-week-person-head){display:grid;grid-template-columns:repeat(var(--pw-week-days),minmax(0,1fr));min-width:0;box-sizing:border-box;border-right:2px solid var(--pw-week-person-line)}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-person{height:100%}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale[data-group=people] .pw-week-col:last-child,html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-person-head>.pw-week-day-head:last-child{border-right:0}
+/* Дни рядом: люди сверху — сводка, а не колонки: карточки по содержимому, наведение подсвечивает дорожки человека во всех днях. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-crew-head.pw-crew-week{align-items:center;gap:8px;padding-right:8px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-crew-head.pw-crew-week>.pw-crew{width:auto!important;flex:0 1 300px!important;min-width:0;min-height:48px!important;height:auto;margin:8px 0;border:1px solid var(--line)!important;border-radius:10px!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-lane.pw-lane-hl{background-color:color-mix(in srgb,var(--accent) 12%,transparent)}
 /* Очень узкий брусок (пересечение в узкой дорожке): только время и значки, название — в подсказке и панели.
    Блок стоит последним: правило обрезки названия выше имеет ту же силу. */

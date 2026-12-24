@@ -132,7 +132,8 @@ test('planner zoom: plus approaches hours; Ctrl+wheel zooms at the pointer witho
  if(mobile)await page.locator('[data-pw=scale]').click();const slider=page.locator('[data-pw-scale]:visible').first();
  await slider.fill('0');await expect(page.locator('.week-block')).toHaveCount(1);await expect(slider).toHaveAttribute('aria-valuetext','Недели');
  await slider.fill('100');await expect(page.locator('.pw-day')).toHaveCount(2);await expect(slider).toHaveAttribute('aria-valuetext','3 ч');
- await slider.fill('50');const scale=Number(await page.locator('.pw-day').first().getAttribute('data-scale'));await slider.press('ArrowRight');expect(Number(await page.locator('.pw-day').first().getAttribute('data-scale'))).toBeGreaterThan(scale);
+ // 2–6 дней на компьютере стоят рядом (часы вписаны в окно), поэтому шаг масштаба проверяем внутри дня.
+ await slider.fill('70');const scale=Number(await page.locator('.pw-day').first().getAttribute('data-scale'));await slider.press('ArrowRight');expect(Number(await page.locator('.pw-day').first().getAttribute('data-scale'))).toBeGreaterThan(scale);
  if(mobile)await page.locator('.pw-zoom [data-pw-dialog-close]').first().click();else{
   const before=Number(await slider.inputValue());await page.locator('[data-pw=zoom-in]').click();await expect(slider).toHaveValue(String(before+7));await page.locator('[data-pw=zoom-out]').click();await expect(slider).toHaveValue(String(before));
   await slider.fill('82');await center(page,12);const cal=page.locator('.pw-calendar'),box=await cal.boundingBox(),x=box.x+150,y=box.y+Math.min(300,box.height-30);await page.mouse.move(x,y);
@@ -141,7 +142,7 @@ test('planner zoom: plus approaches hours; Ctrl+wheel zooms at the pointer witho
   await page.keyboard.down('Control');await page.mouse.wheel(0,120);await page.clock.runFor(80);await page.keyboard.up('Control');await expect(slider).toHaveValue('82');
   await page.mouse.wheel(0,120);await page.clock.runFor(80);await expect(slider).toHaveValue('82');
  }
- await page.reload();await expect(page.locator('.pw-plan')).toHaveCount(6);if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();if(mobile)await page.locator('[data-pw=scale]').click();await expect(page.locator('[data-pw-scale]:visible').first()).toHaveValue(mobile?'51':'82');
+ await page.reload();await expect(page.locator('.pw-plan')).toHaveCount(6);if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();if(mobile)await page.locator('[data-pw=scale]').click();await expect(page.locator('[data-pw-scale]:visible').first()).toHaveValue(mobile?'71':'82');
  expect(await page.evaluate(()=>window.__visualQA.plannerWrites)).toEqual([]);await clean(page,errors);
 });
 

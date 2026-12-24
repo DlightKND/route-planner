@@ -1,7 +1,7 @@
 import {it,expect,afterEach} from 'vitest';
 import {Window} from 'happy-dom';
 import {normalizePlannerData,plannerAssignments} from '../src/core/planner-workspace.js';
-import {plannerWeeks,plannerTimelineHTML} from '../src/planner-view.js';
+import {plannerWeeks,plannerTimelineHTML,plannerLayout,plannerScaleLabel} from '../src/planner-view.js';
 
 let win;
 afterEach(async()=>{await win?.happyDOM.close();});
@@ -46,28 +46,23 @@ it('draws the desktop week as day columns on one hour scale with a lane and a lo
  expect([...weeks[0].querySelectorAll('.pw-week-load')].map(l=>l.textContent.trim()+':'+l.dataset.load)).toEqual(['А 11%:ok','Б 0%:ok','А 0%:ok','Б 0%:ok']);
  expect(weeks[0].querySelectorAll('.pw-week-now')).toHaveLength(1);expect(weeks[1].querySelectorAll('.pw-week-now')).toHaveLength(0);
 });
-it('can group the desktop week by people: each person gets seven day columns under their own card',()=>{
- const dates=['2026-10-28','2026-10-29','2026-11-02','2026-11-03'];
+it('puts 2–6 days side by side in blocks on a desktop and keeps stacked days on a phone and for one day',()=>{
+ const dates=['2026-10-05','2026-10-07','2026-10-11'];
  const data=normalizePlannerData({trips:[{id:'t'}],profiles:[{id:'a',full_name:'Анна'},{id:'b',full_name:'Борис'}],settings:{dayStart:7,dayEnd:16,toleranceH:1,weekend:[0,6]},groups:dates.map((date,i)=>({source_key:'road:'+i,trip_id:'t',kind:'road',people:['a'],parts:[{id:'p'+i,date,start:9,end:10,offset:0}]}))});
- const state={from:dates[1],to:dates[2],people:['a','b'],viewDays:7,hideOffHours:true,calendarHeight:700,nowLocal:{date:'2026-10-29',hour:12.5}};
- win=new Window();win.document.body.innerHTML=plannerTimelineHTML(data,{...state,weekGroup:'people'},{id:'m',role:'admin'},plannerAssignments(data),[]);
- const week=win.document.querySelector('.pw-week-scale');expect(week.dataset.group).toBe('people');
- expect(win.document.querySelector('.pw-crew-head').dataset.weekGroup).toBe('people');expect(win.document.querySelector('.pw-time-head').textContent).toBe('Люди');
- // У каждого человека свой блок из дней недели; в столбце дня — одна дорожка этого человека.
- const blocks=[...week.querySelectorAll('.pw-week-person')],days=['2026-10-29','2026-10-30','2026-10-31','2026-11-01'];
- expect(blocks.map(b=>b.dataset.person)).toEqual(['a','b']);
- expect(blocks.map(b=>[...b.querySelectorAll('.pw-week-col')].map(c=>c.dataset.date+':'+c.dataset.person))).toEqual([days.map(d=>d+':a'),days.map(d=>d+':b')]);
- expect([...week.querySelectorAll('.pw-week-col')].every(c=>c.querySelectorAll('.pw-lane').length===1&&c.querySelector('.pw-lane').dataset.person===c.dataset.person)).toBe(true);
- // Шапка дня — у каждого человека своя: одна загрузка, у выходного — без загрузки.
- const heads=[...week.querySelectorAll('.pw-week-person-head')];expect(heads.map(h=>h.querySelectorAll('.pw-week-day-head').length)).toEqual([4,4]);
- expect([...heads[0].querySelectorAll('.pw-week-load')].map(l=>l.textContent.trim())).toEqual(['А 11%','А 0%']);
- expect(week.querySelector('.pw-week-person[data-person=a] .pw-week-col[data-date="2026-10-29"] .pw-plan').dataset.part).toBe('p1');
- expect(week.querySelector('.pw-week-person[data-person=b] .pw-plan')).toBeNull();
- // «Сейчас» — в сегодняшнем столбце каждого человека.
- expect([...week.querySelectorAll('.pw-week-now')].map(n=>n.closest('.pw-week-col').dataset.person)).toEqual(['a','b']);
- // По умолчанию — «по дням»; один человек всегда без деления.
- win.document.body.innerHTML=plannerTimelineHTML(data,state,{id:'m',role:'admin'},plannerAssignments(data),[]);
- expect(win.document.querySelector('.pw-week-scale').dataset.group).toBe('days');expect(win.document.querySelector('.pw-crew-head').dataset.weekGroup).toBe('days');
- win.document.body.innerHTML=plannerTimelineHTML(data,{...state,people:['a'],weekGroup:'people'},{id:'m',role:'admin'},plannerAssignments(data),[]);
- expect(win.document.querySelector('.pw-week-scale').dataset.group).toBe('days');
+ const base={from:'2026-10-05',to:'2026-10-11',people:['a','b'],hideOffHours:true,calendarHeight:700,nowLocal:{date:'2026-10-05',hour:12.5}};
+ // Правило раскладки: телефон — дни друг под другом, неделя — списком; компьютер — 1 день секциями, 2–6 дней и неделя рядом.
+ expect([0.6,1.2,1.6,3,6.4,6.9,7,20].map(viewDays=>plannerLayout({...base,viewDays}))).toEqual(['days','days','columns:2','columns:3','columns:6','columns:6','columns:7','columns:7']);
+ expect([1.6,3,7].map(viewDays=>plannerLayout({...base,viewDays,mobile:true}))).toEqual(['days','days','week-list']);
+ expect(plannerScaleLabel({...base,viewDays:6.9})).toBe('6 дней');expect(plannerScaleLabel({...base,viewDays:3.2})).toBe('3 дня');
+ win=new Window();win.document.body.innerHTML=plannerTimelineHTML(data,{...base,viewDays:3},{id:'m',role:'admin'},plannerAssignments(data),[]);
+ const blocks=[...win.document.querySelectorAll('.pw-week-scale')];
+ expect(blocks.map(b=>b.dataset.days)).toEqual(['3','3','3']);
+ expect(blocks.map(b=>b.querySelector('.pw-week-range').textContent)).toEqual(['3 дня05.10–07.10','3 дня08.10–10.10','1 день11.10']);
+ expect(blocks.map(b=>[...b.querySelectorAll('.pw-week-col')].map(c=>c.dataset.date))).toEqual([['2026-10-05','2026-10-06','2026-10-07'],['2026-10-08','2026-10-09','2026-10-10'],['2026-10-11']]);
+ expect([...blocks[0].querySelectorAll('.pw-week-col')].every(c=>[...c.querySelectorAll('.pw-lane')].map(l=>l.dataset.person).join()==='a,b')).toBe(true);
+ expect([...win.document.querySelectorAll('.pw-plan')].map(b=>b.closest('.pw-week-col').dataset.date)).toEqual(dates);
+ expect(win.document.querySelector('.pw-crew-head').classList.contains('pw-crew-week')).toBe(true);expect(win.document.querySelector('.pw-time-head').textContent).toBe('Люди');
+ expect(win.document.querySelectorAll('.pw-day')).toHaveLength(0);
+ // Телефон и один день — прежние секции дней.
+ for(const state of [{...base,viewDays:3,mobile:true},{...base,viewDays:1}]){win.document.body.innerHTML=plannerTimelineHTML(data,state,{id:'m',role:'admin'},plannerAssignments(data),[]);expect(win.document.querySelectorAll('.pw-week-scale')).toHaveLength(0);expect(win.document.querySelectorAll('.pw-day')).toHaveLength(7);}
 });

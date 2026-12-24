@@ -137,7 +137,7 @@ export function createPlannerEvents(api){
   if(!editable(group)||event.ctrlKey||event.metaKey||event.shiftKey)return false;
   event.preventDefault();hideHint();
   const card=event.target.closest('.pw-plan'),edge=grip?null:event.target.closest('.pw-event-edge')?.dataset.edge||null,old=group.parts[0],person=card?.dataset.person||state().selection?.person||group.people[0];
-  if(!grip)api.pick({key:group.source_key,part:old.id,person});
+  // Выбор — щелчком или после переноса, не при нажатии: строка «Выбрано» над графиком не сдвигает его под курсором.
   const origin=dayOf(old.date);if(!origin)return true;
   const offset=grip?(old.end-old.start)/2:edge?0:timeAt(origin,event.clientY)-old.start,pid=event.pointerId,x0=event.clientX,y0=event.clientY,contextWasOpen=state().contextOpen;
   let moved=false,last=event,changed=null,copy=false,entered=!grip;
@@ -159,6 +159,7 @@ export function createPlannerEvents(api){
      if(copy){const twin=plannerEventCopy(group,{id:crypto.randomUUID(),date:next.date,start:next.start,created_by:actor().id});await api.applyChanges([twin],'Копия события');api.saved('Копия создана');api.pick({key:twin.source_key,part:'event',person});return;}
      if(next.date===old.date&&next.start===old.start&&next.end===old.end)return;
      await api.applyChanges([changed],edge?'Длительность события':'Перенос события');api.saved(edge?'Длительность изменена':'Событие перенесено');
+     if(!grip)api.pick({key:group.source_key,part:next.id||old.id,person});
     }catch(error){api.notify(error.message);api.paint();}
    },cancel});
   api.gesture({kind:'event-move',cancel});return true;
