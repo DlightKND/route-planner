@@ -2512,7 +2512,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
     },
     async rpc(name,args={}) {
       audit.reads.push("rpc:" + name);
-      const admin=['fin_request_view','fin_task_economics_view','fin_period_finance'];
+      const admin=['fin_request_view','fin_task_economics_view','fin_period_finance','fin_event_costs'];
       const staff=['fin_task_summaries','fin_task_view','fin_task_fact_view','fin_terms_read','fin_catalog_list','fin_trip_view','fin_trip_fact_view'];
       if((role!=='admin'&&admin.includes(name))||(role==='logist'&&staff.includes(name))){
         (audit.denied??=[]).push(name);
@@ -2539,6 +2539,25 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
         return {data:null,error:{code:'PGRST202',message:'Dropped in Stage 2/4: '+name}};
       }
       if(name==="fin_carry_list")return {data:{items:[]},error:null};
+      // Этап 3а: время событий графика по заявке в её расходе — как public.fin_event_costs (ставка часа 700).
+      if(name==='fin_event_costs'){
+        const at=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Kyiv',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
+        const today=`${at.year}-${at.month}-${at.day}`,hour=Number(at.hour)+Number(at.minute)/60,rate=700,r2=v=>Math.round(v*100)/100;
+        const pick=args.p_people||null;
+        const events=plannerEvents.filter(e=>!e.deleted_at&&e.kind!=='absence'&&e.job_id&&(!args.p_job_id||e.job_id===args.p_job_id)
+          &&(!args.p_from||e.date>=args.p_from)&&(!args.p_to||e.date<=args.p_to)&&(!pick||e.people.some(x=>pick.includes(x))))
+          .sort((a,b)=>a.date.localeCompare(b.date)||a.start_h-b.start_h||a.id.localeCompare(b.id)).map(e=>{
+            const people=pick?e.people.filter(x=>pick.includes(x)):e.people;
+            const state=e.date<today||e.date===today&&e.end_h<=hour?'done':e.date===today&&e.start_h<=hour?'now':'ahead';
+            const hours=r2((e.end_h-e.start_h)*people.length),past_hours=state==='done'?hours:0;
+            return {id:e.id,job_id:e.job_id,job_number:tables.jobs.find(j=>j.id===e.job_id)?.number??null,kind:e.kind,title:e.title,date:e.date,start_h:e.start_h,end_h:e.end_h,series_id:e.series_id||null,state,
+              people:people.map(x=>({id:x,name:tables.profiles?.find(p=>p.id===x)?.full_name||'Сотрудник'})).sort((a,b)=>a.name.localeCompare(b.name)),
+              hours,past_hours,rate,plan_cost:r2(hours*rate),fact_cost:r2(past_hours*rate)};
+          });
+        const total=k=>r2(events.reduce((a,e)=>a+e[k],0));
+        return {data:{job_id:args.p_job_id||null,from:args.p_from||null,to:args.p_to||null,events,
+          plan:{hours:total('hours'),cost:total('plan_cost')},fact:{hours:total('past_hours'),cost:total('fact_cost')},pending_hours:r2(total('hours')-total('past_hours'))},error:null};
+      }
       if(name==='fin_task_view'){
         const view=buildMockTaskView(args.p_task_id);
         if(!view)return finError('not_found','Задание не найдено.','task_id','P0002');
