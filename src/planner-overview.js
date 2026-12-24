@@ -82,7 +82,9 @@ export function overviewQueue(data,{from,to},{admin=false,stale={trips:[],orders
   title:LATE[item.type]||'Просрочено',detail:lateDetail(data,item),target:{pw:'entity',kind:item.kind,id:item.id,overdue:item.type}}))));
  // 2. Решения: запросы отсутствия (администратор решает, все даты), проверка результатов и GPS, размещение, команда.
  if(admin)rows.push(row('absence-requests','warning','away','Запросы отсутствия',absenceRequests(data).map(a=>({
-  title:`${plannerPersonName(data,a.person)} · ${plannerAbsenceLabel(a.reason)}`,detail:`${a.partial!=null?short(a.from)+' с '+clock(a.partial):plannerAbsenceRange(a.from,a.to)} · ${plannerWorkDays(a.days.length)}`,
+  // Подпись строки — сама по себе: кто, причина и когда (у одного запроса строка показывает только её).
+  title:`${plannerPersonName(data,a.person)} · ${plannerAbsenceLabel(a.reason)}`,
+  detail:`${plannerPersonName(data,a.person)} · ${plannerAbsenceLabel(a.reason).toLowerCase()} ${a.partial!=null?short(a.from)+' с '+clock(a.partial):plannerAbsenceRange(a.from,a.to)+' · '+plannerWorkDays(a.days.length)}`,
   target:{pw:'absence-open',id:a.id,person:a.person,date:a.from}}))));
  const review=data.orders.filter(o=>o.status==='review'),finished=data.trips.filter(t=>t.status==='finished');
  if(review.length)rows.push({id:'results',tone:'warning',icon:'tasks',title:'Результаты заданий',count:review.length,detail:'проверить объём и остаток · все даты',target:{pw:'review-index',kind:'order'}});

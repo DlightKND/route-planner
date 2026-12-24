@@ -133,7 +133,7 @@ function absenceConflicts(groups,data,add){
     const what=plannerAbsenceLabel(day.reason);
     add(group,{type:'absence',key:'absence:'+person+':'+part.date+':'+group.source_key,person,date:part.date,
       label:`${what} · ${personName(data,person)}`,
-      detail:`${dayLabel(part.date)} у ${personName(data,person)} ${what.toLowerCase()}${day.partial?' с '+clock(day.from):''}, а в это время стоит ${groupTitle(data,group)}. Перенесите его или замените человека.`});
+      detail:`${dayLabel(part.date)}: ${personName(data,person)} — ${what.toLowerCase()}${day.partial?' с '+clock(day.from):''}. В это время стоит ${groupTitle(data,group)}. Перенесите его или замените человека.`});
   }
 }
 

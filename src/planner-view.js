@@ -211,9 +211,10 @@ const initials=name=>String(name||'').split(/\s+/).filter(Boolean).slice(0,2).ma
 // Загрузка человека за период: «занято из фонда · %», порог для цвета и предупреждения без повторов
 // (общее пересечение двух брусков считается один раз, чужие пересечения — у их хозяина).
 function laneLoad(p,data,state,rows){
- const load=plannerWorkload(data,p.id,state.from,state.to),pct=load.capacity?Math.round(load.busy/load.capacity*100):0,tone=pct>100?'over':pct>=85?'high':'ok',absent=plannerAbsenceHours(data.settings,[p.id],state.from,state.to).total;
+ const load=plannerWorkload(data,p.id,state.from,state.to),pct=load.capacity?Math.round(load.busy/load.capacity*100):0,tone=!load.capacity&&load.busy>0||pct>100?'over':pct>=85?'high':'ok',absent=plannerAbsenceHours(data.settings,[p.id],state.from,state.to).total;
  const flagged=[...new Set([...new Map(rows.filter(r=>r.person===p.id).map(r=>[r.source_key,r])).values()].flatMap(r=>[...plannerGroupConflicts(r.group,data).filter(c=>!c.person||c.person===p.id).map(c=>c.label),...planWarnings(r,data).other]))];
- return {pct,tone,flagged,absent,capacity:load.capacity,office:load.office,officePct:load.capacity?Math.min(pct,Math.round(Math.min(load.office,load.busy)/load.capacity*100)):0,text:load.capacity?`${hoursMinutes(load.busy)} из ${hoursMinutes(load.capacity)} ч · ${pct} %`:`${hoursMinutes(load.busy)} ч · нет рабочих часов`};
+ // Нет рабочих часов (весь период в отсутствии), а работа стоит — перегрузка, а не «0 %».
+ return {pct,pctText:load.capacity?pct+' %':'—',tone,flagged,absent,capacity:load.capacity,office:load.office,officePct:load.capacity?Math.min(pct,Math.round(Math.min(load.office,load.busy)/load.capacity*100)):0,text:load.capacity?`${hoursMinutes(load.busy)} из ${hoursMinutes(load.capacity)} ч · ${pct} %`:`${hoursMinutes(load.busy)} ч · нет рабочих часов`};
 }
 const crewFlag=flagged=>flagged.length?`<span class="pw-crew-flag" title="${plannerEscape(flagged.join('\n'))}" aria-hidden="true">${plannerIcon('alert')}${flagged.length}</span>`:'';
 // Шапка дорожки (п. 11): инициалы, «занято из фонда · %», цвет полосы по порогу, число предупреждений.
@@ -224,7 +225,7 @@ function crewCell(p,data,state,rows){
 // Телефон (п. 9): все люди кнопками над графиком; нажатие листает к дорожке человека.
 export function plannerPeopleChipsHTML(data,state,actor,rows){
  const people=plannerPeople(data,state,actor);if(!people.length)return '';
- return `<div class="pw-lane-switch" role="group" aria-label="Люди на графике">${people.map((p,i)=>{const {pct,tone,flagged,text}=laneLoad(p,data,state,rows);return `<button type="button" class="pw-person-chip" data-pw="focus-person" data-person="${p.id}" data-load="${tone}" aria-pressed="${i===0}" aria-label="${plannerEscape(p.full_name+'. Загрузка '+text+(flagged.length?'. Предупреждений: '+flagged.length:''))}"><span class="pw-avatar" aria-hidden="true">${plannerEscape(initials(p.full_name))}</span><span class="pw-person-name">${plannerEscape(String(p.full_name||'').split(/\s+/)[0])}</span><span class="pw-person-load">${pct} %</span>${crewFlag(flagged)}</button>`;}).join('')}</div>`;
+ return `<div class="pw-lane-switch" role="group" aria-label="Люди на графике">${people.map((p,i)=>{const {pctText,tone,flagged,text}=laneLoad(p,data,state,rows);return `<button type="button" class="pw-person-chip" data-pw="focus-person" data-person="${p.id}" data-load="${tone}" aria-pressed="${i===0}" aria-label="${plannerEscape(p.full_name+'. Загрузка '+text+(flagged.length?'. Предупреждений: '+flagged.length:''))}"><span class="pw-avatar" aria-hidden="true">${plannerEscape(initials(p.full_name))}</span><span class="pw-person-name">${plannerEscape(String(p.full_name||'').split(/\s+/)[0])}</span><span class="pw-person-load">${pctText}</span>${crewFlag(flagged)}</button>`;}).join('')}</div>`;
 }
 const capital=text=>text.charAt(0).toUpperCase()+text.slice(1);
 // Строка дня (п. 2, 4): закреплена под шапкой, дата и «сегодня», у каждой дорожки — её рабочие часы.

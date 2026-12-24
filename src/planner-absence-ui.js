@@ -50,13 +50,23 @@ export function createPlannerAbsence(api){
   const overlaps=summary.overlaps;
   let html=`<p class="pw-event-note pw-absence-days">${plannerIcon('calendar')}${esc(plannerWorkDays(summary.working))} · ${esc(hm(summary.lost))} ч рабочего времени</p>`;
   if(overlaps.length){
-   const items=overlaps.slice(0,4).map(o=>`${esc(workTitle(o.group))} (${o.dates.map(dayName).map(esc).join(', ')})`).join(', ');
-   html+=`<div class="pw-event-warn">${plannerIcon('alert')}<span>В эти дни в графике: ${items}${overlaps.length>4?` и ещё ${overlaps.length-4}`:''}.${admin()?' Без этого человека они попадут в «Требует решения».':' Администратор решит, как быть.'}</span></div>`;
+   const list=workItems(overlaps),items=list.slice(0,4).map(o=>`${esc(o.title)} (${o.dates.map(dayName).map(esc).join(', ')})`).join(', ');
+   html+=`<div class="pw-event-warn">${plannerIcon('alert')}<span>В эти дни в графике: ${items}${list.length>4?` и ещё ${list.length-4}`:''}.${admin()?' Без этого человека они попадут в «Требует решения».':' Администратор решит, как быть.'}</span></div>`;
   }
   html+=admin()
    ?`<div class="pw-event-free pw-absence-ok">${plannerIcon('check')}<span>${summary.fund!=null&&summary.fund!==summary.fundAfter?`Фонд за период: ${esc(hm(summary.fund))} → ${esc(hm(summary.fundAfter))} ч. `:''}Автоматика не будет ставить работу на эти ${summary.working>1?'дни':'часы'}.</span></div>`
    :`<p class="pw-event-note">${plannerIcon('inbox')}Запрос уйдёт администратору. До подтверждения график не меняется.</p>`;
   return html;
+ }
+ // Дорога — часть выезда: в списке один «выезд №58», а не каждая дорога отдельно.
+ function workItems(overlaps){
+  const out=new Map();
+  for(const o of overlaps){
+   const road=o.group.kind==='road'&&o.group.trip_id,key=road?'trip:'+o.group.trip_id:o.group.source_key;
+   if(!out.has(key))out.set(key,{title:road?'выезд №'+(data().trips.find(t=>t.id===o.group.trip_id)?.number??'—'):workTitle(o.group),dates:new Set()});
+   o.dates.forEach(d=>out.get(key).dates.add(d));
+  }
+  return [...out.values()].map(x=>({title:x.title,dates:[...x.dates].sort()}));
  }
  function workTitle(group){
   if(group.kind==='event')return '«'+(group.event?.title||'Событие')+'»';
@@ -106,6 +116,13 @@ export function createPlannerAbsence(api){
  function selectAt(person,date){
   const found=all().find(a=>a.person===person&&a.from<=date&&a.to>=date);api.render();
   if(found){select(found.id,person);focusBlock(found.id,person);}
+ }
+ // Из рабочего обзора: прокрутить график к отсутствию, если его не видно.
+ function reveal(id,person){
+  const el=api.qa('[data-pw=absence]').find(n=>n.dataset.id===id&&n.dataset.person===person),cal=api.q('.pw-calendar');if(!el||!cal)return;
+  const box=el.getBoundingClientRect(),view=cal.getBoundingClientRect(),head=api.q('.pw-crew-head')?.getBoundingClientRect().height||0;
+  if(box.top<view.top+head||box.bottom>view.bottom)cal.scrollTop+=box.top-view.top-head-Math.max(16,(view.height-head-Math.min(box.height,view.height-head))/2);
+  if(box.left<view.left||box.right>view.right)cal.scrollLeft+=box.left-view.left-Math.max(0,(view.width-box.width)/2);
  }
  // Фокус — на блок отсутствия: Del и Ctrl + Z сразу работают с клавиатуры.
  function focusBlock(id,person){api.qa('[data-pw=absence]').find(n=>n.dataset.id===id&&n.dataset.person===person)?.focus({preventScroll:true});}
@@ -169,10 +186,10 @@ export function createPlannerAbsence(api){
   const working=absence.days.length,who=name(absence.person),work=overlapsOf(absence);
   const note=absence.requested?(admin()?'Запрос ждёт решения: пока он не подтверждён, график и фонд не меняются.':own(absence)?'Запрос отправлен администратору.':'Запрос ждёт решения администратора.'):'';
   return `<div class="entity-title-row"><h2>${esc(plannerAbsenceLabel(absence.reason))}</h2><span class="pw-absence-chip" data-requested="${absence.requested}">${plannerIcon('away')}${absence.requested?'Запрос':'Отсутствие'}</span></div>`
-   +`<p class="entity-subtitle">${esc(who)} · ${esc(absence.partial!=null?dayName(absence.from)+' с '+plannerClock(absence.partial):plannerAbsenceRange(absence.from,absence.to))} · ${esc(plannerWorkDays(working))}</p>`
+   +`<p class="entity-subtitle">${esc(who)} · ${esc(absence.partial!=null?dayName(absence.from)+' с '+plannerClock(absence.partial)+' до конца дня':plannerAbsenceRange(absence.from,absence.to)+' · '+plannerWorkDays(working))}</p>`
    +(absence.requested?'':`<p class="pw-caption">Фонд уменьшен на ${esc(hm(absence.lost))} ч. Автоматика не ставит работу на эти ${working>1?'дни':'часы'}.</p>`)
    +(note?`<p class="pw-caption">${esc(note)}</p>`:'')
-   +(work.length?`<h3 class="entity-section-title">${absence.requested?'В эти дни в графике':'Без человека остаются'}</h3><ul class="pw-absence-work">${work.map(o=>`<li>${esc(workTitle(o.group))} · ${o.dates.map(dayName).map(esc).join(', ')}</li>`).join('')}</ul>`:'')
+   +(work.length?`<h3 class="entity-section-title">${absence.requested?'В эти дни в графике':'Без человека остаются'}</h3><ul class="pw-absence-work">${workItems(work).map(o=>`<li>${esc(o.title)} · ${o.dates.map(dayName).map(esc).join(', ')}</li>`).join('')}</ul>`:'')
    +`<div class="pw-absence-actions">${actionsHTML(absence)}</div>`
    +(!admin()&&!absence.requested?'<p class="pw-caption">Изменить отсутствие может администратор.</p>':'');
  }
@@ -219,5 +236,5 @@ export function createPlannerAbsence(api){
   dialog.style.left=x+'px';dialog.style.right='auto';dialog.style.top=Math.max(8,Math.min(base.height-box.height-8,top-base.top-8))+'px';
  }
  const label=()=>{const absence=selected();return absence?plannerAbsenceTitle(absence,name(absence.person)):'';};
- return {openCard,click,keydown,contextHTML,floatingHTML,personalHTML,weekDown,position,select,label,selected,clearGhost,get draft(){return draft;}};
+ return {openCard,click,keydown,contextHTML,floatingHTML,personalHTML,weekDown,position,select,reveal,label,selected,clearGhost,get draft(){return draft;}};
 }

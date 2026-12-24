@@ -78,14 +78,14 @@ describe('absence in the schedule',()=>{
   const groups=[work('b','2026-10-08',9,15,'o1'),work('a','2026-10-06',9,11,'o1'),work('a','2026-10-06',13,15,'o2'),work('a','2026-10-14',9,11,'o2')],d=data(groups);
   const [vacationWork,morning,afternoon,request]=groups.map(g=>plannerGroupConflicts(g,d).filter(c=>c.type==='absence'));
   expect(vacationWork).toMatchObject([{person:'b',date:'2026-10-08',label:'Отпуск · Иван Коваленко'}]);
-  expect(vacationWork[0].detail).toBe('08.10 у Иван Коваленко отпуск, а в это время стоит задание №105. Перенесите его или замените человека.');
+  expect(vacationWork[0].detail).toBe('08.10: Иван Коваленко — отпуск. В это время стоит задание №105. Перенесите его или замените человека.');
   expect(morning).toEqual([]);expect(afternoon).toHaveLength(1);expect(afternoon[0].detail).toContain('отгул с 12:00');expect(request).toEqual([]);
  });
  it('puts the work on an absence and the requests into the overview queue',()=>{
   const d=data([work('b','2026-10-08',9,15,'o1')]),rows=overviewQueue(d,{from:'2026-10-05',to:'2026-10-11'},{admin:true});
   expect(rows.find(r=>r.id==='conflict-absence')).toMatchObject({tone:'danger',title:'Работа в день отсутствия',count:1,detail:'№105 · Иван Коваленко · 08.10'});
   expect(rows.find(r=>r.id==='absence-requests')).toMatchObject({tone:'warning',title:'Запросы отсутствия',count:1,
-   detail:'14–15.10 · 2 рабочих дня',target:{pw:'absence-open',id:'absence:a:2026-10-14',person:'a',date:'2026-10-14'}});
+   detail:'Анна Смирнова · больничный 14–15.10 · 2 рабочих дня',target:{pw:'absence-open',id:'absence:a:2026-10-14',person:'a',date:'2026-10-14'}});
   expect(overviewQueue(d,{from:'2026-10-05',to:'2026-10-11'},{admin:false}).find(r=>r.id==='absence-requests')).toBeUndefined();
  });
  it('says how the fund came out in the statistics',()=>{
