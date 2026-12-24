@@ -998,3 +998,13 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .calendar .pw-week-scale .p
 @container (max-width:156px){
  html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-day-label>:is(.pw-today-chip,.pw-week-off){position:absolute!important;width:1px!important;height:1px!important;padding:0!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;white-space:nowrap!important;border:0!important}
 }
+/* Телефон, список недели: загрузка всех людей под днём — кто свободен, видно без переключения человека.
+   Строка того, чья дорожка сейчас на экране, — тёмным; тона полоски — как в шапке дня недели шкалой. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-row-loads{display:flex;flex-direction:column;gap:3px;align-self:stretch;width:100%;margin-top:-2px;min-width:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-row-loads .pw-week-load{gap:1px;font:500 10.5px/13px var(--mono);color:var(--dim);background-size:100% 2px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-row-loads .pw-week-load i{height:2px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-row-loads .pw-week-load b{font-weight:500;color:inherit}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-row-loads .pw-week-load[data-current=true]{color:var(--ink)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-row-loads .pw-week-load[data-current=true] b{font-weight:700}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-row-loads .pw-week-load[data-load=over]{color:var(--red)}
+
