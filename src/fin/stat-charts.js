@@ -119,8 +119,10 @@ export function mountStatCharts(root){
   }
   popup.hidden=false;
   const width=popup.offsetWidth,height=popup.offsetHeight;
+  // Подсказка не уходит за край блока статистики: слева может быть боковая панель приложения.
   function position(box){
-   popup.style.left=Math.max(8,Math.min(window.innerWidth-width-8,box.left+(box.width-width)/2))+'px';
+   const area=root.getBoundingClientRect(),from=Math.max(8,area.left),to=Math.min(window.innerWidth-8,area.right||window.innerWidth);
+   popup.style.left=Math.max(from,Math.min(to-width,box.left+(box.width-width)/2))+'px';
    popup.style.top=Math.max(8,Math.min(window.innerHeight-height-8,box.top>height+16?box.top-height-8:box.bottom+8))+'px';
   }
   position(target.getBoundingClientRect());
