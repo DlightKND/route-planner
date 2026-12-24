@@ -60,7 +60,7 @@ beforeAll(async()=>{
  end $function$;
  insert into public.profiles(id,role,full_name) values('${id(ADMIN)}','admin','Админ'),('${id(ANNA)}','engineer','Анна'),('${id(IVAN)}','engineer','Иван'),('${id(LOGIST)}','logist','Логист');
  insert into public.profiles(id,role,active,full_name) values('${id(5)}','engineer',false,'Уволен');`);
- await db.exec(readFileSync(new URL('../supabase/migrations/20261224120000_planner_absence.sql',import.meta.url),'utf8'));
+ await db.exec(readFileSync(new URL('../supabase/migrations/20261224091933_planner_absence.sql',import.meta.url),'utf8'));
 });
 afterAll(async()=>{await db?.close();});
 
