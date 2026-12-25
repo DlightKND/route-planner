@@ -41,7 +41,8 @@ export function orderProgress(summary){
  const materials=summary?.materials_count??(Array.isArray(summary?.materials)?summary.materials.length:0);
  return (total?`${done} из ${total} работ выполнено${understaffed?' · неполная бригада: '+understaffed:''}`:'Работы не добавлены')+(materials?` · материалов ${materials}`:'');
 }
-const modes={onsite:'На объектах',depot:'В депо',remote:'Удалённо'};
+export const WORK_MODES={onsite:'На объектах',depot:'В депо',remote:'Удалённо'};
+const modes=WORK_MODES;
 const historicalClosedDraft=o=>o.status==='draft'&&o.jobs?.status==='done'&&o.seed_request_id===o.job_id&&o.seed_request_id!=null&&(o.created_by==null||o.legacy_trip_id!=null);
 const humanDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||'')?value.slice(8,10)+'.'+value.slice(5,7)+'.'+value.slice(0,4):value||'';
 const historicalClosedNote='Заявка закрыта в старой системе. Задание осталось черновиком: подтверждённый результат работ не переносился.';
