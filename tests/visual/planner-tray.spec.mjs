@@ -46,7 +46,7 @@ test('planner tray: tasks without placement wait above the graph, placeable firs
  expect(await page.locator('.pw-chart-caption').evaluate(row=>{const t=row.querySelector('.pw-tray').getBoundingClientRect(),l=row.querySelector('.pf-legend')?.getBoundingClientRect();return !l||t.right<=l.left+1;})).toBe(true);
  expect(await tray.evaluate(t=>{const box=t.querySelector('.pw-tray-chips');return box.scrollWidth<=box.clientWidth+1;})).toBe(true);
  await capture(page,info,'1-tray');
- await chip(page,109).click();await expect(page.locator('.pw-context h2').filter({hasText:'Задание №109'})).toBeVisible();
+ await chip(page,109).click();await expect(page.locator('.pw-context .pw-entity-head').filter({hasText:'Задание №109'})).toBeVisible();
  await page.locator('.pw-tray-head').click();
  const list=page.locator('details[data-queue=unplanned]');await expect(list).toHaveAttribute('open','');
  await expect(list).toContainText('№110 · без срока · нет плановых часов');await expect(list).toContainText('№113 · без срока · в выезде');

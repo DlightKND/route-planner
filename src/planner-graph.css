@@ -2118,3 +2118,46 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-nudge kbd{d
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-nudge .pw-nudge-when{font-size:14px;white-space:normal}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-nudge .pw-floating-buttons>.btn.amber{background:var(--accent)!important;border-color:var(--accent-line,var(--accent))!important;color:var(--on-accent)!important;font-weight:600!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-nudge .pw-floating-buttons>.btn.amber:disabled{opacity:.4!important;cursor:not-allowed!important}
+/* Правая панель бруска (26.12): одна шапка и сведения строками для задания, дороги, события, заявки и загрузки.
+   Сверху — то, на что нажали: вид и номер, название, время выбранного бруска и кто его делает. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-head{display:grid;gap:6px;margin:0 0 16px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-kicker{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:24px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-kind{display:inline-flex;align-items:center;gap:6px;min-width:0;font:600 12px/16px var(--sans);letter-spacing:.02em;color:var(--dim)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-kind .di{width:15px;height:15px;flex:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-kind.pw-event-chip{color:var(--pw-ev-ink);letter-spacing:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-title{margin:0;font:600 20px/26px var(--sans)!important;color:var(--ink);overflow-wrap:anywhere}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-when{margin:2px 0 0;font:500 16px/22px var(--sans);font-variant-numeric:tabular-nums;color:var(--ink)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-who{margin:0;font:400 13px/18px var(--sans);color:var(--dim)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-badges{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost :is(.pw-entity-badge){display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font:500 12px/18px var(--sans);background:var(--panel-2);color:var(--dim)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-badge .di{width:13px;height:13px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-badge[data-tone=warning]{background:var(--warning-bg);color:var(--warning)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-badge[data-tone=danger]{background:var(--danger-bg);color:var(--red)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-head .pw-open-link{justify-self:start;margin-top:4px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-facts{display:grid;margin:0 0 4px;border-top:1px solid var(--line)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-fact{display:grid;grid-template-columns:116px minmax(0,1fr);gap:12px;align-items:baseline;min-height:40px;padding:10px 0;border-bottom:1px solid var(--line);box-sizing:border-box}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-fact dt{font:400 13px/18px var(--sans);color:var(--dim)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-fact dd{margin:0!important;min-width:0;font:500 13px/18px var(--sans)!important;font-variant-numeric:tabular-nums;color:var(--ink);overflow-wrap:anywhere;text-align:left!important;justify-self:stretch}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-fact-link{display:flex!important;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:24px!important;margin:-3px 0;padding:0!important;border:0!important;border-radius:4px;background:none!important;box-shadow:none!important;color:var(--ink)!important;font:inherit!important;text-align:left;cursor:pointer}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-fact-link .di{width:14px;height:14px;flex:none;color:var(--dim)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-fact-link:hover>span{text-decoration:underline;text-underline-offset:3px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-fact-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-note{margin:0;font:400 14px/21px var(--sans);color:var(--ink)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-intervals{display:grid}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-interval[aria-current=true]{position:relative;padding-left:12px!important;background:color-mix(in srgb,var(--accent) 10%,transparent)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-entity-interval[aria-current=true]::before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:3px;border-radius:2px;background:var(--accent)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-dialog-lead{margin:0 0 12px;font:500 14px/20px var(--sans);color:var(--ink)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-history{display:grid;margin:0;padding:0;list-style:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-history li{display:grid;gap:2px;padding:10px 0;border-bottom:1px solid var(--line)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-history li strong{font:500 14px/20px var(--sans)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-history li small{font:400 12px/16px var(--sans);color:var(--dim)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-history-empty{margin:0;font:400 14px/21px var(--sans);color:var(--dim)}
+/* Плашки проблем в карточке короче: название, одна-две строки пояснения, действие. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-context .pw-conflict{gap:4px;margin:0 0 12px;padding:10px 12px 12px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-context .pw-conflict strong{font:600 13px/18px var(--sans)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-context .pw-conflict small{font:400 12px/16px var(--sans);color:var(--dim)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-context .pw-conflict p{font:400 13px/19px var(--sans)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-context .pw-conflict-actions{margin-top:6px}
+/* Выбор планового участка: название, под ним время. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-dialog .pw-entity-link[data-pw=choose-part]{flex-direction:column!important;align-items:flex-start!important;gap:2px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-dialog .pw-entity-link[data-pw=choose-part] small{font:400 12px/16px var(--sans);color:var(--dim);white-space:nowrap}

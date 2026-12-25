@@ -1,6 +1,7 @@
 import {PLANNER_ABSENCE_REASONS,plannerAbsenceLabel,plannerAbsences,plannerAbsenceById,plannerAbsenceIssue,plannerAbsenceSummary,plannerAbsenceRange,plannerAbsenceTitle,plannerWorkDays,plannerNormalWindow} from './core/planner-absence.js';
 import {plannerClock,plannerDate,plannerLocalTime} from './core/planner-workspace.js';
 import {plannerEscape as esc,plannerIcon,plannerPersonName,plannerColumns} from './planner-view.js';
+import {entityHeadHTML} from './planner-entity-view.js';
 
 // Отсутствие в графике (этап 2, п. 24 и 28): протянуть по дням недели у человека или выбрать
 // «Отсутствие» в карточке события — карточка с причиной и датами; администратор отмечает сразу,
@@ -185,8 +186,8 @@ export function createPlannerAbsence(api){
   const absence=selected();if(!absence)return '<p class="pw-caption">Отсутствие снято или вне загруженного периода.</p>';
   const working=absence.days.length,who=name(absence.person),work=overlapsOf(absence);
   const note=absence.requested?(admin()?'Запрос ждёт решения: пока он не подтверждён, график и фонд не меняются.':own(absence)?'Запрос отправлен администратору.':'Запрос ждёт решения администратора.'):'';
-  return `<div class="entity-title-row"><h2>${esc(plannerAbsenceLabel(absence.reason))}</h2><span class="pw-absence-chip" data-requested="${absence.requested}">${plannerIcon('away')}${absence.requested?'Запрос':'Отсутствие'}</span></div>`
-   +`<p class="entity-subtitle">${esc(who)} · ${esc(absence.partial!=null?dayName(absence.from)+' с '+plannerClock(absence.partial)+' до конца дня':plannerAbsenceRange(absence.from,absence.to)+' · '+plannerWorkDays(working))}</p>`
+  // Та же шапка, что у задания, дороги и события (26.12): вид, причина, когда, кто.
+  return entityHeadHTML({kind:`<span class="pw-entity-kind pw-absence-chip" data-requested="${absence.requested}">${plannerIcon('away')}${absence.requested?'Запрос отсутствия':'Отсутствие'}</span>`,kicker:'Отсутствие',title:plannerAbsenceLabel(absence.reason),when:absence.partial!=null?dayName(absence.from)+' с '+plannerClock(absence.partial)+' до конца дня':plannerAbsenceRange(absence.from,absence.to)+' · '+plannerWorkDays(working),who})
    +(absence.requested?'':`<p class="pw-caption">Фонд уменьшен на ${esc(hm(absence.lost))} ч. Автоматика не ставит работу на эти ${working>1?'дни':'часы'}.</p>`)
    +(note?`<p class="pw-caption">${esc(note)}</p>`:'')
    +(work.length?`<h3 class="entity-section-title">${absence.requested?'В эти дни в графике':'Без человека остаются'}</h3><ul class="pw-absence-work">${workItems(work).map(o=>`<li>${esc(o.title)} · ${o.dates.map(dayName).map(esc).join(', ')}</li>`).join('')}</ul>`:'')
