@@ -35,9 +35,7 @@
 @import './fin/fin.css';
 
 /* Tier 4 — Approved surface overrides (order-sensitive) */
-@import './planner-workspace.css';
-@import './planner-approved.css';
-@import './planner-integration.css';
+@import './planner-graph.css';
 @import './planner-statistics.css';
 @import './planner-overview.css';
 @import './mockup-v65.css';

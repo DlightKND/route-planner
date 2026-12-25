@@ -1,5 +1,4 @@
 import postcss from 'postcss';
-import { execFileSync } from 'node:child_process';
 import { describe, it, expect } from 'vitest';
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { resolve, dirname, join } from 'node:path';
@@ -22,10 +21,6 @@ describe('CSS cascade manifest (src/styles.css)', () => {
   const manifest = readFileSync(manifestPath, 'utf8');
   const imports = [...manifest.matchAll(/@import\s+['"]([^'"]+)['"]\s*;/g)].map(m => m[1]);
 
-  it('keeps the v13 stylesheet reproducible', () => {
-    execFileSync(process.execPath, ['scripts/extract-approved-planner.mjs', '--check'], { cwd: ROOT });
-  });
-
   it('imports every referenced stylesheet and each file exists on disk', () => {
     expect(imports.length).toBeGreaterThanOrEqual(20);
     for (const rel of imports) {
@@ -38,10 +33,10 @@ describe('CSS cascade manifest (src/styles.css)', () => {
     const idx = name => imports.indexOf(name);
     expect(idx('./base-legacy.css')).toBe(0);
     expect(idx('./ui/application-design-system.css')).toBeGreaterThan(idx('./base-legacy.css'));
-    expect(idx('./planner-workspace.css')).toBeGreaterThan(idx('./ui/application-design-system.css'));
-    expect(idx('./planner-approved.css')).toBeGreaterThan(idx('./planner-workspace.css'));
-    expect(idx('./planner-integration.css')).toBeGreaterThan(idx('./planner-approved.css'));
-    expect(idx('./mockup-v65.css')).toBeGreaterThan(idx('./planner-integration.css'));
+    // Стили графика — один файл (п. 13): основа, вид по макету v13 и приложение в прежнем порядке каскада.
+    expect(idx('./planner-graph.css')).toBeGreaterThan(idx('./ui/application-design-system.css'));
+    expect(idx('./planner-statistics.css')).toBeGreaterThan(idx('./planner-graph.css'));
+    expect(idx('./mockup-v65.css')).toBeGreaterThan(idx('./planner-graph.css'));
     expect(idx('./journal-settlement.css')).toBeGreaterThan(idx('./mockup-v65.css'));
   });
 
