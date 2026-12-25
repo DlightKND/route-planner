@@ -8,15 +8,6 @@ async function open(page,info,route,unassignedJourney=false){
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  await page.evaluate(()=>document.fonts.ready);
 }
-test('dashboard hides redundant desktop switch and dates fit',async({page},info)=>{
- await open(page,info,'dash');await expect(page.locator('#attnBody .vg-feed')).toBeVisible();
- if(page.viewportSize().width>1180)await expect(page.locator('#dashSeg')).toBeHidden();else await expect(page.locator('#dashSeg')).toBeVisible();
- await expect(page.locator('.view-dash .rangebar')).toHaveCount(0);
- await expect(page.locator('#summaryPeriod [data-summary-dates]')).toBeVisible();
- const period=await page.locator('#summaryPeriod').evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth}));expect(period.scroll).toBeLessThanOrEqual(period.width+1);
- expect(await page.locator('.view-dash .pane').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
- await page.screenshot({path:'test-results/layout-fixes/'+info.project.name+'-dashboard.png'});
-});
 test('notifications align with the common pane edges',async({page},info)=>{
  await open(page,info,'notifications');await expect(page.locator('.notice-header')).toBeVisible();
  const edges=await page.locator('#noticeHost').evaluate(el=>{const p=el.parentElement,s=getComputedStyle(p),r=el.getBoundingClientRect(),pr=p.getBoundingClientRect();return {left:r.left-pr.left-parseFloat(s.paddingLeft),right:pr.right-r.right-parseFloat(s.paddingRight)};});

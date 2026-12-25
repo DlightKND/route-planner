@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
 import {auditApplicationDesign} from './application-design-audit.mjs';
 
-// Этап 8: очередь перепроверки на дашборде — порядок «выезд → задания → заявка»,
+// Этап 8: очередь перепроверки в Диспетчере — порядок «выезд → задания → заявка»,
 // старые и новые цифры с разницей, ручное снятие флага проверки данных,
 // бейдж «На перепроверке» на карточке выезда.
 test('stage 8: review queue lists legacy items in order and resolves data checks',async({page},info)=>{
@@ -15,16 +15,9 @@ test('stage 8: review queue lists legacy items in order and resolves data checks
  });
  await page.clock.setFixedTime(new Date('2026-10-05T17:00:00Z'));
  await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,reviewQueueJourney:true,preserveRanges:true});
- await page.goto('/#/dash');
+ await page.goto('/#/planner/queue');
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
- const stats=page.locator('#dashSeg [data-dv="cards"]');
- if(await stats.isVisible()&&await stats.getAttribute('aria-pressed')!=='true')await stats.click();
-
- // В статистике — только сводка; сама очередь — отдельная страница Диспетчера.
- const summary=page.locator('[data-fin-review-summary]');
- await expect(summary).toContainText('На перепроверке 3 из 3');
- await summary.locator('[data-review-open-queue]').click();
- await expect(page).toHaveURL(/#\/planner\/queue$/);
+ // Сводка «На перепроверке» была на старой «Сводке»; очередь — отдельная страница Диспетчера.
  await expect(page.locator('#plQueue .subtab[data-sub="queue"]')).toHaveAttribute('aria-pressed','true');
  await expect(page.locator('#plQueue [data-sub="service"]')).toBeVisible();
  const queue=page.locator('#queueHost [data-fin-review]');
@@ -45,7 +38,7 @@ test('stage 8: review queue lists legacy items in order and resolves data checks
  await expect(queue.locator('[data-review-kind="job"]')).toContainText('Закрыто заданий: 0 из 2');
  await expect(queue.locator('[data-review-kind="job"] [data-review-resolve]')).toHaveCount(0);
  await auditApplicationDesign(page);
- // Capturing a node taller than the viewport can resize the dashboard and
+ // Capturing a node taller than the viewport can resize the page and
  // capture a transient loading layer. Verify that the action is unobstructed
  // without accepting a trip, then capture the viewport as seen by the user.
  await page.evaluate(()=>document.fonts.ready);

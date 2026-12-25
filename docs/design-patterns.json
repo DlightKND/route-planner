@@ -146,8 +146,8 @@
       "priority": "P1",
       "source": [
         {
-          "file": "src/app.js",
-          "marker": "data-summary-view"
+          "file": "src/planner-view.js",
+          "marker": "data-pw=\"mode\""
         }
       ],
       "catalogue": {
@@ -828,8 +828,8 @@
       "priority": "P0",
       "source": [
         {
-          "file": "src/schedule-interactions.js",
-          "marker": "export function wireSchedulePieceDrag("
+          "file": "src/planner-workspace.js",
+          "marker": " function pointerDown(event){"
         }
       ],
       "catalogue": {
@@ -916,8 +916,8 @@
       "priority": "P1",
       "source": [
         {
-          "file": "src/dashboard-visuals.js",
-          "marker": "export function comparisonChartHTML("
+          "file": "src/fin/stat-bullets.js",
+          "marker": "export function metricBulletCard("
         }
       ],
       "catalogue": {
@@ -1118,8 +1118,8 @@
       "priority": "P0",
       "source": [
         {
-          "file": "src/app.js",
-          "marker": "function offlineBanner("
+          "file": "src/planner-workspace.js",
+          "marker": "Нет связи · данные от "
         }
       ],
       "catalogue": {

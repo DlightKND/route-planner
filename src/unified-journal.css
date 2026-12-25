@@ -290,7 +290,6 @@
  .journal-page-head .journal-refresh-label{display:none}
  .journal-page-head .journal-refresh-icon{display:block;font-size:var(--fs-7);line-height:1}
  .view #tripJournalPeriod{max-width:none;width:100%}
- .view #tripJournalPeriod .rangebar{width:calc(100vw - 32px);min-width:0;max-width:calc(100vw - 32px);right:0;left:auto}
  .journal-periodbar .rangebar input{font-size:var(--fs-6);width:100%;min-width:0}
  .unified-gps-journal.gps-show-detail>.journal-page-head{display:none}
  .unified-gps-journal .gps-journal-sidebar{padding:0 var(--sp-4) var(--sp-4)}

@@ -25,7 +25,6 @@ window.__windowAudit={confirmDialog,promptDialog,openVersion,askSignature,openRe
  leaflet:async html=>{await window.__windowAudit.settleMap();L.popup({maxWidth:320}).setLatLng([49.99,36.23]).setContent(html).openOn(map);},
  vehicle:()=>{vehState=[{vehicle_id:'vehicle-a',ts:new Date().toISOString(),lat:49.99,lng:36.23,speed:0,depot_state:'outside',last_move_at:'2026-10-05T06:00:00Z',odometer:50232}];showVehModal('vehicle-a');},
  depotPopup:async()=>{await window.__windowAudit.settleMap();const c={...clients[0],id:'audit-depot',name:'Депо · демонстрационная база',is_base:true};clients.push(c);renderMarkers();markerById[c.id].openPopup();clients.pop();},
- largeTeam:async()=>{await switchTab('dash');const person=profilesList.find(p=>p.role==='engineer');for(let i=0;i<6;i++)profilesList.push({...person,id:'audit-engineer-'+i,full_name:'Инженер команды '+(i+1)});await renderDashboard();document.querySelector('#dashSeg [data-dv=cards]')?.click();},
  orgProfile:()=>document.getElementById('profileBtn').click(),
  closeAll:()=>{document.querySelectorAll('.overlay.on,.sheet.on,.sheet-back.on,.map-pop.on,.ctxmenu.on').forEach(x=>x.classList.remove('on'));document.querySelectorAll('dialog').forEach(x=>x.close());document.querySelectorAll('[popover]:popover-open').forEach(x=>x.hidePopover());document.querySelectorAll('.gpop').forEach(x=>x.remove());document.querySelectorAll('.planner-filter-menu').forEach(x=>x.open=false);document.getElementById('phView').hidden=true;map.closePopup();document.body.click();},
 };`;
@@ -67,7 +66,6 @@ const cases=[
  {id:'engineer-options',selector:'.engineer-options',before:call('openTrip',trip),click:'#tpEng + .engineer-picker',pointerClick:true},
  {id:'planner-filter-jobs',selector:'#plJobs .planner-filter-panel',before:call('switchTab','planner','jobs'),click:'#plJobs .planner-filter-menu > summary'},
  {id:'planner-filter-trips',selector:'#plTrips .planner-filter-panel',before:call('switchTab','planner','trips'),click:'#plTrips .planner-filter-menu > summary'},
- {id:'gpop',selector:'.gpop',role:'admin',before:call('switchTab','dash'),click:'.vg-block',pointerClick:true},
  {id:'hint',selector:'.q.on .qbody',open:call('openPush'),click:'#pushOverlay .qm'},
  {id:'phView',before:call('openJob',job),template:true,fill:()=>{const p=document.querySelector('#phView');p.hidden=false;document.querySelector('#phViewImg').src='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"><rect width="900" height="600" fill="#627b86"/><text x="40" y="100" fill="white" font-size="40">Демонстрационный снимок</text></svg>');}},
  {id:'map-client',selector:'.leaflet-popup',open:call('clientPopup')},
@@ -79,7 +77,6 @@ const cases=[
  {id:'map-avoid',selector:'.leaflet-popup',template:true,htmlText:'<b>Объезд 1</b><br>радиус 150 м'},
  {id:'map-position',selector:'.leaflet-popup',template:true,htmlText:'<b>Текущая позиция</b><br>ещё не записана в историю выезда'},
  {id:'factLegend-open',selector:'.mleg-body',before:call('openStayBindingMap',past),click:'.mleg-details > summary',compactClick:'#sideTabs [data-sb=track]'},
- {id:'engineer-scope-large',selector:'.engineer-pop',template:true,before:call('largeTeam'),click:'.summary-team > summary',afterClick:'[data-epop]'},
  {id:'map-point-diagnostics',selector:'.leaflet-popup',template:true,htmlText:'<b>09:30</b><br>отброшено: неверная скорость'},
 ];
 const dimensions=[{name:'mobile-360',width:360,height:800,touch:true},{name:'mobile-390',width:390,height:844,touch:true},{name:'mobile-short',width:390,height:500,touch:true},{name:'mobile-landscape',width:720,height:390,touch:true},{name:'tablet-768',width:768,height:1024,touch:true},{name:'desktop-1024',width:1024,height:768,touch:false},{name:'desktop-1440',width:1440,height:900,touch:false}];
@@ -121,7 +118,7 @@ for(const d of dimensions)for(const theme of ['light','dark']){
   await page.clock.setFixedTime(new Date('2026-10-05T07:00:00Z'));
   await page.addInitScript(installMockBackend,{role,theme});
   await page.addInitScript(()=>{window.__pickerTrace=[];document.addEventListener('scroll',e=>{if(document.querySelector('.engineer-options'))window.__pickerTrace.push({event:'scroll',target:e.target.id||e.target.className||e.target.nodeName});},true);document.addEventListener('toggle',e=>{if(e.target.matches?.('.engineer-options'))window.__pickerTrace.push({event:'toggle',state:e.newState});},true);});
-  await page.goto('/#/dash');
+  await page.goto('/#/notifications');
   try{await page.locator('#appRoot').waitFor({state:'visible'});}catch(e){console.error(JSON.stringify({errors,html:await page.locator('.overlay.on').allTextContents()}));throw e;}
   await page.waitForFunction(()=>!!window.__windowAudit);await page.evaluate(()=>document.fonts.ready);
   await invoke(page,call('ensureRefs'));await invoke(page,call('closeAll'));
@@ -145,7 +142,6 @@ for(const d of dimensions)for(const theme of ['light','dark']){
    if(c.selector==='.leaflet-popup')await page.waitForTimeout(400);
    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
    entry.measure=await root.evaluate(inspect);
-   if(c.id==='gpop'&&d.width<=760)entry.navigationOverlap=await root.evaluate(el=>el.getBoundingClientRect().bottom>document.querySelector('.rail').getBoundingClientRect().top+1);
    await page.screenshot({path:join(folder,c.id+'.png'),animations:'disabled',caret:'hide'});
    // End of scroll: are final actions reachable without moving the backdrop?
    await root.evaluate(el=>{const modal=el.matches('.overlay')?el.querySelector('.modal'):el;modal.scrollTop=modal.scrollHeight;});

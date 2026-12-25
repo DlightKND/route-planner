@@ -6,20 +6,11 @@ const styles=(await build({entryPoints:['src/styles.css'],bundle:true,write:fals
 const themes=app.slice(app.indexOf('const THEMES='),app.indexOf('function applyTheme('));
 const script=`import {installApplicationDesignSystem} from './src/ui/application-design-system.js';
 installApplicationDesignSystem();
-import {loadChartHTML} from './src/dashboard-chart.js';import {presenceHTML} from './src/trip-workbench.js';
+import {presenceHTML} from './src/trip-workbench.js';
 ${themes}
-import {dashboardSummaryHTML} from './src/dashboard-summary.js';
 const qp=new URLSearchParams(location.search),mode=qp.get('theme')==='light'?'light':'dark';document.documentElement.dataset.theme=mode;Object.entries(THEMES[mode]).forEach(([k,v])=>document.documentElement.style.setProperty(k,v));
-const days=Array.from({length:14},(_,i)=>({key:'2026-10-'+String(i+5).padStart(2,'0'),label:String(i+5),v:[8,14,20,7,5,0,3][i%7],f:i<4?i*2:0,known:i<4,cap:i%7<5?16:0,we:i%7>4}));
-document.getElementById('stats').innerHTML=dashboardSummaryHTML({
- normPlan:100,normFact:80,presencePlan:90,presenceFact:70,kmPlan:1200,kmFact:1190,
- tripDuration:78,roadDuration:8,accepted:7,tasks:9,completed:4,trips:6,hoursKnown:4,kmKnown:4,durationKnown:4,
- distancePerNorm:14.9,averageTripKm:297.5,speed:48.2,warrantyPct:25
-},{fund:160,totalPlan:120,totalPlanPercent:75,planPercent:75,factPercent:50,planUnknown:0,
- presenceUnknown:0,body:'<p>5–18 октября · вся команда</p>',chart:loadChartHTML(days)});
 const jobs=[{id:'j',clients:{name:'Коммунальное предприятие · обслуживание насосной станции и оборудования на удалённом объекте'}}],crew=[{id:'e',role:'engineer',full_name:'Анна Смирнова'}],data={trip:{fact_km:128},jobIds:['j'],removed:[],stays:[{id:'s',job_id:'j',stay_from:'2026-10-05T06:00:00Z',stay_to:'2026-10-05T10:00:00Z',minutes_raw:240,minutes_mgr:240,crew_ids:['e'],crew_source:'snapshot',status:'approved'}]};
 document.getElementById('trip').innerHTML='<div class="card"><h3>Выезд · присутствие</h3>'+presenceHTML(data,jobs,crew)+'</div>';
-const role=qp.get('role');if(role==='engineer')document.getElementById('stats').hidden=true;
 `;
 const result=await build({stdin:{contents:script,resolveDir:process.cwd(),loader:'js'},bundle:true,format:'iife',write:false,minify:true});
 const body='<header class="pane-head"><h2>DLIGHT · визуальная проверка</h2><p>Синтетические данные · запись отключена</p><a href="?theme=light">Светлая тема</a><a href="?theme=dark">Тёмная тема</a><a href="?role=engineer">Инженер</a><a href="?matrix=1">Размеры экранов</a></header><main class="view view-dash" id="stats"></main><main class="view view-trip" id="trip"></main><p><a href="preview-service-orders.html">Карточки задания и диспетчер</a></p>';

@@ -8,7 +8,7 @@ const screens=[
  ['dispatcher','planner/orders','admin'],['requests','planner/jobs','admin'],['trips','planner/trips','admin'],
  ['request','job/'+fixtureIDs.job,'admin'],['assignment','order/'+fixtureIDs.activeOrder,'admin'],['trip','trip/'+fixtureIDs.trip,'admin'],
  ['catalog','clients','admin'],['fleet','settings','admin','fleet'],['people','settings','admin','users'],
- ['notifications','notifications','admin'],['schedule','dash','admin'],['engineer','order/'+fixtureIDs.activeOrder,'engineer']
+ ['notifications','notifications','admin'],['schedule','schedule','admin'],['engineer','order/'+fixtureIDs.activeOrder,'engineer']
 ];
 for(const [name,route,role,section] of screens)test('workspace review '+name,async({page},info)=>{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -17,7 +17,7 @@ for(const [name,route,role,section] of screens)test('workspace review '+name,asy
  await page.goto('/#/'+route);await expect(page.locator('#appRoot')).toBeVisible();
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  if(section)await page.locator('[data-sec="'+section+'"]').click();
- const ready={dispatcher:'#orderList .kcard',requests:'#jobList .kcard',trips:'#tripList .kcard',request:'#jobOverviewState h2',assignment:'#orderOverviewState h2',engineer:'#orderOverviewState h2',trip:'#tripOverviewState h2',catalog:'#custList .emrow',fleet:'#vehList .pt',people:'#usersList .staff-row',notifications:'.notice-row',schedule:'.vg-feed'};await expect(page.locator(ready[name]).first()).toBeVisible();
+ const ready={dispatcher:'#orderList .kcard',requests:'#jobList .kcard',trips:'#tripList .kcard',request:'#jobOverviewState h2',assignment:'#orderOverviewState h2',engineer:'#orderOverviewState h2',trip:'#tripOverviewState h2',catalog:'#custList .emrow',fleet:'#vehList .pt',people:'#usersList .staff-row',notifications:'.notice-row',schedule:'.pw-calendar'};await expect(page.locator(ready[name]).first()).toBeVisible();
  await page.evaluate(()=>document.fonts.ready);await expect(page.locator('.view.active')).toBeVisible();
  expect(errors).toEqual([]);expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
  mkdirSync('test-results/workspace-review/'+info.project.name,{recursive:true});
