@@ -89,6 +89,29 @@ test('planner keyboard: Alt + arrows preview a move, Escape cancels, Enter saves
  await errorsOf(page,errors);
 });
 
+// Мышью выбрали — клавишами двигают: перетаскивание отменяет pointerdown бруска, фокус ставит сам график.
+// Кольцо и подсказка — только с первой клавишей (data-input="pointer" на хосте до неё).
+test('planner keyboard: after a mouse click or drag the bar takes the keys at once; the ring and the hint wait for a key',async({page},info)=>{
+ const errors=await boot(page,info);test.skip(await mobile(page),'на телефоне клавиш нет: касание фокус не трогает');
+ const road=bar(page,anna,15),hint=page.locator('.pw-keys-hint'),nudge=page.locator('.pw-nudge'),outline=l=>l.evaluate(el=>getComputedStyle(el).outlineStyle);
+ await road.click({position:{x:20,y:12}});
+ await expect(road).toBeFocused();await expect(hint).toBeHidden();expect(await outline(road)).toBe('none');
+ await page.keyboard.press('Alt+ArrowDown');await expect(nudge).toBeVisible();await expect(hint).toBeVisible();await expect(hint.locator('.pw-keys-move').first()).toBeVisible();await expect(hint.locator('.pw-keys-nav').first()).toBeHidden();
+ expect(await outline(road)).toBe('solid');await capture(page,info,'mouse-then-keys');
+ await page.keyboard.press('Escape');await expect(nudge).toHaveCount(0);await expect(road).toBeFocused();expect(await writes(page)).toBe(0);
+ // Шапка человека щелчком — тоже фокус без кольца; стрелка ведёт дальше, Alt + ← не уводит «Назад» по истории.
+ const crew=page.locator(`.pw-calendar .pw-crew[data-person="${ivan}"]`).first(),url=page.url();await crew.click();
+ await expect(crew).toBeFocused();expect(await outline(crew)).toBe('none');await page.keyboard.press('Alt+ArrowLeft');
+ expect(page.url()).toBe(url);await expect(nudge).toHaveCount(0);await expect(page.locator('#pw-keys-live')).toContainText('переносят брусок плана или событие');
+ await expect(hint).toBeVisible();expect(await outline(crew)).toBe('solid');
+ // Перетащили мышью — сразу Alt + ↑ и Enter: одно сохранение.
+ const box=await road.boundingBox();await page.mouse.move(box.x+20,box.y+14);await page.mouse.down();
+ for(let i=1;i<=6;i++)await page.mouse.move(box.x+20,box.y+14+i*10);await page.mouse.up();
+ await expect.poll(()=>writes(page)).toBe(1);
+ await expect(page.locator('.pw-calendar .pw-plan:focus')).toHaveCount(1);await expect(hint).toBeHidden();
+ await page.keyboard.press('Alt+ArrowUp');await expect(nudge).toBeVisible();await page.keyboard.press('Enter');await expect.poll(()=>writes(page)).toBe(2);
+ await errorsOf(page,errors);
+});
 test('planner keyboard: in the week scale Alt + → moves a bar to the next day and the arrows cross day columns',async({page},info)=>{
  const errors=await boot(page,info,{week:true});
  expect(await tabStops(page)).toEqual(['part']);
