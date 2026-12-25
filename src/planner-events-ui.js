@@ -362,7 +362,6 @@ export function createPlannerEvents(api){
   const mod=event.ctrlKey||event.metaKey;
   if(mod&&!event.altKey&&!event.shiftKey&&event.code==='KeyD'){event.preventDefault();await duplicate(group).catch(error=>api.notify(error.message));return true;}
   if(!mod&&!event.altKey&&['Delete','Backspace'].includes(event.key)){event.preventDefault();if(editable(group))await remove(group).catch(error=>api.notify(error.message));else api.notify(api.editIssue(group)||'Изменять это событие может администратор или автор.');return true;}
-  if(event.altKey&&!mod&&['ArrowUp','ArrowDown'].includes(event.key)){event.preventDefault();if(!editable(group))return true;const p=group.parts[0];await api.applyChanges([plannerEventMoved(group,p.date,p.start+(event.key==='ArrowUp'?-1:1)*PLANNER_EVENT_STEP)],'Перенос события с клавиатуры').catch(error=>api.notify(error.message));return true;}
   return false;
  }
  // Панель «Детали» выбранного события.

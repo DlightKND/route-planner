@@ -157,5 +157,7 @@ export function createPlannerStore(ctx){
   for(const restored of result.receipt?.layouts||[]){const previous=undo.at(-1)?.after.find(g=>g.source_key===restored.source_key);if(previous&&previous.manual===restored.manual&&JSON.stringify(previous.parts)===JSON.stringify(restored.parts)&&JSON.stringify(previous.people)===JSON.stringify(restored.people))previous.revision=restored.revision;}
   emit();return result;
  }
- return {load,save,saveAbsence,flush,retry,discardPending,undoLast,redoLast,get canRedo(){return redo.length>0;},get undoGroups(){return clone(undo.at(-1)?.before||[]);},get data(){return data;},get state(){return {...state,busy,pending:clone(pending),canUndo:undo.length>0};},editIssue:group=>group.pending?'Изменение ожидает отправки.':plannerEditIssue(group,data,actor())};
+ return {load,save,saveAbsence,flush,retry,discardPending,undoLast,redoLast,get canRedo(){return redo.length>0;},get undoGroups(){return clone(undo.at(-1)?.before||[]);},get data(){return data;},get state(){return {...state,busy,pending:clone(pending),canUndo:undo.length>0};},editIssue:group=>group.pending?'Изменение ожидает отправки.':plannerEditIssue(group,data,actor()),
+  // Та же проверка, что и при сохранении: предпросмотр с клавиатуры показывает причину до Enter.
+  issue:changes=>{try{validate(changes);return '';}catch(error){return error.message;}}};
 }
