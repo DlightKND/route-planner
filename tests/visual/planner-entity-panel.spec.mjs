@@ -43,7 +43,7 @@ test('planner panel: a bar opens its own time, people and placement; a road name
 });
 
 test('planner panel: trip move previews the new dates, history names the bar and closes with «Закрыть»',async({page},info)=>{
-  test.skip(info.project.name.startsWith('mobile'),'The trip menu is checked on the desktop panel');
+  test.skip(/^(mobile|tablet)/.test(info.project.name),'The trip and bar menus are checked on the desktop panel');
   const errors=await boot(page,info);
   await open(page,'.pw-plan[data-key^="road:"]');
   await visible(page,'.pw-context .pw-more-trigger').click();await visible(page,'.pw-context [data-pw=trip-move]').click();
