@@ -2,7 +2,8 @@ import {test,expect} from '@playwright/test';
 import {mkdirSync} from 'node:fs';
 import {installMockBackend} from './mock-backend.mjs';
 import {auditApplicationDesign} from './application-design-audit.mjs';
-async function boot(page,info,role='admin',route='schedule'){
+// «График» меряется своим эталоном (approved-planner-reference), поэтому меню «Ещё» проверяется на уведомлениях.
+async function boot(page,info,role='admin',route='notifications'){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>{const url=new URL(r.request().url());if(url.hostname.endsWith('tile.openstreetmap.org')||url.hostname==='api.maptiler.com')return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#e6e2d6"/><path d="M0 90L256 180M70 0L180 256" stroke="#fff" stroke-width="12"/><path d="M0 90L256 180M70 0L180 256" stroke="#cdbb88" stroke-width="2"/></svg>'});return url.origin==='http://127.0.0.1:4173'?r.continue():r.abort();});await page.clock.install({time:new Date('2026-10-05T07:00Z')});await page.addInitScript(installMockBackend,{role,theme:info.project.metadata.theme});await page.goto('/#/'+route);await expect(page.locator('#appRoot')).toBeVisible();if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await page.evaluate(()=>document.fonts.ready);return errors;
 }
 async function shot(page,info,name){const tile=page.locator('.leaflet-tile-loaded').filter({visible:true}).first();if(await tile.count())await expect.poll(()=>tile.evaluate(el=>Number(getComputedStyle(el).opacity))).toBeGreaterThanOrEqual(.99);const dir='test-results/navigation-surfaces/'+info.project.name;mkdirSync(dir,{recursive:true});await page.screenshot({path:dir+'/'+name+'.png',animations:'disabled'});}
