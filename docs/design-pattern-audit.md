@@ -30,7 +30,7 @@
 | status-badge | Неинтерактивный статус | Описан | Есть | P1 | [src/presence-decision.js:17](../src/presence-decision.js#L17) | [Контракт](design-system.md#badge--filterchip--selectionchip) |
 | count-badge | Вложенный счётчик: смысл / 0 / неизвестно | Описан | Есть | P1 | [src/unified-journal.css:378](../src/unified-journal.css#L378) | [Контракт](design-system.md#countbadge-вложенная-мини-пилюля-из-журнала) |
 | filter-chip | Фильтры: один или несколько, сброс | Описан | Есть | P1 | [src/unassigned-tracks.js:52](../src/unassigned-tracks.js#L52) | [Контракт](design-system.md#badge--filterchip--selectionchip) |
-| view-segment | Сегментированный выбор представления | Описан | Есть | P1 | [src/planner-view.js:392](../src/planner-view.js#L392) | [Контракт](design-system.md#segmentedcontrol-переключатели-со-сводки) |
+| view-segment | Сегментированный выбор представления | Описан | Есть | P1 | [src/planner-view.js:395](../src/planner-view.js#L395) | [Контракт](design-system.md#segmentedcontrol-переключатели-со-сводки) |
 | decision-radio | Radio / взаимоисключающий выбор в черновике | Описан | Есть | P1 | [src/app.js:4289](../src/app.js#L4289) | [Контракт](design-system.md#select--combobox--checkbox--radio--switch--tabs) |
 | checkbox-group | Один checkbox и множественный выбор | Описан | Есть | P1 | [src/engineer-picker.js:33](../src/engineer-picker.js#L33) | [Контракт](design-system.md#select--combobox--checkbox--radio--switch--tabs) |
 | boolean-switch | Немедленная настройка Вкл / Выкл | Описан | Есть | P1 | [src/app.js:6246](../src/app.js#L6246) | [Контракт](design-system.md#select--combobox--checkbox--radio--switch--tabs) |
@@ -61,7 +61,7 @@
 | editable-items | Повторяемые строки работ / материалов | Пропуск | Есть | P0 | [src/service-orders.js:605](../src/service-orders.js#L605) | [Контракт](design-system.md#pattern-workflows) |
 | bulk-selection | Массовый выбор и preview объединения | Пропуск | Есть | P0 | [src/unassigned-tracks.js:150](../src/unassigned-tracks.js#L150) | [Контракт](design-system.md#pattern-workflows) |
 | reorder | Перестановка маршрута / карточек / панелей | Пропуск | Есть | P0 | [src/app.js:6418](../src/app.js#L6418) | [Контракт](design-system.md#pattern-workflows) |
-| schedule-manipulation | Перенос / изменение / разделение графика | Пропуск | Есть | P0 | [src/planner-workspace.js:812](../src/planner-workspace.js#L812) | [Контракт](design-system.md#pattern-workflows) |
+| schedule-manipulation | Перенос / изменение / разделение графика | Пропуск | Есть | P0 | [src/planner-workspace.js:833](../src/planner-workspace.js#L833) | [Контракт](design-system.md#pattern-workflows) |
 | map-explorer | Карта / миникарта / маркеры / список | Частично | Есть | P1 | [src/gps-track-map.js:12](../src/gps-track-map.js#L12) | [Контракт](design-system.md#pattern-data) |
 | gps-evidence | Измерение / восстановление / принятое решение | Частично | Есть | P0 | [src/presence-review-controls.js:22](../src/presence-review-controls.js#L22) | [Контракт](design-system.md#pattern-data) |
 | allocation-editor | Распределение времени / пробега и остаток | Частично | Есть | P0 | [src/presence-review-controls.js:12](../src/presence-review-controls.js#L12) | [Контракт](design-system.md#pattern-workflows) |
@@ -142,4 +142,4 @@
 
 Связь type/role с ID классифицирует сигнал, а не автоматически распознаёт смысл каждого его вхождения.
 
-Хеш проверенных production-исходников: `48fa7be34017fcdc626d9e399634289a9691c80b22388328e8fffdc079531a73`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.
+Хеш проверенных production-исходников: `ee755766c157c60f46b37964e0adc8dc23f44d6d82b8468c643512a7d70e4842`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.

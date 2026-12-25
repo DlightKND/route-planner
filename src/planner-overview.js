@@ -104,7 +104,7 @@ export function overviewQueue(data,{from,to},{admin=false,stale={trips:[],orders
  // Выезд без ведущего и инженеров (С3), все даты: сервер ставит его по команде заданий, а без неё — не ставит вовсе.
  const taskCrew=t=>data.links.filter(l=>l.trip_id===t.id).flatMap(l=>{const task=order(data,l.order_id);return task&&task.status!=='cancelled'?uniquePeople(task):[];});
  rows.push(row('trip-crew','warning','crew','Выезд без экипажа',data.trips.filter(t=>!t.deleted_at&&t.status!=='cancelled'&&!uniquePeople(t).length).sort((a,b)=>String(a.date_from||'').localeCompare(String(b.date_from||''))).map(t=>({
-  title:plannerTripTitle(t),detail:`${plannerTripTitle(t)}${t.date_from?' · '+short(t.date_from):''} · ${t.date_from&&taskCrew(t).length?'план по команде заданий':'нет в графике'}`,
+  title:plannerTripTitle(t),detail:`${plannerTripTitle(t)}${t.date_from?' · '+short(t.date_from):''} · ${t.date_from&&taskCrew(t).length?'по команде заданий':'нет в графике'}`,
   target:{pw:'entity',kind:'trip',id:t.id}}))));
  rows.push(row('team','warning','crew','Уточните команду задания',byEntity(period.filter(g=>g.needs_assignment)).map(entry)));
  const covered=g=>admin&&(g.trip_id&&stale.trips.includes(g.trip_id)||stale.orders.includes(g));

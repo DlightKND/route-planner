@@ -131,7 +131,7 @@ describe('filters',()=>{
   expect(crew).toMatchObject({tone:'warning',title:'Выезд без экипажа',count:2});
   expect(crew.items.map(i=>[i.detail,i.target])).toEqual([
    ['Выезд №11 · 18.09 · нет в графике',{pw:'entity',kind:'trip',id:'t5'}],
-   ['Выезд №10 · 21.09 · план по команде заданий',{pw:'entity',kind:'trip',id:'t4'}]]);
+   ['Выезд №10 · 21.09 · по команде заданий',{pw:'entity',kind:'trip',id:'t4'}]]);
  });
  it('moves a task of a finished trip from «Просрочено» and the tray to «Результат не внесён»',()=>{
   const base=fixture();

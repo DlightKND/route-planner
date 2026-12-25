@@ -30,7 +30,7 @@ test('planner data edges: a trip without crew, a task off the route and a missin
   await shot(page,info,'day');
   const panel=await openOverview(page);
   const crew=panel.locator('[data-queue=trip-crew]'),route=panel.locator('[data-queue=route]'),missing=panel.locator('[data-queue=result-missing]');
-  await expect(crew).toHaveAttribute('data-tone','warning');await expect(crew).toContainText('Выезд без экипажа');await expect(crew).toContainText('Выезд №58 · 05.10 · план по команде заданий');
+  await expect(crew).toHaveAttribute('data-tone','warning');await expect(crew).toContainText('Выезд без экипажа');await expect(crew).toContainText('Выезд №58 · 05.10 · по команде заданий');
   await expect(route).toContainText('Выезд №58 · №114 не на маршруте');
   await expect(missing).toHaveAttribute('data-tone','warning');await expect(missing).toContainText('№115 · Выезд №59 завершён 01.10');
   // Черновик завершённого выезда больше не «Просрочено», хотя сервер отдаёт его в просроченных.
