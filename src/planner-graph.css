@@ -1435,6 +1435,8 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-plan[data-conflict
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-plan[data-booking=true]{background:repeating-linear-gradient(135deg,var(--danger-bg) 0 10px,color-mix(in srgb,var(--danger-bg) 78%,var(--red)) 10px 20px)!important;border-color:var(--red)!important;color:var(--ink)!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-plan[data-booking=true] .event-state-label{background:var(--red)!important;color:var(--danger-ink,var(--bg))!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-conflict{display:grid;gap:8px;margin:0 0 16px;padding:12px 16px;border:1px solid var(--red);border-left-width:4px;border-radius:12px;background:var(--danger-bg)}
+/* Неполные данные (выезд без экипажа, задание не на маршруте, невнесённый результат) — предупреждение, не конфликт. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-conflict[data-tone=warning]{border-color:var(--warning);background:var(--warning-bg)}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-conflict strong{color:var(--ink)}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-conflict p{margin:0;color:var(--ink-dim,var(--dim))}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-conflict-actions{display:flex;flex-wrap:wrap;gap:8px}

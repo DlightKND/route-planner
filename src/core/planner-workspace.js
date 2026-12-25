@@ -77,9 +77,21 @@ function plannerDetachPart(group,result,part){
 export function plannerUnplanned(data,from,to){
   const planned=new Set((data.groups||[]).filter(g=>g.order_id&&(g.parts||[]).some(p=>p.date>=from&&p.date<=to)).map(g=>g.order_id)),elsewhere=data.orderPlanHours||{};
   const trips=new Set((data.trips||[]).filter(t=>!t.deleted_at&&t.status!=='cancelled').map(t=>t.id)),inTrip=new Set((data.links||[]).filter(l=>trips.has(l.trip_id)).map(l=>l.order_id));
-  return (data.orders||[]).filter(o=>!['completed','cancelled','review'].includes(o.status)&&!planned.has(o.id)&&elsewhere[o.id]==null&&(!o.date_from||o.date_from<=to&&(!o.date_to||o.date_to>=from)))
+  // Задание завершённого выезда ставить уже некуда: оно в «Результат не внесён», а не в лотке.
+  return (data.orders||[]).filter(o=>!['completed','cancelled','review'].includes(o.status)&&!planned.has(o.id)&&elsewhere[o.id]==null&&(!o.date_from||o.date_from<=to&&(!o.date_to||o.date_to>=from))&&!plannerResultMissing(o,data))
     .map(order=>{const hours=order.fin_summary?Math.max(0,Number(order.fin_summary.chain_hours)||0):null;return {order,hours,blocker:inTrip.has(order.id)?'trip':hours===0?'hours':''};})
     .sort((a,b)=>(a.blocker?1:0)-(b.blocker?1:0)||String(a.order.date_to||'9999').localeCompare(String(b.order.date_to||'9999'))||String(a.order.number??'').localeCompare(String(b.order.number??''),'ru',{numeric:true}));
+}
+// Задание завершённого выезда (С5): все его выезды выполнены или завершены, а задание так и осталось
+// черновиком, назначенным, в работе или на паузе. Это не просрочка плана — работа, скорее всего, сделана,
+// но результат не внесён. Возвращает последний по датам выезд задания; null, если хоть один выезд ещё идёт.
+const OPEN_ORDERS=new Set(['draft','assigned','in_progress','paused']),OVER_TRIPS=new Set(['done','finished']);
+export function plannerResultMissing(order,data){
+  if(!order||!OPEN_ORDERS.has(order.status))return null;
+  const ids=new Set((data.links||[]).filter(l=>l.order_id===order.id).map(l=>l.trip_id));
+  const trips=(data.trips||[]).filter(t=>ids.has(t.id)&&!t.deleted_at&&t.status!=='cancelled');
+  if(!trips.length||trips.some(t=>!OVER_TRIPS.has(t.status)))return null;
+  return trips.reduce((last,t)=>String(t.date_to||t.date_from||'')>String(last.date_to||last.date_from||'')?t:last);
 }
 export function plannerAssignments(data){
   const orders=byId(data.orders),trips=byId(data.trips);

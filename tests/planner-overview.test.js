@@ -18,7 +18,7 @@ function fixture(extra={}){
    {id:'o3',number:103,title:'Проверка',job_id:'r',status:'assigned',date_from:date,date_to:'2026-10-28'},
    {id:'o4',number:104,title:'Отчёт',job_id:'r',status:'review'},
    {id:'o5',number:105,title:'Без срока',job_id:'r',status:'assigned'}],
-  trips:[{id:'t1',number:7,status:'assigned',engineer_ids:['a']},{id:'t2',number:8,status:'assigned',engineer_ids:['b']},{id:'t3',number:9,status:'finished'}],
+  trips:[{id:'t1',number:7,status:'assigned',engineer_ids:['a']},{id:'t2',number:8,status:'assigned',engineer_ids:['b']},{id:'t3',number:9,status:'finished',engineer_ids:['c']}],
   groups:[
    {source_key:'work:o1:t1',kind:'work',order_id:'o1',trip_id:'t1',people:['a'],parts:[part('p1',10,12)]},
    {source_key:'work:o2',kind:'work',order_id:'o2',people:['a'],parts:[part('p2',11,13)]},
@@ -120,5 +120,39 @@ describe('filters',()=>{
   expect(doc.querySelector('.pw-toolbar [data-pw=view-menu]').getAttribute('aria-expanded')).toBe('false');
   doc.body.innerHTML=plannerHeaderHTML({...data,orders:[],trips:[]},{...state,mode:'stats',viewMenu:true},admin);
   expect(doc.querySelector('[data-pw=view-menu]')).toBeNull();
+ });
+ // П. 1–2 плана: неполные данные не пропадают, а ждут решения в обзоре.
+ it('lists a trip without crew at any date and says whether the graph still shows it',()=>{
+  const data=fixture({trips:[...fixture().trips,
+   {id:'t4',number:10,status:'done',date_from:'2026-09-21'},{id:'t5',number:11,status:'done',date_from:'2026-09-18'},{id:'t6',number:12,status:'cancelled',date_from:'2026-09-01'}],
+   orders:[...fixture().orders,{id:'o6',number:106,title:'Монтаж',job_id:'r',status:'completed',engineer_ids:['b']},{id:'o7',number:107,title:'Пусконаладка',job_id:'r',status:'completed'}],
+   links:[{trip_id:'t4',order_id:'o6'},{trip_id:'t5',order_id:'o7'}]});
+  const crew=overviewQueue(data,period).find(r=>r.id==='trip-crew');
+  expect(crew).toMatchObject({tone:'warning',title:'Выезд без экипажа',count:2});
+  expect(crew.items.map(i=>[i.detail,i.target])).toEqual([
+   ['Выезд №11 · 18.09 · нет в графике',{pw:'entity',kind:'trip',id:'t5'}],
+   ['Выезд №10 · 21.09 · по команде заданий',{pw:'entity',kind:'trip',id:'t4'}]]);
+ });
+ it('moves a task of a finished trip from «Просрочено» and the tray to «Результат не внесён»',()=>{
+  const base=fixture();
+  const data=fixture({trips:[...base.trips,{id:'t4',number:10,status:'finished',date_from:'2026-10-19',date_to:'2026-10-20',engineer_ids:['a']}],
+   orders:[...base.orders,{id:'o6',number:106,title:'Монтаж',job_id:'r',status:'draft',engineer_ids:['a']},{id:'o7',number:107,title:'Пусконаладка',job_id:'r',status:'draft'}],
+   links:[{trip_id:'t4',order_id:'o6'},{trip_id:'t4',order_id:'o7'}],
+   overdue:[...base.overdue,{kind:'order',id:'o6',type:'overdue',date:'2026-10-20'}]});
+  const rows=overviewQueue(data,period),missing=rows.find(r=>r.id==='result-missing');
+  expect(missing).toMatchObject({tone:'warning',title:'Результат не внесён',count:2});
+  expect(missing.items.map(i=>[i.title,i.detail,i.target])).toEqual([
+   ['№106 · Монтаж','№106 · Выезд №10 завершён 20.10',{pw:'entity',kind:'order',id:'o6'}],
+   ['№107 · Пусконаладка','№107 · Выезд №10 завершён 20.10',{pw:'entity',kind:'order',id:'o7'}]]);
+  expect(rows.find(r=>r.id==='overdue').count).toBe(1);
+  expect(rows.find(r=>r.id==='unplanned').items.map(i=>i.target.id)).toEqual(['o3','o5']);
+  expect(ids(rows).indexOf('result-missing')).toBeLessThan(ids(rows).indexOf('results'));
+ });
+ it('adds a task off the trip route to «Маршрут выезда устарел»',()=>{
+  const base=fixture();
+  const data=fixture({groups:[...base.groups.map(g=>g.source_key==='work:o1:t1'?{...g,off_route:true}:g)]});
+  const route=overviewQueue(data,period).find(r=>r.id==='route');
+  expect(route.items.map(i=>i.detail)).toEqual(['Выезд №7 · точка без задания','Выезд №8 · точка без задания','Выезд №7 · №101 не на маршруте']);
+  expect(route.items[2].target).toEqual({pw:'entity',kind:'trip',id:'t1',conflict:'route'});
  });
 });

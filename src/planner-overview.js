@@ -3,7 +3,7 @@
 // занимают места: без срочного остаётся одна строка «Решений и предупреждений нет».
 // Здесь только данные очереди и разметка; права и действия остаются у рабочего места.
 import {plannerEscape as esc,plannerShort as short,plannerIcon as icon,plannerTripTitle,plannerPersonName} from './planner-view.js';
-import {plannerClock as clock,plannerUnplanned} from './core/planner-workspace.js';
+import {plannerClock as clock,plannerUnplanned,plannerResultMissing,uniquePeople} from './core/planner-workspace.js';
 import {plannerGroupConflicts} from './core/planner-conflicts.js';
 import {plannerAbsences,plannerAbsenceLabel,plannerAbsenceRange,plannerWorkDays} from './core/planner-absence.js';
 
@@ -72,8 +72,10 @@ export function overviewQueue(data,{from,to},{admin=false,stale={trips:[],orders
   const entity=entityOf(group);
   return {title:conflict.label,detail:conflictDetail(data,group,conflict),target:{pw:'entity',kind:entity.kind,id:entity.id,conflict:type}};
  })));
+ // Задание завершённого выезда — не просрочка: оно ниже, в «Результат не внесён» (С5).
+ const missing=new Map(data.orders.map(o=>[o.id,plannerResultMissing(o,data)]).filter(([,t])=>t));
  const late=new Map();
- for(const item of data.overdue||[])if(item.kind==='trip'?trip(data,item.id):order(data,item.id))late.set(item.kind+':'+item.id,item);
+ for(const item of data.overdue||[])if(item.kind==='trip'?trip(data,item.id):order(data,item.id)&&!missing.has(item.id))late.set(item.kind+':'+item.id,item);
  for(const {group,conflict} of found)if(LATE[conflict.type]){
   const entity=entityOf(group),key=entity.kind+':'+entity.id;
   if(!late.has(key))late.set(key,{...entity,type:conflict.type,date:(group.parts||[]).map(p=>p.date).sort()[conflict.type==='late'?0:(group.parts||[]).length-1]});
@@ -86,6 +88,11 @@ export function overviewQueue(data,{from,to},{admin=false,stale={trips:[],orders
   title:`${plannerPersonName(data,a.person)} · ${plannerAbsenceLabel(a.reason)}`,
   detail:`${plannerPersonName(data,a.person)} · ${plannerAbsenceLabel(a.reason).toLowerCase()} ${a.partial!=null?short(a.from)+' с '+clock(a.partial):plannerAbsenceRange(a.from,a.to)+' · '+plannerWorkDays(a.days.length)}`,
   target:{pw:'absence-open',id:a.id,person:a.person,date:a.from}}))));
+ const tripDate=t=>t.date_to||t.date_from||'';
+ rows.push(row('result-missing','warning','tasks','Результат не внесён',[...missing].sort(([,a],[,b])=>tripDate(a).localeCompare(tripDate(b))).map(([id,t])=>({
+  title:subject(data,{kind:'order',id},true),
+  detail:`${subject(data,{kind:'order',id})} · ${plannerTripTitle(t)} ${t.status==='done'?'выполнен':'завершён'}${tripDate(t)?' '+short(tripDate(t)):''}`,
+  target:{pw:'entity',kind:'order',id}}))));
  const review=data.orders.filter(o=>o.status==='review'),finished=data.trips.filter(t=>t.status==='finished');
  if(review.length)rows.push({id:'results',tone:'warning',icon:'tasks',title:'Результаты заданий',count:review.length,detail:'проверить объём и остаток · все даты',target:{pw:'review-index',kind:'order'}});
  if(finished.length)rows.push({id:'gps',tone:'warning',icon:'route',title:'GPS и присутствие',count:finished.length,detail:'завершённые выезды · все даты',target:{pw:'review-index',kind:'trip'}});
@@ -94,6 +101,11 @@ export function overviewQueue(data,{from,to},{admin=false,stale={trips:[],orders
   title:subject(data,{kind:'order',id:o.id},true),detail:`№${o.number??'—'} · ${o.date_to?'срок '+short(o.date_to):'без срока'}${blocker==='trip'?' · в выезде':blocker==='hours'?' · нет плановых часов':''}`,target:{pw:'entity',kind:'order',id:o.id,...(blocker?{}:{placeable:'true'})}}))));
  const byEntity=groups=>[...new Map(groups.map(g=>[entityOf(g).kind+':'+entityOf(g).id,g])).values()];
  const entry=group=>{const entity=entityOf(group);return {title:subject(data,entity,true),detail:subject(data,entity,true),target:{pw:'entity',...entity}};};
+ // Выезд без ведущего и инженеров (С3), все даты: сервер ставит его по команде заданий, а без неё — не ставит вовсе.
+ const taskCrew=t=>data.links.filter(l=>l.trip_id===t.id).flatMap(l=>{const task=order(data,l.order_id);return task&&task.status!=='cancelled'?uniquePeople(task):[];});
+ rows.push(row('trip-crew','warning','crew','Выезд без экипажа',data.trips.filter(t=>!t.deleted_at&&t.status!=='cancelled'&&!uniquePeople(t).length).sort((a,b)=>String(a.date_from||'').localeCompare(String(b.date_from||''))).map(t=>({
+  title:plannerTripTitle(t),detail:`${plannerTripTitle(t)}${t.date_from?' · '+short(t.date_from):''} · ${t.date_from&&taskCrew(t).length?'по команде заданий':'нет в графике'}`,
+  target:{pw:'entity',kind:'trip',id:t.id}}))));
  rows.push(row('team','warning','crew','Уточните команду задания',byEntity(period.filter(g=>g.needs_assignment)).map(entry)));
  const covered=g=>admin&&(g.trip_id&&stale.trips.includes(g.trip_id)||stale.orders.includes(g));
  rows.push(row('check','warning','alert','План требует проверки',byEntity(period.filter(g=>!g.needs_assignment&&(g.incomplete||g.stale&&!covered(g)))).map(entry)));
@@ -101,10 +113,13 @@ export function overviewQueue(data,{from,to},{admin=false,stale={trips:[],orders
  const moves=admin?stale.trips.length+stale.orders.length:0;
  if(moves)rows.push({id:'recalc',tone:'neutral',icon:'recalc',title:'Пересчёт графика',count:moves,
   detail:plural(moves,['перенос разошёлся','переноса разошлись','переносов разошлись']),action:{pw:'recalc-stale',label:'Пересчитать'}});
+ // Маршрут разошёлся с заданиями в обе стороны: точка без задания (route_stale) и задание без точки (off_route, С6).
  const routes=[...new Map(found.filter(f=>f.conflict.type==='route').map(f=>[f.group.trip_id,f])).values()];
- rows.push(row('route','neutral','route','Маршрут выезда устарел',routes.map(({group})=>({
-  title:plannerTripTitle(trip(data,group.trip_id)),detail:plannerTripTitle(trip(data,group.trip_id))+' · точка без задания',
-  target:routeEditor?{pw:'trip-route',id:group.trip_id,conflict:'route'}:{pw:'entity',kind:'trip',id:group.trip_id,conflict:'route'}}))));
+ const routeTarget=id=>routeEditor?{pw:'trip-route',id,conflict:'route'}:{pw:'entity',kind:'trip',id,conflict:'route'};
+ rows.push(row('route','neutral','route','Маршрут выезда устарел',[...routes.map(({group})=>({
+  title:plannerTripTitle(trip(data,group.trip_id)),detail:plannerTripTitle(trip(data,group.trip_id))+' · точка без задания',target:routeTarget(group.trip_id)})),
+  ...byEntity(period.filter(g=>g.off_route&&g.trip_id)).map(g=>({
+  title:plannerTripTitle(trip(data,g.trip_id)),detail:`${plannerTripTitle(trip(data,g.trip_id))} · ${subject(data,{kind:'order',id:g.order_id})} не на маршруте`,target:routeTarget(g.trip_id)}))]));
  if(maintenance.length){
   const overdue=maintenance.filter(r=>r.state==='overdue'),worst=Math.max(0,...overdue.map(r=>-r.days)),soon=Math.min(...maintenance.map(r=>r.days));
   const state=overdue.length?(overdue.length===1?`1 просрочено на ${worst} дн`:`${overdue.length} просрочено, до ${worst} дн`):soon<=0?'ближайшее сегодня':`ближайшее через ${soon} дн`;

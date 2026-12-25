@@ -992,6 +992,25 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
     // The whole trip was planned for last week and is still not started; one stop lost its task.
     for(const g of plannerGroups){g.parts=g.parts.map(p=>({...p,date:'2026-10-02'}));g.auto_parts=structuredClone(g.parts);if(g.kind==='road')g.route_stale=true;}
   }
+  if(canonicalPlanner==='edges'){
+    // П. 1–2 плана: у выезда №58 нет экипажа — сервер поставил его по команде заданий; №114 привязано к выезду,
+    // но его точки нет в маршруте — работа стоит перед обратной дорогой; №115 — черновик в выезде №59,
+    // завершённом 01.10: сервер ещё отдаёт его в просроченных, а клиент показывает «Результат не внесён».
+    Object.assign(ride,{lead_engineer:null,engineer_ids:[]});
+    const work=plannerGroups.find(g=>g.kind==='work'),back=plannerGroups.find(g=>g.source_key==='road:'+trip+':1');
+    work.parts=[{id:'work-first',date:'2026-10-05',start:9,end:13,offset:0}];work.auto_parts=structuredClone(work.parts);
+    const offTask='20000000-0000-4000-8000-000000000114',doneTask='20000000-0000-4000-8000-000000000115',doneTrip=trip.slice(0,-1)+'9';
+    tables.service_orders.push({...structuredClone(task),id:offTask,number:114,title:'Поверка счётчика воды',status:'assigned',revision:1,lead_engineer:engineer,engineer_ids:[engineer],trip_service_orders:[],service_order_items:[]});
+    tables.trip_service_orders.push({trip_id:trip,order_id:offTask,service_orders:tables.service_orders.at(-1),trips:ride});
+    const offParts=[{id:'off-route',date:'2026-10-05',start:13,end:15,offset:0}];
+    plannerGroups.splice(plannerGroups.indexOf(back),0,{...structuredClone(work),source_key:'work:'+offTask+':'+trip,order_id:offTask,people:[engineer],auto_people:[engineer],off_route:true,parts:offParts,auto_parts:structuredClone(offParts),order_revision:1});
+    for(const g of plannerGroups)if(g.trip_id===trip)g.crew_missing=true;
+    tables.trips.push({...structuredClone(ride),id:doneTrip,number:59,status:'finished',lead_engineer:other,engineer_ids:[other],date_from:'2026-10-01',date_to:'2026-10-01',deleted_at:null});
+    tables.service_orders.push({...structuredClone(task),id:doneTask,number:115,title:'Замена датчика давления',status:'draft',date_from:'2026-10-01',date_to:'2026-10-01',lead_engineer:other,engineer_ids:[other],revision:1,trip_service_orders:[],service_order_items:[]});
+    tables.trip_service_orders.push({trip_id:doneTrip,order_id:doneTask,service_orders:tables.service_orders.at(-1),trips:tables.trips.at(-1)});
+    const doneParts=[{id:'done-work',date:'2026-10-01',start:9,end:12,offset:0}];
+    plannerGroups.push({...structuredClone(work),source_key:'work:'+doneTask+':'+doneTrip,order_id:doneTask,trip_id:doneTrip,people:[other],auto_people:[other],crew_missing:false,parts:doneParts,auto_parts:structuredClone(doneParts),order_revision:1});
+  }
   if(maintenancePlanJourney){
     // План ТО модели: ТО-1 каждые 250 мч, ТО-2 — 500, ТО-3 — 1000 или раз в 24 месяца.
     tables.maintenance_levels=[
@@ -3520,7 +3539,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
               plan:{income:i===0?1750:3000,cost:i===0?1050:2000},fact:i===0?{income:1600,cost:1150}:null}))})),
           plan:side(18000,9500,2400,12000,6100,1500),fact:side(6000,3200,800,4100,2300,500)},error:null};
       }
-      if(name==='planner_snapshot')return {data:{overdue:canonicalPlanner==='progress'?[{kind:'order',id:order,type:'overdue',date:'2026-10-02'},{kind:'trip',id:trip,type:'late',date:'2026-10-02'}]:canonicalPlanner==='overview'?[{kind:'order',id:'20000000-0000-4000-8000-000000000002',type:'overrun',date:'2026-10-04'}]:[],groups:structuredClone(plannerGroups.filter(g=>g.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to)||g.trip_id&&plannerGroups.some(h=>h.trip_id===g.trip_id&&h.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to)))),events:plannerEvents.filter(e=>!e.deleted_at&&e.date>=args.p_from&&e.date<=args.p_to&&(role!=='engineer'||e.people.includes(engineer)||e.created_by===engineer)).map(eventGroup)},error:null};
+      if(name==='planner_snapshot')return {data:{overdue:canonicalPlanner==='progress'?[{kind:'order',id:order,type:'overdue',date:'2026-10-02'},{kind:'trip',id:trip,type:'late',date:'2026-10-02'}]:canonicalPlanner==='overview'?[{kind:'order',id:'20000000-0000-4000-8000-000000000002',type:'overrun',date:'2026-10-04'}]:canonicalPlanner==='edges'?[{kind:'order',id:'20000000-0000-4000-8000-000000000115',type:'overdue',date:'2026-10-01'}]:[],groups:structuredClone(plannerGroups.filter(g=>g.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to)||g.trip_id&&plannerGroups.some(h=>h.trip_id===g.trip_id&&h.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to)))),events:plannerEvents.filter(e=>!e.deleted_at&&e.date>=args.p_from&&e.date<=args.p_to&&(role!=='engineer'||e.people.includes(engineer)||e.created_by===engineer)).map(eventGroup)},error:null};
       // Как public.planner_event_apply: ревизии, права автора и участника, мягкое удаление, повтор операции.
       if(name==='planner_absence_apply'&&canonicalPlanner){
         // Как public.planner_absence_apply, упрощённо: рабочие дни, закрытие с причиной, запрос, решение, возврат.
