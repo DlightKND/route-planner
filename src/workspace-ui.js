@@ -174,8 +174,6 @@ export function installWorkspaceStructure(root=document){
   while(list.nextSibling)editor.append(list.nextSibling);fleet.append(editor);
   fleet.addEventListener('click',e=>{if(e.target.closest('[data-vhedit]')){editor.open=true;root.defaultView.requestAnimationFrame(()=>editor.scrollIntoView({block:'nearest'}));}},true);
  }
- const dash=root.querySelector('.view-dash');
- if(dash){const title=dash.querySelector('.pane-head h2');if(title)title.textContent='График и работа';framePane(dash,[dash.querySelector('.stickyhead')]);}
  root.getElementById('appShell')?.classList.add('workspace-shell');
  const dismissCardMenus=event=>{for(const menu of root.querySelectorAll('.workspace-card-details[open]'))if(!menu.contains(event.target))menu.open=false;};
  root.addEventListener('click',dismissCardMenus);

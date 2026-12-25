@@ -25,7 +25,7 @@ test.beforeEach(async({page},info)=>{
  await page.route('**/*',route=>{const url=new URL(route.request().url());if(url.origin!=='http://127.0.0.1:4173')return route.abort();if(/^\/assets\/index-.*\.js$/.test(url.pathname))return route.fulfill({contentType:'text/javascript',body:bundle});return route.continue();});
  await page.clock.setFixedTime(new Date('2026-10-05T07:00:00Z'));
  await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme});
- await page.goto('/#/dash');await expect(page.locator('#appRoot')).toBeVisible();
+ await page.goto('/#/notifications');await expect(page.locator('#appRoot')).toBeVisible();
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  await expect(page.locator('.overlay.on')).toHaveCount(0);
  await page.waitForFunction(()=>!!window.__windowTests);await page.evaluate(()=>window.__windowTests.ensureRefs());
@@ -67,20 +67,11 @@ test('trip navigation waits for discard and keeps the draft after cancellation',
  // A new trip is planned on the page; saved trips are edited in a modal.
  await open(page,'openTrip',null);await page.locator('#tpTabPlan').click();const editor=page.locator('.workflow-trip-edit');if(!await editor.evaluate(el=>el.open))await editor.locator('summary').click();const field=page.locator('#tpFrom');const original=await field.inputValue();await field.fill('2026-10-09');
  // Two fast route requests must share one pending discard decision.
- await page.evaluate(()=>{window.__windowTests.switchTab('dash');window.__windowTests.switchTab('dash');});
+ await page.evaluate(()=>{window.__windowTests.switchTab('notifications');window.__windowTests.switchTab('notifications');});
  await expect(page.locator('#confirmOverlay')).toBeVisible();await page.locator('#confirmNo').click();
  await expect(page.locator('.view-trip')).toHaveClass(/active/);await expect(field).toHaveValue('2026-10-09');await expect(page.locator('#confirmOverlay')).toBeHidden();
- await page.evaluate(()=>{window.__windowTests.switchTab('dash');});await page.locator('#confirmYes').click();await expect(page.locator('.view-dash')).toHaveClass(/active/);
+ await page.evaluate(()=>{window.__windowTests.switchTab('notifications');});await page.locator('#confirmYes').click();await expect(page.locator('.view-notifications')).toHaveClass(/active/);
  await open(page,'openTrip',null);await expect(field).toHaveValue(original);
-});
-
-test('timeline primary action stays readable and help does not compete with trip actions',async({page})=>{
- const week=page.locator('.vg-block.trip').first().locator('xpath=ancestor::*[@data-gtbox]');await week.locator('[data-gday]').first().click();const block=week.locator('.vg-piece').filter({has:page.locator('.road')}).first();await block.scrollIntoViewIfNeeded();await block.click({position:{x:12,y:10}});
- const panel=page.locator('.gpop');await expect(panel).toBeVisible();const primary=panel.locator('[data-pop-action]');
- expect((await primary.boundingBox()).height).toBeLessThanOrEqual(70);
- expect(await panel.locator('.gp-layout').evaluate(el=>el.open)).toBe(true);
- for(const button of await panel.locator('.gp-trip-tools button').all())expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(page.viewportSize().width<=768?48:40);
- await page.keyboard.press('Escape');await expect(panel).toHaveCount(0);
 });
 
 test('map actions remain touch-sized and hit-testable above the mobile bottom sheet',async({page})=>{
@@ -145,7 +136,7 @@ test('optional connection setup can cancel without reconnecting or losing declin
  await page.locator('#cfgBtn').evaluate(el=>el.click());await expect(page.locator('#cfgOverlay')).toBeVisible();
  await page.locator('#cfgUrl').fill('https://example.test');await page.locator('#cfgCancel').click();await expect(page.locator('#confirmOverlay')).toBeVisible();
  await page.locator('#confirmNo').click();await expect(page.locator('#cfgUrl')).toHaveValue('https://example.test');
- await page.keyboard.press('Escape');await page.locator('#confirmYes').click();await expect(page.locator('#cfgOverlay')).toBeHidden();await expect(page.locator('.view-dash')).toHaveClass(/active/);
+ await page.keyboard.press('Escape');await page.locator('#confirmYes').click();await expect(page.locator('#cfgOverlay')).toBeHidden();await expect(page.locator('.view-notifications')).toHaveClass(/active/);
 });
 
 test('typed application prompt validates numeric input and uses its action label',async({page})=>{

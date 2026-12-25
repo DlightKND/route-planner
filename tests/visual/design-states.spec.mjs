@@ -45,61 +45,6 @@ test('design state: assignment travel and crew-aware trip selection',async({page
  await capture(page,info,'trip-selection',errors);await dialog.locator('[data-trip-choice-crew]').check();await expect(dialog.locator('.trip-choice-card')).toHaveCount(1);
  expect(await page.evaluate(()=>window.__visualQA.entityWrites)).toEqual([]);
 });
-test('design state: schedule trip workspace exposes time parts and direct navigation',async({page},info)=>{
- const errors=await start(page,info,'dash',{lateScheduleCut:true});
- const block=page.locator('.vg-group[data-gb="t'+fixtureIDs.trip+'"]').first();await block.locator('[data-gtools]').click();
- const panel=page.locator('.gpop-workspace');await expect(panel).toBeVisible();await expect(panel.locator('.gp-days')).toBeVisible();
- await expect(panel.locator('[data-pop-map]')).toBeVisible();await expect(panel.locator('[data-pop-open]')).toBeVisible();
- expect(await panel.locator('.gp-layout').evaluate(el=>el.open)).toBe(true);await capture(page,info,'schedule-trip-workspace',errors);
-});
-test('design state: summary shares its header period and opens real quick actions',async({page},info)=>{
- const errors=await start(page,info,'dash',{preserveRanges:true});const period=page.locator('#summaryPeriod');
- await expect(period).toBeVisible();await expect(page.locator('.view-dash .rangebar')).toHaveCount(0);
- await expect(page.locator('#attnBody .summary-quick-actions')).toBeVisible();
- const fill=await page.locator('.summary-action-row').evaluate(el=>({outer:el.clientWidth,card:el.firstElementChild.getBoundingClientRect().width}));expect(Math.abs(fill.outer-fill.card)).toBeLessThanOrEqual(2);
- await capture(page,info,'summary-header-actions',errors);
- await period.locator('[data-summary-preset=week]').click();await expect(period.locator('[data-summary-dates]')).toContainText('05.10 — 11.10.2026');
- await capture(page,info,'summary-period-week',errors);
- await period.locator('[data-summary-shift="1"]').focus();await page.keyboard.press('Enter');await expect(period.locator('[data-summary-dates]')).toContainText('12.10 — 18.10.2026');await expect(period.locator('[data-summary-shift="1"]')).toBeFocused();
- await period.locator('[data-summary-dates]').click();await page.locator('[data-pf=from]').fill('2026-09-01');await page.locator('[data-pf=to]').fill('2026-09-30');await page.locator('#promptYes').click();
- await expect(period.locator('[data-summary-preset=month]')).toHaveAttribute('aria-pressed','true');
- await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('dl_range_summary')))).toEqual({from:'2026-09-01',to:'2026-09-30'});
- await expect(page.locator('#attnBody .wkrow[data-wk="2026-41"]')).toHaveCount(0);
- if(page.viewportSize().width<=1180)await page.locator('#dashSeg [data-dv=cards]').click();
- await expect(page.locator('#dashBody .summary-controls')).toBeVisible();await expect(page.locator('#dashBody [data-dcard=fin]')).toContainText('Перепроверка');await expect(period.locator('[data-summary-dates]')).toContainText('01.09 — 30.09.2026');
- if(page.viewportSize().width<=1180)await page.locator('#dashSeg [data-dv=feed]').click();
- await page.locator('[data-summary-create=order]').click();await expect(page.locator('#orderTitle')).toBeVisible();await expect(page.locator('#orderSave')).toBeVisible();
- await page.goto('/#/dash');await expect(period.locator('[data-summary-dates]')).toContainText('01.09 — 30.09.2026');await expect(page.locator('[data-summary-create=trip]')).toBeVisible();await page.locator('[data-summary-create=trip]').click();await expect(page.locator('#tpFrom')).toBeVisible();
- expect(errors).toEqual([]);expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
-});
-for(const role of ['engineer','admin'])test('design state: shared period respects '+role+' access',async({page},info)=>{
- const errors=await start(page,info,'dash',{role});const engineer=role==='engineer',period=page.locator(engineer?'#minePeriod':'#summaryPeriod');
- await expect(period).toBeVisible();await expect(period.locator('[data-summary-dates]')).toBeVisible();
- await period.locator('[data-summary-preset=week]').click();await expect(period.locator('[data-summary-dates]')).toContainText('05.10 — 11.10.2026');
- if(engineer){
-  await expect(page.locator('.view-planner')).toHaveClass(/active/);await expect(page.locator('#mineList .vg-feed')).toBeVisible();
-  await expect(page.locator('#mineList .rangebar')).toHaveCount(0);await expect(page.locator('#mineList .wk-pct,#mineList .wk-mini')).toHaveCount(0);
-  await expect(page.locator('#dashBody')).toBeHidden();await expect(page.locator('[data-summary-create]:visible')).toHaveCount(0);await expect(page.locator('#orderAdd')).toBeHidden();
- }else{
-  await expect(page.locator('#attnBody [data-summary-create=order]')).toBeVisible();await expect(page.locator('#dashBody .summary-section')).toHaveCount(3);
- }
- const bounds=await period.evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth}));expect(bounds.scroll).toBeLessThanOrEqual(bounds.width+1);
- await capture(page,info,'period-role-'+role,errors);
-});
-test('design state: summary warning shares one row with quick actions',async({page},info)=>{
- const errors=await start(page,info,'dash',{summaryOrphans:true});const row=page.locator('.summary-action-row');
- await expect(row.locator('.planwarn')).toContainText('Заявки без действующего выезда');
- const [action,warning]=await row.locator(':scope>*').evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom};}));
- if(page.viewportSize().width>760){expect(action.right).toBeLessThan(warning.x);expect(action.y).toBe(warning.y);}else expect(action.bottom).toBeLessThan(warning.y);
- await capture(page,info,'summary-actions-warning',errors);
-});
-test('design state: schedule ellipsis leaves room for the stop action',async({page},info)=>{
- const errors=await start(page,info,'dash',{lateScheduleCut:true,runningSchedule:true});
- const group=page.locator('.vg-group.has-act[data-gb="t'+fixtureIDs.trip+'"]').first();await expect(group.locator('[data-gtools]')).toBeVisible();
- const lane=group.locator('..'),stop=lane.locator('.vg-block[data-gb="t'+fixtureIDs.trip+'"] [data-gact=finish]').first();
- if(await stop.isVisible()){const menu=await group.locator('[data-gtools]').boundingBox(),action=await stop.boundingBox();expect(menu.x+menu.width).toBeLessThanOrEqual(action.x);}else expect(await lane.evaluate(el=>el.clientWidth)).toBeLessThanOrEqual(131);
- await capture(page,info,'summary-schedule-stop',errors);await group.locator('[data-gtools]').click();await expect(page.locator('.gpop-workspace')).toBeVisible();
-});
 test('design state: presence evidence and decision stay separate',async({page},info)=>{
  const errors=await start(page,info,'trip/'+fixtureIDs.trip);await page.locator('#tpTabEconomy').click();await page.locator('#tpReviewPresence').click();await openJournalDissection(page);
  const workspace=page.locator('.presence-review-workspace');await expect(workspace).toBeVisible();
@@ -194,29 +139,6 @@ test('layout: map tabs use one straight indicator without an inset shadow',async
  await capture(page,info,'map-straight-tabs',errors);
 });
 
-test('layout: summary schedule and statistics scroll independently below a fixed heading',async({page},info)=>{
- test.skip(page.viewportSize().width<=1180,'Narrow screens show one summary column at a time');
- await page.setViewportSize({width:page.viewportSize().width,height:600});
- const errors=await start(page,info,'dash',{lateScheduleCut:true});
- await expect(page.locator('#attnBody .vg-feed')).toBeVisible();await expect(page.locator('#dashBody .card').first()).toBeVisible();
- const heading=await page.locator('.view-dash .workspace-masthead').boundingBox();
- const columns=page.locator('.view-dash .dash-grid');
- // Long schedules and statistical reports must remain independent of one another.
- // Extend real rendered content to exercise overflow even with the small fixture.
- await columns.evaluate(grid=>{for(const col of grid.children){const spacer=document.createElement('div');spacer.style.height='1200px';spacer.textContent='Конец длинного отчёта';col.append(spacer);}});
- const schedule=page.locator('.dash-attn'),stats=page.locator('#dashBody');
- await schedule.hover();await page.mouse.wheel(0,350);await expect.poll(()=>schedule.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
- expect(await stats.evaluate(el=>el.scrollTop)).toBe(0);
- const scheduleTop=await schedule.evaluate(el=>el.scrollTop);await stats.hover();await page.mouse.wheel(0,350);await expect.poll(()=>stats.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
- expect(await schedule.evaluate(el=>el.scrollTop)).toBe(scheduleTop);
- expect((await page.locator('.view-dash .workspace-masthead').boundingBox()).y).toBe(heading.y);
- expect(await page.locator('.view-dash>.pane').evaluate(el=>el.scrollTop)).toBe(0);
- for(const col of [schedule,stats]){
-  const r=await col.boundingBox();expect(r.y).toBeGreaterThanOrEqual(heading.y+heading.height);expect(r.y+r.height).toBeLessThanOrEqual(600);
- }
- await capture(page,info,'summary-independent-scroll',errors);
-});
-
 test('polish: wide workspaces use the available width and the rail indicator sits at the edge',async({page},info)=>{
  test.skip(page.viewportSize().width<1440,'Wide desktop composition');await page.setViewportSize({width:1920,height:1000});
  const errors=await start(page,info,'planner/orders');
@@ -241,15 +163,6 @@ test('polish: settings panels have padding and scrolled navigation stays flat',a
  await page.locator('.view-settings .workspace-main').evaluate(el=>el.scrollTop=500);
  const shadows=await page.evaluate(()=>[...document.querySelectorAll('.view-settings *,.rail *')].flatMap(el=>['', '::before','::after'].map(p=>getComputedStyle(el,p).boxShadow)).filter(v=>v!=='none'));
  expect(shadows).toEqual([]);await capture(page,info,'settings-flat-padding',errors);
-});
-
-test('polish: statistics cards stay separated and light schedule blocks use a light surface',async({page},info)=>{
- const errors=await start(page,info,'dash');await expect(page.locator('.vg-block').first()).toBeVisible();
- if(info.project.metadata.theme==='light')expect(await page.locator('.vg-block').first().evaluate(el=>{const sample=document.createElement('div');sample.style.background='var(--panel)';document.body.append(sample);const same=getComputedStyle(el).backgroundColor===getComputedStyle(sample).backgroundColor;sample.remove();return same;})).toBe(true);
- if(page.viewportSize().width<=1180)await page.locator('#dashSeg [data-dv=cards]').click();
- await expect(page.locator('#dashBody .summary-section')).toHaveCount(3);
- const gaps=await page.locator('#dashBody .summary-section').evaluateAll(cards=>cards.slice(1).map((el,i)=>el.getBoundingClientRect().top-cards[i].getBoundingClientRect().bottom));
- for(const gap of gaps)expect(gap).toBeGreaterThanOrEqual(24);await capture(page,info,'statistics-card-spacing',errors);
 });
 
 test('polish: native launch metadata uses the sampled yellow and valid padded icons',async({page},info)=>{

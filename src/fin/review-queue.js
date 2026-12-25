@@ -146,16 +146,6 @@ function filtersHTML(items, filter) {
   }).join('')}</div>`;
 }
 
-// Короткая сводка для статистики: сколько осталось и ссылка на страницу очереди.
-export function reviewSummaryHTML(view) {
-  const open = Number(view?.open ?? (view?.items || []).length);
-  const total = Number(view?.total ?? open);
-  return `<div class="fin-card fin-review fin-review-summary" data-fin-surface data-fin-review-summary>
-    <div class="fin-card-head"><div><h3 class="fin-card-title">Перепроверка</h3>
-      <p class="fin-card-sub">${open ? `На перепроверке ${open} из ${total}.` : 'Всё, что было закрыто по старым правилам, перепроверено.'}</p></div>
-      ${open ? '<button type="button" class="fin-btn fin-btn-secondary fin-btn-sm" data-review-open-queue>Открыть очередь</button>' : ''}</div></div>`;
-}
-
 export function reviewQueueHTML(view, { currency = 'грн', error = '', filter = null } = {}) {
   const all = view?.items || [];
   const items = filter && filter !== 'all' ? all.filter(i => i.kind === filter) : all;
