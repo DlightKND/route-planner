@@ -2,6 +2,7 @@ import {PLANNER_EVENT_KINDS,PLANNER_EVENT_TITLES,PLANNER_EVENT_STEP,PLANNER_SERI
 import {plannerClock} from './core/planner-workspace.js';
 import {plannerEscape as esc,plannerIcon,plannerPersonName,plannerDurationMinutes,PLANNER_EVENT_ICONS} from './planner-view.js';
 import {dayWindow} from './core/schedule.js';
+import {entityHeadHTML,entityFactsHTML} from './planner-entity-view.js';
 
 // События в графике (п. 19–22, 25, 26, 30): создать протягиванием или долгим нажатием,
 // карточка рядом с выделением, перенос и края как у бруска, копия с Alt и Ctrl + D, Del, Ctrl + Z.
@@ -371,14 +372,11 @@ export function createPlannerEvents(api){
   const part=group.parts[0],kind=group.event?.kind||'office',job=data().requests.find(r=>r.id===group.event?.job_id),author=group.event?.created_by,can=editable(group);
   const series=plannerSeriesOf(group);
   const actions=api.cardActions(can?'<button type="button" class="btn primary amber" data-pw="event-edit">Изменить</button>':'',[copyable(group)&&api.menuItem('event-copy','copy','Дублировать · Ctrl + D'),can&&!series&&api.menuItem('event-repeat','repeat','Повторять…'),can&&api.menuItem('event-delete','trash',series?'Удалить только это · Del':'Удалить · Del','',true),can&&series&&api.menuItem('event-delete-following','trash','Удалить это и следующие','',true),api.menuItem('layout-history','history','История изменений')]);
-  return `<div class="entity-title-row"><h2>${esc(plannerEventTitle(group))}</h2><span class="pw-event-chip" data-event-kind="${esc(kind)}">${kindIcon(kind)}${esc(kindLabel(kind))}</span></div>`
-   +`<p class="entity-subtitle">${esc(plannerEventDayLabel(part.date))} · ${span(part.start,part.end)} · ${esc(plannerDurationMinutes((part.end-part.start)*60))}</p>`
-   +(series?`<p class="pw-event-series-line">${plannerIcon('repeat')}Повторяется ${esc(PLANNER_SERIES_SHORT[series.freq]||'')}</p>`:'')
+  // Та же шапка, что у задания и дороги (26.12): вид события, название, время, участники; ниже — сведения строками.
+  return entityHeadHTML({kind:`<span class="pw-entity-kind pw-event-chip" data-event-kind="${esc(kind)}">${kindIcon(kind)}${esc(kindLabel(kind))}</span>`,kicker:kindLabel(kind),status:series?`<span class="pw-entity-badge pw-entity-series">${plannerIcon('repeat')}${esc('Повторяется '+(PLANNER_SERIES_SHORT[series.freq]||''))}</span>`:'',title:plannerEventTitle(group),when:`${plannerEventDayLabel(part.date)} · ${span(part.start,part.end)} · ${plannerDurationMinutes((part.end-part.start)*60)}`,who:group.people.map(id=>name(id)).join(', '),badges:[group.pending&&{text:'Ожидает отправки',tone:'warning'}]})
    +api.conflictsHTML(group,[group])
-   +`<h3 class="entity-section-title">Участники</h3>${api.crewAvatars(group.people)}`
-   +(job?`<h3 class="entity-section-title">Заявка</h3>${api.requestLink(job)}`:'')
+   +entityFactsHTML([job&&{label:'Заявка',value:`№${job.number??'—'}${job.clients?.name?' · '+job.clients.name:''}`,target:{pw:'entity',kind:'request',id:job.id}},author&&{label:'Создал(а)',value:name(author)}])
    +(group.event?.note?`<h3 class="entity-section-title">Заметка</h3><p class="pw-event-note-text">${esc(group.event.note)}</p>`:'')
-   +`<p class="pw-caption">${author?'Создал(а): '+esc(name(author)):''}${group.pending?(author?' · ':'')+'ожидает отправки':''}</p>`
    +(can?'':`<p class="pw-caption">${esc(api.editIssue(group)||'Изменять это событие может администратор или автор.')}</p>`)+actions;
  }
  // Строка действий над графиком (на телефоне — снизу), как у выбранного бруска.

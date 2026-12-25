@@ -52,7 +52,7 @@ test('planner menu: a series event is deleted with the following ones and Ctrl +
  const bar=series(page).first();await bar.scrollIntoViewIfNeeded();await bar.click({button:'right'});
  await expect(menu(page)).toBeVisible();
  expect(await menu(page).locator('button').evaluateAll(list=>list.map(b=>b.dataset.pw))).toEqual(['event-edit','event-copy','layout-history','event-delete','event-delete-following']);
- await expect(page.locator('.pw-context .pw-event-series-line')).toHaveText('Повторяется каждую неделю');
+ await expect(page.locator('.pw-context .pw-entity-series')).toHaveText('Повторяется каждую неделю');
  await capture(page,info,'event-menu');
  await menu(page).locator('[data-pw=event-delete-following]').click();
  await expect(series(page)).toHaveCount(0);

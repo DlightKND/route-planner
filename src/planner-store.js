@@ -44,7 +44,7 @@ export function createPlannerStore(ctx){
    const [orders,requests,trips,days,plan]=await Promise.all([
     readPlannerRows(db(),'service_orders','id,number,title,status,work_mode,date_from,date_to,lead_engineer,engineer_ids,owner_id,curator_id,revision,job_id,seed_request_id,created_by,created_at,result_note,instructions'),
     readPlannerRows(db(),'jobs','id,number,title,status,due_date,owner_id,curator_id,clients(name),equipment(model)'),
-    readPlannerRows(db(),'trips','id,date_from,date_to,lead_engineer,engineer_ids,owner_id,curator_id,status,vehicle_id,vehicle_label,vehicles(name,plate),started_at,finished_at,fact_km,workbench_revision,day_plan,route_plan,deleted_at'),
+    readPlannerRows(db(),'trips','id,date_from,date_to,lead_engineer,engineer_ids,owner_id,curator_id,status,vehicle_id,vehicle_label,vehicles(name,plate),started_at,finished_at,fact_km,workbench_revision,day_plan,route_plan,route_stops,deleted_at'),
     readStaffDays(db()),
     rpc('planner_snapshot',{p_from:period.from,p_to:period.to})
    ]);

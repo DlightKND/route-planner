@@ -961,9 +961,9 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
     audit.entityWrites=[];
   }
   const plannerGroups=[
-    {source_key:'road:'+trip+':0',kind:'road',trip_id:trip,order_id:null,people:[engineer,other],parts:[{id:'road-first',date:'2026-10-05',start:7,end:9,offset:0}]},
+    {source_key:'road:'+trip+':0',kind:'road',trip_id:trip,order_id:null,people:[engineer,other],route_key:'49.98,36.2>'+client.lat+','+client.lng,parts:[{id:'road-first',date:'2026-10-05',start:7,end:9,offset:0}]},
     {source_key:'work:'+order+':'+trip,kind:'work',trip_id:trip,order_id:order,people:[engineer,other],parts:[{id:'work-first',date:'2026-10-05',start:9,end:15,offset:0}]},
-    {source_key:'road:'+trip+':1',kind:'road',trip_id:trip,order_id:null,people:[engineer,other],parts:[{id:'road-last',date:'2026-10-05',start:15,end:17,offset:0}]}
+    {source_key:'road:'+trip+':1',kind:'road',trip_id:trip,order_id:null,people:[engineer,other],route_key:client.lat+','+client.lng+'>49.98,36.2',parts:[{id:'road-last',date:'2026-10-05',start:15,end:17,offset:0}]}
   ].filter(g=>canonicalPlanner!=='carryover'||g.kind==='work').map(g=>canonicalPlanner==='carryover'?{...g,parts:[{id:'work-first',date:'2026-10-05',start:12,end:17,offset:0}]}:g).map(g=>({...g,revision:0,order_revision:g.order_id?task.revision:null,trip_revision:ride.workbench_revision,manual:false,stale:false,basis:'synthetic',auto_parts:structuredClone(g.parts),auto_people:[...g.people]}));
   if(canonicalPlanner==='conflicts'){
     // Overflow past the task end date and a route-order booking on the next day.
