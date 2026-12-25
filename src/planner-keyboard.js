@@ -122,8 +122,24 @@ export function createPlannerKeyboard(api){
  function snapshot(){const el=document.activeElement,cal=root();const inside=!!cal&&cal.contains(el)&&el!==cal;if(inside)remembered=describe(el);return inside;}
  function restore(inside){
   active=null;paint();watch();
-  if((inside||refocus)&&active){active.focus({preventScroll:true});reveal(active);}
+  // После щелчка мышью график не прокручивается: брусок под указателем и так на экране.
+  if((inside||refocus)&&active){active.focus({preventScroll:true});if(!pointing())reveal(active);}
   refocus=false;
+ }
+ // Чем пользуются сейчас — клавиатурой или указателем: data-input="pointer" на хосте от нажатия мыши, пера или
+ // касания до первой клавиши. Кольцо фокуса и подсказка клавиш в графике — только без него. Свой признак, а не
+ // :focus-visible: у бруска перетаскивание отменяет pointerdown, и браузер сам угадывает, откуда фокус, по-разному.
+ const pointing=()=>api.host()?.dataset.input==='pointer';
+ function key(){const h=api.host();if(h&&'input' in h.dataset)delete h.dataset.input;}
+ // Мышь и перо: брусок, факт или шапка под указателем сразу получают фокус, и клавиши работают после щелчка.
+ // Сам браузер его не ставит: перетаскивание отменяет pointerdown бруска, а Safari не фокусирует кнопки щелчком.
+ function pointer(event){
+  const h=api.host();if(h&&h.dataset.input!=='pointer')h.dataset.input='pointer';
+  if(event.pointerType==='touch'||event.button>0)return;
+  // Ближайший фокусируемый под указателем — тот, что ходит стрелками (ползунок границы и поля ввода — нет).
+  const cal=root(),el=event.target?.closest?.(FOCUSABLE);
+  if(!cal||!el||el===cal||!cal.contains(el)||el.disabled||el.matches(SKIP)||el.closest(OUTSIDE))return;
+  if(document.activeElement!==el)el.focus({preventScroll:true});
  }
  // В поле зрения графика, не под липкими шапкой людей, строкой дня и колонкой часов и не под подсказкой клавиш внизу.
  // Свой расчёт, а не scroll-margin: поля прокрутки сдвигали бы и прокрутку мышью и фокусом браузера.
@@ -202,14 +218,17 @@ export function createPlannerKeyboard(api){
    if(event.key==='Enter'&&!event.altKey&&!mod&&!event.shiftKey){event.preventDefault();apply();return true;}
    if(!event.altKey&&!mod&&PLANNER_NAV_KEYS.includes(event.key)){event.preventDefault();announce('Сначала сохраните перенос — Enter — или отмените — Escape.');return true;}
   }
-  if(!inside||!plannerNavElements(cal).includes(target))return false;
+  // Alt + ←/→ в Chrome на Windows и Linux — «Назад» и «Вперёд» по истории: из графика и строки переноса не уводят.
+  const history=event.altKey&&!mod&&(event.key==='ArrowLeft'||event.key==='ArrowRight');
+  if(!inside||!plannerNavElements(cal).includes(target)){if(history&&(inside||target.closest?.('.pw-nudge')))event.preventDefault();return false;}
   if(event.altKey&&!mod&&ARROWS.includes(event.key)){
-   const bar=target.matches('[data-pw=part]')?target:null;if(!bar)return false;
-   event.preventDefault();nudge(bar,event.key,event.shiftKey);return true;
+   event.preventDefault();const bar=target.matches('[data-pw=part]')?target:null;
+   if(!bar){announce('Alt + стрелки переносят брусок плана или событие.');return true;}
+   nudge(bar,event.key,event.shiftKey);return true;
   }
   if(event.altKey||mod||event.shiftKey||!PLANNER_NAV_KEYS.includes(event.key))return false;
   if(go(event)){event.preventDefault();return true;}
   return false;
  }
- return {paint,watch,snapshot,restore,focusin,keydown,preview,apply,changes,get active(){return active;}};
+ return {paint,watch,snapshot,restore,focusin,pointer,key,keydown,preview,apply,changes,get active(){return active;}};
 }

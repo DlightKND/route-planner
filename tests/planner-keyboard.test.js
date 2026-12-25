@@ -113,3 +113,24 @@ it('a bar out of reach refuses the keyboard move with the same reason and keeps 
  key(bar,{key:'ArrowUp',altKey:true});expect(f.root.querySelector('.pw-nudge .pw-nudge-when').textContent).toContain('07:00–09:00');
  key(bar,{key:'Escape'});expect(applies(f)).toHaveLength(0);
 });
+// Щелчок целиком: pointerdown, pointerup и click, как в браузере, — иначе жест перетаскивания остаётся открытым.
+const press=(target,init)=>{const o={bubbles:true,cancelable:true,button:0,isPrimary:true,pointerId:1,clientX:0,clientY:0,...init};target.dispatchEvent(new win.PointerEvent('pointerdown',o));target.dispatchEvent(new win.PointerEvent('pointerup',o));target.dispatchEvent(new win.MouseEvent('click',o));};
+it('a mouse press focuses the bar under the pointer, so keys work right away; touch leaves focus alone',async()=>{
+ const f=await mount(),cal=f.root.querySelector('.pw-calendar'),bars=[...cal.querySelectorAll('[data-pw=part]')],second=bars.find(b=>b.dataset.person==='b');
+ expect(active()).not.toBe(second);
+ // Касание: фокус не трогаем (экранной клавиатуры у кнопки нет), но кольцо и подсказка — до первой клавиши.
+ press(second,{pointerType:'touch'});expect(active()).not.toBe(second);expect(f.root.dataset.input).toBe('pointer');
+ press(second,{pointerType:'mouse'});expect(active()).toBe(second);expect(second.tabIndex).toBe(0);
+ expect(cal.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
+ // Первая клавиша снимает признак указателя: кольцо и подсказка снова видны.
+ key(second,{key:'ArrowDown',altKey:true});expect('input' in f.root.dataset).toBe(false);
+ expect(f.root.querySelector('.pw-nudge')).not.toBeNull();expect(applies(f)).toHaveLength(0);
+ key(second,{key:'Escape'});expect(f.root.querySelector('.pw-nudge')).toBeNull();expect(active()).toBe(second);
+});
+it('Alt + ←/→ on a fact or a lane header does not leave the page and moves nothing',async()=>{
+ const f=await mount(),cal=f.root.querySelector('.pw-calendar'),crew=cal.querySelector('[data-pw=person]')||cal.querySelector('[data-pw=night]');
+ crew.focus();
+ for(const k of ['ArrowLeft','ArrowRight','ArrowDown']){const e=new win.KeyboardEvent('keydown',{key:k,altKey:true,bubbles:true,cancelable:true});crew.dispatchEvent(e);expect(e.defaultPrevented).toBe(true);}
+ expect(f.root.querySelector('.pw-nudge')).toBeNull();expect(applies(f)).toHaveLength(0);
+ expect(f.root.querySelector('#pw-keys-live').textContent).toContain('переносят брусок плана или событие');
+});

@@ -2098,11 +2098,13 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-empty{margin:0;pa
 @container (max-width: 400px){html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-item{grid-template-columns:minmax(0,1fr) auto}html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-time{grid-column:1;line-height:16px}html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-body{grid-column:1}html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-done{grid-column:2;grid-row:1}}
 
 /* Клавиатура графика (п. 12): одна остановка Tab, видимая рамка на элементе под фокусом, подсказка клавиш и строка переноса. */
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .calendar :is(.pw-plan,.pw-fact-hit,.pw-plan-hit,.pw-crew,.pw-week-fact-summary):focus-visible{outline:2px solid var(--focus)!important;outline-offset:2px!important;z-index:6}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost:not([data-input=pointer]) .calendar :is(.pw-plan,.pw-fact-hit,.pw-plan-hit,.pw-crew,.pw-week-fact-summary):focus{outline:2px solid var(--focus)!important;outline-offset:2px!important;z-index:6}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-chart:has(> .pw-keys-hint){position:relative}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-keys-hint{position:absolute;z-index:8;left:calc(var(--pw-gutter,68px) + 8px);bottom:10px;display:none;flex-wrap:wrap;align-items:center;gap:2px 14px;max-width:calc(100% - var(--pw-gutter,68px) - 24px);box-sizing:border-box;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:color-mix(in srgb,var(--panel) 94%,transparent);font:500 12px/18px var(--sans);color:var(--ink-dim);pointer-events:none}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-keys-hint>span{display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-chart:has(.pw-calendar :focus-visible)>.pw-keys-hint{display:flex}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost:not([data-input=pointer]) .pw-chart:has(.pw-calendar :focus)>.pw-keys-hint{display:flex}
+/* После мыши, пера или касания — без колец в графике, даже если браузер счёл фокус клавиатурным (data-input ставит planner-keyboard.js). */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost[data-input=pointer] .pw-calendar :focus-visible{outline:none!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost.pw-mobile .pw-keys-hint{display:none!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost[data-nudge=true] .pw-keys-hint .pw-keys-nav,html#dlight-ui[data-ui-system] #canonicalPlannerHost:not([data-nudge=true]) .pw-keys-hint .pw-keys-move{display:none}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost :is(.pw-keys-hint,.pw-nudge) kbd{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;background:var(--panel);font:600 11px/1 var(--mono);color:var(--ink)}
