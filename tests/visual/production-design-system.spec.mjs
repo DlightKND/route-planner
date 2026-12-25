@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
 import {auditApplicationDesign} from './application-design-audit.mjs';
 import {mkdirSync} from 'node:fs';
-async function boot(page,info,route='dash',role='admin'){
+async function boot(page,info,route='notifications',role='admin'){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
  await page.clock.setFixedTime(new Date('2026-10-05T07:00:00Z'));
@@ -12,8 +12,9 @@ async function boot(page,info,route='dash',role='admin'){
  await page.evaluate(()=>document.fonts.ready);return errors;
 }
 for(const role of ['admin','engineer'])test('production components cover every accessible section: '+role,async({page},info)=>{
- test.setTimeout(120000);const errors=await boot(page,info,'dash',role);
- const routes=['dash','notifications','job/'+fixtureIDs.job,'order/'+fixtureIDs.activeOrder,'trip/'+fixtureIDs.trip,'settings'];
+ test.setTimeout(120000);const errors=await boot(page,info,'notifications',role);
+ // «График» здесь не меряется: у него свой утверждённый эталон (approved-planner-reference).
+ const routes=['notifications','job/'+fixtureIDs.job,'order/'+fixtureIDs.activeOrder,'trip/'+fixtureIDs.trip,'settings'];
  if(role!=='engineer')routes.push('planner/jobs','planner/orders','planner/trips','clients','catalog','map');
  const dir='test-results/production-design/'+info.project.name;mkdirSync(dir,{recursive:true});
  const capture=async name=>{
@@ -21,7 +22,7 @@ for(const role of ['admin','engineer'])test('production components cover every a
   await page.screenshot({path:dir+'/'+role+'-'+name.replaceAll('/','-')+'.png',animations:'disabled'});
  };
  for(const route of routes){
-  await page.goto('/#/'+route);const section=route.split('/')[0],view=section==='dash'&&role==='engineer'?'planner':section==='clients'?'catalog':section;await expect(page.locator('.view-'+view+'.active')).toBeVisible();await capture(route);
+  await page.goto('/#/'+route);const section=route.split('/')[0],view=section==='clients'?'catalog':section;await expect(page.locator('.view-'+view+'.active')).toBeVisible();await capture(route);
   if(route==='settings'&&role==='admin')for(const name of ['tariffs','fleet','users','theme']){
    await page.locator('#settingsNav [data-sec='+name+']').click();await expect(page.locator('.settings-body [data-sec-panel='+name+']').first()).toBeVisible();await capture('settings-'+name);
   }

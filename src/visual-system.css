@@ -16,9 +16,6 @@ html:root {
 }
 html[data-theme=dark] { color-scheme:dark; }
 html[data-theme=light] { color-scheme:light; }
-.vg-block:focus-visible { outline:2px solid var(--focus);outline-offset:2px; }
-.vg-block[data-readonly=true] { cursor:pointer;touch-action:pan-x pan-y; }
-.vg-win-line:disabled { cursor:default; }
 body { font-size:var(--fs-body); }
 .view .pane-head h2 { font-family:var(--sans);font-size:var(--fs-7);letter-spacing:normal;text-transform:none;line-height:1.3; }
 .view .card { border-radius:var(--r-md);padding:var(--pad-card);box-shadow:none;margin-bottom:var(--sp-5); }
@@ -54,20 +51,6 @@ body { font-size:var(--fs-body); }
 .view .wb-note { padding:var(--sp-4) var(--sp-5);margin:var(--sp-4) 0; }
 .view .wb-history { padding:var(--sp-4) 0; }
 .modal.modal,.presence-editor.presence-editor,.engineer-options.engineer-options { border-radius:var(--r-lg); }
-:is(.view-dash,#plMine) .rquick { gap:var(--sp-2); }
-:is(.view-dash,#plMine) .rquick button { padding:var(--sp-3) var(--sp-4);border-radius:var(--r-sm); }
-.view-dash .echips { gap:var(--sp-2);margin:var(--sp-4) 0; }
-.view-dash .echip.off { opacity:1;color:var(--ink-faint);background:transparent; }
-.view-dash .mrow { padding:var(--sp-4) 0; }
-.view-dash .m-top { flex-wrap:wrap;gap:var(--sp-3); }
-.view-dash .m-n { white-space:normal;overflow:visible;flex:1 1 45%;font-size:var(--fs-body); }
-.view-dash .m-v { font-size:var(--fs-6);white-space:normal;overflow-wrap:anywhere; }
-.view-dash .m-u,.view-dash .m-d { font-size:var(--fs-caption); }
-.view-dash .m-sub { display:block;margin-top:var(--sp-3); }
-.view-dash .desktop-value { display:inline; }
-.view-dash .mobile-pair { display:none; }
-.view-dash .hero .hv { color:var(--ink);line-height:1.3;overflow-wrap:anywhere; }
-.view-dash .cap-note { margin:var(--sp-4) 0; }
 .load-chart { margin:var(--sp-4) 0 0; }
 .load-chart figcaption { font-weight:600;font-size:var(--fs-body);margin-bottom:var(--sp-4); }
 @media (max-width:1050px) {
@@ -84,9 +67,6 @@ body { font-size:var(--fs-body); }
  .view .order-item-top { grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:var(--sp-3); }
  .view .order-item-snapshot { padding-left:0; }
  .view .order-item-unit { margin-left:0;padding-left:0; }
- .view-dash .m-n { flex-basis:100%; }
- .view-dash .m-d { margin-left:auto; }
- .view-dash .m-rail { display:block; }
 }
 @media (pointer:coarse) {
  .view :is(input[type=text],input[type=search],input[type=date],input[type=number],input[type=tel],select,textarea) { min-height:var(--touch-h);font-size:var(--fs-6); }
@@ -101,11 +81,7 @@ body { font-size:var(--fs-body); }
 .view .trip-grid>.card { margin-bottom:0; }
 .view .warn,.modal .warn { color:var(--warning);border-color:var(--warning); }
 .toast.warn { border-color:var(--warning); }
-:is(.view-dash,#plMine) .vg-block { background:var(--panel-2);border-color:var(--line);border-radius:var(--r-sm);box-shadow:var(--shadow-sm); }
 /* Personal schedules have no load rail: give blocks equal side insets. */
-:is(.view-dash,#plMine) .vg-win-line.tolerance { border-color:var(--warning); }
-:is(.view-dash,#plMine) .gleg i.urgent-edge { background:var(--red); }
-:is(.view-dash,#plMine) .vg-scale-labels { font-size:var(--fs-caption); }
 @media(pointer:coarse) {
  .view :is(.foldx-btn,.stat-filter,.chip,.card.foldable>h3) { min-height:var(--touch-h); }
 }
@@ -113,7 +89,6 @@ body { font-size:var(--fs-body); }
  .presence-editor :is(input,select,textarea) { min-height:var(--touch-h);font-size:var(--fs-6); }
 }
 /* Keep the schedule's semantic edge and continuity markers. */
-:is(.view-dash,#plMine) .vg-block.trip { border-left-color:var(--accent); }
 
 /* Full-bleed sticky headers match the actual pane inset instead of 40px. */
 .view .stickyhead::before { left:calc(-1 * var(--pad-window));right:calc(-1 * var(--pad-window)); }
@@ -159,9 +134,6 @@ body { font-size:var(--fs-body); }
 .view .order-board-options[open]>summary { color:var(--ink);margin-bottom:var(--sp-3); }
 .view .order-board-options label { display:flex;align-items:center;gap:var(--sp-3);min-height:var(--control-h); }
 .view .order-board-options label input { flex:none; }
-:is(.view-dash,#plMine) .wk-h { min-height:var(--control-h); }
-:is(.view-dash,#plMine) .wk-h :is(b,small) { font-size:var(--fs-caption); }
-:is(.view-dash,#plMine) :is(.wk-copy>span,.wk-pct,.planwarn b,.planwarn ul) { font-size:var(--fs-caption); }
 .view .settings-navwrap:not(.stuck)::before { content:none; }
 .view .settings-nav .son { min-height:var(--control-h);border-radius:var(--r-sm);font-size:var(--fs-caption); }
 .view .staff-save { min-width:0; }
@@ -192,9 +164,6 @@ body { font-size:var(--fs-body); }
  .gpop { max-height:calc(100dvh - var(--rail-h) - 24px); }
  .gpop .btn { min-height:var(--touch-h); }
  .view .order-job-row { flex-direction:column;align-items:stretch; }
-}
-@media(max-width:1180px) {
- .view-dash .trip-review-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 @media(max-width:1050px) {
  .view .trip-review-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
@@ -700,7 +669,6 @@ button.geo-result:focus-visible{outline:2px solid var(--focus);outline-offset:2p
 .view-planner .dispatcher-actions>[hidden]{display:none!important}
 
 /* Day pieces follow their real duration; tiny fragments cannot cover neighbours. */
-.vg-piece.micro :is(.vg-label,.vg-divide,.vg-plan-tools) { display:none; }
 /* Minute-scale tails keep time and hit areas without stray pixels or pills. */
 .gpop.gpop-compact { padding:12px;width:min(320px,calc(100vw - 16px)); }
 .gpop .gp-h { display:flex;flex-wrap:nowrap;justify-content:space-between;font-size:var(--fs-3); }.gp-h>span { min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }

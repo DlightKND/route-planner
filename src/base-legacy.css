@@ -1389,26 +1389,8 @@
    инженера. Горизонтально прокручивается только внутренняя сетка. */
 @keyframes cardRise{from{opacity:0;transform:translateY(6px)}}
 .wk-h{width:100%;min-width:0;display:flex;align-items:center;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4);border:0;background:transparent;color:var(--ink);text-align:left;cursor:pointer}
-.wk-h:hover{background:color-mix(in srgb,var(--ink) 3%,transparent)}.vg-block.dragging{pointer-events:none;z-index:9;opacity:.92;box-shadow:var(--shadow-md)}
-@keyframes railFill{from{height:0}}
-.vg-block{--band-l:28px;--band-r:12px;position:absolute;z-index:3;left:var(--band-l);right:var(--band-r);min-height:12px;border:1px solid var(--line);border-left:3px solid var(--ink-faint);border-radius:9px;background:linear-gradient(90deg,var(--block-tint,transparent) 0,transparent 56px),var(--panel);box-shadow:0 1px 1px rgba(0,0,0,.18),0 6px 16px rgba(0,0,0,.16);overflow:hidden;cursor:grab;touch-action:none}
-.vg-block.col{--span:calc(100% - var(--band-l) - var(--band-r));left:calc(var(--band-l) + var(--span) * var(--col) / var(--cols));right:auto;width:calc(var(--span) / var(--cols) - 4px)}
-.vg-block.trip{border-left-color:var(--accent)}
-.vg-block.sel{outline:2px solid var(--accent-line);outline-offset:2px;z-index:7}
-.vg-block:active{cursor:grabbing}
-.vg-group{position:absolute;left:28px;right:12px;z-index:4;pointer-events:none}
-.vg-piece{left:28px;right:12px;cursor:grab;overflow:visible}.vg-piece:active{cursor:grabbing}
-.vg-divide{position:absolute;z-index:7;right:4px;top:4px;width:23px;height:23px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--panel);color:var(--ink-dim);cursor:pointer}
-.vg-plan-tools{position:absolute;z-index:7;right:4px;top:4px;width:23px;height:23px;padding:0;border:1px solid var(--line);border-radius:50%;background:var(--panel);color:var(--ink-dim);cursor:pointer}
-.vg-piece .vg-plan-tools{right:31px}
-.vg-win-line{position:absolute;z-index:8;left:0;right:0;width:100%;height:9px;margin-top:-4px;padding:0;border:0;border-top:1px solid var(--line);background:transparent;cursor:ns-resize;touch-action:none}
-.vg-win-line i{position:absolute;right:4px;top:-13px;padding:1px 4px;border-radius:4px;background:var(--panel);color:var(--ink-faint);font:8px/1 var(--mono);font-style:normal;pointer-events:none}
-.vg-win-line.tolerance{border-top:1px dashed #ff8f2e}.vg-win-line.start{border-color:var(--accent-line)}.gleg i.urgent-edge{background:#c9372c}
-.vg-scale{margin-top:var(--sp-3)}
-.vg-scale-bar{height:12px;border:1px solid var(--line);border-radius:var(--r-pill)}
-.vg-scale-labels{position:relative;height:15px;margin-top:3px;font:9px/1 var(--mono);color:var(--ink-faint)}
-.vg-scale-labels span{position:absolute;transform:translateX(-50%);white-space:nowrap}.vg-scale-labels span:first-child{transform:none}.vg-scale-labels span:last-child{transform:translateX(-100%)}
-[data-theme="dark"] .vg-block{background:linear-gradient(90deg,var(--block-tint,transparent) 0,transparent 56px),var(--panel-2);border-color:var(--line);box-shadow:0 1px 1px rgba(0,0,0,.5),0 6px 16px rgba(0,0,0,.45)}
+.wk-h:hover{background:color-mix(in srgb,var(--ink) 3%,transparent)}
+@keyframes railFill{from{height:0}}.gleg i.urgent-edge{background:#c9372c}
 [data-theme="light"]{--press:rgba(120,92,0,.32)}.rdash{color:var(--ink-faint);font-family:var(--mono)}.rquick{display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap}.rquick button{font:600 var(--fs-2)/1 var(--mono);padding:8px 12px;border:1px solid var(--line);border-radius:var(--r-pill);background:transparent;color:var(--ink-dim);cursor:pointer}.rquick button[data-rnow]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .echips{position:relative;display:flex;flex-wrap:wrap;gap:var(--sp-2);margin:var(--sp-2) 0 var(--sp-1)}.echip{display:inline-flex;align-items:center;gap:6px;font:400 var(--fs-2)/1 var(--sans);padding:5px 10px;border:1px solid var(--line);border-radius:var(--r-pill);background:var(--panel-2);color:var(--ink);cursor:pointer}.echip .dot{width:7px;height:7px;border-radius:50%}.echip.off{opacity:.42}.echip.all{font-family:var(--mono);font-size:var(--fs-1);letter-spacing:.06em;text-transform:uppercase}.echip.all.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}.coverage{font:var(--fs-1)/1.4 var(--mono);color:var(--ink-faint)}
 .mrow{padding:var(--sp-3) 0;border-top:1px solid var(--line)}.mrow:first-child{border-top:0}.m-top{display:flex;align-items:baseline;gap:var(--sp-3)}.m-n{font-size:var(--fs-4);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.m-v{font-family:var(--mono);font-size:var(--fs-5);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}.m-u{font-size:var(--fs-2);color:var(--ink-dim);font-weight:400;margin-left:2px}.m-d{font-family:var(--mono);font-size:var(--fs-2);font-weight:600;font-variant-numeric:tabular-nums;min-width:64px;text-align:right;white-space:nowrap}.m-d.good{color:var(--green)}.m-d.bad{color:var(--red)}.m-d.flat{color:var(--ink-dim)}.m-sub{font-family:var(--mono);font-size:var(--fs-1);color:var(--ink-faint);margin-top:var(--sp-1);font-variant-numeric:tabular-nums}.m-rail{position:relative;height:6px;border-radius:var(--r-pill);margin-top:6px;background:color-mix(in srgb,var(--ink-faint) 20%,transparent)}.m-rail i{position:absolute;inset:0 auto 0 0;border-radius:var(--r-pill);background:var(--ink-dim);animation:dataFill .7s var(--ease) both;transform-origin:left}.m-rail i.good{background:var(--green)}.m-rail i.bad{background:var(--red)}.m-rail i.flat{background:color-mix(in srgb,var(--ink-faint) 62%,transparent)}.m-rail b{position:absolute;top:-3px;bottom:-3px;width:2px;border-radius:1px;background:var(--ink);opacity:.85}.m-rail.nofact i{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--ink-faint) 40%,transparent) 0 4px,transparent 4px 9px)}.pair{font-family:var(--mono);font-size:var(--fs-4);font-variant-numeric:tabular-nums;white-space:nowrap}.pair .pl,.pair .ar{color:var(--ink-faint)}.pair .ar{margin:0 4px}.pair .fc{font-weight:600}.mobile-pair{display:none}.hero{display:flex;align-items:baseline;justify-content:space-between;gap:var(--sp-3);flex-wrap:wrap;padding:var(--sp-4) 0 var(--sp-3)}.hero .hv{font-family:var(--mono);font-size:var(--fs-8);font-weight:600;line-height:1;font-variant-numeric:tabular-nums}.hero .hk,.sect{font-family:var(--mono);font-size:var(--fs-1);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-faint)}.sect{margin:var(--sp-4) 0 var(--sp-1);padding-top:var(--sp-3);border-top:1px solid var(--line)}
@@ -1432,7 +1414,6 @@
 .gp-alert{margin-top:var(--sp-3);padding:var(--sp-3);border:1px solid color-mix(in srgb,#ff8f2e 55%,var(--line));border-radius:var(--r-sm);background:color-mix(in srgb,#ff8f2e 9%,var(--panel));font-size:var(--fs-2);color:var(--ink-dim)}
 .gp-alert label{display:flex;align-items:flex-start;gap:var(--sp-2);margin-top:var(--sp-2);color:var(--ink)}.gp-alert input{width:auto;margin-top:2px}
 @media(max-width:600px){.wk-h{padding:var(--sp-3)}
-  .vg-scale-labels span:not(:first-child):not(:last-child){display:none}
   .ghead{margin-left:0}.gwho{font-size:var(--fs-1);font-family:var(--mono)}
   .gpop{position:fixed;left:var(--sp-3);right:var(--sp-3);width:auto;top:auto !important;bottom:calc(78px + env(safe-area-inset-bottom,0px));max-height:72vh;overflow:auto;z-index:1200;box-shadow:var(--shadow-lg)}
   .gp-break{grid-template-columns:1fr auto auto auto}
@@ -1529,9 +1510,6 @@
 /* Колонки прокручиваются по отдельности. Пока прокрутка была общая, длинная
    лента уносила инфокарты за экран: чтобы посмотреть деньги, приходилось
    пролистывать чужой список до конца. */
-@media(min-width:901px){
-  .view-dash .pane.scrollp{display:flex;flex-direction:column;overflow:hidden}
-}
 /* ── Инфокарты сводки ─────────────────────────────────────────────────
    Строка показателей: подпись слева, три величины в ряд. Величины стоят
    в minmax(0,1fr), а не в 1fr: длинная сумма с валютой иначе расширяет
@@ -1873,11 +1851,9 @@
   .qbadge{bottom: calc(74px + env(safe-area-inset-bottom, 0px))}
 }
 
-/* Экран «График» больше не имеет своей вёрстки: он показывает ту же
-   ленту, что и «Требует внимания» в сводке (см. renderFeed). Стили
-   прежнего экрана — карточка текущего выезда, свёрнутые строки,
-   отдельные карточки «в депо» и «без выезда» — удалены целиком: мёртвый
-   CSS переживает любой рефакторинг и потом врёт о том, как всё устроено. */
+/* Старые «Сводка», «График и работа» и их лента удалены вместе со стилями;
+   «График» свёрстан в planner-graph.css. Мёртвый CSS переживает любой
+   рефакторинг и потом врёт о том, как всё устроено. */
 
 /* ── Шторка «Ещё» ────────────────────────────────────────────────────
    Нижнее меню держит только РАЗДЕЛЫ — 3–5 штук, как и предписывают

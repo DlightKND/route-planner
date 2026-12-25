@@ -146,7 +146,6 @@ html#dlight-ui[data-ui-system] .journal-page-head>details{position:relative}
 html#dlight-ui[data-ui-system] .journal-page-head>details :is(.gps-journal-search,.gps-journal-selection){top:calc(100% + 8px);right:0}
 html#dlight-ui[data-ui-system] :has(>[data-ui-variant=primary])>[data-ui=button]{min-height:var(--ui-h)!important;padding:var(--ui-py) 16px!important;font-size:var(--ui-font)!important;line-height:var(--ui-line)!important}
 html#dlight-ui[data-ui-system] .stickyhead [data-ui-group=filters]{flex-wrap:nowrap!important;overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:4px!important}
-html#dlight-ui[data-ui-system] .vg-group.has-act [data-gtools]{margin-right:8px}
 @media(max-width:760px){html#dlight-ui[data-ui-system] .dispatcher-toolbar>.searchbox{grid-column:1/-1;width:100%;max-width:none}}
 html#dlight-ui[data-ui-system] [data-ui=badge]{align-items:center;gap:4px;padding:2px 8px!important;border-radius:999px!important;font:400 12px/20px var(--sans)!important}
 html#dlight-ui[data-ui-system] [data-ui=range]{appearance:none;background:transparent!important}
@@ -196,17 +195,11 @@ html#dlight-ui[data-ui-system] .dispatcher-toolbar>.searchbox{align-self:start}
 html#dlight-ui[data-ui-system] [data-summary-dates],html#dlight-ui[data-ui-system] .journal-periodbar>details>summary{font:600 13px/20px var(--mono)!important;padding-inline:4px!important}
 @media(max-width:760px){html#dlight-ui[data-ui-system] .summary-period-top{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}html#dlight-ui[data-ui-system] .summary-period-top .summary-period-today{justify-self:start;min-width:max-content;width:auto}}
 /* Timeline commands use full icon targets; duration handles retain data geometry. */
-html#dlight-ui[data-ui-system] .vg-group .vg-gtitle{right:calc(var(--ui-icon) + 8px)}
-html#dlight-ui[data-ui-system] .vg-group.has-act .vg-gtitle{right:calc(var(--ui-icon)*2 + 16px)}
-html#dlight-ui[data-ui-system] .vg-piece.man .vg-label{right:calc(var(--ui-icon)*2 + 16px)}
-html#dlight-ui[data-ui-system] .vg-piece .vg-plan-tools{right:calc(var(--ui-icon) + 12px)}
-html#dlight-ui[data-ui-system] .vg-block.short .vg-plan-tools{display:none}
 html#dlight-ui[data-ui-system] [data-ui-group=filters]>[data-ui=chip]{margin:0!important}
 html#dlight-ui[data-ui-system] .engineer-picker{display:flex;align-items:center}
 html#dlight-ui[data-ui-system] .engineer-picker>span:first-child{flex:1 1 auto}
 html#dlight-ui[data-ui-system] .engineer-picker>span:last-child{flex:none}
 /* Day headings retain the schedule's open top edge. */
-html#dlight-ui[data-ui-system] .vg-date{border-top-width:0!important}
 
 html#dlight-ui[data-ui-system] [data-ui=menu][aria-pressed]{display:flex;justify-content:flex-start}
 html#dlight-ui[data-ui-system] [data-ui=menu][aria-pressed]::before{content:'';display:block;width:14px;height:8px;flex:none;border-left:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);opacity:0}
