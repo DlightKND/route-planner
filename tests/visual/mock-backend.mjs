@@ -3630,6 +3630,12 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
         audit.remainderWrites.push({name,args:structuredClone(args)});
         return {data:id,error:null};
       }
+      // П. 10: «Мой день» инженера — «Начать работу» переводит задание в работу.
+      if(canonicalPlanner==='myday'&&name==='service_order_transition'){
+        const o=tables.service_orders.find(x=>x.id===args.p_id);if(!o)return {data:null,error:{message:'Задание не найдено'}};
+        if(o.revision!==args.p_expected)return {data:null,error:{message:'Задание изменено. Обновите страницу.'}};
+        (audit.orderTransitions||=[]).push(structuredClone(args));o.status=args.p_status;o.revision++;return {data:structuredClone(o),error:null};
+      }
       if(['menu','tray'].includes(canonicalPlanner)&&name==='service_order_organization_save'){
         // «Разместить задание на этот день»: начало и команда; брусок — первое свободное окно дня (как автоматика).
         const o=tables.service_orders.find(x=>x.id===args.p_id);if(!o||o.revision!==args.p_expected)return {data:null,error:{message:'Задание изменено другим пользователем'}};

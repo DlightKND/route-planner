@@ -1060,3 +1060,28 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-token-chip{display
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-token-chip :is(.di,svg){width:14px;height:14px;flex:none}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-token small{display:block;max-width:340px;padding:4px 8px;border-radius:6px;background:var(--ink);color:var(--panel);font:500 12px/16px var(--sans);white-space:normal}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-tray-token[data-invalid=true] small{background:var(--red);color:#fff}
+/* «Мой день» (п. 10): инженер на компьютере — справа от своей дорожки, день списком; главное действие у текущего пункта. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-chart:has(> .pw-myday){position:relative}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday{position:absolute;z-index:3;left:calc(var(--pw-gutter,68px) + var(--pw-lanes-width,560px) + 28px);right:24px;bottom:12px;max-width:640px;overflow:auto;padding:16px 4px 16px 0;box-sizing:border-box;container-type:inline-size}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday[hidden]{display:none!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-head h2{margin:0;font:600 18px/24px var(--sans);color:var(--ink)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-head p{margin:2px 0 14px;font:400 12px/16px var(--sans);color:var(--ink-dim)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-absence{display:flex;align-items:center;gap:6px;margin:0 0 10px;padding:8px 12px;border-radius:8px;font:500 12px/16px var(--sans);color:var(--ink);background:color-mix(in srgb,var(--ink) 7%,transparent)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-absence :is(.di,svg){width:15px;height:15px;flex:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-list{display:flex;flex-direction:column;gap:8px;margin:0;padding:0;list-style:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-item{display:grid;grid-template-columns:96px minmax(0,1fr) auto;gap:2px 12px;align-items:start;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-item[data-focus]{border-left:3px solid var(--accent-line);padding-left:12px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-item[data-phase=done] .pw-myday-title{color:var(--ink-dim)!important}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-time{font:500 12px/20px var(--mono);font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-body{display:flex;flex-direction:column;align-items:flex-start;gap:2px;min-width:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-title{display:block;max-width:100%;padding:0;border:0;background:none;text-align:left;color:var(--ink)!important;font:600 13px/20px var(--sans)!important;overflow-wrap:anywhere;cursor:pointer}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-title:hover{text-decoration:underline;text-underline-offset:3px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-sub{font:400 12px/16px var(--sans);color:var(--ink-dim)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-warning{display:inline-flex;align-items:center;gap:4px;margin-top:4px;padding:2px 8px;border-radius:6px;font:500 12px/16px var(--sans);color:var(--red);background:var(--danger-bg)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-warning :is(.di,svg){width:13px;height:13px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-done{display:inline-flex;color:var(--green,#2f7d4f)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-done :is(.di,svg){width:16px;height:16px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-empty{margin:0;padding:14px;border:1px dashed var(--line);border-radius:10px;font:400 13px/18px var(--sans);color:var(--ink-dim)}
+/* Узкий «Мой день» (1024 px): время над названием, кнопки в строку. */
+@container (max-width: 400px){html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-item{grid-template-columns:minmax(0,1fr) auto}html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-time{grid-column:1;line-height:16px}html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-body{grid-column:1}html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-myday-done{grid-column:2;grid-row:1}}
