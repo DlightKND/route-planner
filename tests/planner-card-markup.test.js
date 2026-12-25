@@ -33,3 +33,16 @@ it('names the period in the hidden caption with the right word and keeps one dic
  expect(plannerTimelineHTML(data,base,actor,rows,[])).toContain('<span class="pw-sr">В периоде 2 дня. Шкала от 00:00 до 24:00.</span>');
  expect(PLANNER_WORK_MODES).toBe(WORK_MODES);expect(WORK_MODES.onsite).toBe('На объектах');
 });
+
+// П. 1–2 плана: неполные данные — жёлтый флажок и текст предупреждения, а не красная кромка конфликта.
+it('marks a trip without crew, a task off the route and a missing result with a warning, not a conflict',()=>{
+ const done=normalizePlannerData({...data,trips:[{...data.trips[0],status:'done'}]});
+ const flagged=normalizePlannerData({...done,groups:done.groups.map(g=>g.kind==='event'?g:{...g,crew_missing:true,...(g.kind==='work'?{off_route:true}:{})})});
+ const before=plannerTimelineHTML(done,base,actor,plannerAssignments(done),[]),html=plannerTimelineHTML(flagged,base,actor,plannerAssignments(flagged),[]);
+ const road=card(html,'r0','a'),work=card(html,'w1','a');
+ expect(attr(road,'aria-label')).toContain('Экипаж выезда не назначен');
+ expect(attr(work,'aria-label')).toContain('Экипаж выезда не назначен, Задание не на маршруте выезда, Выезд завершён · результат не внесён');
+ for(const [part,person] of [['r0','a'],['w1','a']])expect(attr(card(html,part,person),'data-conflict')).toBe(attr(card(before,part,person),'data-conflict'));
+ expect(html).toContain('title="Экипаж выезда не назначен"');
+ expect(html.match(/class="pw-plan-flag" data-tone="warning"/g)?.length).toBeGreaterThan(0);
+});

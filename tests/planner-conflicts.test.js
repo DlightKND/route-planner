@@ -86,6 +86,16 @@ it('reports a task engineer outside the trip crew and task dates without a worki
   expect(plannerGroupConflicts(d.groups[1],d).some(c=>c.type==='closed')).toBe(false);
 });
 
+it('does not call a task of a finished trip overdue: its result is missing, not its plan',()=>{
+  const d=resources();d.today='2026-11-25';d.links=[{trip_id:'t1',order_id:'o1'}];
+  d.orders[0].status='in_progress';d.trips[0].status='done';
+  const types=key=>(plannerConflicts(d).get(key)||[]).map(x=>x.type);
+  expect(types('work:o1:t1')).not.toContain('overrun');
+  expect(types('work:o2:base')).toContain('overdue');
+  d.trips[0].status='in_progress';d.groups=[...d.groups];
+  expect(types('work:o1:t1')).toContain('overrun');
+});
+
 it('highlights an overdue plan, a plan that ran out, a late trip and a stale route',()=>{
   const d=resources();d.today='2026-11-25';
   d.orders[0].status='in_progress';d.groups[3].route_stale=true;

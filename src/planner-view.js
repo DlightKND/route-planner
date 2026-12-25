@@ -1,7 +1,7 @@
 import {summaryPreset} from './core/summary-period.js';
 import {journalIcon} from './journal-icons.js';
 import {ORDER_STATUS,WORK_MODES} from './service-orders.js';
-import {plannerClock,plannerDate,plannerDayFrame,plannerGeometry,plannerLocalTime,plannerSelectionState,plannerWorkload,plannerPartPeople,plannerUnplanned,uniquePeople} from './core/planner-workspace.js';
+import {plannerClock,plannerDate,plannerDayFrame,plannerGeometry,plannerLocalTime,plannerSelectionState,plannerWorkload,plannerPartPeople,plannerUnplanned,plannerResultMissing,uniquePeople} from './core/planner-workspace.js';
 import {dayWindow} from './core/schedule.js';
 import {TRACK_STYLE} from './core/track-style.js';
 import {plannerFactDays,plannerFactTone} from './core/planner-week.js';
@@ -113,9 +113,12 @@ export function plannerDayZonesHTML(person,date,frame,px,data,actor,preview=null
 }
 // Предупреждения бруска — один список для дня и недели: конфликты (красные) и прочие (жёлтые).
 const conflictLabels=(group,data)=>plannerGroupConflicts(group,data).map(c=>c.label);
+// Неполные данные (п. 1–2 плана): выезд без экипажа, задание не на маршруте, результат после завершённого выезда.
+// Это не конфликт графика: флажок жёлтый, брусок без красной кромки.
+const resultMissing=(group,data)=>group.kind==='work'&&!!plannerResultMissing(data.orders?.find(o=>o.id===group.order_id),data);
 function planWarnings(row,data){
  const group=row.group,conflicts=conflictLabels(group,data);
- const other=[group.needs_assignment&&'Команда задания не назначена',group.schedule_only&&'Исторический план · экипаж не подтверждён',group.stale&&'План требует проверки',row.trip?.date_to&&row.date>row.trip.date_to&&'Вне периода выезда',group.incomplete&&'Неполное размещение'].filter(Boolean);
+ const other=[group.needs_assignment&&'Команда задания не назначена',group.crew_missing&&'Экипаж выезда не назначен',group.off_route&&'Задание не на маршруте выезда',resultMissing(group,data)&&'Выезд завершён · результат не внесён',group.schedule_only&&'Исторический план · экипаж не подтверждён',group.stale&&'План требует проверки',row.trip?.date_to&&row.date>row.trip.date_to&&'Вне периода выезда',group.incomplete&&'Неполное размещение'].filter(Boolean);
  return {conflicts,other,all:[...conflicts,...other]};
 }
 // Узкий брусок показывает «⚠ N»; полный текст — в подсказке, в панели и в подписи для диктора.

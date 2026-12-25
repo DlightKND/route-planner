@@ -19,9 +19,10 @@
 // overrun  — the planned work is in the past and the started task is still not handed in.
 // late     — the planned trip should have started and is still not started.
 // route    — the route still passes a task stop with no active task left (server: route_stale).
+// A task whose trips are all done or finished is not overdue: its result is missing (plannerResultMissing).
 
 import {dayWindow} from './schedule.js';
-import {plannerLocalTime,plannerPartPeople} from './planner-workspace.js';
+import {plannerLocalTime,plannerPartPeople,plannerResultMissing} from './planner-workspace.js';
 import {plannerAbsenceDay,plannerAbsenceLabel} from './planner-absence.js';
 
 const CLOSED_ORDERS=new Set(['completed','cancelled','review']);
@@ -89,7 +90,8 @@ function dateConflicts(group,data){
 function progressConflicts(group,data,today,add){
   const parts=(group.parts||[]).map(p=>p.date).sort(),first=parts[0],last=parts.at(-1);if(!last)return;
   if(group.kind==='work'&&!group.booking){
-    const order=data.orders?.find(o=>o.id===group.order_id);
+    // Выезд задания уже завершён: это не просрочка, а невнесённый результат (предупреждение бруска и строка обзора).
+    const found=data.orders?.find(o=>o.id===group.order_id),order=found&&!plannerResultMissing(found,data)?found:null;
     if(order&&last<today&&['draft','assigned'].includes(order.status))add(group,{type:'overdue',label:'План просрочен · работа не начата',
       detail:`Работа стояла на ${dayLabel(last)}, но задание ещё не начато. Начните задание или перенесите его на новую дату.`});
     if(order&&last<today&&['in_progress','paused'].includes(order.status))add(group,{type:'overrun',label:'План закончился, задание в работе',
