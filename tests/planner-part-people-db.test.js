@@ -49,7 +49,7 @@ beforeAll(async()=>{
   create function public.guard_staff_day() returns trigger language plpgsql as $$begin return new; end$$;
   create trigger staff_day_guard before insert or update on public.staff_day for each row execute function public.guard_staff_day();
  `);
- for(const name of ['20261224035957_planner_events','20261224091933_planner_absence','20261224110709_planner_event_series','20261228132008_planner_company_calendar_overtime']){
+ for(const name of ['20261224035957_planner_events','20261224091933_planner_absence','20261224110709_planner_event_series','20261228134517_planner_company_calendar_overtime']){
   await db.exec(readFileSync(new URL('../supabase/migrations/'+name+'.sql',import.meta.url),'utf8'));
  }
  // The fixture scenarios were written with one approved overtime hour per day.
