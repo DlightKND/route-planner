@@ -40,7 +40,7 @@ it('marks a booking as a route-order conflict only and skips closed tasks and ro
 
 it('reports work before the task start date and after the request SLA',()=>{
   const d=data({date_from:'2026-11-25',date_to:'2026-11-30'},[{date:'2026-11-24',start:7,end:9},{date:'2026-11-28',start:7,end:9}]);
-  expect(plannerGroupConflicts(d.groups[0],d).map(c=>c.type)).toEqual(['early','sla']);
+  expect(plannerGroupConflicts(d.groups[0],d).map(c=>c.type)).toEqual(['early','sla','closed','closed']);
 });
 
 it('keeps a booking out of edits, whole-trip resets and whole-trip moves',()=>{

@@ -57,7 +57,7 @@ describe('absence before saving',()=>{
   expect(plannerAbsenceIssue({person:'a',reason:'vacation',from:'2026-10-19',to:'2026-10-20'},d,ivan)).toMatch(/администратор/);
   expect(plannerAbsenceIssue({person:'b',reason:'',from:'2026-10-19',to:'2026-10-20'},d,ivan)).toBe('Укажите причину отсутствия.');
   expect(plannerAbsenceIssue({person:'b',reason:'sick',from:'2026-10-20',to:'2026-10-19'},d,ivan)).toBe('Дата окончания не может быть раньше начала.');
-  expect(plannerAbsenceIssue({person:'b',reason:'sick',from:'2026-10-17',to:'2026-10-18'},d,ivan)).toBe('В эти дни у сотрудника нет рабочих часов.');
+  expect(plannerAbsenceIssue({person:'b',reason:'sick',from:'2026-10-17',to:'2026-10-18'},d,ivan)).toBeNull();
   expect(plannerAbsenceIssue({person:'b',reason:'sick',from:'2026-10-19',to:'2026-10-20',from_h:12},d,ivan)).toBe('Отсутствие с определённого часа — только на один день.');
   expect(plannerAbsenceIssue({person:'b',reason:'sick',from:'2026-10-19',to:'2026-10-19',from_h:18},d,ivan)).toBe('Отсутствие должно начаться внутри рабочего дня (07:00–16:00).');
   expect(plannerAbsenceIssue({person:'b',reason:'sick',from:'2026-01-01',to:'2026-12-31'},d,admin)).toBe('Отсутствие — не длиннее 93 дней.');
@@ -78,7 +78,7 @@ describe('absence in the schedule',()=>{
   const groups=[work('b','2026-10-08',9,15,'o1'),work('a','2026-10-06',9,11,'o1'),work('a','2026-10-06',13,15,'o2'),work('a','2026-10-14',9,11,'o2')],d=data(groups);
   const [vacationWork,morning,afternoon,request]=groups.map(g=>plannerGroupConflicts(g,d).filter(c=>c.type==='absence'));
   expect(vacationWork).toMatchObject([{person:'b',date:'2026-10-08',label:'Отпуск · Иван Коваленко'}]);
-  expect(vacationWork[0].detail).toBe('08.10: Иван Коваленко — отпуск. В это время стоит задание №105. Перенесите его или замените человека.');
+  expect(vacationWork[0].detail).toBe('08.10 09:00–15:00 · Иван Коваленко — отпуск. В это время стоит задание №105. Перенесите, замените человека или согласуйте сверхурочную работу.');
   expect(morning).toEqual([]);expect(afternoon).toHaveLength(1);expect(afternoon[0].detail).toContain('отгул с 12:00');expect(request).toEqual([]);
  });
  it('puts the work on an absence and the requests into the overview queue',()=>{

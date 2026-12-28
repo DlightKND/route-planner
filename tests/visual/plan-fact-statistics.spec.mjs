@@ -129,13 +129,13 @@ test('statistics variant A keeps six readable graphs, real segment proportions a
  await page.locator('[data-pw=mode][data-mode=stats]:visible').first().click();
  const work=page.locator('.stat-work'),cards=work.locator('[data-stat-bullet]:not([data-stat-bullet=chrono])');
  await expect(cards).toHaveCount(6);
- await expect(work.locator('.pg-b-hero .pg-b-said')).toContainText('Сверхурочные 9 ч · 33,3% факта');
+ await expect(work.locator('.pg-b-hero .pg-b-said')).toContainText('Сверхурочные 11 ч · 40,7% факта');
  await expect(work.locator('.pg-b-hero .pg-b-status')).toContainText('Перерасход +7 ч');
  // Итоги — плитками над графиками; хронология — своей карточкой.
  await expect(work.locator('[data-stat-kpi=fund] .pg-b-tval')).toContainText('75%');
  await expect(work.locator('[data-stat-kpi=eff]')).toContainText('Перерасход +7 ч');
  await expect(work.locator('[data-stat-bullet=chrono]')).toContainText('Хронология загрузки');
- await expect(work.locator('[data-stat-bullet=load] .pg-b-numbox[data-seg=paid-fact]')).toContainText('18');
+ await expect(work.locator('[data-stat-bullet=load] .pg-b-numbox[data-seg=paid-fact]')).toContainText('16');
  await expect(work.locator('.pg-chrono-bars .actual-over')).toHaveCount(1);
  await page.evaluate(()=>document.fonts.ready);
  const load=work.locator('.pg-b-hero'),solid=load.locator('.pg-b-seg.paid-fact');
@@ -216,7 +216,7 @@ test('statistics variant A keeps six readable graphs, real segment proportions a
  await expect(popup).toBeHidden();
  await widthCheck(page,info,'stat-bullets');
  await work.locator('.pg-chrono-day').first().click();
- await expect(page.locator('#pw-dialog')).toContainText('Факт 27 ч, сверхурочные 9 ч, сверх фонда +9 ч');
+ await expect(page.locator('#pw-dialog')).toContainText('Факт 27 ч, сверхурочные 11 ч, сверх фонда +9 ч');
  await expect(work.locator('[data-stat-bullet=chrono]')).not.toContainText('номинал');
  await expect(work.locator('.pg-chrono-bars .above-fact')).toHaveCount(1);
  expect(errors).toEqual([]);

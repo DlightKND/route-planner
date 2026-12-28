@@ -3539,7 +3539,33 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
               plan:{income:i===0?1750:3000,cost:i===0?1050:2000},fact:i===0?{income:1600,cost:1150}:null}))})),
           plan:side(18000,9500,2400,12000,6100,1500),fact:side(6000,3200,800,4100,2300,500)},error:null};
       }
-      if(name==='planner_snapshot')return {data:{overdue:canonicalPlanner==='progress'?[{kind:'order',id:order,type:'overdue',date:'2026-10-02'},{kind:'trip',id:trip,type:'late',date:'2026-10-02'}]:canonicalPlanner==='overview'?[{kind:'order',id:'20000000-0000-4000-8000-000000000002',type:'overrun',date:'2026-10-04'}]:canonicalPlanner==='edges'?[{kind:'order',id:'20000000-0000-4000-8000-000000000115',type:'overdue',date:'2026-10-01'}]:[],groups:structuredClone(plannerGroups.filter(g=>g.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to)||g.trip_id&&plannerGroups.some(h=>h.trip_id===g.trip_id&&h.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to)))),events:plannerEvents.filter(e=>!e.deleted_at&&e.date>=args.p_from&&e.date<=args.p_to&&(role!=='engineer'||e.people.includes(engineer)||e.created_by===engineer)).map(eventGroup)},error:null};
+      if(name==='planner_calendar_apply'&&canonicalPlanner){
+        if(role!=='admin')return reject(name);
+        const plan=JSON.parse(localStorage.getItem('qa:planner-calendar')||'{"calendar":{},"overtime":[]}');
+        const reverse_actions=[];
+        for(const c of args.p_actions){
+          if(c.action==='calendar'){
+            if((plan.calendar[c.date]??null)!==c.expected)return {error:{message:'Дата уже изменена'}};
+            if(c.working==null)delete plan.calendar[c.date];else plan.calendar[c.date]=c.working;
+            reverse_actions.unshift({...c,working:c.expected,expected:c.working});
+          }else if(c.action==='approve'){
+            const id=crypto.randomUUID();
+            plan.overtime.push({...c,id});reverse_actions.unshift({action:'revoke',id});
+          }else{
+            reverse_actions.unshift(plan.overtime.find(x=>x.id===c.id));
+            plan.overtime=plan.overtime.filter(x=>x.id!==c.id);
+          }
+        }
+        let receipt={};
+        if(args.p_move){
+          const result=await db.rpc(args.p_move.kind==='event'?'planner_event_apply':'planner_apply',{p_operation:args.p_operation,p_changes:args.p_move.changes,p_windows:args.p_move.windows,p_reason:args.p_reason});
+          if(result.error)return result;
+          receipt=result.data;
+        }
+        localStorage.setItem('qa:planner-calendar',JSON.stringify(plan));audit.calendar=plan;
+        return {data:{...receipt,reverse_actions},error:null};
+      }
+      if(name==='planner_snapshot')return {data:{...JSON.parse(localStorage.getItem('qa:planner-calendar')||'{}'),overdue:canonicalPlanner==='progress'?[{kind:'order',id:order,type:'overdue',date:'2026-10-02'},{kind:'trip',id:trip,type:'late',date:'2026-10-02'}]:canonicalPlanner==='overview'?[{kind:'order',id:'20000000-0000-4000-8000-000000000002',type:'overrun',date:'2026-10-04'}]:canonicalPlanner==='edges'?[{kind:'order',id:'20000000-0000-4000-8000-000000000115',type:'overdue',date:'2026-10-01'}]:[],groups:structuredClone(plannerGroups.filter(g=>g.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to)||g.trip_id&&plannerGroups.some(h=>h.trip_id===g.trip_id&&h.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to)))),events:plannerEvents.filter(e=>!e.deleted_at&&e.date>=args.p_from&&e.date<=args.p_to&&(role!=='engineer'||e.people.includes(engineer)||e.created_by===engineer)).map(eventGroup)},error:null};
       // Как public.planner_event_apply: ревизии, права автора и участника, мягкое удаление, повтор операции.
       if(name==='planner_absence_apply'&&canonicalPlanner){
         // Как public.planner_absence_apply, упрощённо: рабочие дни, закрытие с причиной, запрос, решение, возврат.
@@ -3549,8 +3575,8 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
         const next=d=>new Date(Date.parse(d+'T00:00:00Z')+864e5).toISOString().slice(0,10),days=[];
         for(const c of args.p_changes)for(let d=c.from;d<=(c.to||c.from);d=next(d)){
           const cur=find(c.engineer,d),before=view(cur),weekend=[0,6].includes(new Date(d+'T12:00:00Z').getUTCDay())&&cur?.start_h==null;let after;
-          if(c.action==='restore'){if(JSON.stringify(before)!==JSON.stringify(c.expected??null))return {data:null,error:{message:'День уже изменился. Отмена недоступна'}};after=put(c.engineer,d,c.row);}
-          else if(weekend)continue;
+          if(c.action==='restore'){if(Object.keys(before||c.expected||{}).some(k=>JSON.stringify(before?.[k]??null)!==JSON.stringify(c.expected?.[k]??null)))return {data:null,error:{message:'День уже изменился. Отмена недоступна'}};after=put(c.engineer,d,c.row);}
+          else if(weekend&&c.from_h!=null&&!JSON.parse(localStorage.getItem('qa:planner-calendar')||'{}').calendar?.[d])continue;
           else if(c.action==='set'||c.action==='accept'){if(role!=='admin')return {data:null,error:{message:'Отсутствие отмечает администратор'}};const reason=c.action==='accept'?cur?.proposed_absence:c.absence;if(!reason)continue;const from=c.action==='accept'?cur?.proposed_end_h??null:c.from_h??null;
             after=put(c.engineer,d,{start_h:from!=null?7:0,end_h:from??0,tol_h:0,absence:reason,absence_prev:cur?.absence_prev||{row:!!cur&&cur.start_h!=null,start_h:cur?.start_h??null,end_h:cur?.end_h??null,tol_h:cur?.tol_h??null},proposed_end_h:null,proposed_absence:null,proposed_by:null,proposed_at:null});}
           else if(c.action==='clear'){if(!cur?.absence)continue;const p=cur.absence_prev||{};after=put(c.engineer,d,p.row?{...cur,start_h:p.start_h,end_h:p.end_h,tol_h:p.tol_h,absence:null,absence_prev:null}:null);}

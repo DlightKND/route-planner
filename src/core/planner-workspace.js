@@ -139,7 +139,7 @@ export function plannerJointWindow(people,date,settings){
 export function plannerNormalWindow(person,date,settings){
   const row=settings?.staffDay?.[person+'|'+date];
   if(!row?.absence)return dayWindow(person,date,settings);
-  const prev=row.absence_prev||{},staffDay={...settings.staffDay,[person+'|'+date]:{...row,start_h:prev.start_h??null,end_h:prev.end_h??null,tol_h:prev.tol_h??null}};
+  const prev=row.absence_prev||{},staffDay={[person+'|'+date]:prev};
   return dayWindow(person,date,{...settings,staffDay});
 }
 export function plannerCapacity(people,from,to,settings){

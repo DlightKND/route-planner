@@ -42,6 +42,16 @@ beforeAll(async()=>{
  await db.exec(readFileSync(new URL('../supabase/migrations/20261124142021_planner_snapshot_overdue.sql',import.meta.url),'utf8'));
  await db.exec(readFileSync(new URL('../supabase/migrations/20261124145531_planner_stop_task_dates.sql',import.meta.url),'utf8'));
  await db.exec(readFileSync(new URL('../supabase/migrations/20261224215331_planner_part_people.sql',import.meta.url),'utf8'));
+ await db.exec(`
+  alter table public.staff_day add primary key(engineer,date), add column proposed_end_h numeric,
+   add column proposed_by uuid, add column proposed_at timestamptz;
+  create function public.is_money_manager() returns boolean language sql stable as $$select public.user_role()='admin'$$;
+  create function public.guard_staff_day() returns trigger language plpgsql as $$begin return new; end$$;
+  create trigger staff_day_guard before insert or update on public.staff_day for each row execute function public.guard_staff_day();
+ `);
+ for(const name of ['20261224035957_planner_events','20261224091933_planner_absence','20261224110709_planner_event_series','20261228132008_planner_company_calendar_overtime']){
+  await db.exec(readFileSync(new URL('../supabase/migrations/'+name+'.sql',import.meta.url),'utf8'));
+ }
  // The fixture scenarios were written with one approved overtime hour per day.
  await db.exec('update settings set tolerance_h=1 where id');
 },30000);
@@ -107,4 +117,82 @@ it('still shifts a manual part of the same trip when the same person would be in
  data=await snapshot();const next=work(data,id(23));
  // Второе задание — тоже Анне в 08:00–10:00: на сервере это пересечение.
  await expect(save(next,next.parts.map(p=>({...p,start:8,end:10,people:[id(2)]})))).rejects.toThrow(/Пересечение/);
+});
+
+const calendar=async(actions,move=null,op=crypto.randomUUID())=>(await q('select public.planner_calendar_apply($1,$2,$3,$4) data',[op,actions,'Проверка календаря',move]))[0].data;
+const mark=(date,working,expected=null)=>({action:'calendar',date,working,expected});
+const absence=(action,from,to=from)=>q('select public.planner_absence_apply($1,$2,$3)',[crypto.randomUUID(),[{action,engineer:id(2),from,to,absence:'vacation'}],'Личный отпуск']);
+const shift=async(date,n=2)=>{
+ await db.exec('reset role');
+ const [r]=await q('select dlight_private.planner_window($1,$2) w',[[id(n)],date]);
+ await as(1);return r.w;
+};
+it('keeps individual hours under the company calendar, preserves vacation dates across days off and checks permissions',async()=>{
+ const fri='2026-10-23',sat='2026-10-24',sun='2026-10-25';
+ await db.exec('reset role');
+ await q("insert into staff_day values($1,'2026-10-23',9,18,0)",[id(2)]);
+ await as(2);
+ await expect(calendar([mark(fri,false)])).rejects.toThrow(/администратор/);
+ await expect(q('select * from dlight_private.planner_calendar')).rejects.toThrow();
+ await as(1);
+ const op=crypto.randomUUID(),result=await calendar([mark(fri,false)],null,op);
+ expect(await calendar([mark(fri,false)],null,op)).toEqual(result);
+ expect((await snapshot()).calendar).toEqual({[fri]:false});
+ expect(await shift(fri)).toBeNull();expect(await shift(fri,3)).toBeNull();
+ await expect(calendar([mark(fri,true)])).rejects.toThrow(/уже изменена/);
+ await absence('set',fri,sun);
+ await calendar([mark(sat,true)]);
+ expect(await shift(sat)).toBeNull();expect(await shift(sat,3)).toMatchObject({start:7,end:16});
+ await calendar(result.reverse_actions);
+ expect(await shift(fri)).toBeNull();
+ await absence('clear',fri,sun);
+ expect(await shift(fri)).toEqual({start:9,end:18,ceiling:18});
+ expect(await shift(fri,3)).toMatchObject({start:7,end:16});
+ expect(await shift(sat)).toMatchObject({start:7,end:16});expect(await shift(sun)).toBeNull();
+});
+it('rolls back a move on bad approval and keeps approved work separate from vacation and the automatic window',async()=>{
+ const date='2026-10-26';
+ await absence('set',date);
+ const g=work(await snapshot());
+ const parts=[{...g.parts[0],date,start:10,end:12,offset:0}];
+ const move={kind:'layout',changes:[{...g,expected_revision:g.revision,parts,manual:true}]};
+ const approve={action:'approve',source_key:g.source_key,person:id(2),date,start:10,end:12};
+ await expect(calendar([{...approve,person:id(4)}],move)).rejects.toThrow(/исполнитель/);
+ expect(work(await snapshot()).parts).toEqual(g.parts);
+ await as(2);await expect(calendar([approve],move)).rejects.toThrow(/администратор/);
+ await as(1);
+ const receipt=await calendar([approve],move);
+ expect(work(await snapshot()).parts[0]).toMatchObject({date,start:10,end:12});
+ expect((await snapshot()).overtime).toMatchObject([{person:id(2),date,start:10,end:12,approved_by:id(1)}]);
+ expect(await shift(date)).toBeNull();
+ await expect(calendar([approve])).rejects.toThrow(/уже согласована/);
+ await calendar(receipt.reverse_actions);
+ expect((await snapshot()).overtime).toEqual([]);
+ await absence('clear',date);
+ expect(await shift(date)).toMatchObject({start:7,end:16});
+});
+
+it('changes only the personal base shift under a vacation and rejects stale edits',async()=>{
+ const date='2026-10-28';
+ const [change]=await absence('set',date);
+ const expected=change.planner_absence_apply.days[0].after;
+ const row={...expected,absence_prev:{row:true,start_h:9,end_h:15,tol_h:1}};
+ const edit=()=>q('select public.planner_absence_apply($1,$2,$3)',[crypto.randomUUID(),[{action:'restore',engineer:id(2),from:date,row,expected}],'Изменение личной смены']);
+ await edit();expect(await shift(date)).toBeNull();
+ await expect(edit()).rejects.toThrow(/уже изменился/);
+ expect(await shift(date,3)).toMatchObject({start:7,end:16});
+ await absence('clear',date);
+ expect(await shift(date)).toEqual({start:9,end:15,ceiling:16});
+});
+
+it('authorizes a weekend event for the actual participant and filters the approval with event access',async()=>{
+ const date='2026-10-31',source_key='event:'+id(93);
+ const move={kind:'event',changes:[{source_key,expected_revision:0,people:[id(2)],
+  parts:[{id:'event',date,start:12,end:13,offset:0}],event:{kind:'office',title:'Приёмка'}}]};
+ const approve={action:'approve',source_key,date,person:id(2),start:12,end:13};
+ await calendar([approve],move);
+ expect((await snapshot()).overtime).toHaveLength(1);
+ await as(3);expect((await snapshot()).overtime).toEqual([]);
+ await as(2);expect((await snapshot()).overtime).toMatchObject([{source_key,person:id(2)}]);
+ expect(await shift(date)).toBeNull();
 });

@@ -29,7 +29,7 @@ describe('office time in statistics',()=>{
   // Планёрка прошла целиком у обоих, офисная работа Анны — на час из полутора.
   expect(office.fact).toBe(3);
   expect(office.pending).toBe(.5);
-  expect(office.daily).toEqual(expect.arrayContaining([{engineer:'e1',date:'2026-10-06',hours:1,eventId:'o1',office:true}]));
+  expect(office.daily).toEqual(expect.arrayContaining([{engineer:'e1',date:'2026-10-06',hours:1,start:9,end:10,eventId:'o1',office:true}]));
   expect(office.open).toEqual([{engineer:'e1',date:'2026-10-06',hours:.5}]);
  });
  it('adds office time to plan and fact and waits for future events',()=>{

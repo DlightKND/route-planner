@@ -105,12 +105,12 @@ it('the graph is one Tab stop; arrows move focus, Alt + arrows only preview and 
  await vi.waitFor(()=>expect(active().dataset?.start).toBe('10'));expect(active().dataset.person).toBe('a');
  expect(f.root.querySelectorAll('.pw-calendar [tabindex="0"]')).toHaveLength(1);expect(f.root.querySelector('.pw-nudge')).toBeNull();
 });
-it('a bar out of reach refuses the keyboard move with the same reason and keeps the plan',async()=>{
+it('keyboard can preview explicit overtime before the shift and cancel it',async()=>{
  const f=await mount(),bar=f.root.querySelector('.pw-calendar [tabindex="0"]');
  bar.focus();key(bar,{key:'ArrowUp',altKey:true,shiftKey:true});key(bar,{key:'ArrowUp',altKey:true,shiftKey:true});key(bar,{key:'ArrowUp',altKey:true,shiftKey:true});
- // Раньше начала рабочего дня (7:00) часть не встаёт: предпросмотр остаётся на 07:00.
- expect(f.root.querySelector('.pw-nudge .pw-nudge-when').textContent).toContain('07:00–09:00');
- key(bar,{key:'ArrowUp',altKey:true});expect(f.root.querySelector('.pw-nudge .pw-nudge-when').textContent).toContain('07:00–09:00');
+ // До сохранения это только предпросмотр, часы смены прежние.
+ expect(f.root.querySelector('.pw-nudge .pw-nudge-when').textContent).toContain('06:00–08:00');
+ key(bar,{key:'ArrowUp',altKey:true});expect(f.root.querySelector('.pw-nudge .pw-nudge-when').textContent).toContain('05:45–07:45');
  key(bar,{key:'Escape'});expect(applies(f)).toHaveLength(0);
 });
 // Щелчок целиком: pointerdown, pointerup и click, как в браузере, — иначе жест перетаскивания остаётся открытым.
