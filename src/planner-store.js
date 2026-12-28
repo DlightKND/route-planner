@@ -19,9 +19,9 @@ export async function readStaffDays(db){
  try{return await readPlannerRows(db,'staff_day',STAFF_DAY+',absence,absence_prev,proposed_absence',{order:'date'});}
  catch(error){if(!/absence/.test(error?.message||''))throw error;return readPlannerRows(db,'staff_day',STAFF_DAY,{order:'date'});}
 }
-function settingsForPlanner(settings,days){
+function settingsForPlanner(settings,days,plan){
  // A booking outside the calendar never silently creates ordinary working hours.
- return {dayStart:Number(settings.day_start??7),dayEnd:Number(settings.day_end??16),toleranceH:Number(settings.tolerance_h??0),weekend:[0,6],staffDay:Object.fromEntries(days.map(d=>[d.engineer+'|'+d.date,d]))};
+ return {dayStart:Number(settings.day_start??7),dayEnd:Number(settings.day_end??16),toleranceH:Number(settings.tolerance_h??0),weekend:[0,6],calendar:plan?.calendar||{},overtime:plan?.overtime||[],staffDay:Object.fromEntries(days.map(d=>[d.engineer+'|'+d.date,d]))};
 }
 export function createPlannerStore(ctx){
  let data=null,identity=null,pending=[],undo=[],redo=[],busy=false,version=0,state={status:'idle',offline:false,error:'',savedAt:null};
@@ -59,7 +59,7 @@ export function createPlannerStore(ctx){
    const notices=[];if(reads[1].status==='rejected')notices.push('Не удалось загрузить стоянки. Факт присутствия временно недоступен.');if(reads[2].status==='rejected')notices.push('Не удалось загрузить GPS. Измеренная дорога временно недоступна.');
    const summaryMap=reads[3].status==='fulfilled'?reads[3].value:new Map();
    for(const order of orders)order.fin_summary=summaryMap.get(order.id)||order.fin_summary||null;
-   const groups=[...(plan?.groups||[]),...(plan?.events||[])],profiles=clone(ctx.profiles?.()||[]),source=normalizePlannerData({orders,requests,trips:live,groups,orderPlanHours:plan?.order_plan_hours||{},overdue:plan?.overdue||[],eventsReady:Array.isArray(plan?.events),links:reads[0].value,stays:reads[1].status==='fulfilled'?reads[1].value:[],tracks:reads[2].status==='fulfilled'?reads[2].value:[],profiles,settings:settingsForPlanner(ctx.settings?.()||{},days),notices,period:{...period}});
+   const groups=[...(plan?.groups||[]),...(plan?.events||[])],profiles=clone(ctx.profiles?.()||[]),source=normalizePlannerData({orders,requests,trips:live,groups,orderPlanHours:plan?.order_plan_hours||{},overdue:plan?.overdue||[],eventsReady:Array.isArray(plan?.events),links:reads[0].value,stays:reads[1].status==='fulfilled'?reads[1].value:[],tracks:reads[2].status==='fulfilled'?reads[2].value:[],profiles,settings:settingsForPlanner(ctx.settings?.()||{},days,plan),notices,period:{...period}});
    if(ticket!==version||identity!==key())return data;
    data=overlayPending(source);state={status:'ready',offline:false,error:'',savedAt:Date.now()};try{cache();}catch{state.error='Данные загружены. Сохранить копию для работы без связи не удалось.';}emit();return data;
   }catch(error){if(ticket!==version||identity!==key())return data;
@@ -80,14 +80,17 @@ export function createPlannerStore(ctx){
  function command(changes,reason,windows){
   if(changes.every(g=>eventKey(g.source_key)))return {id:crypto.randomUUID(),reason,windows:[],events:true,changes:changes.map(g=>{const before=data.groups.find(x=>x.source_key===g.source_key),expected=g.expected_revision??before?.revision??0;const scope=g.scope?{scope:g.scope}:{};return g.delete?{source_key:g.source_key,expected_revision:expected,delete:true,...scope}:{source_key:g.source_key,expected_revision:expected,people:g.people,parts:g.parts.map(({id,date,start,end})=>({id:id||'event',date,start,end,offset:0})),event:{kind:g.event?.kind,title:String(g.event?.title||'').trim(),job_id:g.event?.job_id||null,note:g.event?.note||null,series_id:g.event?.series_id||null,series:g.event?.series_id?g.event.series:null},...scope};}),before:clone(changes.map(g=>data.groups.find(x=>x.source_key===g.source_key)||null))};
   return {id:crypto.randomUUID(),reason,windows:windows||[],changes:changes.map(g=>{const before=data.groups.find(x=>x.source_key===g.source_key);return {source_key:g.source_key,expected_revision:before.revision,placement_token:before.placement_token,order_revision:before.order_revision,trip_revision:before.trip_revision,people:g.people,parts:g.parts,manual:g.manual!==false,...(g.clock_reset!=null?{clock_reset:g.clock_reset}:{}),...(g.reset_trip?{reset_trip:true}:{})};}),before:clone(changes.map(g=>data.groups.find(x=>x.source_key===g.source_key)))};}
- const send=operation=>operation.events||operation.changes.every(c=>eventKey(c.source_key))?rpc('planner_event_apply',{p_operation:operation.id,p_changes:operation.changes,p_reason:operation.reason}):rpc('planner_apply',{p_operation:operation.id,p_changes:operation.changes,p_reason:operation.reason,p_windows:operation.windows||[]});
+ const send=operation=>operation.actions?.length?
+  rpc('planner_calendar_apply',{p_operation:operation.id,p_actions:operation.actions,p_reason:operation.reason,
+   p_move:operation.changes.length?{kind:operation.events?'event':'layout',changes:operation.changes,windows:operation.windows}:null}):
+  operation.events||operation.changes.every(c=>eventKey(c.source_key))?rpc('planner_event_apply',{p_operation:operation.id,p_changes:operation.changes,p_reason:operation.reason}):rpc('planner_apply',{p_operation:operation.id,p_changes:operation.changes,p_reason:operation.reason,p_windows:operation.windows||[]});
  function applyReceipt(operation,receipt){
   for(const row of receipt.layouts||[]){const index=data.groups.findIndex(g=>g.source_key===row.source_key),group=data.groups[index];
    if(row.kind==='event'){if(row.deleted){if(index>=0)data.groups.splice(index,1);}else if(group)Object.assign(group,clone(row),{pending:false,pending_error:null});else data.groups.push({...clone(row),pending:false,pending_error:null});continue;}
    if(group)Object.assign(group,row,{pending:false,pending_error:null,stale:false,source_refresh_required:true});}
   // События: состояния «до» — от сервера, в порядке ответа (серия трогает и следующие события вне периода).
   const before=operation.events&&Array.isArray(receipt.before)&&receipt.before.length===(receipt.layouts||[]).length?clone(receipt.before):operation.before;
-  undo.push({operationId:operation.id,before,after:clone(receipt.layouts||[]),windows:receipt.restore_windows||[],events:!!operation.events});if(undo.length>12)undo.shift();
+  undo.push({operationId:operation.id,reverse:receipt.reverse_actions,before,after:clone(receipt.layouts||[]),windows:receipt.restore_windows||[],events:!!operation.events});if(undo.length>12)undo.shift();
  }
  // Отсутствие: дни сотрудника в staff_day. Сохраняется только при связи — очередь без сети его не копит.
  // Ответ — дни до и после; по ним же отмена и повтор (restore с проверкой, что день не изменился).
@@ -113,13 +116,25 @@ export function createPlannerStore(ctx){
   if(receipt.days?.length){undo.push({absence:true,days:clone(receipt.days)});if(undo.length>12)undo.shift();}
   emit();return {saved:true,receipt};
  }
- async function save(changes,reason,{windows=[],keepRedo=false}={}){
-  bindIdentity();if(!keepRedo)redo=[];if(busy)throw Error('Предыдущее изменение ещё сохраняется.');validate(changes);const operation=command(changes,reason,windows),identityAtStart=identity;busy=true;state.status='saving';state.error='';emit();
+ async function save(changes,reason,{windows=[],actions=[],keepRedo=false}={}){
+  if(actions.length){
+   if(actor()?.role!=='admin')throw Error('Календарь и сверхурочную работу согласует администратор.');
+   if(state.offline||pending.length)throw Error('Сначала синхронизируйте график с сервером.');
+  }
+  if(!changes.length&&!actions.length)throw Error('Выберите изменение графика.');
+  bindIdentity();if(!keepRedo)redo=[];if(busy)throw Error('Предыдущее изменение ещё сохраняется.');if(changes.length)validate(changes);
+  const operation=changes.length?command(changes,reason,windows):{id:crypto.randomUUID(),changes:[],reason,before:[]},identityAtStart=identity;
+  if(actions.length)operation.actions=clone(actions);
+  busy=true;state.status='saving';state.error='';emit();
   try{
-   let receipt;try{receipt=await send(operation);}catch(error){assertIdentity(identityAtStart);if(!plannerNetworkError(error))throw error;pending.push(operation);try{persistPending();}catch(storageError){pending.pop();throw Error('Не удалось сохранить изменение на устройстве. Оставьте форму открытой: '+storageError.message);}data=overlayPending(data);state.offline=true;state.status='ready';try{cache();}catch{state.error='Изменение сохранено для отправки. Обновить копию графика на устройстве не удалось.';}return {queued:true};}
+   let receipt;try{receipt=await send(operation);}catch(error){assertIdentity(identityAtStart);if(!plannerNetworkError(error))throw error;
+   if(actions.length)throw Error('Нет подтверждения от сервера. Обновите график перед повтором.');
+   pending.push(operation);try{persistPending();}catch(storageError){pending.pop();throw Error('Не удалось сохранить изменение на устройстве. Оставьте форму открытой: '+storageError.message);}data=overlayPending(data);state.offline=true;state.status='ready';try{cache();}catch{state.error='Изменение сохранено для отправки. Обновить копию графика на устройстве не удалось.';}return {queued:true};}
    assertIdentity(identityAtStart);
    applyReceipt(operation,receipt);state.status='ready';state.savedAt=Date.now();try{cache();}catch{state.error='Изменение принято сервером. Копия на устройстве не обновилась.';}
-   await load(data.period,{silent:true}).catch(()=>{});return {saved:true,receipt};
+   await load(data.period,{silent:true}).catch(()=>{});
+   if(actions.length&&state.status!=='ready')state.error='Изменение принято. Обновите график для проверки.';
+   return {saved:true,receipt};
   }catch(error){if(identityAtStart===identity&&identityAtStart===key()){state.status='ready';state.error=error.message||'Не удалось сохранить изменение';}throw error;}finally{if(identityAtStart===identity&&identityAtStart===key()){busy=false;emit();}}
  }
  async function flush(){
@@ -140,21 +155,26 @@ export function createPlannerStore(ctx){
    return {...clone(target),source_key:key,kind:'event',deleted:false,expected_revision:source.revision};});
  }
  async function undoEvents(entry,reason){
-  const result=await save(eventChanges(entry.before,entry.after),reason,{keepRedo:true});if(result.queued)return result;
-  undo.splice(Math.max(0,undo.length-2),2);redo.push({...entry,undone:clone(result.receipt?.layouts||[])});emit();return result;
+  const result=await save(eventChanges(entry.before,entry.after),reason,{keepRedo:true,actions:entry.reverse});if(result.queued)return result;
+  undo.splice(Math.max(0,undo.length-2),2);redo.push({...entry,reverse:result.receipt?.reverse_actions,undone:clone(result.receipt?.layouts||[])});emit();return result;
  }
  async function redoLast(reason='Повтор изменения графика'){
   if(!redo.length)throw Error('Нет изменения для повтора.');const entry=redo.at(-1);
+  if(entry.reverse?.length&&!entry.after.length){
+   const result=await save([],reason,{keepRedo:true,actions:entry.reverse});redo.pop();emit();return result;
+  }
   if(entry.absence){const receipt=await sendAbsence(restoreChanges(entry.days),reason);redo.pop();undo.push({absence:true,days:clone(receipt.days||[])});emit();return {saved:true,receipt};}
-  const result=await save(eventChanges(entry.after,entry.undone),reason,{keepRedo:true});if(result.queued)return result;redo.pop();emit();return result;
+  const result=await save(eventChanges(entry.after,entry.undone),reason,{keepRedo:true,actions:entry.reverse});if(result.queued)return result;redo.pop();emit();return result;
  }
  async function undoLast(reason='Отмена изменения графика'){
   if(!undo.length)throw Error('Нет изменения для отмены.');if(undo.at(-1).events)return undoEvents(undo.at(-1),reason);
   if(undo.at(-1).absence){const entry=undo.at(-1),receipt=await sendAbsence(restoreChanges(entry.days),reason);undo.pop();redo.push({absence:true,days:clone(receipt.days||[])});emit();return {saved:true,receipt};}const last=undo.at(-1),changes=last.before.map(before=>{const current=data.groups.find(g=>g.source_key===before.source_key),after=last.after.find(g=>g.source_key===before.source_key);if(!current||current.revision!==after?.revision)throw Error('После этого изменения график уже обновился. Отмена недоступна.');return {...before,revision:current.revision,order_revision:current.order_revision,trip_revision:current.trip_revision,stale:false};});
-  const result=await save(changes,reason,{windows:last.windows});if(result.queued)return result;undo.splice(Math.max(0,undo.length-2),2);
+  const standalone=!changes.length&&last.reverse?.length;
+  const result=await save(changes,reason,{windows:last.windows,actions:last.reverse,keepRedo:!!standalone});
+  if(standalone)redo.push({...last,reverse:result.receipt.reverse_actions});if(result.queued)return result;undo.splice(Math.max(0,undo.length-2),2);
   // Our own undo creates a new revision. Rebase only the identical restored state,
   // so the next local undo remains available without accepting somebody else's edit.
-  for(const restored of result.receipt?.layouts||[]){const previous=undo.at(-1)?.after.find(g=>g.source_key===restored.source_key);if(previous&&previous.manual===restored.manual&&JSON.stringify(previous.parts)===JSON.stringify(restored.parts)&&JSON.stringify(previous.people)===JSON.stringify(restored.people))previous.revision=restored.revision;}
+  for(const restored of result.receipt?.layouts||[]){const previous=undo.at(-1)?.after?.find(g=>g.source_key===restored.source_key);if(previous&&previous.manual===restored.manual&&JSON.stringify(previous.parts)===JSON.stringify(restored.parts)&&JSON.stringify(previous.people)===JSON.stringify(restored.people))previous.revision=restored.revision;}
   emit();return result;
  }
  return {load,save,saveAbsence,flush,retry,discardPending,undoLast,redoLast,get canRedo(){return redo.length>0;},get undoGroups(){return clone(undo.at(-1)?.before||[]);},get data(){return data;},get state(){return {...state,busy,pending:clone(pending),canUndo:undo.length>0};},editIssue:group=>group.pending?'Изменение ожидает отправки.':plannerEditIssue(group,data,actor()),

@@ -184,7 +184,7 @@ export function createPlannerAbsence(api){
  // Панель «Детали» выбранного отсутствия.
  function contextHTML(){
   const absence=selected();if(!absence)return '<p class="pw-caption">Отсутствие снято или вне загруженного периода.</p>';
-  const working=absence.days.length,who=name(absence.person),work=overlapsOf(absence);
+  const working=absence.working,who=name(absence.person),work=overlapsOf(absence);
   const note=absence.requested?(admin()?'Запрос ждёт решения: пока он не подтверждён, график и фонд не меняются.':own(absence)?'Запрос отправлен администратору.':'Запрос ждёт решения администратора.'):'';
   // Та же шапка, что у задания, дороги и события (26.12): вид, причина, когда, кто.
   return entityHeadHTML({kind:`<span class="pw-entity-kind pw-absence-chip" data-requested="${absence.requested}">${plannerIcon('away')}${absence.requested?'Запрос отсутствия':'Отсутствие'}</span>`,kicker:'Отсутствие',title:plannerAbsenceLabel(absence.reason),when:absence.partial!=null?dayName(absence.from)+' с '+plannerClock(absence.partial)+' до конца дня':plannerAbsenceRange(absence.from,absence.to)+' · '+plannerWorkDays(working),who})

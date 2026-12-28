@@ -29,14 +29,17 @@ export function isWorkday(ms, weekend) {
 export function dayWindow(engineer, iso, settings) {
   const s=Object.assign({},SCHEDULE_DEFAULTS,settings||{});
   const o=(s.staffDay||{})[(engineer||' free')+'|'+iso]||{};
-  // Явное индивидуальное окно открывает и субботу/воскресенье. Это не
-  // превращает выходные в обычные рабочие дни: без staff_day они по-прежнему
-  // закрыты, но диспетчер может осознанно занять конкретную дату.
+  // Общая дата важнее личной смены. Ранее открытые выходные сохраняются
+  // при стандартном календаре. Разрешения на работу в это окно не входят.
   const explicit=o.start_h!=null||o.end_h!=null;
-  if(!explicit&&!isWorkday(dayMs(iso),s.weekend)) return null;
+  if(s.calendar?.[iso]===false||(!explicit&&!companyWorking(iso,s)))return null;
   const start=o.start_h==null?+s.dayStart:+o.start_h;
   const end=o.end_h==null?+s.dayEnd:+o.end_h;
   const tol=o.tol_h==null?+s.toleranceH:+o.tol_h;
   if(!(end>start)) return null;
   return {start,end,tol,ceiling:Math.min(24,end+Math.max(0,tol)),proposedEnd:o.proposed_end_h==null||o.proposed_absence?null:+o.proposed_end_h};
+}
+
+export function companyWorking(date,settings){
+ return settings?.calendar?.[date]??isWorkday(dayMs(date),settings?.weekend);
 }

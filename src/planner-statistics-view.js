@@ -1,3 +1,4 @@
+import {overtimeByDay,reasonLabels} from './core/planner-overtime.js';
 import {references,engineerDays} from './statistics-details.js';
 import {cleanField,cleanOperations} from '../supabase/functions/stats-ai/details.js';
 import {plannerEscape as esc,plannerNumber as num,plannerShort as short,plannerPersonName,plannerIcon as icon} from './planner-view.js';
@@ -164,17 +165,18 @@ function operations(data,state,actor,summary,people,rows,onTotals){
  const withWar=warrantyOn&&!!warLoad;
  // Плановые сверхурочные — по каждому человеку отдельно: его часы за день сверх его смены.
  // Переработка одного не гасится простоем другого; черта на графике — сумма смен выбранных людей.
- const overtime=new Map();
+ const overtime=new Map(),planByReason={},factByReason={};
  for(const id of people){
   const byDay=new Map();
-  for(const r of rows)if(r.person===id)byDay.set(r.date,(byDay.get(r.date)||0)+r.end-r.start);
+  for(const r of rows)if(r.person===id){if(!byDay.has(r.date))byDay.set(r.date,[]);byDay.get(r.date).push(r);}
   for(const [date,h] of byDay){
-   const over=h-plannerCapacity([id],date,date,data.settings).hours;
+   const {total:over,totals}=overtimeByDay(id,date,h,data.settings);
+   for(const [reason,value] of Object.entries(totals))planByReason[reason]=(planByReason[reason]||0)+value;
    if(over>0.005){const o=overtime.get(date)||{hours:0,who:[]};o.hours+=over;o.who.push([plannerPersonName(data,id),over]);overtime.set(date,o);}
   }
  }
  const actualOver=new Map();
- const overFact=summary.known?plannerFactOvertime(data,people,[...allWorkActual,...officeDaily],summary.road.daily,withWar?id=>wkm.get(id)?.share??0:null,actualOver):null;
+ const overFact=summary.known?plannerFactOvertime(data,people,[...allWorkActual,...officeDaily],summary.road.daily,withWar?id=>wkm.get(id)?.share??0:null,actualOver,factByReason):null;
  const pending=plannerPendingPlan(data,rows,source.sources,warrantyOn?wkm:null,summary.office);
  const chronoDays=summary.daily.map(d=>({date:d.date,plan:d.v,pending:pending.daily.get(d.date),fact:d.f,known:d.known,cap:d.cap,war:withWar?warLoad.daily.get(d.date)?.plan??0:0,
   office:d.office||0,officeFact:d.officeFact||0,
@@ -187,7 +189,11 @@ function operations(data,state,actor,summary,people,rows,onTotals){
  const chartDays=weekly?weeklyDays(chronoDays):chronoDays;
  const hasExcess=chartDays.some(d=>aboveFund(d.plan,d.cap)>=.05||(d.known&&aboveFund(d.fact,d.cap)>=.05));
  // Две независимые справочные строки, не дополнительные слагаемые загрузки.
- if(overPlan>=.05||overFact?.total>=.05)load.kids.push(top('overtime','Сверхурочные','ч',overPlan,overFact?.total??null,[],{complete:summary.complete,sub:'по личным сменам'}));
+ if(overPlan>=.05||overFact?.total>=.05){
+  const detail=Object.keys(reasonLabels).filter(key=>planByReason[key]||factByReason[key]).map(key=>
+   top('overtime-'+key,reasonLabels[key],'ч',planByReason[key]||0,overFact?factByReason[key]||0:null,[],{complete:summary.complete}));
+  load.kids.push(top('overtime','Сверхурочные','ч',overPlan,overFact?.total??null,detail,{complete:summary.complete,sub:'по личным сменам'}));
+ }
  if(extraPlan>=.05||extraFact>=.05)load.kids.push(top('excess','Сверх фонда','ч',extraPlan,extraFact,[],{complete:summary.complete,sub:'за период'}));
  const root={kids:[norm,...hours,roadNode,kmNode,tripNode,load]};
  const table=measureTable(root,{branches:state.statsBranches,title:'Показатель',

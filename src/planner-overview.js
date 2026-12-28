@@ -86,7 +86,7 @@ export function overviewQueue(data,{from,to},{admin=false,stale={trips:[],orders
  if(admin)rows.push(row('absence-requests','warning','away','Запросы отсутствия',absenceRequests(data).map(a=>({
   // Подпись строки — сама по себе: кто, причина и когда (у одного запроса строка показывает только её).
   title:`${plannerPersonName(data,a.person)} · ${plannerAbsenceLabel(a.reason)}`,
-  detail:`${plannerPersonName(data,a.person)} · ${plannerAbsenceLabel(a.reason).toLowerCase()} ${a.partial!=null?short(a.from)+' с '+clock(a.partial):plannerAbsenceRange(a.from,a.to)+' · '+plannerWorkDays(a.days.length)}`,
+  detail:`${plannerPersonName(data,a.person)} · ${plannerAbsenceLabel(a.reason).toLowerCase()} ${a.partial!=null?short(a.from)+' с '+clock(a.partial):plannerAbsenceRange(a.from,a.to)+' · '+plannerWorkDays(a.working)}`,
   target:{pw:'absence-open',id:a.id,person:a.person,date:a.from}}))));
  const tripDate=t=>t.date_to||t.date_from||'';
  rows.push(row('result-missing','warning','tasks','Результат не внесён',[...missing].sort(([,a],[,b])=>tripDate(a).localeCompare(tripDate(b))).map(([id,t])=>({

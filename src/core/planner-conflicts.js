@@ -21,6 +21,7 @@
 // route    — the route still passes a task stop with no active task left (server: route_stale).
 // A task whose trips are all done or finished is not overdue: its result is missing (plannerResultMissing).
 
+import {uncovered} from './planner-overtime.js';
 import {dayWindow} from './schedule.js';
 import {plannerLocalTime,plannerPartPeople,plannerResultMissing} from './planner-workspace.js';
 import {plannerAbsenceDay,plannerAbsenceLabel} from './planner-absence.js';
@@ -73,9 +74,9 @@ function dateConflicts(group,data){
     const last=order.date_to&&order.date_to>=order.date_from?order.date_to:order.date_from,days=[];
     for(let day=order.date_from;day<=last&&days.length<31;day=nextDay(day))days.push(day);
     // Закрытые отсутствием дни объясняет конфликт «отсутствие»: «откройте день» тут не подходит.
-    const person=(group.people||[]).find(id=>days.every(day=>!dayWindow(id,day,data.settings))&&!days.some(day=>data.settings?.staffDay?.[id+'|'+day]?.absence));
+    const person=(group.people||[]).find(id=>!parts.some(p=>days.includes(p.date)&&plannerPartPeople(group,p).includes(id))&&days.every(day=>!dayWindow(id,day,data.settings))&&!days.some(day=>data.settings?.staffDay?.[id+'|'+day]?.absence));
     if(person)result.push({type:'closed',label:'Нерабочий день в датах задания',date:order.date_from,person,
-      detail:`${days.length>1?`${dayLabel(days[0])}–${dayLabel(days.at(-1))}`:dayLabel(days[0])} — нерабочее время у ${personName(data,person)}. Откройте день в рабочих часах или перенесите даты задания.`});
+      detail:`${days.length>1?`${dayLabel(days[0])}–${dayLabel(days.at(-1))}`:dayLabel(days[0])} — нерабочее время у ${personName(data,person)}. Назначьте работу сверхурочно или перенесите даты задания.`});
   }
   const trip=group.trip_id&&data.trips?.find(t=>t.id===group.trip_id);
   if(trip){
@@ -126,16 +127,21 @@ function busyConflicts(groups,data,add){
   }
 }
 
-// Отсутствие подтверждено, а у человека в это время работа или событие: решает администратор —
-// перенести или заменить человека. Запрос отсутствия конфликтом не считается.
+// Только непокрытые интервалы. Конфликты машины, людей, сроков и маршрута независимы.
 function absenceConflicts(groups,data,add){
   for(const group of groups)for(const part of group.parts||[])for(const person of new Set(plannerPartPeople(group,part))){
     const day=plannerAbsenceDay(person,part.date,data.settings);
-    if(!day||day.requested||day.partial&&part.end<=day.from+EPS)continue;
-    const what=plannerAbsenceLabel(day.reason);
-    add(group,{type:'absence',key:'absence:'+person+':'+part.date+':'+group.source_key,person,date:part.date,
-      label:`${what} · ${personName(data,person)}`,
-      detail:`${dayLabel(part.date)}: ${personName(data,person)} — ${what.toLowerCase()}${day.partial?' с '+clock(day.from):''}. В это время стоит ${groupTitle(data,group)}. Перенесите его или замените человека.`});
+    const closed=!dayWindow(person,part.date,data.settings);
+    const absent=day&&!day.requested&&(!day.partial||part.end>day.from+EPS);
+    if(!closed&&!absent)continue;
+    for(const slot of uncovered(group,part,person,data.settings)){
+      const isAbsence=absent&&(!day.partial||slot.end>day.from+EPS);
+      if(!closed&&!isAbsence)continue;
+      const type=isAbsence?'absence':'closed',what=isAbsence?plannerAbsenceLabel(day.reason):'Выходной';
+      add(group,{type,key:[type,person,part.date,group.source_key,slot.start].join(':'),person,date:part.date,slot,
+        label:what+' · '+personName(data,person),
+        detail:dayLabel(part.date)+' '+clock(slot.start)+'–'+clock(slot.end)+' · '+personName(data,person)+' — '+what.toLowerCase()+(isAbsence&&day.partial?' с '+clock(day.from):'')+'. В это время стоит '+groupTitle(data,group)+'. Перенесите, замените человека или согласуйте сверхурочную работу.'});
+    }
   }
 }
 
@@ -179,8 +185,7 @@ function compute(data){
 const memo=new WeakMap();
 function signature(data){let sum=(data.groups||[]).length;for(const g of data.groups||[])for(const p of g.parts||[])sum=(sum*31+dayNumber(p.date)+p.start*7+p.end*13)%1e9;
   // Отсутствие меняет конфликты без перестановки брусков.
-  const absent=Object.entries(data.settings?.staffDay||{}).filter(([,r])=>r?.absence||r?.proposed_absence).map(([k,r])=>k+':'+r.absence+':'+r.end_h).join(',');
-  return sum+':'+(data.orders||[]).length+':'+(data.trips||[]).length+':'+(data.today||plannerLocalTime(new Date()).date)+':'+absent;}
+  return sum+':'+(data.orders||[]).length+':'+(data.trips||[]).length+':'+(data.today||plannerLocalTime(new Date()).date)+':'+JSON.stringify(data.settings);}
 export function plannerConflicts(data){
   const sign=signature(data),hit=memo.get(data);
   if(hit&&hit.groups===data.groups&&hit.sign===sign)return hit.map;

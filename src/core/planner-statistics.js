@@ -1,3 +1,4 @@
+import {overtimeByDay} from './planner-overtime.js';
 import {plannerAssignments,plannerCapacity,plannerOrderMatches,plannerHasTaskFilter,plannerLocalTime,uniquePeople} from './planner-workspace.js';
 import {dashboardMetrics,roadPersonHours,orderWarrantyShare,resolveStayWarrantyShare} from './dashboard-metrics.js';
 import {presenceSummary,presenceDaily} from './trip-review.js';
@@ -33,9 +34,7 @@ function nonFieldFactEntries(orders,rows,state,selected){
    const planned=rows.filter(r=>r.kind==='work'&&r.order_id===o.id&&r.person===engineer&&r.end>r.start);
    const planSum=planned.reduce((n,r)=>n+r.end-r.start,0);
    if(planSum>0){
-    const byDate=new Map();
-    for(const r of planned)byDate.set(r.date,(byDate.get(r.date)||0)+r.end-r.start);
-    for(const [date,h] of byDate)if(inside(date))daily.push({engineer,date,hours:hours*(h/planSum),tripId:null,orderId:o.id,jobId:o.job_id??null,nonField:true});
+    for(const r of planned)if(inside(r.date))daily.push({engineer,date:r.date,start:r.start,end:r.end,hours:hours*((r.end-r.start)/planSum),tripId:null,orderId:o.id,jobId:o.job_id??null,nonField:true});
    }else if(inside(o.date_from)){
     daily.push({engineer,date:o.date_from,hours,tripId:null,orderId:o.id,jobId:o.job_id??null,nonField:true});
    }
@@ -59,7 +58,7 @@ export function plannerOfficeTime(rows,now){
   if(r.kind!=='event'||!(r.end>r.start))continue;
   const h=r.end-r.start,passed=r.date<now.date?h:r.date>now.date?0:Math.max(0,Math.min(r.end,now.hour)-r.start);
   plan+=h;
-  if(passed>0)daily.push({engineer:r.person,date:r.date,hours:passed,eventId:r.group?.event_id??null,office:true});
+  if(passed>0)daily.push({engineer:r.person,date:r.date,hours:passed,start:r.start,end:r.start+passed,eventId:r.group?.event_id??null,office:true});
   if(h-passed>1e-9)open.push({engineer:r.person,date:r.date,hours:h-passed});
  }
  const total=xs=>xs.reduce((n,e)=>n+e.hours,0);
@@ -158,17 +157,18 @@ export function plannerPendingPlan(data,rows,{tasks,trips},shares,office=null){
 // Фактические сверхурочные: по каждому инженеру и дню отдельно (переработка одного
 // не гасится свободным временем другого). Гарантийная часть сверхурочных — пропорционально
 // доле гарантийных часов этого инженера за этот день.
-export function plannerFactOvertime(data,people,confirmed,roadDaily,tripShare=null,daily=null){
+export function plannerFactOvertime(data,people,confirmed,roadDaily,tripShare=null,daily=null,breakdown=null){
  const cache=new Map(),order=id=>{if(!cache.has(id))cache.set(id,orderWarrantyShare(data.orders.find(o=>o.id===id)));return cache.get(id);};
  const stayShare=e=>e.orderId?order(e.orderId).fact:resolveStayWarrantyShare({orderId:e.orderId,jobId:e.jobId,tripId:e.tripId,orders:data.orders||[],links:data.links||[]});
  let total=0,paid=0,war=0;
  for(const id of people){
   const byDay=new Map();
-  const add=(date,h,w)=>{const cur=byDay.get(date)||{h:0,w:0};cur.h+=h;cur.w+=w;byDay.set(date,cur);};
-  for(const e of confirmed)if(e.engineer===id){add(e.date,e.hours,tripShare&&(e.orderId||e.jobId)?e.hours*stayShare(e):0);}
-  for(const e of roadDaily)if(e.engineer===id){add(e.date,e.hours,tripShare&&e.tripId?e.hours*(tripShare(e.tripId)??0):0);}
+  const add=(entry,w)=>{const cur=byDay.get(entry.date)||{h:0,w:0,entries:[]};cur.h+=entry.hours;cur.w+=w;cur.entries.push(entry);byDay.set(entry.date,cur);};
+  for(const e of confirmed)if(e.engineer===id){add(e,tripShare&&(e.orderId||e.jobId)?e.hours*stayShare(e):0);}
+  for(const e of roadDaily)if(e.engineer===id){add(e,tripShare&&e.tripId?e.hours*(tripShare(e.tripId)??0):0);}
   for(const [date,d] of byDay){
-   const over=d.h-plannerCapacity([id],date,date,data.settings).hours;
+   const {total:over,totals}=overtimeByDay(id,date,d.entries,data.settings);
+   if(breakdown)for(const [reason,h] of Object.entries(totals))breakdown[reason]=(breakdown[reason]||0)+h;
    if(over>0.005){
     const w=tripShare&&d.h>0?Math.min(d.w,over*(d.w/d.h)):0;
     total+=over;war+=w;paid+=Math.max(0,over-w);

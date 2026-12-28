@@ -1,5 +1,6 @@
 import {dayWindow} from './schedule.js';
-import {plannerDate,plannerClock,plannerCapacity,plannerNormalWindow} from './planner-workspace.js';
+import {approvalFor} from './planner-overtime.js';
+import {plannerDate,plannerClock,plannerCapacity,plannerNormalWindow,plannerPartPeople} from './planner-workspace.js';
 export {plannerNormalWindow};
 
 // Отсутствие (этап 2, п. 24 и 28): рабочий день человека, закрытый с причиной (staff_day.absence),
@@ -20,12 +21,15 @@ export const plannerWorkDays=n=>n+' '+form(n,['рабочий день','раб�
 // requested — пока только запрос; partial — отсутствие с часа, до него день рабочий.
 export function plannerAbsenceDay(person,date,settings){
  const row=rowOf(person,date,settings),reason=row?.absence||row?.proposed_absence;if(!reason)return null;
- const requested=!row.absence,normal=plannerNormalWindow(person,date,settings);if(!normal)return null;
- const actual=requested?null:dayWindow(person,date,settings);
- const from=requested?(row.proposed_end_h!=null?Math.max(normal.start,Number(row.proposed_end_h)):normal.start):actual?Math.max(normal.start,actual.end):normal.start;
- if(normal.end-from<=1e-9)return null;
- const lost=requested?0:Math.max(0,normal.end-normal.start-(actual?actual.end-actual.start:0));
- return {person,date,reason,requested,from,to:normal.end,partial:from>normal.start+1e-9,lost,normal,by:requested?row.proposed_by||null:null};
+ const requested=!row.absence,shift=plannerNormalWindow(person,date,settings);
+ // Даты отпуска сохраняются и в общем выходном. В нулевом фонде вычитать нечего.
+ const base=row.absence_prev||row;
+ const normal=shift||(base.end_h>base.start_h?{start:Number(base.start_h),end:Number(base.end_h)}:
+  {start:Number(settings.dayStart??7),end:Number(settings.dayEnd??16)});
+ const cut=requested?row.proposed_end_h:(Number(row.end_h)>Number(row.start_h)?row.end_h:null);
+ const from=cut==null?normal.start:Math.max(normal.start,Number(cut));
+ const lost=requested||!shift?0:Math.max(0,normal.end-from);
+ return {person,date,reason,requested,from,to:normal.end,partial:cut!=null,working:!!shift,lost,normal,by:requested?row.proposed_by||null:null};
 }
 
 // Отсутствия за период одним куском на человека: подряд идущие дни с той же причиной и в том же состоянии.
@@ -43,7 +47,7 @@ export function plannerAbsences(settings,people,from,to){
   }
   if(current)result.push(current);
  }
- return result.map(a=>({...a,partial:a.days.length===1&&a.days[0].partial?a.days[0].from:null}));
+ return result.map(a=>({...a,working:a.days.filter(d=>d.working).length,partial:a.days.length===1&&a.days[0].partial?a.days[0].from:null}));
 }
 export const plannerAbsenceById=(settings,people,from,to,id)=>plannerAbsences(settings,people,from,to).find(a=>a.id===id)||null;
 export function plannerAbsenceTitle(absence,personName=''){
@@ -68,6 +72,13 @@ export function plannerAbsenceOverlaps(data,{person,from,to,from_h=null}){
   if(!(group.people||[]).includes(person))continue;
   for(const part of group.parts||[]){
    if(part.date<from||part.date>to||from_h!=null&&part.end<=from_h+1e-9)continue;
+   if(!plannerPartPeople(group,part).includes(person))continue;
+   const start=Math.max(part.start,from_h??0);
+   let covered=start;
+   for(const a of approvalFor(group,part,person,data.settings).sort((a,b)=>a.start-b.start)){
+    if(a.start<=covered+1e-7)covered=Math.max(covered,a.end);
+   }
+   if(covered>=part.end-1e-7)continue;
    if(!seen.has(group.source_key))seen.set(group.source_key,{group,dates:new Set()});
    seen.get(group.source_key).dates.add(part.date);
   }
@@ -83,11 +94,11 @@ export function plannerAbsenceIssue(draft,data,actor){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(draft.from||'')||!/^\d{4}-\d{2}-\d{2}$/.test(draft.to||''))return 'Укажите даты отсутствия.';
  if(draft.to<draft.from)return 'Дата окончания не может быть раньше начала.';
  let days=0,working=0;for(let date=draft.from;date<=draft.to;date=plannerDate(date,1)){days++;if(plannerNormalWindow(draft.person,date,data.settings))working++;if(days>PLANNER_ABSENCE_MAX_DAYS)return 'Отсутствие — не длиннее 93 дней.';}
- if(!working)return 'В эти дни у сотрудника нет рабочих часов.';
+ if(!working&&draft.from_h!=null)return 'В эти дни у сотрудника нет рабочих часов.';
  if(draft.from_h!=null){
   if(draft.from!==draft.to)return 'Отсутствие с определённого часа — только на один день.';
   const w=plannerNormalWindow(draft.person,draft.from,data.settings);
-  if(!(draft.from_h>w.start&&draft.from_h<w.end))return `Отсутствие должно начаться внутри рабочего дня (${plannerClock(w.start)}–${plannerClock(w.end)}).`;
+  if(!w||!(draft.from_h>w.start&&draft.from_h<w.end))return `Отсутствие должно начаться внутри рабочего дня (${plannerClock(w.start)}–${plannerClock(w.end)}).`;
  }
  return null;
 }

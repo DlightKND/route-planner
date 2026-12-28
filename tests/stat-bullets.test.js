@@ -439,7 +439,8 @@ describe('Variant A · читаемые итоги и границы перио�
   expect(html).toContain('pg-b-seg trip-wait');
   expect(html).toContain('на объектах 9 ч + дорога 4,5 ч + ожидание / прочее 0,5 ч');
   expect(s.road.hours).toBe(9);
-  expect(html).toContain('Сверхурочные <b>9 ч</b>');
+  // В Киеве 16–19 на объекте и 19:30–22 в дороге, у двоих по 5,5 ч.
+  expect(html).toContain('Сверхурочные <b>11 ч</b>');
   expect(html).toContain('class="actual-over"');
  });
  it('cannot report savings while one of the trips is still planned',()=>{
