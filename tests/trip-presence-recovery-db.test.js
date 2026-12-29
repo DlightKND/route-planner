@@ -51,7 +51,7 @@ beforeAll(async()=>{
   create table fin.stay_decisions(stay_id uuid);
   create table fin.stay_task_hours(stay_id uuid);
   create table fin.trip_settlements(trip_id uuid);`);
- await db.exec(file('../supabase/migrations/20261229090000_gps_reconstruction.sql').split('-- Finance review')[0]);
+ await db.exec(file('../supabase/migrations/20261229081014_gps_reconstruction.sql').split('-- Finance review')[0]);
 },30000);
 afterAll(async()=>await db?.close());
 beforeEach(async()=>{

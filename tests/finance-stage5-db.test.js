@@ -1287,7 +1287,7 @@ describe('Stage 5 SQL migration (fin trip plans, circles, layout, shares, replan
       '20261214094426_fin_gps_recovery_fragments',
       '20261214143401_fin_gps_nested_decision_guard',
       '20261215054123_gps_interval_editor',
-      '20261229090000_gps_reconstruction'
+      '20261229081014_gps_reconstruction'
     ]){
       try{
         let sql=file('../supabase/migrations/'+name+'.sql');

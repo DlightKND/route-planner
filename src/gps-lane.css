@@ -101,3 +101,8 @@ html#dlight-ui[data-ui-system] .gx-map-docked #gx-old { min-height: 35px !import
   .fin-gps-review .lane-main .lane-chip-inline { display: inline-block; margin-top: 6px; }
   .fin-gps-review .lane-main strong { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 }
+
+/* Во время правки главное действие находится в редакторе участка. */
+.fin-gps-review:has(#gx-editor.gx-inline[open]) [data-settlement-primary] {
+  visibility: hidden;
+}

@@ -164,6 +164,7 @@ test('GPS editor keeps the page and separates time, road and task credit',async(
  await editor.locator('#gx-verify').check();
  if(page.viewportSize().width<=760)await press('stop');
  const bound=editor.locator('#gx-bound');
+ if(await editor.evaluate(el=>el.classList.contains('gx-inline')))await expect(journal.locator('[data-settlement-primary]:visible')).toHaveCount(0);
  await auditApplicationDesign(page);
  await expect(page.locator('[data-gx=save]')).toHaveAttribute('data-ui-variant','primary');
  await expect(page.locator('#gx-range')).toHaveCSS('height','48px');
