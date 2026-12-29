@@ -112,11 +112,14 @@ function medianStepMs(pts) {
 // ста километрах его не проходит, вылетает, следующая проверяется с той же
 // опоры и вылетает тоже. Полночь того же дня — честнее: мы не знаем, когда
 // машина вышла, но знаем, что не раньше начала этих суток.
-function morningAnchor(stop, firstT, hour) {
+function localDeparture(firstT, hour) {
   const d = new Date(firstT);
   const day = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0).getTime();
   const six = day + hour * 3600000;
-  const t = six < firstT ? six : day;
+  return six < firstT ? six : day;
+}
+function morningAnchor(stop, firstT, hour, departureTime = localDeparture) {
+  const t = departureTime(firstT, hour);
   return { lat: +stop.lat, lng: +stop.lng, ts: new Date(t).toISOString(), t, anchor: 'старт выезда' };
 }
 
@@ -158,7 +161,7 @@ export async function measureTrip(points, opts, ctx, reach) {
   // «сколько бы успел», а «сколько на самом деле ехать».
   let i = 0, trusted;
   if (c.start && c.start.lat != null && haversineKm(c.start, pts[0]) > o.anchorRadiusKm) {
-    trusted = morningAnchor(c.start, pts[0].t, o.dayStartHour);
+    trusted = morningAnchor(c.start, pts[0].t, o.dayStartHour, o.departureTime);
     suspect = true;
   } else {
     trusted = pts[0];

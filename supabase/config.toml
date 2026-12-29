@@ -9,3 +9,7 @@ verify_jwt = false
 # The handler verifies the access token against Auth before using service credentials.
 [functions.stats-ai]
 verify_jwt = false
+
+# One-time job ticket authenticated by the private queue before any GPS read.
+[functions.gps-on-finish]
+verify_jwt = false

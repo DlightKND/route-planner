@@ -897,6 +897,7 @@ export function mountJournalSettlement(root,ctx){
  function bindFin(){
   bindShared();
   const rebuild=root.querySelector('[data-gps-rebuild]');
+  rebuild.disabled=!!ctx.building?.();
   rebuild.hidden=!ctx.onRebuild||review.settled||!review.editable;
   rebuild.onclick=()=>ctx.onRebuild?.();
   root.querySelectorAll('[data-pick-road]').forEach(btn=>btn.onclick=()=>openEditor({

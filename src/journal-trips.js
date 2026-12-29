@@ -38,7 +38,7 @@ export function createJournalTrips(ctx){
   const [trip,stays,links]=await Promise.all([ctx.db().from('trips').select('*').eq('id',id).is('deleted_at',null).maybeSingle().then(result),ctx.db().from('trip_stays').select('*').eq('trip_id',id).order('stay_from').then(result),ctx.db().from('trip_jobs').select('job_id').eq('trip_id',id).then(result)]);
   if(!trip)throw response.error;return {trip,stays:journalStays(stays||[]),job_ids:(links||[]).map(l=>l.job_id),removed:[],history:[],reader:true};
  }
-  async function mount(root,entry,{back,changed,stopId=null,jobId=null,pane:initialPane=null,preservedDrafts=null,reviewDraft=null}={}){
+  async function mount(root,entry,{back,changed,stopId=null,jobId=null,pane:initialPane=null,preservedDrafts=null,reviewDraft=null,afterBuild=false}={}){
   destroy();const version=token,uid=ctx.userId(),id=entry.id;
   const settlementDrafts=preservedDrafts instanceof Map?preservedDrafts:new Map();
   let routeMap,overviewMap,overviewObserver,review,timelineView,settlementView,fromSettlementReason='';
@@ -51,6 +51,7 @@ export function createJournalTrips(ctx){
   const jobs=await ctx.jobs([...new Set([...(workbench.job_ids||[]),...(workbench.stays||[]).map(s=>s.job_id),...(workbench.removed||[]).map(r=>r.job_id)].filter(Boolean))]);if(!current())return;
   const orders=(linksResponse.data||[]).map(l=>l.service_orders).filter(Boolean),data={...workbench,jobIds:workbench.job_ids||[],removed:workbench.removed||[],history:workbench.history||[],stays:workbench.stays||[]};
   const editable=!workbench.reader&&ctx.canEdit(data.trip),amounts=routeAmounts(track),vehicle=ctx.vehicles().find(v=>v.id===data.trip.vehicle_id),name=vehicle?.plate||vehicle?.name||vehicle?.model||'Поездка';
+  if(afterBuild&&trackResponse.data)changed?.(id,{__review:reviewFor(data.stays,track)});
   const sourceLabel=vehicle?.wialon_id?'Wialon · '+vehicle.wialon_id:'GPS приложения';
   const confirmedStops=data.stays.filter(s=>s.status==='approved').length;
   const rawSegments=(track?.data?.segments||track?.segments||[]).slice(0,50);
@@ -62,6 +63,51 @@ export function createJournalTrips(ctx){
   const tripHead=root.querySelector('.journal-trip-head');
   frameGpsRecordHead(tripHead,{back,linkLabel:tripLabel(data.trip,id),linkHref:'#/trip/'+encodeURIComponent(id),openLink:()=>ctx.openTrip(id),source:vehicle?.wialon_id?'Wialon · '+vehicle.wialon_id:'GPS приложения',period:intervalText(data.trip.started_at,data.trip.finished_at),status:data.trip.status==='done'?'Выезд принят':data.trip.status==='finished'?'На проверке':data.trip.status==='in_progress'?'В пути':'Связана с выездом'});
   const recordMenu=wireDetailsPopover(tripHead.querySelector('.journal-record-actions'),{label:'Действия с записью'});
+  let buildTimer,buildState=null,buildErrors=0;
+  // Only watch a finished trip without a stored route. Reading never starts
+  // a build. On completion reload the entire revision once, unless editing.
+  const chip=tripHead.querySelector('.workflow-stage');
+  const buildLabels={building:'Достраиваем GPS…',waiting_gps:'Ожидаем GPS',retrying:'Достройка повторится',review:'Проверьте GPS'};
+  function paintBuild(){
+   if(!buildState)return;
+   chip.setAttribute('role','status');
+   chip.textContent=buildLabels[buildState]||'На проверке';
+   root.querySelectorAll('[data-route-rebuild],[data-gps-rebuild]').forEach(b=>{b.disabled=buildState==='building';});
+   const preview=root.querySelector('.journal-track-preview');
+   if(preview){
+    preview.dataset.original??=preview.textContent;
+    preview.textContent=buildState==='building'?'Идёт автоматическая проверка GPS. Дорога и стоянки появятся здесь.':preview.dataset.original;
+   }
+  }
+  async function followBuild(){
+   if(!current())return;
+   let response;
+   try{response=await ctx.db().rpc('trip_gps_build_status',{p_trip:id});}
+   catch{response=null;}
+   if(!current())return;
+   if(!response||response.error){
+    if(++buildErrors<4){buildTimer=win.setTimeout(followBuild,5000);return;}
+    if(buildState){buildState='unknown';paintBuild();}
+    return;
+   }
+   buildErrors=0;
+   buildState=response.data;
+   if(!buildState)return;
+   paintBuild();
+   if(buildState==='saved'||buildState==='skipped'){
+    if(buildState==='skipped'&&!ctx.canEdit(data.trip))return;
+    if(saving||pendingSave||manualBusy||review?.isDirty()||settlementView?.isDirty()||
+       [...discussion.querySelectorAll('textarea')].some(field=>field.value.trim())){
+     chip.textContent='GPS обновлён · есть черновик';
+     return;
+    }
+    await remount(buildState==='saved'?'Трек достроен автоматически.':'Данные выезда обновлены.',null,true);
+    return;
+   }
+   if(['building','waiting_gps','retrying'].includes(buildState)){
+    buildTimer=win.setTimeout(followBuild,buildState==='building'?2500:15000);
+   }
+  }
   const returnBar=root.querySelector('[data-journal-return-bar]');
   root.querySelector('[data-journal-return-btn]').onclick=()=>{fromSettlementReason='';switchPane('settlement');};
   const overviewBox=root.querySelector('.journal-overview-map');
@@ -300,6 +346,7 @@ export function createJournalTrips(ctx){
     onOpenTrip:tripId=>ctx.openTrip?.(tripId),
     onOpenOrder:orderId=>ctx.openOrder?.(orderId),
     onRebuild:editable?rebuild:null,
+    building:()=>buildState==='building',
     fin:ctx.role()==='admin'?{
      db:ctx.db(),
      route:ctx.routeEdit,
@@ -427,7 +474,7 @@ export function createJournalTrips(ctx){
    root.querySelectorAll('[data-journal-pane]').forEach(b=>{b.classList.toggle('on',b.dataset.journalPane===tabKey);b.setAttribute('aria-pressed',String(b.dataset.journalPane===tabKey));});
    root.querySelector('[data-ut-back]').setAttribute('aria-label',next==='route'?(fromSettlementReason?'К сверке':'К разбору трека'):next==='stops'?'К сверке':'К журналу');
    if(next==='settlement'){if(!settlementView)mountSettlement();else settlementView.select(selected);}
-   if(next==='route'&&!routeMap)mountRoute();
+   if(next==='route'&&!routeMap){mountRoute();paintBuild();}
    updateSelection(true);if(updateUrl)notify();
    if(next==='settlement'&&scrollPosition){
     const list=root.querySelector('[data-settlement-scroll]');
@@ -452,9 +499,9 @@ export function createJournalTrips(ctx){
   const Observer=root.ownerDocument.defaultView.IntersectionObserver;
   if(Observer){overviewObserver=new Observer(entries=>{if(entries.some(e=>e.isIntersecting)){mountOverview();overviewObserver.disconnect();}});overviewObserver.observe(overviewBox);}else mountOverview();
   async function readerAction(action,stay,jobId){try{if(!current()||(!editable&&ctx.role()!=='engineer')||(!editable&&stay.status==='approved'))return;if(action==='pin'&&!await ctx.confirm('Записать координату остановки в карточку объекта? Объект сместится на '+stay.dist_m+' м.',{okText:'Записать'}))return;const answer=await ctx.db().rpc(action==='pin'?'stay_pin_point':'stay_attach',action==='pin'?{p_stay:stay.id}:{p_stay:stay.id,p_job:jobId||null});if(answer.error)throw answer.error;if(['too_far','no_job','foreign_job','already_approved'].includes(answer.data))throw Error({too_far:'Объект слишком далеко: сдвинуть можно не больше чем на 1 км.',no_job:'Сначала выберите заявку.',foreign_job:'Эта заявка не входит в выезд.',already_approved:'Остановка уже утверждена. Обновите поездку.'}[answer.data]);changed?.(id,{__review:reviewFor(data.stays,track,{gaps:entry.review?.gaps,missingTrack:entry.review?.missingTrack})});if(current())await remount('Изменение сохранено. Посещение остаётся на проверке.');}catch(e){if(current()){message.classList.add('is-error');message.textContent=e.message;}}}
-  async function remount(text,draft=null){try{await mount(root,entry,{back,changed,stopId:selected,pane,preservedDrafts:settlementDrafts,reviewDraft:draft});if(uid===ctx.userId()&&root.dataset.journalTrip===id)root.querySelector('.journal-trip-message').textContent=text;}catch(error){if(uid!==ctx.userId()||!root.isConnected||root.dataset.journalTrip!==id)return;root.innerHTML='<p role="status">'+esc(text)+'</p><p class="err" role="alert">Не удалось обновить данные: '+esc(error.message)+'</p><button class="btn" data-journal-retry>Повторить загрузку</button><button class="btn ghost gps-back" data-ut-back>← К журналу</button>';root.querySelector('[data-journal-retry]').onclick=()=>remount(text,draft);root.querySelector('[data-ut-back]').onclick=()=>back?.();}}
+  async function remount(text,draft=null,afterBuild=false){try{await mount(root,entry,{back,changed,afterBuild,stopId:selected,pane,preservedDrafts:settlementDrafts,reviewDraft:draft});if(uid===ctx.userId()&&root.dataset.journalTrip===id)root.querySelector('.journal-trip-message').textContent=text;}catch(error){if(uid!==ctx.userId()||!root.isConnected||root.dataset.journalTrip!==id)return;root.innerHTML='<p role="status">'+esc(text)+'</p><p class="err" role="alert">Не удалось обновить данные: '+esc(error.message)+'</p><button class="btn" data-journal-retry>Повторить загрузку</button><button class="btn ghost gps-back" data-ut-back>← К журналу</button>';root.querySelector('[data-journal-retry]').onclick=()=>remount(text,draft);root.querySelector('[data-ut-back]').onclick=()=>back?.();}}
 
-  async function rebuild(){if(!current()||!ctx.canEdit(data.trip))return;if(review?.isDirty()||settlementView?.isDirty()){message.textContent='Сохраните решение или черновик перед повторной проверкой трека.';return;}message.textContent='Проверяем GPS и восстанавливаем участки дороги…';message.classList.remove('is-error');try{const notice=await ctx.rebuild(id);changed?.(id,{__review:reviewFor(data.stays,track,{gaps:0,missingTrack:false})});if(current())await remount(notice||'Трек проверен. Результат можно поправить в ленте.');}catch(e){if(current()){message.classList.add('is-error');message.textContent='Не удалось проверить трек: '+e.message;}}}
+  async function rebuild(){if(!current()||buildState==='building'||!ctx.canEdit(data.trip))return;if(review?.isDirty()||settlementView?.isDirty()){message.textContent='Сохраните решение или черновик перед повторной проверкой трека.';return;}message.textContent='Проверяем GPS и восстанавливаем участки дороги…';message.classList.remove('is-error');try{const notice=await ctx.rebuild(id);changed?.(id,{__review:reviewFor(data.stays,track,{gaps:0,missingTrack:false})});if(current())await remount(notice||'Трек проверен. Результат можно поправить в ленте.');}catch(e){if(current()){message.classList.add('is-error');message.textContent='Не удалось проверить трек: '+e.message;}}}
   let saving=false,pendingSave=null;
   function paintConflicts(){const timeline=root.querySelector('.journal-timeline-host:not([data-settlement-map-timeline])');timeline.querySelector('[data-presence-conflict]')?.remove();const conflicts=data.stays.filter(s=>presenceRoadConflicts(s,track).length);if(conflicts.length){const warning=root.ownerDocument.createElement('button');warning.dataset.presenceConflict='';warning.className='journal-conflict';warning.textContent='Конфликт времени: дорога пересекается с принятым присутствием · '+conflicts.length+'. Проверить →';warning.onclick=()=>{selected=conflicts[0].id;switchPane('route');};timeline.append(warning);}}
   function refreshTimeline(){const left=timeline.scrollLeft,open=timeline.querySelector('.journal-timeline-stops')?.open;timelineView?.destroy();timeline.innerHTML=timelineHTML(data.trip,track,data.stays);const choices=timeline.querySelector('.journal-timeline-stops');if(choices)choices.open=!!open;wireTimelineClicks(timeline);timelineView=wireJournalTimeline(timeline);floatJournalTimeline(timeline,timeline.classList.contains('journal-timeline-floating'));timelineView?.syncSelected?.();timeline.scrollLeft=left;paintConflicts();}
@@ -497,9 +544,10 @@ export function createJournalTrips(ctx){
   };
   if(trackResponse.error)message.textContent='Трек недоступен для этой роли. Доступные остановки можно просматривать.';
   paintConflicts();
-  view={navigate(state){if(state.jobId&&editable&&data.jobIds.includes(state.jobId)){const field=host.querySelector('[data-presence-id="'+state.stopId+'"] [data-presence=job_id]');if(field){field.value=state.jobId;field.dispatchEvent(new root.ownerDocument.defaultView.Event('change',{bubbles:true}));}}if(state.stopId){selected=state.stopId;review?.select(selected,true,false);}else{selected=null;review?.back(false);}switchPane(state.pane||(state.stopId?'stops':'settlement'),false);updateSelection();},discard:()=>{review?.discard();settlementView?.discard();},isDirty:()=>Boolean(review?.isDirty()||settlementView?.isDirty()),destroy(){recordMenu?.destroy();activity?.destroy();settlementView?.destroy();delete root.dataset.journalSection;delete root.dataset.journalMapMode;overviewObserver?.disconnect();timelineView?.destroy();routeMap?.destroy();overviewMap?.destroy();review?.destroy();root.closest('.unified-gps-journal')?.querySelector('[data-journal-shared-timeline]')?.replaceChildren();root.closest('.unified-gps-journal')?.classList.remove('journal-map-expanded');root.classList.remove('journal-trip-detail','journal-stop-open','journal-route-open');}};
+  view={navigate(state){if(state.jobId&&editable&&data.jobIds.includes(state.jobId)){const field=host.querySelector('[data-presence-id="'+state.stopId+'"] [data-presence=job_id]');if(field){field.value=state.jobId;field.dispatchEvent(new root.ownerDocument.defaultView.Event('change',{bubbles:true}));}}if(state.stopId){selected=state.stopId;review?.select(selected,true,false);}else{selected=null;review?.back(false);}switchPane(state.pane||(state.stopId?'stops':'settlement'),false);updateSelection();},discard:()=>{review?.discard();settlementView?.discard();},isDirty:()=>Boolean(review?.isDirty()||settlementView?.isDirty()),destroy(){win.clearTimeout(buildTimer);recordMenu?.destroy();activity?.destroy();settlementView?.destroy();delete root.dataset.journalSection;delete root.dataset.journalMapMode;overviewObserver?.disconnect();timelineView?.destroy();routeMap?.destroy();overviewMap?.destroy();review?.destroy();root.closest('.unified-gps-journal')?.querySelector('[data-journal-shared-timeline]')?.replaceChildren();root.closest('.unified-gps-journal')?.classList.remove('journal-map-expanded');root.classList.remove('journal-trip-detail','journal-stop-open','journal-route-open');}};
   const timeline=root.querySelector('.journal-timeline-host:not([data-settlement-map-timeline])');timelineView=wireJournalTimeline(timeline);
   if(selected)review?.select(selected,true,false);if(editable&&jobId&&data.jobIds.includes(jobId)){const row=host.querySelector('[data-presence-id="'+selected+'"]'),field=row?.querySelector('[data-presence=job_id]');if(field){field.value=jobId;field.dispatchEvent(new root.ownerDocument.defaultView.Event('change',{bubbles:true}));host.querySelector('[data-presence-kind=visit]')?.click();}}switchPane(pane,false);updateSelection();
+  if(!afterBuild&&data.trip.status==='finished'&&!trackResponse.data&&!trackResponse.error)void followBuild();
  }
  return {list,mount,destroy,navigate:state=>view?.navigate(state),discard(){view?.discard();destroy();},isDirty:()=>view?.isDirty()};
 }

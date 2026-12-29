@@ -78,3 +78,26 @@ test('rebuild proposes an unassigned idle stop and manager accepts only selected
  const track=await page.evaluate(()=>window.__visualQA.recoveryWrites[0].args.p_track),s=track.presence.stays[0];expect(s.job_id).toBeNull();expect(s.gps_minutes).toBe(0);expect(s.recovered_minutes).toBe(107);expect(track.segments.find(g=>g.kind==='road').fromTs).toBe(s.presence_evidence.recovery_parts[0].to);
  await openJournalPane(page,'stops');await showJournalOverview(page,'list');await page.locator('[data-review-stop]').first().click();await expect(page.locator('[data-presence-kind=later]')).toHaveAttribute('aria-pressed','true');await page.locator('[data-presence-kind=visit]').click();await expect(page.locator('[data-presence-save]')).toBeDisabled();await page.locator('[data-presence=job_id]').selectOption(fixtureIDs.job);await page.locator('[data-recovery-part]').fill('30');await expect(page.locator('[data-presence=minutes_mgr]')).toHaveValue('30');await expect(page.locator('[data-presence-save]')).toBeEnabled();await page.locator('[data-presence-save]').click();await expect(page.locator('.journal-trip-message')).toContainText('Решение сохранено');const decision=await page.evaluate(()=>window.__visualQA.recoveryWrites.find(w=>w.name==='trip_presence_save').args.p_stays[0]);expect(decision.minutes_mgr).toBe(30);expect(decision.status).toBe('approved');expect(errors).toEqual([]);await info.attach('unbound-recovered-stop',{body:await page.screenshot(),contentType:'image/png'});
 });
+
+test('open journal follows the first server build without manual routing or a second write',async({page},info)=>{
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ let routes=0;
+ await page.route('**/*',r=>{
+  if(r.request().url().includes('/functions/v1/ors'))routes++;
+  return new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort();
+ });
+ await page.clock.setFixedTime(new Date('2026-10-05T17:00Z'));
+ await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,presenceRecoveryJourney:'automatic'});
+ await page.goto('/#/journal/trip/'+fixtureIDs.trip+'/route');
+ if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
+ await expect(page.locator('.journal-track-preview')).toContainText('автоматическая проверка GPS');
+ await expect(page.locator('[data-route-rebuild]')).toBeDisabled();
+ await page.evaluate(()=>{window.__visualQA.gpsReady=true;});
+ await expect(page.locator('.journal-track-preview')).toHaveCount(0);
+ await expect(page.locator('.journal-trip-route .journal-route-map path[stroke="#d87619"]')).toHaveCount(1);
+ await expect(page.locator('[data-route-rebuild]')).toBeEnabled();
+ const audit=await page.evaluate(()=>window.__visualQA);
+ expect(audit.recoveryWrites).toEqual([]);expect(audit.blockedWrites).toEqual([]);
+ expect(audit.reads.filter(r=>r==='rpc:trip_gps_build_status').length).toBeGreaterThanOrEqual(2);
+ expect(routes).toBe(0);expect(errors).toEqual([]);
+});
