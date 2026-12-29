@@ -181,7 +181,7 @@ describe('journal-settlement',()=>{
 });
 
 describe('GPS financial review recovery',()=>{
-  function fixture(){
+  function fixture(track=null){
     const win=new Window();windows.push(win);
     let root;
     const stay={...baseStays[1],job_id:'j2',minutes:90,open:true,recovery_parts:[],split:{state:'undecided',rows:[]}};
@@ -200,7 +200,7 @@ describe('GPS financial review recovery',()=>{
       root=win.document.createElement('section');
       win.document.body.replaceChildren(root);
       return mountJournalSettlement(root,{
-      trip:{...baseTrip},track:null,stays:[{...stay}],jobs:baseJobs,orders:baseOrders,
+      trip:{...baseTrip},track,stays:[{...stay}],jobs:baseJobs,orders:baseOrders,
       people:()=>[{id:'e1',role:'engineer'},{id:'e2',role:'engineer'}],
       editable:true,leaflet:()=>null,makeTrackBase:()=>null,selectedStopId:'s2',
       fin:{db,onReload:reload,restoreDraft:draft}
@@ -209,6 +209,32 @@ describe('GPS financial review recovery',()=>{
     const get=sel=>root.querySelector(sel);
     return {get,mount,writes,data,stay,reload,error};
   }
+
+  it('opens a prefilled editable result without issuing separate stay decisions',async()=>{
+    const quality={accepted:15,rejected:2,coverage:.39,recovered:1,unresolved:0};
+    const {get,mount,writes,data,stay}=fixture({presence:{quality}});
+    Object.assign(stay,{automatic:true,decision:'task',open:false,recovery:'full',gps_minutes:60,
+      recovery_parts:[{key:'a',minutes:30,basis:'arrival',accepted:30}],
+      split:{state:'ok',rows:[{task_id:'o2',hours:1.5}]}});
+    data.counts={open:0,decided:1,total:1};
+    const view=mount();
+    await vi.waitFor(()=>expect(get('[data-settlement-primary="fin-accept"]')).toBeTruthy());
+    expect(get('.lane-chip').textContent).toBe('Авто');
+    expect(get('[data-settlement-metrics]').textContent).toContain('15 из 17');
+    expect(get('[data-settlement-metrics]').textContent).toContain('39%');
+    expect(get('[data-fin-task]').value).toBe('o2');
+    expect(get('[data-fin-recovery="full"]').getAttribute('aria-pressed')).toBe('true');
+    expect(get('[data-fin-interval]').textContent).toContain('до остановки');
+    expect(view.isDirty()).toBe(false);
+    get('[data-fin-recovery="partial"]').click();
+    expect(view.isDirty()).toBe(true);
+    get('[data-settlement-primary="fin-accept"]').click();
+    expect(get('[data-fin-stay]').textContent).toContain('Сохраните правку');
+    get('[data-fin-reset-default]').click();
+    expect(view.isDirty()).toBe(false);
+    expect(writes).toEqual([]);
+    view.destroy();
+  });
 
   it('does not retry an uncertain save or apply an old draft to a changed stop',async()=>{
     const {get,mount,writes,data,stay,reload}=fixture();

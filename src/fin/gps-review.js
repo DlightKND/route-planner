@@ -85,6 +85,8 @@ export function initialChoice(row, tasks = []) {
     for (const r of rows) choice.split[r.task_id] = round3(r.hours);
   } else if (rows.length === 1) {
     choice.task = rows[0].task_id;
+  } else if (row?.automatic && decided === 'ignore') {
+    choice.task = '';
   } else if (tasks.length === 1) {
     choice.task = tasks[0].task_id;
   } else if (row?.job_id) {
@@ -189,6 +191,8 @@ export function decisionHTML(row, choice, { tasks = [], error = '', saving = fal
   const total = gps + recovery;
   const gpsPct = total > 0 ? Math.round((gps / total) * 100) : 100;
   const minutes = acceptedMinutes(row, choice);
+  const reasons = {gps_idle:'Остановка по сигналу GPS вне объекта',stationary:'Машина у объекта по обе стороны разрыва',
+    departure:'Вычтено время дороги после остановки',arrival:'Вычтено время дороги до остановки',route:'Расчёт по направлению и времени дороги в обе стороны'};
   const recoveryChoice = parts.length ? `
     <div class="fin-stay-recovery">
       <p class="fin-stay-parts"><span>По GPS · ${esc(durationText(gps))}</span><span class="is-recovery">Достройка · ${esc(durationText(recovery))}</span></p>
@@ -197,6 +201,7 @@ export function decisionHTML(row, choice, { tasks = [], error = '', saving = fal
         const label = parts.length > 1 ? `Участок ${index + 1} · ${durationText(part.minutes)}` : 'Решение по достройке';
         return `<div class="fin-recovery-interval" data-fin-interval="${index}">
           ${parts.length > 1 ? `<b>${esc(label)}</b>` : ''}
+          ${reasons[part.basis] ? `<small>${esc(reasons[part.basis])}</small>` : ''}
           <div class="seg fin-stay-recovery-choice" role="group" aria-label="${esc(label)}">
             ${[['full', 'Целиком'], ['partial', 'Частично'], ['reject', 'Отклонить']].map(([key, text]) =>
               `<button type="button" class="btn ghost sm" data-fin-recovery="${key}" aria-pressed="${selected.recovery === key}">${text}</button>`).join('')}
@@ -223,6 +228,7 @@ export function decisionHTML(row, choice, { tasks = [], error = '', saving = fal
     <div class="settlement-issue-actions">
       <button type="button" class="btn" data-fin-save ${saving || blocked ? 'disabled' : ''}>${saving ? 'Сохраняем…' : 'Сохранить решение'}</button>
       <button type="button" class="btn ghost" data-fin-ignore ${saving || blocked ? 'disabled' : ''}>Не учитывать</button>
+      ${row.automatic ? '<button type="button" class="btn ghost" data-fin-reset-default>Вернуть авторасчёт</button>' : ''}
       <details class="journal-actions fin-stay-menu"><summary>Действия со стоянкой</summary><div class="fin-stay-menu-list">
         <button type="button" class="btn ghost sm" data-settlement-dissect-stop="${esc(row.id)}">Изменить границы и время</button>
         <button type="button" class="btn ghost sm" data-settlement-route-stop="${esc(row.id)}">Показать на маршруте</button>

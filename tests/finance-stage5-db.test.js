@@ -1270,4 +1270,74 @@ describe('Stage 5 SQL migration (fin trip plans, circles, layout, shares, replan
     }
     await db.exec('rollback');
   });
+  it('previews GPS defaults and commits the same hours in one trip acceptance', async () => {
+    await db.exec(`reset role;
+      alter table public.trip_stays add column if not exists created_at timestamptz default now(), add column if not exists manual_origin boolean not null default false,
+        add column if not exists eng_at timestamptz,add column if not exists eng_by uuid;
+      alter table public.settings add column if not exists track_max_kmh numeric default 300;
+      alter table public.trip_tracks add column if not exists km numeric;
+      alter table public.trips add column if not exists fact_km_note text;`);
+    const audit=file('../supabase/migrations/20261201120000_audit_hardening_and_performance.sql');
+    const begin=audit.indexOf('-- 6.4 trip_presence_save');
+    await db.exec(audit.slice(begin,audit.indexOf('end $$;',begin)+7));
+    for(const name of [
+      '20261017104214_gps_anchor_serialization',
+      '20261023134505_recover_unbound_idle_stops',
+      '20261214093433_fin_gps_review_conflict',
+      '20261214094426_fin_gps_recovery_fragments',
+      '20261214143401_fin_gps_nested_decision_guard',
+      '20261215054123_gps_interval_editor',
+      '20261229081014_gps_reconstruction'
+    ]){
+      try{
+        let sql=file('../supabase/migrations/'+name+'.sql');
+        // This fixture omits the journal and workbench snapshot readers.
+        if(name.endsWith('recovery_fragments'))sql=sql.slice(0,sql.indexOf('select pg_temp.gps_patch(fn::regprocedure'))+
+          sql.slice(sql.indexOf("select pg_temp.gps_patch('public.fin_gps_review_view"));
+        await db.exec(sql);
+      }catch(e){throw Error([name,e.message,e.position,e.where].join(' / '));}
+    }
+    await db.exec('begin');
+    try{
+      const trip=id(58);
+      const tasks=await q('select * from fin.trip_task_rows($1)',[trip]);
+      const {task_id:task,job_id:job}=tasks[0];
+      await q('insert into public.trip_jobs(trip_id,job_id,ord) values($1,$2,0) on conflict do nothing',[trip,job]);
+      await q("update trips set status='finished',started_at='2026-10-12 08:00Z',finished_at='2026-10-12 12:00Z',fact_km=80,fact_km_source='track' where id=$1",[trip]);
+      const period=(a,b)=>({from:'2026-10-12T'+a+':00Z',to:'2026-10-12T'+b+':00Z'});
+      const add=async(key,link,part,gps=[])=>{
+        const e={version:1,algorithm:2,job_ids:link?[job]:[],gps_intervals:gps,recovery_parts:[{...part,key,side:'after',minutes:30}]};
+        if(!link)e.origin={kind:'gps_idle'};
+        return (await q(`insert into public.trip_stays(trip_id,job_id,service_order_id,stay_from,stay_to,minutes_raw,crew_ids,
+           recovery_key,presence_evidence) values($1,$2,$3,$4,$5,$6,$7,$8,$9) returning id`,
+          [trip,link?job:null,link?task:null,gps[0]?.from||part.from,part.to,gps.length?30:0,[id(2),id(3)],key,e]))[0].id;
+      };
+      const work=await add('work',true,period('09:30','10:00'),[period('09:00','09:30')]);
+      await add('idle',false,period('11:00','11:30'));
+      await as(1);
+      const review=async()=>(await q('select public.fin_gps_review_view($1) v',[trip]))[0].v;
+      const v=await review();
+      expect(v.counts).toMatchObject({total:2,open:0});
+      expect(v.stays[0]).toMatchObject({id:work,status:'detected',automatic:true,decision:'task',minutes:60,split:{hours:1}});
+      expect(v.stays[1]).toMatchObject({automatic:true,decision:'ignore'});
+      const [{preview}]=await q('select public.fin_trip_accept_preview($1,0) preview',[trip]);
+      expect(preview.stays_undecided).toBe(0);
+      expect(preview.tasks.find(t=>t.task_id===task).hours).toBe(1);
+      const accept='select public.fin_trip_accept($1,$2,0,$3,$4) result';
+      const args=[op('accept'),trip,tasks.slice(1).map(t=>t.task_id),v.review_version];
+      await db.exec('savepoint incomplete');
+      const error=await fails(accept,[op('nozero'),trip,[],v.review_version]);
+      await db.exec('rollback to savepoint incomplete');
+      expect(error.message).toMatch(/нул|час|задани/i);
+      expect((await review()).stays[0].status).toBe('detected');
+      const result=await q(accept,args);
+      expect(await q(accept,args)).toEqual(result);
+      const final=await review();
+      expect(final.settled).toBe(true);
+      expect(final.stays[0]).toMatchObject({status:'approved',minutes:60,automatic:false});
+      expect(final.stays[1].status).toBe('rejected');
+      await db.exec('reset role');
+      expect(await q('select hours::float8 from fin.task_presence where trip_id=$1',[trip])).toEqual([{hours:1},{hours:1}]);
+    }finally{await db.exec('rollback');}
+  },30000);
 });

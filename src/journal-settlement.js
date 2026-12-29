@@ -538,6 +538,17 @@ export function mountJournalSettlement(root,ctx){
   }
   return finChoices.get(row.id);
  }
+ // Opening a prefilled row is read-only. A changed option must be saved
+ // or reset before accepting the stored defaults, even after collapsing it.
+ function editedDefault(){
+  return review?.stays?.find(row=>{
+   if(!row.automatic||!finChoices.has(row.id))return false;
+   const proposal=initialChoice(row,review.tasks||[]);
+   const next=decidePayload(row,finChoices.get(row.id),pendingCrewChoice.get(row.id)||row.crew_ids);
+   const previous=decidePayload(row,proposal,row.crew_ids);
+   return JSON.stringify(previous)!==JSON.stringify(next);
+  });
+ }
  function openRows(){
   const order=new Map((state.stays||[]).map(s=>[s.id,Date.parse(s.stay_from)||0]));
   return (review?.stays||[]).filter(r=>r.open??!['approved','rejected'].includes(r.status)).sort((a,b)=>(order.get(a.id)||0)-(order.get(b.id)||0));
@@ -552,7 +563,7 @@ export function mountJournalSettlement(root,ctx){
   if(!row)return 'Требует решения';
   if(row.missing_crew)return 'Укажите исполнителей стоянки';
   if(row.status==='rejected')return 'Не учитывается';
-  if(row.status!=='approved')return 'Требует решения';
+  if(row.status!=='approved'&&!row.automatic)return 'Требует решения';
   const rows=row.split?.rows||[];
   const tasks=review?.tasks||[];
   if(!rows.length)return 'Подтверждено · выберите задание';
@@ -717,14 +728,15 @@ export function mountJournalSettlement(root,ctx){
  function laneStop(item,{editable}){
   const stay=item.stay,row=reviewRow(stay.id),open=isOpen(row);
   const selected=activeEventId===stay.id;
-  const nodeCls=open?'is-issue':row.status==='approved'?'is-stop':'is-rejected';
+  const autoTask=row?.automatic&&row.decision==='task';
+  const nodeCls=open?'is-issue':row.status==='approved'||autoTask?'is-stop':'is-rejected';
   const parts=row?stayParts(row):{gps:0,recovery:0,parts:[]};
   const minutes=row?(row.status==='approved'||row.status==='rejected'?Number(row.minutes)||0:parts.gps+parts.recovery):0;
   const [title,work]=splitTitle(item.title);
   const label=decisionLabel(row);
-  const chip=row?.missing_crew?['Укажите исполнителей','is-open']:row?.status==='rejected'?['Не учитывается','is-off']:
+  const chip=autoTask?['Авто','is-ok']:row?.automatic?['Без начисления','is-off']:row?.missing_crew?['Укажите исполнителей','is-open']:row?.status==='rejected'?['Не учитывается','is-off']:
    open?['Нужно решение','is-open']:row?.split?.rows?.length?['Учтена','is-ok']:['Выберите задание','is-open'];
-  const detail=row?.status==='approved'&&row.split?.rows?.length?label:'';
+  const detail=(row?.status==='approved'||autoTask)&&row.split?.rows?.length?label:'';
   const sub=[work,detail].filter(Boolean).join(' · ');
   const body=selected&&row?(editable&&!review.settled?`<div class="settlement-issue-body fin-stay-decide" data-fin-stay="${esc(stay.id)}">${decisionHTML(row,choiceFor(row),{tasks:review.tasks||[],error:reviewBlock||finErrors.get(stay.id)||'',saving:finSaving===stay.id,blocked:!!reviewBlock||!!finSaving})}
      ${engineerPicker(stay)}</div>`:`<div class="settlement-issue-body"><div class="settlement-issue-actions">${stayTools(stay.id)}</div></div>`):'';
@@ -756,6 +768,8 @@ export function mountJournalSettlement(root,ctx){
    return;
   }
   const counts=review.counts||{total:0,decided:0,open:0};
+  const automatic=(review.stays||[]).filter(r=>r.automatic).length;
+  const quality=(state.track?.data||state.track)?.presence?.quality;
   const feed=buildReviewFeed({trip:state.trip,track:state.track,stays:state.stays,name:(stay,index)=>stopTitle(stay,state.jobs,index)});
   feedItems=feed;
   const roads=editLegs(state.track,review);
@@ -785,6 +799,7 @@ export function mountJournalSettlement(root,ctx){
   }
   else if(review.settled){banner.innerHTML=`<span>Выезд принят</span><span class="settlement-decision-scope">Разобрано ${counts.decided} из ${counts.total}</span>`;}
   else if(counts.open>0){/* Макет v17: строка ситуации нейтральная, без жёлтой заливки. */banner.classList.add('is-neutral');banner.innerHTML=`<span>Сверьте стоянки выезда · Разобрано ${counts.decided} из ${counts.total}</span>`;}
+  else if(review.can_accept&&automatic){banner.innerHTML='<span>Выезд готов к приёмке. Авторасчёт можно поправить в ленте.</span>';}
   else if(review.can_accept){banner.innerHTML=`<span>Все стоянки разобраны · можно принять выезд</span>`;}
   else{banner.classList.add('is-neutral');banner.innerHTML=`<span>Выезд ещё не завершён · Разобрано ${counts.decided} из ${counts.total}</span>`;}
   metricsEl.dataset.metricCount='4';
@@ -793,6 +808,19 @@ export function mountJournalSettlement(root,ctx){
    <div class="settlement-metric"><dt>Достроено</dt><dd>${esc(fmtNum(amounts.restored))}<small>км</small></dd></div>
    <div class="settlement-metric"><dt>Всего известно</dt><dd>${esc(fmtNum(amounts.total))}<small>км${pending?' + ?':''}</small></dd>${line?'<span class="settlement-metric-note">По прямой '+kmText(line)+' · полный трек '+kmText(amounts.total+line)+'</span>':''}${odometer?'<span class="settlement-metric-note">Одометр · '+kmText(+review.trip.fact_km)+'</span>':''}</div>
    <div class="settlement-metric"><dt>Стоянки</dt><dd>${counts.total}</dd>${unmeasured?`<span class="settlement-metric-note">${unmeasured} ${plural(unmeasured,'участок','участка','участков')} без измеренного пробега</span>`:''}</div>`;
+  if(quality){
+   const note=root.ownerDocument.createElement('span');
+   note.className='settlement-metric-note';
+   note.textContent=quality.accepted+' из '+(quality.accepted+quality.rejected)+' точек'+
+     (quality.coverage==null?'':' · охват '+Math.round(quality.coverage*100)+'% времени');
+   note.title='Доля времени выезда между соседними точками GPS с интервалом до пяти минут';
+   metricsEl.children[0].append(note);
+   const detail=root.ownerDocument.createElement('span');
+   detail.className='settlement-metric-note';
+   detail.textContent=quality.recovered+' '+plural(quality.recovered,'интервал','интервала','интервалов')+' стоянок'+
+    (quality.unresolved?' · без оценки времени '+quality.unresolved:'');
+   metricsEl.children[1].append(detail);
+  }
   let cta='';
   if(reviewBlock)cta='<button type="button" class="btn amber" data-settlement-primary="refresh-review">Обновить сверку</button>';
   else if(!review.settled&&flagged&&issue?.kind!=='gps_change'&&review.editable)cta='<button type="button" class="btn amber" data-settlement-primary="check-road">Проверить дорогу</button>';
@@ -913,6 +941,9 @@ export function mountJournalSettlement(root,ctx){
     };
    }
    box.querySelectorAll('[data-fin-split]').forEach(input=>input.oninput=input.onchange=()=>{choice.split={...choice.split,[input.dataset.finSplit]:Number(input.value)/60};updateMinutes();});
+   box.querySelector('[data-fin-reset-default]')?.addEventListener('click',()=>{
+    finChoices.delete(row.id);pendingCrewChoice.delete(row.id);finErrors.delete(row.id);render();
+   });
    box.querySelector('[data-fin-save]')?.addEventListener('click',()=>finDecide(row));
    box.querySelector('[data-fin-ignore]')?.addEventListener('click',()=>finDecide(row,{decision:'ignore'}));
    box.querySelectorAll('[data-settlement-crew]').forEach(input=>input.onchange=()=>{const boxes=[...box.querySelectorAll('[data-settlement-crew]')];pendingCrewChoice.set(row.id,boxes.filter(b=>b.checked).map(b=>b.value));render();});
@@ -938,7 +969,16 @@ export function mountJournalSettlement(root,ctx){
      return;
     }
     if(action==='next-issue'){const first=activeEventId?nextOpenAfter(activeEventId)||openRows()[0]:openRows()[0];if(first)selectStop(first.id);return;}
-    if(action==='fin-accept'){await fin.onAccept?.();return;}
+    if(action==='fin-accept'){
+     if(finSaving||editor?.isDirty())return;
+     const edited=editedDefault();
+     if(edited){
+      laneFilter='all';
+      finErrors.set(edited.id,'Сохраните правку или верните авторасчёт перед приёмкой.');
+      selectStop(edited.id);return;
+     }
+     await fin.onAccept?.();return;
+    }
     if(action==='open-trip')ctx.onOpenTrip?.(state.trip.id);
    };
   });
@@ -1139,7 +1179,7 @@ export function mountJournalSettlement(root,ctx){
    ensureMap();
    mapView?.openFullscreen?.();
   },
-  isDirty(){return drafts.size>0||!!editor?.isDirty();},
+  isDirty(){return drafts.size>0||!!editor?.isDirty()||!!editedDefault();},
   discard(){drafts.clear();pendingJobChoice.clear();pendingCrewChoice.clear();editingResolvedId=null;render();},
   destroy(){
    destroyed=true;editor?.destroy();

@@ -164,6 +164,7 @@ test('GPS editor keeps the page and separates time, road and task credit',async(
  await editor.locator('#gx-verify').check();
  if(page.viewportSize().width<=760)await press('stop');
  const bound=editor.locator('#gx-bound');
+ if(await editor.evaluate(el=>el.classList.contains('gx-inline')))await expect(journal.locator('[data-settlement-primary]:visible')).toHaveCount(0);
  await auditApplicationDesign(page);
  await expect(page.locator('[data-gx=save]')).toHaveAttribute('data-ui-variant','primary');
  await expect(page.locator('#gx-range')).toHaveCSS('height','48px');
@@ -284,5 +285,30 @@ test('GPS routing retries, ignores late replies and checks a timed-out write by 
  await expect(editor).toHaveCount(0);
  await expect(page.locator('[data-settlement-metrics]')).toContainText('100,4');
  expect(await page.evaluate(()=>[window.__visualQA.writes.length,window.__visualQA.statusChecks,window.__visualQA.editFixture.track.data.segments[2].line[1]])).toEqual([1,1,[36.362,50.02]]);
+ expect(errors).toEqual([]);
+});
+
+test('automatic GPS review is ready for acceptance and remains editable',async({page},info)=>{
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4173'?route.continue():route.abort());
+ await page.clock.setFixedTime(new Date('2026-10-05T17:00:00Z'));
+ await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,unifiedJournalJourney:'automatic'});
+ await page.goto('/#/journal/trip/'+fixtureIDs.trip);
+ if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
+ const journal=page.locator('[data-journal-trip]');
+ await expect(journal.locator('[data-settlement-primary="fin-accept"]:visible')).toBeVisible();
+ await expect(journal.locator('[data-settlement-metrics]')).toContainText('42%');
+ const row=journal.locator('[data-settlement-pick-stop="journal-stay-3"]');
+ await expect(row.locator('.lane-chip:visible')).toHaveText('Авто');
+ await page.screenshot({path:info.outputPath('gps-automatic.png')});
+ await row.click();
+ const editor=journal.locator('[data-fin-stay]');
+ await expect(editor.locator('[data-fin-recovery="full"]')).toHaveAttribute('aria-pressed','true');
+ await expect(editor.locator('[data-fin-interval]')).toContainText('после остановки');
+ await editor.locator('[data-fin-recovery="partial"]').click();
+ await editor.locator('[data-fin-partial]').fill('15');
+ await expect(editor.locator('[data-fin-accepted]')).toHaveText('В учёт: 3 ч 15 мин');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+ expect(await page.evaluate(()=>window.__visualQA.recoveryWrites)).toEqual([]);
  expect(errors).toEqual([]);
 });
