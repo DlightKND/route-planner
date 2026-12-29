@@ -1258,7 +1258,7 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-week-pair-title{fo
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-week-plans{display:flex;flex-direction:column;gap:4px;min-width:0}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .week-lane .pw-plan.pw-week-plan{position:static!important;inset:auto!important;width:100%!important;min-width:0!important;height:auto!important;min-height:54px!important;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px!important;padding:8px!important;text-align:left;white-space:normal;overflow-wrap:anywhere;border-radius:8px!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-week-plan strong{font:500 14px/20px var(--sans)!important;white-space:normal!important;overflow:visible!important;max-width:100%}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-week-plan-time{font:var(--pw-help)/var(--pw-help-line) var(--mono)!important;color:var(--ink);white-space:nowrap}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-week-plan-time{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px;max-width:100%;font:var(--pw-help)/var(--pw-help-line) var(--mono)!important;color:var(--ink);white-space:nowrap}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-week-plan .pw-plan-warning{white-space:normal;overflow:visible}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-week-pair-body>.pf-week-fact.pw-week-fact-summary{display:flex;flex-direction:row;align-items:stretch;justify-content:flex-start!important;gap:6px!important;padding:7px 6px!important;min-width:0!important;min-height:72px!important;width:100%;border:1px solid var(--input-line)!important;border-radius:8px!important;background-color:var(--panel)!important;color:var(--ink)!important;text-align:left;font:12px/18px var(--sans)!important;box-shadow:none!important;position:relative}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app .pw-week-fact-strip{display:flex;flex-direction:column;flex:none;width:6px;overflow:hidden;border-radius:3px;background:transparent}
@@ -1987,11 +1987,15 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan{con
  html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-road>.pw-road-label{display:none!important}
 }
 
-/* Узкая шапка дня: «сегодня» и «выходной» уходят из вида (день и так подсвечен или заштрихован), для чтения с экрана остаются. */
+/* Узкая шапка дня: «сегодня» и «выходной» уходят из вида до столкновения с кнопкой календаря, для чтения с экрана остаются. */
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-day-head{container-type:inline-size}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .calendar .pw-week-scale .pw-week-disclosure{flex:none}
-@container (max-width:156px){
+@container (max-width:162px){
  html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-day-label>:is(.pw-today-chip,.pw-week-off){position:absolute!important;width:1px!important;height:1px!important;padding:0!important;overflow:hidden!important;clip:rect(0 0 0 0)!important;white-space:nowrap!important;border:0!important}
+}
+@container (max-width:136px){
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .calendar .pw-week-scale .pw-week-day-label{gap:2px}
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .calendar .pw-week-scale .pw-week-disclosure{gap:3px!important;padding:0 2px!important;margin-left:-2px}
 }
 
 /* Телефон, список недели: загрузка всех людей под днём — кто свободен, видно без переключения человека.
@@ -2148,17 +2152,29 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-dialog .pw-entity-link[
 
 /* Календарь относится к дате. Личные часы остаются в дорожке сотрудника. */
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-company-day{
- display:inline-flex;align-items:center;justify-content:center;gap:2px;min-width:0;min-height:28px;
- padding:2px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--ink);
- font:inherit;cursor:pointer;flex:none
+ display:inline-flex;align-items:center;justify-content:center;gap:2px;box-sizing:border-box;
+ min-width:0;min-height:28px;height:28px;padding:0 4px;border:1px solid transparent;border-radius:6px;
+ background:transparent;color:var(--ink);font:inherit;cursor:pointer;flex:none
 }
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-company-day svg{width:14px;height:14px;flex:none}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-company-day:is(:hover,:focus-visible,[data-override=true]){
- background:color-mix(in srgb,var(--accent,#e0a230) 14%,var(--panel));border-color:var(--line)
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-company-day :is(.di,svg){width:14px;height:14px;flex:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-company-day:is(:hover,:focus-visible){
+ background:var(--raised);border-color:var(--line);color:var(--ink)
 }
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-bar-gutter:has(.pw-company-day){padding:0;justify-content:center}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-company-day[data-override=true]{
+ background:color-mix(in srgb,var(--accent,#e0a230) 18%,var(--panel));border-color:var(--accent-line,var(--accent,#e0a230));color:var(--ink)
+}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-bar-gutter:has(.pw-company-day){padding:0 2px;justify-content:center}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-week-day-label .pw-company-day{
+ width:24px;height:24px;min-width:24px;min-height:24px;padding:0;gap:0;color:var(--dim)
+}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .calendar .pw-week-scale .pw-week-day-label{gap:3px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .calendar .pw-week-scale .pw-week-disclosure{gap:3px!important;padding:0 3px!important;margin-left:-3px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-week-day-label .pw-today-chip{padding:0 5px;font-size:10px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-day .pw-week-day-label .pw-company-day{
+ width:30px;height:30px;min-width:30px;min-height:30px;padding:0;gap:0;border-color:var(--line);color:var(--dim)
+}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-calendar-dialog .pw-dialog-body{display:flex;flex-direction:column;gap:14px}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-calendar-dialog .pw-dialog-body>label{display:grid;min-width:0;gap:6px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-calendar-dialog .pw-dialog-body>label{display:grid;min-width:0;gap:6px;margin:0}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-calendar-dialog select{max-width:100%;min-width:0;width:100%;text-overflow:ellipsis}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-calendar-date{font-weight:600;margin:0}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-calendar-modes{display:grid;gap:6px;padding:0;margin:0;border:0}
@@ -2173,23 +2189,42 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-calendar-impact{
 }
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-calendar-impact p{margin:4px 0}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-extra-actions{display:grid;gap:6px;border-top:1px solid var(--line);padding-top:10px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-extra-heading{margin:0;font:600 12px/16px var(--sans);color:var(--dim)}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-extra-approved{display:flex;gap:8px;align-items:center;justify-content:space-between;font-size:12px;overflow-wrap:anywhere}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-extra-approved button{flex:none}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-plan[data-overtime=true]:not([data-conflict]){border-inline-start:4px solid var(--accent,#e0a230)}
-
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-day-bar-gutter:has(.pw-company-day){padding:0}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-day-bar-gutter .pw-company-day{width:100%;padding:0;gap:0;min-height:40px;font-size:10px}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-day-bar-gutter .pw-company-day svg{display:none}
-
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-calendar-dialog .pw-extra-summary{font-weight:600;margin-top:8px}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-day-bar-gutter .pw-company-day strong{font:600 10px/14px var(--mono);letter-spacing:-.03em}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-calendar-dialog .dialog-foot{display:flex;flex-wrap:wrap;gap:6px}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-calendar-dialog .pw-dialog-body>label{margin:0}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-hours[data-extra=true] .pw-hours-tail{display:inline;color:var(--ink);font-weight:600}
-html#dlight-ui[data-ui-system] #canonicalPlannerHost button.pw-closed-day{
- border:0;background:transparent;cursor:pointer;left:1px;width:calc(100% - 2px);padding:0;
- font:500 9px/22px var(--sans);text-decoration:underline dotted;text-underline-offset:3px
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .calendar .pw-plan[data-overtime=true]:not([data-conflict]),
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-plan[data-overtime=true]:not([data-conflict]){
+ border-left:4px solid var(--accent,#e0a230)!important
 }
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-overtime-badge{
+ display:inline-flex;align-items:center;flex:none;padding:1px 6px;
+ border:1px solid color-mix(in srgb,var(--warning,#b45309) 42%,var(--line));border-radius:999px;
+ background:var(--warning-bg);color:var(--warning,#b45309);
+ font:600 10px/14px var(--sans);letter-spacing:0;white-space:nowrap
+}
+@container (max-width:110px){
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-week-scale .pw-plan .pw-overtime-badge{display:none}
+}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-day-bar-gutter:has(.pw-company-day){padding:0}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-day-bar-gutter .pw-company-day{
+ width:100%;height:34px;min-height:34px;padding:0 2px;gap:0;border:0;border-radius:0;font-size:11px
+}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-day-bar-gutter .pw-company-day :is(.di,svg){display:none}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile .pw-day-bar-gutter .pw-company-day strong{
+ font:600 11px/14px var(--mono);letter-spacing:-.02em;text-decoration:underline dotted;text-underline-offset:2px
+}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-calendar-dialog .pw-extra-summary{font-weight:600;margin-top:8px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-calendar-dialog .dialog-foot{display:flex;flex-wrap:wrap;gap:6px}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-hours{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .pw-day-hours .pw-hours-extra{color:var(--ink);font-weight:600}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost button.pw-closed-day{
+ position:absolute;top:50%;left:2px;right:2px;width:calc(100% - 4px);transform:translateY(-50%);
+ display:flex;align-items:center;justify-content:center;min-height:28px;padding:2px 0;
+ border:0;border-radius:6px;background:transparent;color:var(--dim);cursor:pointer;
+ font:500 10px/14px var(--sans);text-align:center;text-decoration:underline dotted;text-underline-offset:3px
+}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost button.pw-closed-day:is(:hover,:focus-visible){background:var(--raised);color:var(--ink)}
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile button.pw-closed-day{font-size:9px;min-height:36px}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .app.mobile dialog.pw-calendar-dialog[data-mobile=true] .dialog-foot{
  display:flex;flex:none;justify-content:space-between;padding:12px 16px max(12px,env(safe-area-inset-bottom))
 }

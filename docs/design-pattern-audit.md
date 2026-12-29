@@ -30,7 +30,7 @@
 | status-badge | Неинтерактивный статус | Описан | Есть | P1 | [src/presence-decision.js:17](../src/presence-decision.js#L17) | [Контракт](design-system.md#badge--filterchip--selectionchip) |
 | count-badge | Вложенный счётчик: смысл / 0 / неизвестно | Описан | Есть | P1 | [src/unified-journal.css:378](../src/unified-journal.css#L378) | [Контракт](design-system.md#countbadge-вложенная-мини-пилюля-из-журнала) |
 | filter-chip | Фильтры: один или несколько, сброс | Описан | Есть | P1 | [src/unassigned-tracks.js:52](../src/unassigned-tracks.js#L52) | [Контракт](design-system.md#badge--filterchip--selectionchip) |
-| view-segment | Сегментированный выбор представления | Описан | Есть | P1 | [src/planner-view.js:415](../src/planner-view.js#L415) | [Контракт](design-system.md#segmentedcontrol-переключатели-со-сводки) |
+| view-segment | Сегментированный выбор представления | Описан | Есть | P1 | [src/planner-view.js:406](../src/planner-view.js#L406) | [Контракт](design-system.md#segmentedcontrol-переключатели-со-сводки) |
 | decision-radio | Radio / взаимоисключающий выбор в черновике | Описан | Есть | P1 | [src/app.js:4292](../src/app.js#L4292) | [Контракт](design-system.md#select--combobox--checkbox--radio--switch--tabs) |
 | checkbox-group | Один checkbox и множественный выбор | Описан | Есть | P1 | [src/engineer-picker.js:33](../src/engineer-picker.js#L33) | [Контракт](design-system.md#select--combobox--checkbox--radio--switch--tabs) |
 | boolean-switch | Немедленная настройка Вкл / Выкл | Описан | Есть | P1 | [src/app.js:6159](../src/app.js#L6159) | [Контракт](design-system.md#select--combobox--checkbox--radio--switch--tabs) |
@@ -142,4 +142,4 @@
 
 Связь type/role с ID классифицирует сигнал, а не автоматически распознаёт смысл каждого его вхождения.
 
-Хеш проверенных production-исходников: `3b544a068e54eca3fc81d5d2c6836a8e2a8775303c2d47bef7c562fe504aab95`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.
+Хеш проверенных production-исходников: `b841cd2aeb6d8d940f75cb8ec8c454b3dac5918acfd2c677b5243f1847845b39`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.

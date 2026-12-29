@@ -7,7 +7,7 @@ import {plannerHoursLabel} from './core/planner-conflicts.js';
 
 const span=p=>plannerClock(p.start)+'–'+plannerClock(p.end);
 const approve=slot=>({...slot,action:'approve'});
-const when=date=>new Intl.DateTimeFormat('ru-RU',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
+const when=date=>{const s=new Intl.DateTimeFormat('ru-RU',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));return s.charAt(0).toUpperCase()+s.slice(1);};
 
 export function createPlannerCalendar({actor,data,store,ctx,createDialog,render,applyChanges}){
  const name=id=>plannerPersonName(data(),id);
@@ -59,8 +59,9 @@ export function createPlannerCalendar({actor,data,store,ctx,createDialog,render,
    if(p.date!==date||!plannerPartPeople(g,p).includes(person))continue;
    for(const a of approvalFor(g,p,person,data().settings))approvals.set(a.id,{a,g});
   }
-  return '<div class="pw-extra-actions">'+[...approvals.values()].map(({a,g})=>
-   '<div class="pw-extra-approved"><span>'+esc(span(a)+' · '+title(g))+'</span><button type="button" class="btn ghost" data-pw="overtime-revoke" data-id="'+esc(a.id)+'" aria-label="Отменить согласование '+esc(span(a))+'">Отозвать</button></div>').join('')+
+  const approvedList=approvals.size?'<p class="pw-extra-heading">Согласовано сверхурочно</p>'+[...approvals.values()].map(({a,g})=>
+   '<div class="pw-extra-approved"><span>'+esc(span(a)+' · '+title(g))+'</span><button type="button" class="btn ghost" data-pw="overtime-revoke" data-id="'+esc(a.id)+'" aria-label="Отменить согласование '+esc(span(a))+'">Отозвать</button></div>').join(''):'';
+  return '<div class="pw-extra-actions">'+approvedList+
    '<button type="button" class="btn" data-pw="overtime-picker" data-person="'+person+'" data-date="'+date+'">'+plannerIcon('clock')+'Назначить сверхурочно…</button>'+
    '<button type="button" class="btn ghost" data-pw="company-day" data-date="'+date+'">'+plannerIcon('calendar')+'Календарь компании…</button></div>';
  }
@@ -125,7 +126,9 @@ export function createPlannerCalendar({actor,data,store,ctx,createDialog,render,
   if(action==='overtime-picker')return picker(person,date,key);
   if(action==='overtime-revoke'){
    if(!await ctx.confirm('Назначение останется в графике и потребует проверки.',{title:'Отозвать согласование?',okText:'Отозвать'}))return;
-   button.closest('dialog')?.close();return save([{action:'revoke',id}],'Согласование отозвано');
+   const dlg=button.closest('dialog');
+   await save([{action:'revoke',id}],'Согласование отозвано');
+   dlg?.close();return;
   }
   const group=data().groups.find(g=>g.source_key===key);
   if(!group)throw Error('Обновите график.');
