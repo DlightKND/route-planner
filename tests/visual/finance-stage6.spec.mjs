@@ -273,3 +273,46 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  await expect(page.locator('.view-order.active [data-fin-task-economics] .pg-table')).toBeVisible();
  expect(errors).toEqual([]);
 });
+
+test('stage 6: late closure uses GPS return and a reviewed correction survives acceptance',async({page},info)=>{
+ const errors=await reviewTrip(page,info,'late');
+ const dialog=page.locator('dialog.fin-accept-dialog');
+ const header=page.locator('[data-journal-trip] .workflow-gps-facts').first();
+ const period=dialog.locator('[data-accept-period]');
+ const nights=dialog.locator('[data-accept-nights]');
+ const days=dialog.locator('.fin-kpi-card').filter({hasText:'Дни'}).locator('dd');
+ await expect(header).toContainText('17:46');
+ await expect(period).toContainText('по GPS на базе');
+ await expect(period).toContainText('Запись закрыта 8 окт');
+ await expect(days).toHaveText('1');
+ await expect(nights).toHaveValue('0');
+ await dialog.locator('[data-accept-zero]').check();
+ const adjust=async()=>{
+  await period.locator('[data-accept-edit-return]').click();
+  const input=period.locator('[data-accept-return]');
+  await expect(input).toHaveValue('2026-10-05T17:46');
+  await expect(dialog.locator('[data-accept-confirm]')).toBeDisabled();
+  await input.fill('2026-10-05T17:00');
+  expect(await input.evaluate(el=>el.validity.rangeUnderflow)).toBeTruthy();
+  await input.fill('2026-10-06T00:10');
+  await page.screenshot({path:info.outputPath('stage6-return.png')});
+  await period.locator('[data-accept-apply-return]').click();
+  await expect(period).toContainText('вручную');
+  await expect(days).toHaveText('2');
+  await expect(nights).toHaveValue('1');
+ };
+ await adjust();
+ await period.locator('[data-accept-reset-return]').click();
+ await expect(days).toHaveText('1');
+ await expect(nights).toHaveValue('0');
+ await adjust();
+ await nights.fill('0');
+ await nights.blur();
+ await expect(period).toContainText('вручную');
+ await dialog.locator('[data-accept-confirm]').click();
+ await dialog.locator('[data-accept-done]').click();
+ await expect(header).toContainText('00:10');
+ const writes=await page.evaluate(()=>window.__visualQA.stage6.filter(c=>c.name==='fin_trip_accept'));
+ expect(writes.map(c=>c.args)).toEqual([expect.objectContaining({p_return_local:'2026-10-06T00:10',p_fact_nights:0})]);
+ expect(errors).toEqual([]);
+});
