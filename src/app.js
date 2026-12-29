@@ -121,7 +121,7 @@ const journalTrips=createJournalTrips({
   }catch(e){notify('Посещение сохранено. Не удалось обновить сводку: '+e.message,'warn');}
  },
  readTrack:async(trip,stored)=>(await loadFactTrack(trip.id,trip,stored))?.measure||null,
- rebuild:async id=>{try{const measured=await recalculateFactTrack(id);if(!measured.ok)throw Error(measured.why||'Нет достоверного GPS');}finally{busyDone();}},
+ rebuild:async id=>{try{const measured=await recalculateFactTrack(id);if(!measured.ok)throw Error(measured.why||'Нет достоверного GPS');return measured.reviewNotice;}finally{busyDone();}},
  save:async(trip,stay,note)=>{
   if(!canWriteTrip(trip))throw Error('Нет права изменять этот выезд');
   const stays=Array.isArray(stay)?stay:[stay];
@@ -5644,7 +5644,7 @@ function factWindow(m){
 async function loadTripPositions(tid,afterTs,toTs){
   const out=[]; let cursor=afterTs||null;
   for(;;){
-    let q=sb.from('vehicle_positions').select('lat,lng,ts,status')
+    let q=sb.from('vehicle_positions').select('lat,lng,ts,status,speed,moving')
       .eq('trip_id',tid).order('ts',{ascending:true}).limit(1000);
     if(cursor) q=q.gt('ts',cursor);if(toTs)q=q.lte('ts',toTs);
     const {data,error}=await q; if(error) throw error;
@@ -5814,7 +5814,7 @@ async function recalculateFactTrack(tid,{replaceOdometer=false}={}){
   const stored=lastMeasure[tid],fact=validatedTrackFact(stored);
   if(!fact||written.gps_conflict){
    if(replaceOdometer)throw Error('Сначала проверьте ручные правки в журнале GPS.');
-   return {...measured,measure:stored,km:null,note:'Требуется сверка GPS'};
+   return {...measured,measure:stored,km:null,reviewNotice:'Расчёт расходится с подтверждёнными часами или правками GPS. Сохранён прежний вариант.'};
   }
   return {...measured,measure:stored,km:fact.km,note:fact.note};
  }
@@ -5845,7 +5845,7 @@ async function measureTrackSnapshot(context,points,requestedUser){
   const prevProgress=orsProgress;orsProgress=m=>show(m);
   let m;
   try{
-    m=await rebuildTripTrack(raw,{...opts,stayRadiusM:appSettings.stay_radius_m,stayMinMinutes:appSettings.stay_min_minutes},{...tripEnds(t),stops:context.stops,started_at:t.started_at,finished_at:t.finished_at},reach);
+    m=await rebuildTripTrack(raw,{...opts,stayRadiusM:appSettings.stay_radius_m,stayMinMinutes:appSettings.stay_min_minutes},{...tripEnds(t),plan:t.route_stops,stops:context.stops,started_at:t.started_at,finished_at:t.finished_at},reach);
   }finally{orsProgress=prevProgress;}
   const usage=reach.stats();
   m.routeUsage=usage;
@@ -5950,7 +5950,7 @@ function slimMeasure(m){
     })),
     // Выброшенные нужны на карте красными кружками. Их может быть много —
     // держим потолок: сотня точек показывает картину, тысяча только весит.
-    dropped:(m.dropped||[]).slice(0,200).map(p=>({lat:p.lat,lng:p.lng,ts:p.ts,why:p.why})),
+    dropped:(m.dropped||[]).slice(0,200).map(p=>({lat:p.lat,lng:p.lng,ts:p.ts,code:p.code,why:p.why})),
     droppedTotal:(m.dropped||[]).length,
     points:(m.points||[]).filter(p=>p.anchor||p.status==='idle')
       .map(p=>({lat:p.lat,lng:p.lng,ts:p.ts,anchor:p.anchor||null,status:p.status||null}))

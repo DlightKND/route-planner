@@ -79,9 +79,20 @@ function ts(p) { const t = +new Date(p.ts); return isFinite(t) ? t : NaN; }
 function sane(points) {
   return (points || [])
     .filter(p => p && p.lat != null && p.lng != null && isFinite(ts(p)))
-    .map(p => ({ lat: +p.lat, lng: +p.lng, ts: p.ts, t: ts(p), status: p.status || null }))
+    .map(p => ({ lat: +p.lat, lng: +p.lng, ts: p.ts, t: ts(p), status: p.status || null,
+      speed: p.speed != null && isFinite(+p.speed) ? +p.speed : null, moving: p.moving ?? null }))
     .sort((a, b) => a.t - b.t)
     .filter((p, i, arr) => i === 0 || p.t > arr[i - 1].t);
+}
+
+// A single rapid excursion followed by an immediate return. A measured
+// high speed or another point on the excursion rules out this shortcut.
+function isolatedJump(a, b, c, km, kmh) {
+  if (!c || a.anchor || km < 1 || kmh < 140 || c.t - a.t > 180000 ||
+      Math.max(a.speed, b.speed, c.speed) >= 100) return false;
+  const back = haversineKm(b, c);
+  return back >= 1 && back * 3600000 >= 140 * (c.t - b.t) &&
+    haversineKm(a, c) <= Math.min(0.5, (km + back) / 4);
 }
 
 function medianStepMs(pts) {
@@ -170,11 +181,16 @@ export async function measureTrip(points, opts, ctx, reach) {
 
     const kmh = d / (dt / 3600000);
     if (kmh > o.hardSpeedKmh) {
-      dropped.push(Object.assign({ why: 'скорость ' + Math.round(kmh) + ' км/ч' }, p));
+      dropped.push(Object.assign({ code: 'speed', why: 'скорость ' + Math.round(kmh) + ' км/ч' }, p));
       suspect = true;
       continue;
     }
 
+    if (isolatedJump(trusted, p, pts[i], d, kmh)) {
+      dropped.push({ ...p, code: 'bounce', why: 'одиночный скачок с возвратом' });
+      suspect = true;
+      continue;
+    }
     let r = null, queried = false;
     // Rebuilds that propose attendance also validate long telemetry gaps.
     // A normal short GPS leg still uses ORS only as a mileage ruler.
@@ -193,7 +209,7 @@ export async function measureTrip(points, opts, ctx, reach) {
     }
 
     // Близко — прямая и есть дорога с точностью до сотен метров.
-    if (d < o.orsMinKm) {
+    if (d < o.orsMinKm && !(queried && r && Number.isFinite(r.km))) {
       trackKm += d;
       segments.push({ kind: 'track', km: d, fromTs: trusted.ts, toTs: p.ts,
         fromPt: { lat: trusted.lat, lng: trusted.lng }, toPt: { lat: p.lat, lng: p.lng },

@@ -833,6 +833,10 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
     const segments=[{kind:'track',km:74.2,fromTs:ride.started_at,toTs:'2026-10-05T07:50:00Z',line:[[36.2,49.98],[36.23,49.99],[36.25,50.01]],fromPt:{lat:49.98,lng:36.2},toPt:{lat:50.01,lng:36.25}},{kind:'road',km:13.2,fromTs:'2026-10-05T07:50:00Z',toTs:'2026-10-05T08:20:00Z',line:[[36.25,50.01],[36.24,50.015],[36.23,50.01]],fromPt:{lat:50.01,lng:36.25},toPt:{lat:50.01,lng:36.23}}];
     tables.trip_tracks.push({trip_id:trip,km:87.4,updated_at:stamp,data:{trackKm:74.2,roadKm:13.2,segments,presence:{source_to:ride.finished_at,motion_intervals:[{...span('07:50','08:20'),source:'ors'}]}}});
   }
+  if(unifiedJournalJourney==='automatic'){
+    stays.splice(0,2);
+    tables.trip_tracks.at(-1).data.presence.quality={accepted:156,rejected:3,coverage:.42,recovered:1,unresolved:1};
+  }
   if(unifiedJournalJourney==='gps-edit'){
     settings.ors_proxy='https://anqfbljgfimoaziztdxe.supabase.co/functions/v1/ors';
     const ts=h=>'2026-10-05T'+h+':00Z';
@@ -3168,6 +3172,11 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
           const stays=(tables.trip_stays||[]).filter(x=>x.trip_id===args.p_trip_id).sort((a,b)=>Date.parse(a.stay_from)-Date.parse(b.stay_from));
           const tasks=tripTasks(args.p_trip_id).map(o=>({task_id:o.id,job_id:o.job_id,number:o.number,title:o.title||'',hours:r3(stays.filter(x=>x.status==='approved').reduce((a,x)=>a+Number((split(x).rows.find(r=>r.task_id===o.id)||{}).hours||0),0))}));
           const rows=stays.map(x=>{const d=decisions.get(x.id);const gm=gpsMinutes(x);return {id:x.id,stay_from:x.stay_from,stay_to:x.stay_to,lat:x.lat,lng:x.lng,status:x.status,job_id:x.job_id,crew_ids:x.crew_ids||[],manual:!!x.manual_origin,gps_minutes:gm,minutes:x.status==='approved'?Number(x.minutes_mgr):gm??Number(x.minutes_raw||Math.round((Date.parse(x.stay_to)-Date.parse(x.stay_from))/60000)),recovery_parts:parts(x),decision:d?.decision||null,recovery:d?.recovery||null,presence_hours:d?.presence_hours??r3(Number(x.minutes_mgr||0)/60),split:split(x),open:!(x.status==='rejected'||(x.status==='approved'&&split(x).state==='ok'))};});
+          if(unifiedJournalJourney==='automatic'&&rows[0].status==='detected'){
+            Object.assign(rows[0],{automatic:true,decision:'task',open:false,recovery:'full',minutes:240,
+              split:{state:'ok',rows:[{task_id:tasks[0].task_id,hours:4}]}});
+            Object.assign(rows[0].recovery_parts[0],{basis:'departure',accepted:60});
+          }
           const decided=rows.filter(r=>!r.open).length,settled=stage6.settlements.has(args.p_trip_id);
           const d=draft(args.p_trip_id,null);
           return {data:{review_version:'gps-v1',trip:{id:trip.id,number:trip.number,status:trip.status,started_at:trip.started_at,finished_at:trip.finished_at,fact_km:trip.fact_km,workbench_revision:trip.workbench_revision},settled,editable:!settled&&['in_progress','finished','done'].includes(trip.status)&&role==='admin',can_accept:!settled&&['finished','done'].includes(trip.status),counts:{total:rows.length,decided,open:rows.length-decided},tasks,tasks_without_hours:tasks.filter(t=>!t.hours),stays:rows,money:{plan_income:d.plan_income,fact_cost:d.fact_cost,cost_exceeds_income:d.cost_exceeds_income,issues:d.issues}},error:null};
