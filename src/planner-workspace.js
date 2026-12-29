@@ -43,7 +43,7 @@ export function createPlannerWorkspace(ctx){
  function barHint(group,part,person){const row=plannerAssignments(data()).find(r=>r.source_key===group.source_key&&r.id===part.id&&(!person||r.person===person));return row?plannerPlanHint(row,facts().filter(f=>f.date===row.date),state.nowLocal||plannerLocalTime(Date.now())):null;}
  const record=(kind,id)=>data()?.[kind==='order'?'orders':kind==='request'?'requests':'trips'].find(r=>r.id===id);
  const selectionParts=()=>plannerSelectionParts(data()?.groups||[],state.multiParts||[]);
- const calendar=createPlannerCalendar({actor,data,store,ctx,createDialog,render,applyChanges});
+ const calendar=createPlannerCalendar({actor,data,store,ctx,createDialog,render,applyChanges,openEvent:value=>events.openCard(value)});
  const moveChanges=(group,part,date,start)=>state.selecting&&selectionParts().length?
   movePlannerSelection(data().groups,state.multiParts,{source_key:group.source_key,part_id:part.id},date,start,manualPlacementSettings(group,part,date,start,data().settings,actor().role==='admin')):
   [moveAtTime(group,part,date,start,data().settings,actor().role==='admin')];
@@ -618,7 +618,7 @@ if(!options.keepPeriod){state.from=actualMin<state.from?actualMin:state.from;sta
  function sourceIndex(kind,statusFilter=''){state.indexKind=kind;state.indexStatusFilter=statusFilter;state.contextKind='index';state.contextOpen=true;paintSelection();paintContext();}
 
  function showQueue(){createDialog('Сохранение изменений',store.state.pending.map(op=>`<section><h3>${esc(op.reason)}</h3><p>${esc(op.blocked_error||'Ожидает отправки при появлении связи.')}</p><button type="button" class="btn" data-pw="discard-pending" data-id="${op.id}">Убрать неотправленное изменение</button></section>`).join('')+'<button type="button" class="btn" data-pw="retry-pending">Повторить отправку</button>',null);}
- async function click(event){const button=event.target.closest('[data-pw]');if(!button||button.disabled||!state)return;const a=button.dataset.pw;if(['sheet-expand','dialog-expand'].includes(a)&&Date.now()<sheetSuppress)return;if(Date.now()<planDragClick&&['part','pick-plan','choose-part'].includes(a))return;if(Date.now()<suppressClick&&a==='part'&&button.dataset.key===state.selection?.source_key&&button.dataset.part===state.selection?.part_id)return;try{
+ async function click(event){const button=event.target.closest('[data-pw]');if(!button||button.disabled||!state)return;const a=button.dataset.pw;if(['sheet-expand','dialog-expand'].includes(a)&&Date.now()<sheetSuppress)return;if(Date.now()<planDragClick&&['part','pick-plan','choose-part','absence'].includes(a))return;if(Date.now()<suppressClick&&a==='part'&&button.dataset.key===state.selection?.source_key&&button.dataset.part===state.selection?.part_id)return;try{
   if(dialog?.dataset.busy==='true'&&button.closest('.pw-dialog'))return;if(dialog?.open&&a!=='workday-notice-close'&&!button.closest('.pw-dialog')){const current=dialog;await current.requestDiscard();if(current.open)return;}
   if(button.closest('.pw-statistics')||state.mode==='stats'&&['full','journal'].includes(a))state.statsScroll=q('.pw-statistics')?.scrollTop||0;
   if(['stats-ai','stats-ai-new','stats-ai-run'].includes(a)&&state.mode==='stats'&&actor().role==='admin'&&statsView?.totals)
@@ -630,7 +630,7 @@ if(!options.keepPeriod){state.from=actualMin<state.from?actualMin:state.from;sta
    return await ctx.openStatisticsSource(a==='stats-accept'?'accept':kind,id,{metric:Number(metric),fromTrip:trip});
   }
   if(['day-toggle','night','selection-focus','selection-remove','selection-overflow','focus-picker','focus-details','focus-now','selection-clear','refresh','filters','filters-reset','filter-remove','scale','overview','entity','index','review-index','create-order','result','person','part','choose-part','pick-plan','pick-fact','week-fact','choose-fact','workday-edit','workday-undo','full','journal','fact-source','trip-route','order-transition','trip-action','trip-move','trip-auto','recalc-stale','event-edit','event-copy','event-delete','absence','absence-new','absence-edit'].includes(a)&&(editor||gesture)&&!await leave())return;if(a.startsWith('event-')){await events.click(a);return;}if(a==='absence-open'){const {id,person,date}=button.dataset;if(date<state.from||date>state.to){const days=Math.round((Date.parse(state.to)-Date.parse(state.from))/86400000);await changePeriod(date,plannerDate(date,days));}absence.select(id,person);state.contextOpen=true;paintContext();absence.reveal(id,person);return;}
-  if(['company-day','overtime-picker','overtime-revoke','overtime-approve'].includes(a)){
+  if(['company-day','overtime-picker','overtime-event','overtime-revoke','overtime-approve'].includes(a)){
    if(dialog?.open&&button.closest('.pw-dialog')&&a!=='overtime-revoke'){
     const current=dialog;await current.requestDiscard();if(current.open)return;
    }
@@ -903,7 +903,9 @@ if(!options.keepPeriod){state.from=actualMin<state.from?actualMin:state.from;sta
  // Протянули с пустого места в другой день — это уже отсутствие на несколько дней, как в списке недели.
  function weekDown(event){
   if(state.mobile)return absence.weekDown(event);
-  const lane=event.target.closest?.('.pw-week-col .pw-lane'),empty=lane&&!event.target.closest('.pw-plan,.pw-plan-hit,.pw-fact-hit,.pw-fact-mark,.pw-ghost,.pw-absence,button,a,input,select,textarea,[data-pw]');
+  const lane=event.target.closest?.('.pw-week-col .pw-lane'),onAbsence=!!event.target.closest('.pw-absence');
+  if(lane&&onAbsence&&actor().role==='admin'&&!editor&&event.pointerType!=='touch')return events.pointerDown(event);
+  const empty=lane&&!event.target.closest('.pw-plan,.pw-plan-hit,.pw-fact-hit,.pw-fact-mark,.pw-ghost,.pw-absence,button,a,input,select,textarea,[data-pw]');
   if(!empty)return (!editor&&events.pointerDown(event))||weekPointerDown(event);
   if(editor||event.pointerType==='touch'||!events.pointerDown(event))return absence.weekDown(event);
   const pid=event.pointerId,date=lane.closest('.pw-week-col').dataset.date;

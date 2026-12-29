@@ -61,7 +61,7 @@
 | editable-items | Повторяемые строки работ / материалов | Пропуск | Есть | P0 | [src/service-orders.js:605](../src/service-orders.js#L605) | [Контракт](design-system.md#pattern-workflows) |
 | bulk-selection | Массовый выбор и preview объединения | Пропуск | Есть | P0 | [src/unassigned-tracks.js:150](../src/unassigned-tracks.js#L150) | [Контракт](design-system.md#pattern-workflows) |
 | reorder | Перестановка маршрута / карточек / панелей | Пропуск | Есть | P0 | [src/app.js:6331](../src/app.js#L6331) | [Контракт](design-system.md#pattern-workflows) |
-| schedule-manipulation | Перенос / изменение / разделение графика | Пропуск | Есть | P0 | [src/planner-workspace.js:915](../src/planner-workspace.js#L915) | [Контракт](design-system.md#pattern-workflows) |
+| schedule-manipulation | Перенос / изменение / разделение графика | Пропуск | Есть | P0 | [src/planner-workspace.js:917](../src/planner-workspace.js#L917) | [Контракт](design-system.md#pattern-workflows) |
 | map-explorer | Карта / миникарта / маркеры / список | Частично | Есть | P1 | [src/gps-track-map.js:12](../src/gps-track-map.js#L12) | [Контракт](design-system.md#pattern-data) |
 | gps-evidence | Измерение / восстановление / принятое решение | Частично | Есть | P0 | [src/presence-review-controls.js:22](../src/presence-review-controls.js#L22) | [Контракт](design-system.md#pattern-data) |
 | allocation-editor | Распределение времени / пробега и остаток | Частично | Есть | P0 | [src/presence-review-controls.js:12](../src/presence-review-controls.js#L12) | [Контракт](design-system.md#pattern-workflows) |
@@ -142,4 +142,4 @@
 
 Связь type/role с ID классифицирует сигнал, а не автоматически распознаёт смысл каждого его вхождения.
 
-Хеш проверенных production-исходников: `9cbc5121fc0d52a66750a456af89fdcd3087f818b4d027cd3630c0eef154660c`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.
+Хеш проверенных production-исходников: `65cf89d5a2cccad2aff17926772421de2f22d7a5412815e2b93aa1a60bfe2054`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.

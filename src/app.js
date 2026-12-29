@@ -141,7 +141,7 @@ const unassignedTracks=createUnassignedTracks({tripReviews:journalTrips,showReco
 const plannerWorkspace=createPlannerWorkspace({host:()=>document.getElementById('canonicalPlannerHost'),db:()=>sb,
  actor:()=>({...profile,id:session?.user?.id,role}),project:()=>sb?.supabaseUrl||SB_URL_BUILTIN,
  profiles:()=>profilesList,settings:()=>appSettings,ensureRefs,notify,confirm:confirmDialog,
- plannerReason:async(changes,data,reason)=>{const rows=changes.map(g=>g.kind==='road'?data.trips.find(t=>t.id===g.trip_id):data.orders.find(o=>o.id===g.order_id));if(rows.some(delegatedOwnerIntervenes)){const detail=await askInterventionReason();return detail==null?null:reason+': '+detail;}return reason;},
+ plannerReason:async(changes,data,reason)=>{const rows=changes.filter(Boolean).map(g=>g.kind==='road'?data.trips.find(t=>t.id===g.trip_id):data.orders.find(o=>o.id===g.order_id));if(rows.some(delegatedOwnerIntervenes)){const detail=await askInterventionReason();return detail==null?null:reason+': '+detail;}return reason;},
  maintenancePlan:()=>maintenancePlan(), openServiceQueue:async()=>{ if(role==='admin') await switchTab('planner','service'); },
  createMaintenanceJob:async(pointId,eqId)=>{ if(!await plannerWorkspace.leave())return; await newMaintenanceJob(pointId,eqId); },
  editTripRoute:async id=>{if(!await plannerWorkspace.leave())return;await showTripOnMap(id,{editing:true,back:'#/schedule'});},

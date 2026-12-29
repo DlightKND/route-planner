@@ -9,7 +9,7 @@ const span=p=>plannerClock(p.start)+'–'+plannerClock(p.end);
 const approve=slot=>({...slot,action:'approve'});
 const when=date=>{const s=new Intl.DateTimeFormat('ru-RU',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));return s.charAt(0).toUpperCase()+s.slice(1);};
 
-export function createPlannerCalendar({actor,data,store,ctx,createDialog,render,applyChanges}){
+export function createPlannerCalendar({actor,data,store,ctx,createDialog,render,applyChanges,openEvent}){
  const name=id=>plannerPersonName(data(),id);
  const manager=()=>actor().role==='admin';
  const title=g=>{
@@ -63,6 +63,7 @@ export function createPlannerCalendar({actor,data,store,ctx,createDialog,render,
    '<div class="pw-extra-approved"><span>'+esc(span(a)+' · '+title(g))+'</span><button type="button" class="btn ghost" data-pw="overtime-revoke" data-id="'+esc(a.id)+'" aria-label="Отменить согласование '+esc(span(a))+'">Отозвать</button></div>').join(''):'';
   return '<div class="pw-extra-actions">'+approvedList+
    '<button type="button" class="btn" data-pw="overtime-picker" data-person="'+person+'" data-date="'+date+'">'+plannerIcon('clock')+'Назначить сверхурочно…</button>'+
+   (data().eventsReady&&openEvent?'<button type="button" class="btn" data-pw="overtime-event" data-person="'+person+'" data-date="'+date+'">'+plannerIcon('briefcase')+'Добавить событие сверхурочно…</button>':'')+
    '<button type="button" class="btn ghost" data-pw="company-day" data-date="'+date+'">'+plannerIcon('calendar')+'Календарь компании…</button></div>';
  }
  function picker(person,date,key=null){
@@ -124,6 +125,13 @@ export function createPlannerCalendar({actor,data,store,ctx,createDialog,render,
   const {date,person,key,id}=button.dataset;
   if(action==='company-day')return company(date);
   if(action==='overtime-picker')return picker(person,date,key);
+  if(action==='overtime-event'){
+   const settings=data().settings,row=settings.staffDay[person+'|'+date];
+   const raw=row?.absence&&row.end_h>0?row.end_h:dayWindow(person,date,settings)?.ceiling??settings.dayStart??9;
+   const start=Math.max(0,Math.min(23,plannerSnap(raw)));
+   openEvent?.({key:null,date,start,end:Math.min(24,start+1),people:[person]});
+   return;
+  }
   if(action==='overtime-revoke'){
    if(!await ctx.confirm('Назначение останется в графике и потребует проверки.',{title:'Отозвать согласование?',okText:'Отозвать'}))return;
    const dlg=button.closest('dialog');
