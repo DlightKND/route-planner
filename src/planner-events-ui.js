@@ -2,13 +2,16 @@ import {PLANNER_EVENT_KINDS,PLANNER_EVENT_TITLES,PLANNER_EVENT_STEP,PLANNER_SERI
 import {plannerClock} from './core/planner-workspace.js';
 import {plannerEscape as esc,plannerIcon,plannerPersonName,plannerDurationMinutes,PLANNER_EVENT_ICONS} from './planner-view.js';
 import {dayWindow} from './core/schedule.js';
+import {requestedOvertime} from './core/planner-overtime.js';
+import {plannerAbsenceLabel} from './core/planner-absence.js';
+import {plannerHoursLabel} from './core/planner-conflicts.js';
 import {entityHeadHTML,entityFactsHTML} from './planner-entity-view.js';
 
 // События в графике (п. 19–22, 25, 26, 30): создать протягиванием или долгим нажатием,
 // карточка рядом с выделением, перенос и края как у бруска, копия с Alt и Ctrl + D, Del, Ctrl + Z.
 // Сохранение, отмена и работа без связи — общим хранилищем графика (planner-store.js).
 const clone=value=>JSON.parse(JSON.stringify(value));
-const floor=t=>Math.floor(t*4+1e-7)/4,ceil=t=>Math.ceil(t*4-1e-7)/4;
+const floor=t=>Math.floor(t*4+1e-7)/4;
 const parseTime=value=>{const [h,m]=String(value||'').split(':').map(Number);return Number.isFinite(h)&&Number.isFinite(m)?h+m/60:NaN;};
 const timeValue=hours=>plannerClock(hours>=24?0:hours);
 const hm=hours=>{const m=Math.round(hours*60);return Math.floor(m/60)+':'+String(m%60).padStart(2,'0');};
@@ -64,20 +67,25 @@ export function createPlannerEvents(api){
   if(free){const target=dayOf(free.date);if(target)for(const person of value.people){const lane=laneOf(free.date,person);if(lane)ghost(lane,target,free.start,free.end,'pw-ev-free','');}}
  }
  function emptyLane(target){
-  const s=state();if(!s||timeless(s)||s.mode!=='graph')return null;
+  const s=state(),admin=actor().role==='admin';if(!s||timeless(s)||s.mode!=='graph')return null;
   const lane=target?.closest?.('.pw-lane');if(!lane||!lane.closest('.pw-day-body,.pw-week-col')||!data()?.eventsReady)return null;
-  if(target.closest('.pw-plan,.pw-plan-hit,.pw-fact-hit,.pw-fact-mark,.calendar-boundary,.pw-cut-line,.pw-ghost,button,a,input,select,textarea'))return null;
-  return dayOfLane(lane)?.dataset.closed==='true'?null:lane;
+  if(target.closest('.pw-plan,.pw-plan-hit,.pw-fact-hit,.pw-fact-mark,.calendar-boundary,.pw-cut-line,.pw-ghost,a,input,select,textarea,'+(admin?'button:not(.pw-absence)':'button')))return null;
+  return dayOfLane(lane)?.dataset.closed==='true'&&!admin?null:lane;
  }
+ const snapFloor=(t,step)=>Math.floor(t/step+1e-7)*step,snapCeil=(t,step)=>Math.ceil(t/step-1e-7)*step;
  function hideHint(){hint?.remove();}
  function hover(event){
   // С нажатой кнопкой идёт другой жест (например, отсутствие по дням недели): подсказку не показываем.
   const s=state();if(!s||s.mobile||event.pointerType==='touch'||event.buttons||api.gesture()||api.editor()||api.dialog()?.open)return hideHint();
   const lane=emptyLane(event.target);if(!lane||!plannerEventCanCreate(actor(),lane.dataset.person))return hideHint();
-  const day=dayOfLane(lane),f=frameOf(day),t=Math.max(f.start,Math.min(f.end-PLANNER_EVENT_STEP,floor(timeAt(day,event.clientY))));
-  if(!hint){hint=document.createElement('div');hint.className='pw-create-hint';hint.setAttribute('aria-hidden','true');hint.innerHTML='<span class="pw-create-hint-label"></span><span class="pw-create-hint-tip">Протяните вниз — новое событие</span>';}
+  const day=dayOfLane(lane),f=frameOf(day),step=f.scale<8?.5:PLANNER_EVENT_STEP,t=Math.max(f.start,Math.min(f.end-step,snapFloor(timeAt(day,event.clientY),step)));
+  const offDay=day.dataset.closed==='true'||!!event.target.closest('.pw-absence');
+  if(!hint){hint=document.createElement('div');hint.className='pw-create-hint';hint.setAttribute('aria-hidden','true');hint.innerHTML='<span class="pw-create-hint-label"></span><span class="pw-create-hint-tip"></span>';}
   if(hint.parentElement!==areaOf(lane)){if(hintTips<3&&lane.clientWidth>=200){hintTips++;hint.dataset.tip='true';}else delete hint.dataset.tip;areaOf(lane).append(hint);}
-  hint.style.top=(t-f.start)*f.scale+'px';hint.style.height=Math.max(2,f.scale/4)+'px';hint.firstChild.textContent='+ '+plannerClock(t);
+  const top=(t-f.start)*f.scale;
+  hint.dataset.flip=String(day.dataset.closed==='true'&&top<20);
+  hint.style.top=top+'px';hint.style.height=Math.max(2,f.scale/4)+'px';hint.firstChild.textContent='+ '+plannerClock(t);
+  hint.lastChild.textContent=offDay?'Протяните вниз — событие сверхурочно':'Протяните вниз — новое событие';
  }
 
  // ------------------------------------------------------------ жесты
@@ -97,12 +105,12 @@ export function createPlannerEvents(api){
  function createDown(event,lane){
   const person=lane.dataset.person;if(!plannerEventCanCreate(actor(),person))return false;
   event.preventDefault();hideHint();
-  const day=dayOfLane(lane),f=frameOf(day),lanes=api.qa('.pw-lane',day),from=lanes.indexOf(lane),pid=event.pointerId,x0=event.clientX,y0=event.clientY;
-  const anchor=Math.max(f.start,Math.min(f.end-PLANNER_EVENT_STEP,floor(timeAt(day,event.clientY))));
-  let moved=false,last=event,value={key:null,date:day.dataset.date,start:anchor,end:anchor+PLANNER_EVENT_STEP,people:[person]};
+  const day=dayOfLane(lane),f=frameOf(day),step=f.scale<8?.5:PLANNER_EVENT_STEP,lanes=api.qa('.pw-lane',day),from=lanes.indexOf(lane),pid=event.pointerId,x0=event.clientX,y0=event.clientY;
+  const anchor=Math.max(f.start,Math.min(f.end-step,snapFloor(timeAt(day,event.clientY),step)));
+  let moved=false,last=event,value={key:null,date:day.dataset.date,start:anchor,end:anchor+step,people:[person]};
   const update=()=>{
    const t=Math.max(f.start,Math.min(f.end,timeAt(day,last.clientY))),down=t>=anchor;
-   const start=down?anchor:Math.max(f.start,floor(t)),end=down?Math.min(f.end,Math.max(anchor+PLANNER_EVENT_STEP,ceil(t))):anchor+PLANNER_EVENT_STEP;
+   const start=down?anchor:Math.max(f.start,snapFloor(t,step)),end=down?Math.min(f.end,Math.max(anchor+step,snapCeil(t,step))):anchor+step;
    const over=lanes.findIndex(l=>{const box=l.getBoundingClientRect();return last.clientX>=box.left&&last.clientX<box.right;}),to=over<0?from:over;
    const people=lanes.slice(Math.min(from,to),Math.max(from,to)+1).map(l=>l.dataset.person).filter(id=>plannerEventCanCreate(actor(),id));
    value={...value,start,end,people:people.includes(person)?people:[person]};paintDraft(value);
@@ -121,7 +129,7 @@ export function createPlannerEvents(api){
   const day=dayOfLane(lane),x0=event.clientX,y0=event.clientY,pid=event.pointerId;let timer=null;
   const stop=()=>{window.clearTimeout(timer);document.removeEventListener('pointermove',move,true);document.removeEventListener('pointerup',stop,true);document.removeEventListener('pointercancel',stop,true);};
   const move=e=>{if(e.pointerId===pid&&Math.hypot(e.clientX-x0,e.clientY-y0)>8)stop();};
-  timer=window.setTimeout(()=>{stop();if(api.dialog()?.open||api.gesture()||api.editor()||!day.isConnected)return;const f=frameOf(day),start=Math.max(f.start,Math.min(f.end-1,floor(timeAt(day,y0))));pressedAt=Date.now();navigator.vibrate?.(12);api.suppressClick();swallowRelease(pid);openCard({key:null,date:day.dataset.date,start,end:Math.min(24,start+1),people:[person]});},480);
+  timer=window.setTimeout(()=>{stop();if(api.dialog()?.open||api.gesture()||api.editor()||!day.isConnected)return;const f=frameOf(day),collapsed=day.classList.contains('pw-day')&&day.dataset.closed==='true',start=collapsed?Math.max(0,Math.min(23,Number(data().settings?.dayStart??9))):Math.max(f.start,Math.min(f.end-1,floor(timeAt(day,y0))));pressedAt=Date.now();navigator.vibrate?.(12);api.suppressClick();swallowRelease(pid);openCard({key:null,date:day.dataset.date,start,end:Math.min(24,start+1),people:[person]});},480);
   document.addEventListener('pointermove',move,true);document.addEventListener('pointerup',stop,true);document.addEventListener('pointercancel',stop,true);
  }
  // Палец отпускают уже над открытым листом: это отпускание не нажимает поле под ним.
@@ -145,7 +153,7 @@ export function createPlannerEvents(api){
   const update=()=>{
    copy=!edge&&last.altKey;
    if(edge)changed=plannerEventResized(group,edge,timeAt(origin,last.clientY));
-   else{const day=dayAt(last.clientX,last.clientY);if(!day||day.dataset.closed==='true')return;changed=plannerEventMoved(group,day.dataset.date,timeAt(day,last.clientY)-offset);}
+   else{const day=dayAt(last.clientX,last.clientY);if(!day||day.dataset.closed==='true'&&actor().role!=='admin')return;changed=plannerEventMoved(group,day.dataset.date,timeAt(day,last.clientY)-offset);}
    const p=changed.parts[0];paintDraft({key:copy?null:group.source_key,date:p.date,start:p.start,end:p.end,people:group.people},{prefix:copy?'Копия · ':''});
    api.qa('.pw-plan').filter(el=>el.dataset.key===group.source_key).forEach(el=>el.dataset.moving=String(!copy));
   };
@@ -225,11 +233,26 @@ export function createPlannerEvents(api){
   return {...d,kind:form.querySelector('[name=kind]:checked')?.value||d.kind,title:field('title'),date:field('date')||d.date,start,end:end===0&&start>0?24:end,people:[...form.querySelectorAll('[data-event-person]')].map(chip=>chip.dataset.eventPerson),job_id:field('job_id')||null,note:String(field('note')).trim()||null,
    repeat:field('repeat')||'',until:field('until')||'',scope:form.querySelector('[name=scope]:checked')?.value||'one'};
  }
+ const overtimeReason=slot=>{
+  const row=data().settings.staffDay[slot.person+'|'+slot.date];
+  const absent=row?.absence&&(!(row.end_h>row.start_h)||slot.start>=row.end_h);
+  const reason=absent?plannerAbsenceLabel(row.absence):dayWindow(slot.person,slot.date,data().settings)?'Вне смены':'Выходной';
+  return name(slot.person)+' · '+reason+' · '+plannerEventDayLabel(slot.date)+' '+span(slot.start,slot.end)+' · '+plannerHoursLabel(slot.end-slot.start)+' ч';
+ };
+ function previewGroups(d,existing){
+  const series=plannerSeriesOf(existing),plan=series?null:seriesPlan(d);
+  const fields={kind:d.kind,title:d.title.trim()||PLANNER_EVENT_TITLES[d.kind]||'Событие',job_id:d.job_id,note:d.note};
+  const group=existing?{...clone(existing),people:d.people,parts:[{id:existing.parts[0].id||'event',date:d.date,start:d.start,end:d.end,offset:0}],event:{...existing.event,...fields}}
+   :plannerEventGroup({id:'draft',people:d.people,date:d.date,start:d.start,end:d.end,...fields,created_by:actor().id});
+  const rest=plan&&!plan.issue?plan.dates.slice(1).map((date,i)=>plannerEventGroup({id:'draft-'+i,people:d.people,date,start:d.start,end:d.end,...fields,created_by:actor().id})):[];
+  return [group,...rest];
+ }
  // Кто в это время занят и где ближайшее общее свободное окно; создать можно и с пересечением.
- function check(d){
-  const valid=Number.isFinite(d.start)&&Number.isFinite(d.end)&&d.end>d.start&&d.people.length;if(!valid)return {html:'',free:null};
+ function check(d,existing=null){
+  const valid=Number.isFinite(d.start)&&Number.isFinite(d.end)&&d.end>d.start&&d.people.length;if(!valid)return {html:'',free:null,overtime:[]};
   const rows=[...new Map(plannerBusyRows(data(),d.people,d.date,d.start,d.end,d.key).map(r=>[r.person+'|'+r.group.source_key,r])).values()];
   const outside=d.people.filter(id=>{const w=dayWindow(id,d.date,data().settings);return !w||d.start<w.start-1e-7||d.end>w.ceiling+1e-7;});
+  const overtime=actor().role==='admin'?requestedOvertime(previewGroups(d,existing),data()):[];
   let html='',free=null;
   if(rows.length){
    html+=`<div class="pw-event-warn">${plannerIcon('alert')}<span>${rows.slice(0,4).map(r=>`${esc(name(r.person))} в это время: ${esc(busyText(r))} (${span(r.part.start,r.part.end)}).`).join('<br>')}${rows.length>4?`<br>Ещё пересечений: ${rows.length-4}.`:''}<small>Создать можно и так — пересечение попадёт в «Требует решения».</small></span></div>`;
@@ -237,8 +260,11 @@ export function createPlannerEvents(api){
    html+=free?`<div class="pw-event-free">${plannerIcon('check')}<span>${free.date===d.date?'Общее свободное окно':'Ближайшее общее окно'}: ${free.date===d.date?'':esc(plannerEventDayLabel(free.date))+', '}${span(free.start,free.end)}.</span><button type="button" class="pw-event-free-move" data-event-free="${free.date}|${free.start}|${free.end}">Перенести туда</button></div>`
     :'<p class="pw-event-note">Общего свободного окна такой длины в ближайшие две недели нет.</p>';
   }
-  if(outside.length)html+=`<p class="pw-event-note">${plannerIcon('clock')}Вне рабочего времени: ${esc(outside.map(name).join(', '))}.</p>`;
-  return {html,free};
+  if(overtime.length){
+   const lines=overtime.slice(0,4).map(slot=>esc(overtimeReason(slot))).join('<br>')+(overtime.length>4?`<br>Ещё сверхурочно: ${overtime.length-4}.`:'');
+   html+=`<div class="pw-event-overtime">${plannerIcon('clock')}<span><strong>Сверхурочно</strong><br>${lines}<small>Смена и отсутствие сохранятся. Разрешение действует только на это событие.</small></span></div>`;
+  }else if(outside.length)html+=`<p class="pw-event-note">${plannerIcon('clock')}Вне рабочего времени: ${esc(outside.map(name).join(', '))}.</p>`;
+  return {html,free,overtime};
  }
  function openCard(value){
   const existing=value.key?eventOf(value.key):null,kind=existing?.event?.kind||value.kind||'office';
@@ -257,7 +283,8 @@ export function createPlannerEvents(api){
    // Этап 3а: время события по заявке входит в её затраты — человекочасы по себестоимости часа.
    const jobNote=dialog.querySelector('[data-event-job-note]'),manHours=next.job_id&&next.kind!=='absence'&&Number.isFinite(next.start)&&Number.isFinite(next.end)&&next.end>next.start?(next.end-next.start)*next.people.length:0;
    if(jobNote){jobNote.hidden=!manHours;jobNote.textContent=manHours?`Время войдёт в затраты заявки: ${String(Math.round(manHours*100)/100).replace('.',',')} чел·ч${seriesPlan(next)?' за каждое событие':''}.`:'';}
-   draft=next;const sub=dialog.querySelector('.pw-head-sub');if(sub)sub.textContent=when(draft);const result=check(draft);checkNode.innerHTML=result.html;
+   draft=next;const sub=dialog.querySelector('.pw-head-sub');if(sub)sub.textContent=when(draft);const result=check(draft,existing);checkNode.innerHTML=result.html;
+   const submit=dialog.querySelector('[type=submit]');if(submit&&dialog.dataset.busy!=='true')submit.textContent=result.overtime.length?(existing?'Сохранить сверхурочно':'Создать сверхурочно'):(existing?'Сохранить':'Создать');
    // Правка без изменений времени и состава: на месте остаётся само событие, призрак его не закрывает.
    const p=existing?.parts[0],same=!!p&&draft.date===p.date&&draft.start===p.start&&draft.end===p.end&&draft.people.length===existing.people.length&&draft.people.every(id=>existing.people.includes(id));
    if(Number.isFinite(draft.start)&&Number.isFinite(draft.end)&&draft.end>draft.start&&draft.people.length)paintDraft(draft,{solid:true,free:result.free,self:!same});else clearGhosts();position();};
@@ -286,8 +313,11 @@ export function createPlannerEvents(api){
    :plannerEventGroup({id:crypto.randomUUID(),...fields,...seriesFields,people:d.people,date:d.date,start:d.start,end:d.end,created_by:actor().id});
   // Серия — одной операцией: первое событие и следующие даты по правилу.
   const rest=plan?plan.dates.slice(1).map(date=>plannerEventGroup({id:crypto.randomUUID(),...fields,...seriesFields,people:d.people,date,start:d.start,end:d.end,created_by:actor().id})):[];
-  await api.applyChanges([group,...rest],plan?(existing?'Повтор события':'Новая серия событий'):group.scope?'Изменение событий серии':existing?'Изменение события':'Новое событие',plan||group.scope?{keepPeriod:true}:{});
-  api.saved(plan?`Создано ${plan.dates.length} ${eventsWord(plan.dates.length)} · до ${plannerEventDayLabel(plan.dates.at(-1))}`:group.scope?'Изменены это и следующие события':existing?'Событие изменено':'Событие создано');api.pick({key:group.source_key,part:group.parts[0].id,person:d.people.includes(state().selection?.person)?state().selection.person:d.people[0]});revealIfHidden(group);focusCard(group,state().selection?.person);
+  const changes=[group,...rest];
+  const actions=actor().role==='admin'?requestedOvertime(changes,data()).map(slot=>({...slot,action:'approve'})):[];
+  const options={...(plan||group.scope?{keepPeriod:true}:{}),...(actions.length?{actions}:{})};
+  await api.applyChanges(changes,plan?(existing?'Повтор события':'Новая серия событий'):group.scope?'Изменение событий серии':existing?(actions.length?'Изменение события сверхурочно':'Изменение события'):(actions.length?'Новое событие сверхурочно':'Новое событие'),options);
+  api.saved(plan?`Создано ${plan.dates.length} ${eventsWord(plan.dates.length)} · до ${plannerEventDayLabel(plan.dates.at(-1))}`:group.scope?'Изменены это и следующие события':existing?(actions.length?'Событие изменено сверхурочно':'Событие изменено'):(actions.length?'Событие создано сверхурочно':'Событие создано'));api.pick({key:group.source_key,part:group.parts[0].id,person:d.people.includes(state().selection?.person)?state().selection.person:d.people[0]});revealIfHidden(group);focusCard(group,state().selection?.person);
  }
  // Карточка — рядом с выделением: справа от крайней дорожки, а если места нет — слева.
  function position(){

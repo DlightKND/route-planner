@@ -47,7 +47,7 @@ export function createPlannerContextMenu(api){
   const me=actor(),admin=me.role==='admin',own=plannerEventCanCreate(me,t.person),w=dayWindow(t.person,t.date,data().settings);
   const start=t.time??(w?Math.ceil(w.start*4)/4:9),end=Math.min(24,start+1),at=t.time!=null?' · '+plannerClock(t.time):'';
   const kinds=Object.keys(PLANNER_EVENT_KINDS).filter(k=>k!=='absence');
-  const events=own&&data().eventsReady?kinds.map(kind=>item('menu-event',PLANNER_EVENT_ICONS[kind]||'briefcase',PLANNER_EVENT_TITLES[kind],{attrs:`data-kind="${kind}" data-person="${esc(t.person)}" data-date="${t.date}" data-start="${start}" data-end="${end}"`})):[];
+  const events=own&&data().eventsReady&&(!t.closed||admin)?kinds.map(kind=>item('menu-event',PLANNER_EVENT_ICONS[kind]||'briefcase',PLANNER_EVENT_TITLES[kind],{attrs:`data-kind="${kind}" data-person="${esc(t.person)}" data-date="${t.date}" data-start="${start}" data-end="${end}"`})):[];
   const from=t.time!=null&&w&&t.time>w.start+1e-7&&t.time<w.end-1e-7?t.time:null,absent=data().settings?.staffDay?.[t.person+'|'+t.date]?.absence;
   const away=(admin||t.person===me.id)&&!absent?[
    from!=null&&item('menu-absence','away',(admin?'Отсутствие с ':'Запросить отсутствие с ')+plannerClock(from)+'…',{attrs:`data-person="${esc(t.person)}" data-date="${t.date}" data-from="${from}"`}),
