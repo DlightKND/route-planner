@@ -44,9 +44,7 @@ import { installModalShell, protectNativeForm } from './modal-shell.js';
 import { openAccountProfile, roleName, initials } from './account-profile.js';
 import {TRACK_STYLE,SPEED_MAX,SPEED_RAMP,speedColor,trackLineStyle} from './core/track-style.js';
 import { resolveFactTrack, validatedTrackFact, normalizedTrack } from './core/fact-track.js';
-import {rebuildTripTrack,presenceBounds} from './core/trip-presence-recovery.js';
-import {createRouteReach,estimateRouteChecks,routeBudget,SNAP_RADIUS_M} from './core/route-reach.js';
-import {compactTrackSegments,compactIntervals} from './core/track-compact.js';
+import {buildSnapshot,slimMeasure,tripEnds,trackOpts} from './core/track-snapshot.js';
 // Приложение DLIGHT. Пока это цельный перенос боевого index.html в сборку:
 // код тот же, но теперь это модуль: ядро подключается импортом.
 // Обработчики вешаются из JS (.onclick=), инлайновых onclick в разметке нет,
@@ -4746,7 +4744,7 @@ async function acceptTripFin(id){
 const TRIP_RPC={start:'trip_start',finish:'trip_finish',confirm:'trip_confirm'};
 const TRIP_ASK={
   start:{q:'Начать выезд? С этого момента пишется фактический трек.',ok:'Начать'},
-  finish:{q:'Завершить выезд? Трек перестанет писаться, факт-пробег зафиксируется. Дальше выезд уйдёт менеджеру на проверку.',ok:'Завершить'},
+  finish:{q:'Завершить выезд? Запись GPS остановится. Система проверит трек, достроит дорогу и стоянки и передаст выезд менеджеру на проверку.',ok:'Завершить'},
   confirm:{q:'Подтвердить выезд? Фактический пробег уйдёт в одометр машины.',ok:'Подтвердить'}
 };
 const TRIP_SAY={started:'Выезд начат',finished:'Выезд закрыт, ждёт менеджера',done:'Выезд подтверждён'};
@@ -4864,9 +4862,8 @@ async function tripAction(id,kind,engineerName){
     if(dispCur!=='tracking') renderTripsView();
     loadVehState();
     notifications.refreshBadge();
-    // Детектор отработал внутри trip_finish — показываем сразу, пока инженер
-    // ещё помнит день. Через сутки он уже не вспомнит, стоял он у клиента
-    // два часа или полтора.
+    // The server schedules the build on finish, even for an offline replay.
+    // An open journal follows its progress independently of this screen.
     if(data==='finished'&&!document.querySelector('.view-schedule.active')) setTimeout(()=>openStaysModal(id),200);
     return {ok:true,status:data};
   }catch(e){
@@ -5230,7 +5227,7 @@ async function showRecordOnMap(id,{title,sub,back}={}){
     const points=[]; for(let offset=0;;offset+=1000){ const {data,error}=await sb.rpc('unassigned_track_points',{p_track:id,p_offset:offset,p_limit:1000}); if(error) throw error; points.push(...(data||[])); if((data||[]).length<1000) break; }
     if(!points.length){ notify('В записи нет точек.','warn'); return; }
     tripLayer.clearLayers(); mapTripPlan=null; routeLayer.clearLayers(); sideTab('points');
-    const m=await measureTrip(points,trackOpts(),{},null);
+    const m=await measureTrip(points,trackOpts(appSettings),{},null);
     if(!paintFactMeasure(m,points,null,null,{quiet:true})) return;
     routeSet('map');
     enterTrackView({kindTitle:'Трек записи',title:title||'GPS-запись',sub,back:back||'#/journal/record/'+encodeURIComponent(id),backLabel:backLabelFor(back||'#/journal/record/')});
@@ -5686,8 +5683,8 @@ async function refreshFactLive(){
 function loadFactTrack(tid,trip,stored=undefined,raw=undefined){
  return resolveFactTrack({trip,cached:stored===undefined?lastMeasure[tid]:normalizedTrack(stored),
   readStored:()=>stored===undefined?readFactTrack(tid):null,
-  readPositions:()=>raw??loadTripPositions(tid),measure:raw=>measureTrip(raw,trackOpts(),tripEnds(trip),null),
-  measureTail:raw=>measureTrip(raw,trackOpts(),{},null)});
+  readPositions:()=>raw??loadTripPositions(tid),measure:raw=>measureTrip(raw,trackOpts(appSettings),tripEnds(trip),null),
+  measureTail:raw=>measureTrip(raw,trackOpts(appSettings),{},null)});
 }
 // Точки для мини-карты в журнале: тот же разбор, что рисует большая карта.
 // У сохранённого разбора сырых точек может не быть — тогда берём опоры отрезков.
@@ -5759,44 +5756,6 @@ let lastMeasure={};
 // Ответы маршрутизатора за сессию: повторный пересчёт после обрыва или
 // пересчёт соседнего выезда по тем же местам не тратит запросы заново.
 const routeReachCache=new Map();
-function makeReach(budget=Infinity,onRequest=null){
-  if(orsKeyMissing()) throw new Error('Маршрутизация не настроена. Прежний разбор трека сохранён.');
-  const slack=+appSettings.track_slack>0?+appSettings.track_slack:1.5;
-  return createRouteReach({slack,budget,onRequest,cache:routeReachCache,fetchRoute:async(a,b)=>{
-    // Радиус привязки шире стандартных 350 м: техника стоит в поле и во
-    // дворах, и «рядом нет дороги» не должно решать судьбу точки.
-    const gj=await orsPost(ORS_DIR,{coordinates:[[a.lng,a.lat],[b.lng,b.lat]],radiuses:[SNAP_RADIUS_M,SNAP_RADIUS_M]});
-    const f=(gj.features||[])[0];
-    const sm=(f&&f.properties&&f.properties.summary)||{};
-    const sec=+sm.duration, km=(+sm.distance||0)/1000;
-    if(!(km>0)||!Number.isFinite(sec)||!Array.isArray(f?.geometry?.coordinates)||f.geometry.coordinates.length<2)throw new Error('Маршрутизатор вернул неполный ответ. Повторите проверку позже.');
-    return {km,sec,line:f.geometry.coordinates};
-  }});
-}
-
-// Откуда выезд начался и где закончился. Стартовая остановка помечена
-// типом, финишная — просто последняя остановка маршрута: кнопка «финиш»
-// в карточке точки кладёт её в конец списка. Путевые точки без клиента
-// опорой быть не могут — у них нет смысла «мы тут были».
-function tripEnds(t){
-  const stops=(t&&t.route_stops)||[];
-  const start=stops.find(x=>x&&x.type==='start'&&x.lat!=null)||null;
-  const real=stops.filter(x=>x&&x.lat!=null&&x.type!=='wp'&&x.type!=='start');
-  const finish=real.length?real[real.length-1]:null;
-  return {
-    start:start?{lat:+start.lat,lng:+start.lng,name:start.name||'старт'}:null,
-    finish:finish?{lat:+finish.lat,lng:+finish.lng,name:finish.name||'финиш'}:null
-  };
-}
-
-// Пороги проверки из настроек.
-function trackOpts(){
-  const o={};
-  if(+appSettings.track_max_kmh>0) o.hardSpeedKmh=+appSettings.track_max_kmh;
-  if(+appSettings.track_slack>0) o.slack=+appSettings.track_slack;
-  return o;
-}
-
 // Полный расчёт факта по выезду: один проход по точкам. Он же вырезает
 // аномалии, он же меряет километры, он же строит отрезки для карты.
 //
@@ -5827,39 +5786,22 @@ async function measureTripKm(tid){
   return measureTrackSnapshot(context,raw,requestedUser);
 }
 async function measureTrackSnapshot(context,points,requestedUser){
-  const raw=points.filter(p=>p.lat!=null&&p.lng!=null);
-  if(raw.length<2) return {ok:false,why:'трека нет'};
-
-  const t=context.trip;
-  // Ход прохода наружу: точки идут быстро, а вот запрос к дорогам занимает
-  // секунды, и именно на нём кажется, что всё зависло. Поэтому в подписи
-  // видно, сколько маршрутов спросили из скольких, а пауза под лимит ORS
-  // объявляется словами — иначе она выглядит как обрыв.
-  const estimate=estimateRouteChecks(raw,{sites:(context.stops||[]).length}),budget=routeBudget(estimate);
-  let step='Считаю пробег',asked=0,fraction=null;
+  let step='Считаю пробег',asked=0,estimate=0,fraction=null;
   const show=extra=>busy(step+' · проверено маршрутов: '+asked+' из ~'+Math.max(estimate,asked)+(extra?' · '+extra:''),fraction);
-  const reach=makeReach(budget,n=>{asked=n;show();});
-  const opts=Object.assign(trackOpts(),{maxOrsCalls:Infinity,onStep:(st)=>{
-    step='Считаю пробег: точка '+st.i+' из '+st.total;fraction=st.total?st.i/st.total:null;show();
-  }});
   const prevProgress=orsProgress;orsProgress=m=>show(m);
-  let m;
+  let result;
   try{
-    m=await rebuildTripTrack(raw,{...opts,stayRadiusM:appSettings.stay_radius_m,stayMinMinutes:appSettings.stay_min_minutes},{...tripEnds(t),plan:t.route_stops,stops:context.stops,started_at:t.started_at,finished_at:t.finished_at},reach);
+    result=await buildSnapshot(context,points,appSettings,{
+      post:orsKeyMissing()?null:body=>orsPost(ORS_DIR,body),cache:routeReachCache,
+      onRequest:(n,total)=>{asked=n;estimate=total;show();},
+      onStep:st=>{step='Считаю пробег: точка '+st.i+' из '+st.total;fraction=st.total?st.i/st.total:null;show();}
+    });
   }finally{orsProgress=prevProgress;}
-  const usage=reach.stats();
-  m.routeUsage=usage;
+  if(!result.measure)return result;
+  const m=result.measure,usage=m.routeUsage;
   if(usage.refused)notify('Лимит проверок на один пересчёт ('+usage.budget+') исчерпан: '+usage.refused+' '+plural(usage.refused,'участок посчитан','участка посчитаны','участков посчитаны')+' по прямой. Повторный пересчёт продолжит — уже проверенные участки запомнены.','warn');
   m.rebuildContext=context;m.rebuildUser=requestedUser;
-  Object.assign(m.presence,{source_digest:context.source_digest,source_from:context.source_from,source_to:context.source_to});
-  if(m.verdict.indexOf('трек недостоверен')===0){
-    const by=Object.keys(m.reasons||{}).map(k=>k+': '+m.reasons[k]).join('; ');
-    return {ok:false,why:m.verdict+(by?('. Причины — '+by):''),measure:m};
-  }
-
-  const fact=validatedTrackFact(m);
-  if(!fact)return {ok:false,why:'Некорректный итог проверки пробега',measure:m};
-  return {ok:true,...fact,measure:m};
+  return result;
 }
 
 async function applyGpsSupplement(trackId,tripId){
@@ -5921,40 +5863,6 @@ async function writeFactKm(tid,km,src,note){
     fact_km:km, fact_km_source:src, fact_km_note:note||null
   }).eq('id',tid);
   if(error) throw error;
-}
-
-// РАЗБОР СОХРАНЯЕМ ЦЕЛИКОМ, а не только итог.
-//
-// Пересчёт вырезает аномалии и достраивает куски по дорогам — и всё это
-// жило в памяти вкладки. Обновил страницу: число в карточке осталось, а
-// карта пересобралась заново и без маршрутизатора, достроенные отрезки
-// превратились обратно в прямые, и километраж на карте разошёлся с
-// записанным. Тот самый разрыв «карта про одно, деньги про другое»,
-// зашедший с другой стороны.
-//
-// Линии маршрутов прореживаем: ORS отдаёт их с шагом в единицы метров,
-// а на карте разница неразличима. Иначе один выезд с четырьмя достройками
-// весит сотни килобайт.
-function slimMeasure(m){
-  return {
-    km:m.km, trackKm:m.trackKm, roadKm:m.roadKm, lineKm:m.lineKm, jitterKm:m.jitterKm,
-    checks:m.checks, weakChecks:m.weakChecks, verdict:m.verdict, reasons:m.reasons,
-    at:new Date().toISOString(),
-    // Соседние GPS-отрезки и интервалы движения склеиваются: многодневный
-    // трек иначе весит мегабайты и не успевает сохраниться (см. track-compact).
-    ...(m.presence?{presence:{...m.presence,input_points:undefined,motion_intervals:compactIntervals(m.presence.motion_intervals)}}:{}),
-    segments:compactTrackSegments(m.segments||[]).map(g=>({
-      kind:g.kind, km:g.km, minutes:g.minutes, ms:g.ms,driveSeconds:g.driveSeconds,driveSource:g.driveSource,gapFromTs:g.gapFromTs,gapToTs:g.gapToTs, why:g.why||null,
-      fromTs:g.fromTs, toTs:g.toTs, fromPt:g.fromPt, toPt:g.toPt,
-      line:(g.line&&g.line.length>2)?simplifyLine(g.line,0.0002):(g.line||null)
-    })),
-    // Выброшенные нужны на карте красными кружками. Их может быть много —
-    // держим потолок: сотня точек показывает картину, тысяча только весит.
-    dropped:(m.dropped||[]).slice(0,200).map(p=>({lat:p.lat,lng:p.lng,ts:p.ts,code:p.code,why:p.why})),
-    droppedTotal:(m.dropped||[]).length,
-    points:(m.points||[]).filter(p=>p.anchor||p.status==='idle')
-      .map(p=>({lat:p.lat,lng:p.lng,ts:p.ts,anchor:p.anchor||null,status:p.status||null}))
-  };
 }
 
 async function writeFactTrack(tid,m,fact=null){

@@ -2568,6 +2568,15 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
       return db.dispatch(name,args);
     },
     async dispatch(name,args){
+      if(name==='trip_gps_build_status'){
+        if(presenceRecoveryJourney!=='automatic')return {data:null,error:null};
+        if(!audit.gpsReady)return {data:'building',error:null};
+        const [,a,b]=tables.vehicle_positions;
+        const segment={kind:'road',km:120,fromTs:a.ts,toTs:b.ts,fromPt:a,toPt:b,line:[[a.lng,a.lat],[b.lng,b.lat]]};
+        tables.trip_tracks.push({trip_id:trip,km:120,updated_at:stamp,data:{km:120,trackKm:0,roadKm:120,segments:[segment]}});
+        ride.workbench_revision++;ride.fact_km=120;ride.fact_km_source='track';
+        return {data:'saved',error:null};
+      }
       if(name==='trash_orders')return {data:trashJourney?[{id:'90000000-0000-4000-8000-000000000003',number:103,title:'Замена уплотнения насоса',deleted_at:'2026-10-05T11:15:00Z',deleted_status:'draft',job_number:101,client_name:'Коммунальное предприятие'}]:[],error:null};
       if([
         'entity_finance_read','entity_finance_adjust',

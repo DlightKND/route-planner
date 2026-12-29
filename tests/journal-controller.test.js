@@ -44,3 +44,19 @@ it('confirms visits as a batch without replacing the journal or repeating the wr
  expect(s.root.querySelector('.presence-batch button').disabled).toBe(true);
  s.controller.destroy();
 });
+
+it('does not replace a stop draft when a background build finishes',async()=>{
+ const s=setup();s.data.trip.status='finished';
+ const original=s.db.rpc;
+ let resolveBuild;
+ s.db.rpc=vi.fn((name,args)=>name==='trip_gps_build_status'
+  ?new Promise(resolve=>{resolveBuild=resolve;}):original(name,args));
+ await s.controller.mount(s.root,{id:'trip'},{stopId:'s'});
+ s.root.querySelector('[data-presence-kind=visit]').click();
+ const field=s.root.querySelector('[data-presence=minutes_mgr]');
+ field.value='95';field.dispatchEvent(new s.win.Event('input',{bubbles:true}));
+ resolveBuild({data:'saved'});await Promise.resolve();
+ expect(s.root.querySelector('.workflow-stage').textContent).toContain('черновик');
+ expect(field.isConnected).toBe(true);expect(field.value).toBe('95');
+ expect(s.save).not.toHaveBeenCalled();s.controller.destroy();
+});
