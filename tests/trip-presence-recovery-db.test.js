@@ -342,3 +342,14 @@ it('checks an isolated bounce with the next raw fix before confirming a stationa
  expect(m.dropped[0].code).toBe('bounce');
  await save(c,m);expect((await stay()).minutes_raw).toBe(14);
 });
+it('saves a single idle message followed by movement at the same client with no zero-length route',async()=>{
+ const pts=[point(99,-1),{...point(100,0),status:'idle'},{...point(100,75),status:'moving'},point(101,76)];
+ await q('delete from vehicle_positions');
+ for(const [i,p] of pts.entries())await q('insert into vehicle_positions(id,trip_id,ts,lat,lng,status) values($1,$2,$3,$4,$5,$6)',[i+1,id(10),p.ts,p.lat,p.lng,p.status]);
+ await as(1);const c=await context(),m=await rebuildTripTrack(pts,{}, {...c.trip,stops:c.stops},async()=>{throw Error('Zero-length route');});
+ Object.assign(m.presence,{source_digest:c.source_digest,source_to:c.source_to,source_from:c.source_from});
+ await save(c,m);
+ const s=await stay();expect(s.job_id).toBe(id(20));expect(s.minutes_raw).toBe(0);
+ expect(s.presence_evidence.recovery_parts[0].minutes).toBe(75);
+ expect((await save(c,m)).repeated).toBe(true);
+});

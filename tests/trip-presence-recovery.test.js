@@ -128,3 +128,15 @@ it('requires a return heading, a compatible plan and complete route checks for a
  const unresolved=await rebuildTripTrack(points,{maxOrsCalls:2},context([stop(100),stop(150)],points),reach(3600));
  expect(unresolved.presence.stays).toEqual([]);
 });
+it.each([0,.018,.05])('uses the mileage jitter threshold after a sleeping tracker at a job (%s km)',async delta=>{
+ const points=[p(99,-1),{...p(100,0),status:'idle',speed:0,moving:false},
+  {...p(100+delta,75),status:'moving',speed:8,moving:true},p(101,76)];
+ const road=reach(60);
+ const m=await rebuildTripTrack(points,{stayRadiusM:2500},context([stop(100)],points),road);
+ const travelled=delta>=.03;
+ expect(road).toHaveBeenCalledTimes(travelled?1:0);
+ expect(m.presence.stays).toHaveLength(1);
+ expect(m.presence.stays[0]).toMatchObject({job_id:'job-100',gps_minutes:0,recovered_minutes:travelled?74:75});
+ expect(m.segments.filter(s=>s.kind==='road')).toHaveLength(travelled?1:0);
+ expect(m.presence.drive_complete).toBe(true);
+});

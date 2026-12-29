@@ -1,4 +1,4 @@
-import {measureTrip,haversineKm} from './track.js';
+import {measureTrip,haversineKm,TRACK_DEFAULTS} from './track.js';
 import {nearby, observe, plausibleVisit, siteAt} from './gps-observations.js';
 const MIN=60000,iso=t=>new Date(t).toISOString(),time=p=>Date.parse(p.ts),minutes=(a,b)=>Math.round((b-a)/MIN*1000)/1000;
 const valid=p=>p&&!p.anchor&&Number.isFinite(time(p))&&Number.isFinite(+p.lat)&&Number.isFinite(+p.lng)&&Math.abs(+p.lat)<=90&&Math.abs(+p.lng)<=180;
@@ -97,7 +97,9 @@ export async function rebuildTripTrack(points,opts={},ctx={},reach=null){
    if(feasible.length!==1){skip(feasible.length?'Несколько возможных объектов внутри провала':noSite);continue;}
    ({site,inbound,outbound}={site:feasible[0].site,inbound:feasible[0].x,outbound:feasible[0].y});mode='island';
   }else{
-   const r=site.origin&&haversineKm(a,b)*1000<30?{ok:true,sec:0,km:0,line:null}:await road(a,b,dt);if(!r||!Number.isFinite(r.sec)||r.sec<0){skip('Длительность дороги ORS недоступна');continue;}
+   // The tracker emits one idle fix and goes quiet. Resuming at the
+   // same location needs no routing, including at a known customer's site.
+   const r=haversineKm(a,b)*1000<(opts.jitterM??TRACK_DEFAULTS.jitterM)?{ok:true,sec:0,km:0,line:null}:await road(a,b,dt);if(!r||!Number.isFinite(r.sec)||r.sec<0){skip('Длительность дороги ORS недоступна');continue;}
    if(r.sec*1000>dt*slack){skip('Опоры не проходят дорожную проверку достижимости');continue;}
    if(r.sec*1000>dt){skip(longEta);continue;}
    if(mode==='before')inbound=r;else outbound=r;
@@ -107,7 +109,7 @@ export async function rebuildTripTrack(points,opts={},ctx={},reach=null){
   if(site.origin){proposalSites.push(site);site.origin.road_seconds=outbound.sec;}
   addPart(site,a,b,arrival,departure,mode);
   const c={...site,gapFromTs:a.ts,gapToTs:b.ts},legs=[];
-  if(inbound)legs.push(drive(a,mode==='island'?c:b,from,arrival,inbound));
+  if(inbound&&(inbound.sec>0||inbound.km>0))legs.push(drive(a,mode==='island'?c:b,from,arrival,inbound));
   if(outbound&&(outbound.sec>0||outbound.km>0))legs.push(drive(mode==='island'?c:a,b,departure,to,outbound));
   replacement.set(routeKey(a,b),legs);
  }
