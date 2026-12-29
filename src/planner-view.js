@@ -195,15 +195,27 @@ export function plannerFactHitsHTML(rows,person,frame,px,state,clusters=plannerH
 
 // Клавиатура графика (п. 12): подсказка видна, пока фокус с клавиатуры в графике; для чтения с экрана — описание области.
 const PLANNER_KEYS_HTML='<p class="pw-sr" id="pw-keys-help">Стрелки — переход между брусками, фактом и строками дня; Home и End — начало и конец дня, Page Up и Page Down — соседний день. Alt и стрелки вверх или вниз переносят брусок на 15 минут, с Shift — на час; Alt и стрелки влево или вправо — на день. Enter сохраняет перенос, Escape отменяет.</p><div class="pw-keys-hint" aria-hidden="true"><span class="pw-keys-nav"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> переход</span><span class="pw-keys-nav"><kbd>Alt</kbd> + стрелки — перенос</span><span class="pw-keys-nav"><kbd>Enter</kbd> — открыть</span><span class="pw-keys-move"><kbd>Alt</kbd> + <kbd>↑</kbd><kbd>↓</kbd> 15 мин, с <kbd>Shift</kbd> — час</span><span class="pw-keys-move"><kbd>Alt</kbd> + <kbd>←</kbd><kbd>→</kbd> день</span><span class="pw-keys-move"><kbd>Enter</kbd> сохранить</span><span class="pw-keys-move"><kbd>Esc</kbd> отменить</span></div>';
-function companyControl(date,data,actor,compact=false){
- const label='<strong>'+plannerShort(date)+'</strong>';
- if(actor.role!=='admin')return compact?'':label;
- const working=companyWorking(date,data.settings),title='Календарь компании · '+plannerShort(date)+' · '+(working?'рабочий день':'выходной');
- return `<button type="button" class="pw-company-day" data-pw="company-day" data-date="${date}" data-working="${working}" data-override="${data.settings.calendar?.[date]!=null}" aria-haspopup="dialog" aria-label="${title}" title="${title}">${compact?plannerIcon(working?'calendar':'calendar-off'):label+plannerIcon('down')}</button>`;
+const capital=text=>text.charAt(0).toUpperCase()+text.slice(1);
+function companyControl(date,data,actor){
+ const day=new Date(date+'T12:00:00Z');
+ const weekday=capital(new Intl.DateTimeFormat('ru-RU',{weekday:'short',timeZone:'UTC'}).format(day).replace(/\.$/,''));
+ const long=capital(new Intl.DateTimeFormat('ru-RU',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(day));
+ const stack=`<span class="pw-day-date-stack"><small>${plannerEscape(weekday)}</small><strong>${plannerShort(date)}</strong></span>`;
+ if(actor.role!=='admin')return `<span class="pw-day-gutter-date" title="${plannerEscape(long)}">${stack}</span>`;
+ const working=companyWorking(date,data.settings),override=data.settings.calendar?.[date]!=null;
+ const title=long+' · '+(working?'рабочий день':'выходной')+' — Календарь компании';
+ return `<button type="button" class="pw-company-day" data-pw="company-day" data-date="${date}" data-working="${working}" data-override="${override}" aria-haspopup="dialog" aria-label="${plannerEscape(title)}" title="${plannerEscape(title)}">${stack}${plannerIcon('down')}</button>`;
 }
-function dayDisclosure(date,label,state,people,weekly=false){
- const open=state.dayControlsDate===date,controls=weekly?people.map(p=>'pw-day-settings-'+date+'-'+p.id).join(' '):'pw-day-settings-'+date;
- return `<button type="button" class="pw-day-disclosure ${weekly?'pw-week-disclosure':'calendar-date-pill'}" data-pw="day-toggle" data-date="${date}" aria-expanded="${open}" aria-controls="${plannerEscape(controls)}" aria-label="Настройки дня · ${plannerEscape(label.replace(/<[^>]*>/g,' '))}">${label}${plannerIcon('down')}</button>`;
+function companySettingControl(date,data,actor,open,suffix='company'){
+ if(actor.role!=='admin')return '';
+ const working=companyWorking(date,data.settings),override=data.settings.calendar?.[date]!=null;
+ const status=working?'рабочий':'выходной',title='Календарь компании · '+plannerShort(date)+' · '+(working?'рабочий день':'выходной');
+ return `<div class="pw-day-window-cell pw-week-company-setting" id="pw-day-settings-${date}-${suffix}"${open?'':' hidden'}><button type="button" class="pw-workday-button pw-company-setting-btn" data-pw="company-day" data-date="${date}" data-working="${working}" data-override="${override}" aria-haspopup="dialog" aria-label="${plannerEscape(title)}" title="${plannerEscape(title)}">${plannerIcon(working?'calendar':'calendar-off')}<span>Компания · ${status}</span>${plannerIcon('down')}</button></div>`;
+}
+function dayDisclosure(date,label,state,people,data,actor,weekly=false){
+ const open=state.dayControlsDate===date,ids=weekly?[...(actor.role==='admin'?['pw-day-settings-'+date+'-company']:[]),...people.map(p=>'pw-day-settings-'+date+'-'+p.id)]:['pw-day-settings-'+date];
+ const working=companyWorking(date,data.settings),override=data.settings.calendar?.[date]!=null;
+ return `<button type="button" class="pw-day-disclosure ${weekly?'pw-week-disclosure':'calendar-date-pill'}" data-pw="day-toggle" data-date="${date}" data-working="${working}" data-override="${override}" aria-expanded="${open}" aria-controls="${plannerEscape(ids.join(' '))}" aria-label="Настройки дня · ${plannerEscape(label.replace(/<[^>]*>/g,' '))}">${label}${plannerIcon('down')}</button>`;
 }
 function workDayControl(person,date,data,actor){
  const w=dayWindow(person,date,data.settings),manager=actor.role==='admin',label=w?plannerClock(w.start)+'–'+plannerClock(w.end):plannerWindowLabel(person,date,data.settings),content=plannerIcon(w?'calendar':'calendar-off')+'<span>'+label+'</span>';
@@ -234,8 +246,8 @@ function weekTimeline(data,state,actor,people,rows,facts){
   for(let date=visibleFrom;date<=visibleTo;date=plannerDate(date,1)){
    const dayFacts=summaries.filter(f=>f.date===date),dayRows=rows.filter(r=>r.date===date),label=new Intl.DateTimeFormat('ru-RU',{weekday:'short',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
    // Под днём — загрузка всех людей: кто свободен в этот день, видно без переключения человека.
-   const loads=people.length?weekLoads(date,people,data):'';
-   html+=`<div class="week-body pw-week-day" data-date="${date}"><div class="week-spacer pw-week-day-label">${dayDisclosure(date,'<strong>'+plannerEscape(label)+'</strong><span>'+plannerShort(date)+'</span>',state,people,true)}${companyControl(date,data,actor,true)}${loads?`<div class="pw-week-row-loads" role="group" aria-label="Загрузка в этот день">${loads}</div>`:''}</div>${people.map(p=>{const pairs=weekPairs(dayRows.filter(r=>r.person===p.id),dayFacts.filter(f=>f.person===p.id),data,state);return `<div class="week-lane pw-week-day-lane" data-person="${p.id}">${workDayControl(p.id,date,data,actor).replace('class="pw-day-window-cell"','class="pw-day-window-cell pw-week-day-settings" id="pw-day-settings-'+date+'-'+p.id+'"'+(state.dayControlsDate===date?'':' hidden'))}${weekAbsence(p.id,date,data,state,absences)}${pairs||(plannerAbsenceDay(p.id,date,data.settings)?'':`<span class="pw-week-empty">${dayWindow(p.id,date,data.settings)?'Нет размещений':'Выходной'}</span>`)}</div>`;}).join('')}</div>`;
+   const loads=people.length?weekLoads(date,people,data):'',opened=state.dayControlsDate===date;
+   html+=`<div class="week-body pw-week-day" data-date="${date}"><div class="week-spacer pw-week-day-label">${dayDisclosure(date,'<strong>'+plannerEscape(label)+'</strong><span>'+plannerShort(date)+'</span>',state,people,data,actor,true)}${loads?`<div class="pw-week-row-loads" role="group" aria-label="Загрузка в этот день">${loads}</div>`:''}</div>${people.map(p=>{const pairs=weekPairs(dayRows.filter(r=>r.person===p.id),dayFacts.filter(f=>f.person===p.id),data,state);return `<div class="week-lane pw-week-day-lane" data-person="${p.id}">${companySettingControl(date,data,actor,opened,'company-'+p.id)}${workDayControl(p.id,date,data,actor).replace('class="pw-day-window-cell"','class="pw-day-window-cell pw-week-day-settings" id="pw-day-settings-'+date+'-'+p.id+'"'+(opened?'':' hidden'))}${weekAbsence(p.id,date,data,state,absences)}${pairs||(plannerAbsenceDay(p.id,date,data.settings)?'':`<span class="pw-week-empty">${dayWindow(p.id,date,data.settings)?'Нет размещений':'Выходной'}</span>`)}</div>`;}).join('')}</div>`;
   }html+='</section>';
  }return html;
 }
@@ -266,9 +278,9 @@ function weekLoads(date,people,data){
 }
 function weekDayHead(date,people,data,state,actor,today){
  const label=new Intl.DateTimeFormat('ru-RU',{weekday:'short',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z')),open=people.some(p=>dayWindow(p.id,date,data.settings));
- const loads=weekLoads(date,people,data);
- const settings=people.map(p=>workDayControl(p.id,date,data,actor).replace('class="pw-day-window-cell"','class="pw-day-window-cell pw-week-day-settings" id="pw-day-settings-'+date+'-'+p.id+'"'+(state.dayControlsDate===date?'':' hidden'))).join('');
- return `<div class="pw-week-day-head" data-date="${date}" data-today="${date===today}" data-closed="${!open}"><div class="pw-week-day-label">${dayDisclosure(date,'<strong>'+plannerEscape(label)+'</strong><span>'+plannerShort(date)+'</span>',state,people,true)}${companyControl(date,data,actor,true)}${date===today?'<span class="pw-today-chip">сегодня</span>':open?'':'<span class="pw-week-off">выходной</span>'}</div>${loads?`<div class="pw-week-loads">${loads}</div>`:''}${settings?`<div class="pw-week-settings">${settings}</div>`:''}</div>`;
+ const loads=weekLoads(date,people,data),opened=state.dayControlsDate===date;
+ const settings=companySettingControl(date,data,actor,opened)+people.map(p=>workDayControl(p.id,date,data,actor).replace('class="pw-day-window-cell"','class="pw-day-window-cell pw-week-day-settings" id="pw-day-settings-'+date+'-'+p.id+'"'+(opened?'':' hidden'))).join('');
+ return `<div class="pw-week-day-head" data-date="${date}" data-today="${date===today}" data-closed="${!open}"><div class="pw-week-day-label">${dayDisclosure(date,'<strong>'+plannerEscape(label)+'</strong><span>'+plannerShort(date)+'</span>',state,people,data,actor,true)}${date===today?'<span class="pw-today-chip">сегодня</span>':open?'':'<span class="pw-week-off">выходной</span>'}</div>${loads?`<div class="pw-week-loads">${loads}</div>`:''}${settings?`<div class="pw-week-settings">${settings}</div>`:''}</div>`;
 }
 function weekScale(data,state,actor,people,rows,facts){
  const nowLocal=state.nowLocal||plannerLocalTime(Date.now()),today=nowLocal.date,now=nowLocal.hour,ids=people.map(p=>p.id),absences=viewAbsences(data,state,people);
@@ -344,17 +356,14 @@ export function plannerPeopleChipsHTML(data,state,actor,rows){
  const people=plannerPeople(data,state,actor);if(!people.length)return '';
  return `<div class="pw-lane-switch" role="group" aria-label="Люди на графике">${people.map((p,i)=>{const {pctText,tone,flagged,text}=laneLoad(p,data,state,rows);return `<button type="button" class="pw-person-chip" data-pw="focus-person" data-person="${p.id}" data-load="${tone}" aria-pressed="${i===0}" aria-label="${plannerEscape(p.full_name+'. Загрузка '+text+(flagged.length?'. Предупреждений: '+flagged.length:''))}"><span class="pw-avatar" aria-hidden="true">${plannerEscape(initials(p.full_name))}</span><span class="pw-person-name">${plannerEscape(String(p.full_name||'').split(/\s+/)[0])}</span><span class="pw-person-load">${pctText}</span>${crewFlag(flagged)}</button>`;}).join('')}</div>`;
 }
-const capital=text=>text.charAt(0).toUpperCase()+text.slice(1);
-// Строка дня (п. 2, 4): закреплена под шапкой, дата и «сегодня», у каждой дорожки — её рабочие часы.
+// Строка дня (п. 2, 4): закреплена под шапкой, единая дата в липком жёлобе слева, у каждой дорожки — её рабочие часы.
 // Часы для показа: основное окно и «· до 17:00» отдельно, чтобы узкая дорожка прятала хвост, а не наезжала.
 function hoursHTML(label,extra=0){const [main,...rest]=label.split(' · ');return `<span class="pw-hours-main">${plannerEscape(main)}</span>${rest.length?`<span class="pw-hours-tail"> · ${plannerEscape(rest.join(' · '))}</span>`:''}${extra?`<span class="pw-hours-extra"> · ${hoursMinutes(extra)} сверхурочно</span>`:''}`;}
 // Строка дня (п. 2, 4): закреплена под шапкой, дата и «сегодня», у каждой дорожки — её рабочие часы
 // и загрузка дня (тот же процент и тон, что в шапке недели и в строке списка на телефоне).
-// Длинная и короткая дата — обе в разметке: ширина дорожки сама выбирает, какую показать.
 function dayBar(date,data,actor,state,people,today){
- const day=new Date(date+'T12:00:00Z'),long=capital(new Intl.DateTimeFormat('ru-RU',{weekday:'long',day:'numeric',month:'long',timeZone:'UTC'}).format(day)),short=capital(new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}).format(day));
  return `<div class="pw-day-bar" data-today="${date===today}"><div class="pw-day-bar-gutter">${companyControl(date,data,actor)}</div>${people.map((p,i)=>{const extra=approvedHoursForDay(p.id,date,data);
-  const base=plannerWindowLabel(p.id,date,data.settings),label=base+(extra?' · '+hoursMinutes(extra)+' сверхурочно':''),open=!!dayWindow(p.id,date,data.settings);return `<div class="pw-day-bar-cell" data-person="${p.id}">${i===0?`<span class="pw-day-title"><span class="pw-day-name" title="${plannerEscape(long)}"><span class="pw-day-long">${plannerEscape(long)}</span><span class="pw-day-short">${plannerEscape(short)}</span></span>${date===today?'<span class="pw-today-chip">сегодня</span>':''}</span>`:''}${open?(l=>`<span class="pw-day-load" data-load="${l.tone}" title="${plannerEscape(l.title)}">${plannerEscape(l.text)}</span><i class="pw-day-load-bar" data-load="${l.tone}" aria-hidden="true"><b style="width:${Math.min(100,l.pct)}%"></b></i>`)(dayLoad(p.id,date,data)):''}${actor.role==='admin'?`<button type="button" class="pw-day-hours" data-pw="workday-edit" data-person="${p.id}" data-date="${date}" data-closed="${!open}" data-extra="${extra>0}" aria-haspopup="dialog" aria-label="${open?'Изменить рабочие часы':'Настроить день'} · ${plannerEscape(plannerPersonName(data,p.id))} · ${date} · ${plannerEscape(label)}">${hoursHTML(base,extra)}${plannerIcon('down')}</button>`:`<span class="pw-day-hours" data-extra="${extra>0}" title="${plannerEscape(label)}">${hoursHTML(base,extra)}</span>`}</div>`;}).join('')}</div>`;
+  const base=plannerWindowLabel(p.id,date,data.settings),label=base+(extra?' · '+hoursMinutes(extra)+' сверхурочно':''),open=!!dayWindow(p.id,date,data.settings);return `<div class="pw-day-bar-cell" data-person="${p.id}">${i===0&&date===today?'<span class="pw-today-chip">сегодня</span>':''}${open?(l=>`<span class="pw-day-load" data-load="${l.tone}" title="${plannerEscape(l.title)}">${plannerEscape(l.text)}</span><i class="pw-day-load-bar" data-load="${l.tone}" aria-hidden="true"><b style="width:${Math.min(100,l.pct)}%"></b></i>`)(dayLoad(p.id,date,data)):''}${actor.role==='admin'?`<button type="button" class="pw-day-hours" data-pw="workday-edit" data-person="${p.id}" data-date="${date}" data-closed="${!open}" data-extra="${extra>0}" aria-haspopup="dialog" aria-label="${open?'Изменить рабочие часы':'Настроить день'} · ${plannerEscape(plannerPersonName(data,p.id))} · ${date} · ${plannerEscape(label)}">${hoursHTML(base,extra)}${plannerIcon('down')}</button>`:`<span class="pw-day-hours" data-extra="${extra>0}" title="${plannerEscape(label)}">${hoursHTML(base,extra)}</span>`}</div>`;}).join('')}</div>`;
 }
 const bandHour=h=>h%1?plannerClock(h):String(h).padStart(2,'0');
 // Ночь свёрнута в полосу (п. 6): над и под рабочими часами, раскрывается нажатием только у этого дня.

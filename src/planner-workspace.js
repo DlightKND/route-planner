@@ -168,7 +168,7 @@ export function createPlannerWorkspace(ctx){
  function toggleDayControls(date){
   state.dayControlsDate=state.dayControlsDate===date?null:date;
   qa('[data-pw=day-toggle]').forEach(button=>button.setAttribute('aria-expanded',String(button.dataset.date===state.dayControlsDate)));
-  qa('.pw-day-window-row,.pw-week-day-settings').forEach(row=>row.hidden=!row.id.startsWith('pw-day-settings-'+state.dayControlsDate));
+  qa('.pw-day-window-row,.pw-week-day-settings,.pw-week-company-setting').forEach(row=>row.hidden=!row.id.startsWith('pw-day-settings-'+state.dayControlsDate));
   invalidatePlannerZoom(q('.pw-calendar'));paintCrewHours();positionFloating();
  }
 
