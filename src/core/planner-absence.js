@@ -41,7 +41,7 @@ export function plannerAbsences(settings,people,from,to){
   for(let date=from;date<=to;date=plannerDate(date,1)){
    const day=plannerAbsenceDay(person,date,settings);
    if(!day){if(current&&dayWindow(person,date,settings)){result.push(current);current=null;}continue;}
-   if(current&&current.reason===day.reason&&current.requested===day.requested&&!current.days.at(-1).partial){current.days.push(day);current.to=date;current.lost+=day.lost;continue;}
+   if(current&&current.reason===day.reason&&current.requested===day.requested&&!current.days.at(-1).partial&&!day.partial){current.days.push(day);current.to=date;current.lost+=day.lost;continue;}
    if(current)result.push(current);
    current={id:'absence:'+person+':'+date,person,from:date,to:date,reason:day.reason,requested:day.requested,days:[day],lost:day.lost,by:day.by};
   }

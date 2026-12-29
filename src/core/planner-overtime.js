@@ -9,6 +9,27 @@ export const approvalFor=(group,part,person,settings)=>(settings?.overtime||[]).
 function subtract(parts,{start,end}){
  return parts.flatMap(p=>[ {...p,end:Math.min(start,p.end)}, {...p,start:Math.max(end,p.start)} ]).filter(p=>p.end>p.start+EPS);
 }
+export function effectiveApproved(group,part,person,settings){
+ const raw=approvalFor(group,part,person,settings).map(a=>({start:Math.max(part.start,a.start),end:Math.min(part.end,a.end)})).filter(a=>a.end>a.start+EPS);
+ if(!raw.length)return [];
+ const w=dayWindow(person,part.date,settings);
+ return w?subtract(raw,{start:w.start,end:w.end}):raw;
+}
+export function approvedHoursForDay(person,date,data){
+ const intervals=[];
+ for(const g of data.groups||[])for(const p of g.parts||[]){
+  if(p.date!==date||!plannerPartPeople(g,p).includes(person))continue;
+  intervals.push(...effectiveApproved(g,p,person,data.settings));
+ }
+ if(!intervals.length)return 0;
+ intervals.sort((a,b)=>a.start-b.start||a.end-b.end);
+ let total=0,cur=intervals[0];
+ for(let i=1;i<intervals.length;i++){
+  if(intervals[i].start<=cur.end+EPS)cur={start:cur.start,end:Math.max(cur.end,intervals[i].end)};
+  else{total+=cur.end-cur.start;cur=intervals[i];}
+ }
+ return total+cur.end-cur.start;
+}
 export function uncovered(group,part,person,settings){
  const w=dayWindow(person,part.date,settings);
  const all=[{person,source_key:group.source_key,date:part.date,start:part.start,end:part.end}];
@@ -74,6 +95,7 @@ export function overtimeByDay(person,date,entries,settings){
   else add(a,h);
  }
  // Without timestamps (legacy manual totals) count only verifiable excess.
- add(24,Math.max(0,inside+unknown-capacity));
+ // On a partial-leave day, untimed excess cannot be proven to fall inside the absence window.
+ add(w?0:24,Math.max(0,inside+unknown-capacity));
  return {total:Object.values(totals).reduce((a,b)=>a+b,0),totals};
 }
