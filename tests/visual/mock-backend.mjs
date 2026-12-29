@@ -829,7 +829,13 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
     ]);tables.trip_stays=stays;
     const second={...task,seed_request_id:null,id:'journal-second-task',number:472,title:'Настройка сети'};tables.service_orders.push(second);tables.trip_service_orders.push({trip_id:trip,order_id:second.id,service_orders:second});
     tables.trip_stay_task_allocations=[{stay_id:'journal-stay-3',service_order_id:task.id,share:.5},{stay_id:'journal-stay-3',service_order_id:second.id,share:.3}];
-    if(stage6AcceptJourney){const s3=stays.find(x=>x.id==='journal-stay-3');Object.assign(s3,{status:'approved',minutes_mgr:180,presence_evidence:null});ride.fact_km=87.4;ride.fact_km_source='track';}
+    if(stage6AcceptJourney){
+      const s3=stays.find(x=>x.id==='journal-stay-3');
+      Object.assign(s3,{status:'approved',minutes_mgr:180,presence_evidence:null});
+      const missing=stage6AcceptJourney==='missing';
+      ride.fact_km=missing?null:87.4;
+      ride.fact_km_source=missing?null:'track';
+    }
     const segments=[{kind:'track',km:74.2,fromTs:ride.started_at,toTs:'2026-10-05T07:50:00Z',line:[[36.2,49.98],[36.23,49.99],[36.25,50.01]],fromPt:{lat:49.98,lng:36.2},toPt:{lat:50.01,lng:36.25}},{kind:'road',km:13.2,fromTs:'2026-10-05T07:50:00Z',toTs:'2026-10-05T08:20:00Z',line:[[36.25,50.01],[36.24,50.015],[36.23,50.01]],fromPt:{lat:50.01,lng:36.25},toPt:{lat:50.01,lng:36.23}}];
     tables.trip_tracks.push({trip_id:trip,km:87.4,updated_at:stamp,data:{trackKm:74.2,roadKm:13.2,segments,presence:{source_to:ride.finished_at,motion_intervals:[{...span('07:50','08:20'),source:'ors'}]}}});
   }
@@ -3170,7 +3176,8 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
           const cost={km:Math.round(km*12.5*100)/100,per_diem:days*people*500,lodging:n*people*1500};cost.total=Math.round((cost.km+cost.per_diem+cost.lodging)*100)/100;
           const tasks=tripTasks(tripId).map(o=>({task_id:o.id,number:o.number,title:o.title||'',hours:byTask.get(o.id)||0,plan_income:1500}));
           const income=tasks.reduce((a,t)=>a+t.plan_income,0);
-          return {trip_id:tripId,status:trip.status,fact_km:km,fact_km_source:trip.fact_km_source||'track',fact_days:days,fact_nights:n,default_nights:Math.max(0,days-1),people_count:people,fact_cost:cost,plan_income:income,cost_exceeds_income:cost.total>income,stays_undecided:undecided,issues,tasks,task_count:tasks.length,can_manage:role==='admin'};
+          return {trip_id:tripId,status:trip.status,fact_km:trip.fact_km??null,fact_km_source:trip.fact_km_source??null,
+            mileage_state:trip.fact_km==null?'missing':'ready',fact_days:days,fact_nights:n,default_nights:Math.max(0,days-1),people_count:people,fact_cost:cost,plan_income:income,cost_exceeds_income:cost.total>income,stays_undecided:undecided,issues,tasks,task_count:tasks.length,can_manage:role==='admin'};
         };
         audit.stage6=audit.stage6||[];audit.stage6.push({name,args:structuredClone(args)});
         const decisions=stage6.decisions||(stage6.decisions=new Map());

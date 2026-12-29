@@ -4,7 +4,7 @@ import {auditApplicationDesign} from './application-design-audit.mjs';
 
 // Этап 6: приёмка выезда из сверки GPS-записи — распределение спорных стоянок,
 // подтверждение задания без часов, приёмка, затем план-факт выезда с правкой прихода.
-test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the trip fact',async({page},info)=>{
+async function reviewTrip(page,info,stage6AcceptJourney=true){
  const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>{
@@ -13,7 +13,7 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
   return u.origin==='http://127.0.0.1:4173'?r.continue():r.abort();
  });
  await page.clock.setFixedTime(new Date('2026-10-05T17:00:00Z'));
- await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,unifiedJournalJourney:true,stage6AcceptJourney:true,preserveRanges:true});
+ await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,unifiedJournalJourney:true,stage6AcceptJourney,preserveRanges:true});
  await page.goto('/#/journal/trip/'+fixtureIDs.trip);
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  await expect(page.locator('.journal-trip-settlement')).toBeVisible();
@@ -35,14 +35,36 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
  const primary=record.locator('[data-settlement-primary="fin-accept"]:visible');
  await expect(primary).toHaveText('Принять выезд');
  await primary.click();
+ return errors;
+}
 
- // В мок-журнале нет точек трека: факт пробега вводится по одометру, как в жизни.
+test('stage 6: missing mileage is resolved once and previewed again after the odometer entry',async({page},info)=>{
+ const errors=await reviewTrip(page,info,'missing');
  await page.getByRole('button',{name:'Ввести одометр'}).click();
  await page.locator('#promptOverlay [data-pf=a]').fill('1000');
  await page.locator('#promptOverlay [data-pf=b]').fill('1087.4');
  await page.locator('#promptYes').click();
 
  const dialog=page.locator('dialog.fin-accept-dialog');
+ await expect(dialog).toContainText('87,4');
+ const reads=await page.evaluate(()=>window.__visualQA.reads);
+ expect(reads.filter(n=>n==='rpc:fin_trip_accept_preview')).toHaveLength(2);
+ expect(reads.filter(n=>n==='rpc:trip_track_rebuild_context')).toHaveLength(1);
+ await dialog.locator('button.modal-close').click();
+ await page.locator('[data-settlement-primary="fin-accept"]:visible').click();
+ await expect(dialog).toContainText('87,4');
+ expect(await page.evaluate(()=>window.__visualQA.reads.filter(n=>n==='rpc:trip_track_rebuild_context'))).toHaveLength(1);
+ expect(errors).toEqual([]);
+});
+
+test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the trip fact',async({page},info)=>{
+ const errors=await reviewTrip(page,info);
+ const dialog=page.locator('dialog.fin-accept-dialog');
+ await expect(dialog).toContainText('87,4');
+ const reads=await page.evaluate(()=>window.__visualQA.reads);
+ expect(reads.filter(n=>n==='rpc:fin_trip_accept_preview')).toHaveLength(1);
+ expect(reads).not.toContain('rpc:trip_track_rebuild_context');
+ expect(reads).not.toContain('rpc:trip_track_rebuild_save');
  await expect(dialog).toBeVisible();
  await expect(dialog.getByRole('heading',{name:'Приёмка выезда'})).toBeVisible();
  await expect(dialog.locator('[data-accept-issue]')).toHaveCount(0);

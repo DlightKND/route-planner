@@ -75,7 +75,7 @@ import { createNotifications, loadNotificationDecisions } from './notifications.
 import { installEngineerPickers } from './engineer-picker.js';
 import { createCircleRouter, parseCircleOrsGeojson } from './fin/circle-router.js';
 import { mountTripPlan } from './fin/trip-plan.js';
-import { openTripAcceptance } from './fin/trip-accept.js';
+import { openTripAcceptance, readTripAcceptance } from './fin/trip-accept.js';
 import { mountTripPlanFact } from './fin/trip-plan-fact.js';
 import { mountRequestPlanFact } from './fin/request-plan-fact.js';
 import { requestSituation, tripSituation } from './fin/situation.js';
@@ -4718,15 +4718,27 @@ if($('staysMap')) $('staysMap').onclick=async()=>{
 };
 
 // ---------- выезд: старт / финиш / подтверждение ----------
-// Приёмка выезда: сначала фиксируем факт пробега (он уходит в расход и
-// одометр), затем сервер собирает часы по заданиям, дни, ночи и расход.
+// Принимаем сохранённый результат сверки. Повторная достройка может
+// изменить границы уже подтверждённых стоянок и запускается отдельно.
 let reviewQueue=null;
 async function acceptTripFin(id){
   const row=trips.find(t=>t.id===id)||getTrip(id)||tripCache[id];
   if(!canWriteTrip(row||null)){ notify('Принимает менеджер выезда.','err'); return {ok:false}; }
-  if(!await settleFactKm(id)) return {ok:false,cancelled:true};
+  let initialPreview;
+  try{
+    busy('Проверяю факт выезда…');
+    initialPreview=await readTripAcceptance(sb,id);
+  }catch(error){
+    notify(error.message||'Не удалось проверить факт выезда.','err');
+    return {ok:false,error};
+  }finally{busyDone();}
+  if(initialPreview.mileage_state==='missing'&&initialPreview.can_manage&&!initialPreview.accepted
+    &&['finished','done'].includes(initialPreview.status)&&!initialPreview.issues.some(i=>i.kind?.startsWith('gps_'))){
+    if(!await settleFactKm(id))return {ok:false,cancelled:true};
+    initialPreview=null; // После записи пробега нужны новые часы, сумма и версия сверки.
+  }
   const outcome=await openTripAcceptance({
-    db:sb,tripId:id,tripNumber:row?.number,currency:appSettings.currency||'грн',
+    db:sb,tripId:id,initialPreview,tripNumber:row?.number,currency:appSettings.currency||'грн',
     onOpenTask:taskId=>serviceOrders.openFact(taskId),
     onReviewStays:()=>openJournalTrip(id,{pane:'settlement'}),
     onAccepted:async()=>{
@@ -4843,12 +4855,6 @@ async function tripAction(id,kind,engineerName){
   if(!group&&!await confirmDialog(question,noVehicle?{okText:'Начать без машины',danger:true}:{okText:a.ok})) return {ok:false,cancelled:true};
   const reason=!group&&delegatedOwnerIntervenes(row)?await askInterventionReason():'';
   if(reason===null)return {ok:false,cancelled:true};
-  // Подтверждение — последняя точка, где пробег ещё можно поправить: сразу
-  // после него число уходит в одометр машины и в себестоимость. Поэтому
-  // считаем факт ЗДЕСЬ, до RPC, и своими руками.
-  if(kind==='confirm'&&canWriteTrip(row||null)){
-    if(!await settleFactKm(id)) return {ok:false,cancelled:true};
-  }
   try{
     const { data:reply, error }=group?await sb.rpc('fin_launch_group',group):reason?await sb.rpc('entity_status_intervene',{p_kind:'trip',p_id:id,p_status:TRIP_NEXT_STATUS[kind],p_reason:reason}):await sb.rpc(TRIP_RPC[kind],{p_trip:id});
     if(error) throw error;

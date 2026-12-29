@@ -30,7 +30,17 @@ export function splitDraftError(draft) {
   return '';
 }
 
-export function openTripAcceptance({ db, tripId, tripNumber = null, currency = 'грн', onReviewStays = null, onOpenTask = null, onAccepted = null, doc = document } = {}) {
+export async function readTripAcceptance(db, tripId, nights = null) {
+  const { data, error } = await db.rpc('fin_trip_accept_preview', { p_trip_id: tripId, p_fact_nights: nights });
+  if (error) throw error;
+  if (!data || data.trip_id !== tripId || !data.review_version || !Array.isArray(data.issues) ||
+      !['ready', 'building', 'missing'].includes(data.mileage_state)) {
+    throw Error('Не удалось получить актуальную сверку выезда.');
+  }
+  return data;
+}
+
+export function openTripAcceptance({ db, tripId, initialPreview = null, tripNumber = null, currency = 'грн', onReviewStays = null, onOpenTask = null, onAccepted = null, doc = document } = {}) {
   return new Promise(resolve => {
     const dialog = doc.createElement('dialog');
     dialog.className = 'fin-accept-dialog';
@@ -51,9 +61,8 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
       resolve(outcome);
     };
 
-    async function load() {
-      const { data, error } = await db.rpc('fin_trip_accept_preview', { p_trip_id: tripId, p_fact_nights: nights });
-      if (error) throw error;
+    async function load(data = null) {
+      data ??= await readTripAcceptance(db, tripId, nights);
       if (preview?.review_version && preview.review_version !== data?.review_version) {
         zero.clear();
         splitDrafts.clear();
@@ -184,11 +193,13 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
       const undecided = Number(preview.stays_undecided || 0);
       const issues = (preview.issues || []).length;
       const zeroMissing = (preview.tasks || []).filter(t => Number(t.hours || 0) === 0 && !zero.has(String(t.task_id))).length;
-      const kmMissing = preview.fact_km == null || !['track', 'odometer'].includes(preview.fact_km_source);
-      const blocked = undecided > 0 || issues > 0 || zeroMissing > 0 || kmMissing || !preview.can_manage;
+      const kmMissing = preview.mileage_state !== 'ready' || preview.fact_km == null || !['track', 'odometer'].includes(preview.fact_km_source);
+      const blocked = undecided > 0 || issues > 0 || zeroMissing > 0 || kmMissing || !preview.can_manage || preview.accepted;
       const reasons = [
+        preview.accepted ? 'Выезд уже принят.' : '',
         !preview.can_manage ? 'Принимает менеджер выезда.' : '',
-        kmMissing ? 'Нет подтверждённого пробега: проверьте трек или укажите одометр.' : '',
+        preview.mileage_state === 'building' ? 'Идёт первая достройка GPS. Откройте приёмку после её завершения.' :
+          kmMissing ? 'Нет подтверждённого пробега: проверьте трек или укажите одометр.' : '',
         undecided ? `Не решено стоянок: ${undecided}.` : '',
         issues ? (preview.issues.find(i=>i.kind?.startsWith('gps_'))?.text ||
           (preview.issues.some(i=>i.kind==='missing_crew')?'Есть часы без исполнителей.':`Стоянок без распределения по заданиям: ${issues}.`)) : '',
@@ -312,7 +323,7 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
     doc.body.append(dialog);
     if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
     render();
-    load().then(render).catch(error => {
+    load(initialPreview).then(render).catch(error => {
       errorText = parseFinError(error).message;
       preview = preview || { tasks: [], issues: [], fact_cost: {}, can_manage: false };
       render();
