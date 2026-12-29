@@ -79,7 +79,7 @@ it('heads each lane with initials, busy-of-capacity load and the person\'s own w
 });
 it('pins a day bar with hours per lane and folds the night into bands',()=>{
  const doc=richCalendar(),day=doc.querySelector('.pw-day'),bar=day.querySelector('.pw-day-bar');
- expect(bar.dataset.today).toBe('true');expect(bar.querySelector('.pw-day-long').textContent).toBe('Понедельник, 26 октября');expect(bar.querySelector('.pw-day-short').textContent).toBe('Пн, 26 окт.');expect(bar.querySelector('.pw-today-chip').textContent).toBe('сегодня');
+ expect(bar.dataset.today).toBe('true');expect(bar.querySelector('.pw-day-date-stack small').textContent).toBe('Пн');expect(bar.querySelector('.pw-day-date-stack strong').textContent).toBe('26.10');expect(bar.querySelector('.pw-company-day').getAttribute('title')).toContain('Понедельник, 26 октября');expect(bar.querySelector('.pw-day-title')).toBeNull();expect(bar.querySelector('.pw-today-chip').textContent).toBe('сегодня');
  expect([...bar.querySelectorAll('[data-pw=workday-edit]')].map(b=>b.textContent)).toEqual(['07:00–16:00 · до 17:00','07:00–16:00 · до 17:00']);
  expect([...day.querySelectorAll('[data-pw=night]')].map(b=>[b.dataset.edge,b.textContent])).toEqual([['top','00–07нерабочее время'],['bottom','17–24нерабочее время']]);
  expect(day.dataset.night).toBe('folded');expect(doc.querySelector('.pw-sr').textContent).toContain('свёрнуто');

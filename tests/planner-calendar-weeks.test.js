@@ -85,8 +85,12 @@ it('shows each person\u2019s day load in the day separator row of the day scale,
  // 10 ч из 9 — перегруз, полоса упирается в край; 3 ч из 9 — треть.
  expect(loads('2026-10-05')).toEqual(['111% over over 100%','33% ok ok 33%']);
  expect(cells('2026-10-05')[0].querySelector('.pw-day-load').getAttribute('title')).toBe('Анна Смирнова: 10:00 из 9:00 ч · 111 %');
- // Процент стоит перед часами дня, кнопка часов остаётся последней.
- expect([...cells('2026-10-06')[0].children].map(e=>e.className)).toEqual(['pw-day-title','pw-day-load','pw-day-load-bar','pw-day-hours']);
+ // Процент стоит перед часами дня, кнопка часов остаётся последней; дата не дублируется в первой дорожке.
+ expect([...cells('2026-10-06')[0].children].map(e=>e.className)).toEqual(['pw-day-load','pw-day-load-bar','pw-day-hours']);
  expect(loads('2026-10-10')).toEqual([null,null]);
+ // В неделе у даты одна кнопка; «Календарь компании» раскрывается внутри панели дня.
+ win.document.body.innerHTML=plannerTimelineHTML(data,{from:'2026-10-05',to:'2026-10-11',people:['a','b'],viewDays:7,calendarHeight:700},{id:'m',role:'admin'},plannerAssignments(data),[]);
+ expect(win.document.querySelectorAll('.pw-week-day-label [data-pw=company-day]')).toHaveLength(0);
+ expect(win.document.querySelectorAll('.pw-week-settings .pw-week-company-setting [data-pw=company-day]')).toHaveLength(7);
 });
 
