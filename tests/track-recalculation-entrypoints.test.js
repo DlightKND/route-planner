@@ -4,6 +4,7 @@ import {trackLineStyle,SPEED_RAMP,speedColor} from '../src/core/track-style.js';
 const app=readFileSync(new URL('../src/app.js',import.meta.url),'utf8');
 const create=(source,ctx)=>new Function(...Object.keys(ctx),'return ('+source+');')(...Object.values(ctx));
 import {trackReach} from '../src/core/track-snapshot.js';
+import {readTripAcceptance} from '../src/fin/trip-accept.js';
 const reachSetup=post=>trackReach({post});
 const failure=(status,code)=>Object.assign(Error('ORS '+status),{status,raw:code?JSON.stringify({error:{code}}):''});
 it.each([503,429,401,0])('does not turn routing failure %s into a successful GPS-only reconstruction',async status=>{
@@ -18,6 +19,43 @@ it('asks ORS with a wide snapping radius and rejects malformed route responses',
  const post=vi.fn(async()=>({features:[]}));
  await expect(reachSetup(post)({lat:11,lng:12},{lat:12,lng:13},1000)).rejects.toThrow('неполный ответ');
  expect(post.mock.calls[0][0].radiuses).toEqual([1500,1500]);
+});
+const acceptanceSource=app.slice(app.indexOf('async function acceptTripFin('),app.indexOf('// Всё через RPC.',app.indexOf('async function acceptTripFin(')));
+const acceptance=(data,error=null)=>{
+ const sb={rpc:vi.fn(async()=>({data,error}))};
+ const settleFactKm=vi.fn(async()=>true),openTripAcceptance=vi.fn(),notify=vi.fn();
+ const accept=create(acceptanceSource,{trips:[{id:'trip',fact_km:null}],canWriteTrip:()=>true,appSettings:{},
+  sb,busy:vi.fn(),busyDone:vi.fn(),notify,readTripAcceptance,openTripAcceptance,settleFactKm});
+ return {accept,settleFactKm,openTripAcceptance,notify,sb};
+};
+const draft={trip_id:'trip',mileage_state:'missing',review_version:'review',status:'finished',can_manage:true,accepted:false,issues:[]};
+it.each([
+ {mileage_state:'ready',fact_km:0,fact_km_source:'track'},
+ {mileage_state:'ready',fact_km:101,fact_km_source:'odometer'},
+ {mileage_state:'building'}, {accepted:true}, {can_manage:false}, {status:'in_progress'},
+ {issues:[{kind:'gps_change'}]}, {issues:[{kind:'gps_road'}]}
+])('acceptance uses the server review and does not start another build for %j',async patch=>{
+ const initialPreview={...draft,...patch};
+ const {accept,settleFactKm,openTripAcceptance,sb}=acceptance(initialPreview);
+ await accept('trip');
+ expect(sb.rpc).toHaveBeenCalledWith('fin_trip_accept_preview',{p_trip_id:'trip',p_fact_nights:null});
+ expect(settleFactKm).not.toHaveBeenCalled();
+ expect(openTripAcceptance).toHaveBeenCalledWith(expect.objectContaining({initialPreview}));
+});
+it('does not turn a failed or stale preview into a write',async()=>{
+ for(const [data,error] of [[null,{message:'Нет связи'}],[{...draft,trip_id:'other'}],[{...draft,review_version:null}]]){
+  const {accept,notify,settleFactKm,openTripAcceptance}=acceptance(data,error);
+  expect((await accept('trip')).ok).toBe(false);
+  expect(notify).toHaveBeenCalled();
+  expect(settleFactKm).not.toHaveBeenCalled();
+  expect(openTripAcceptance).not.toHaveBeenCalled();
+ }
+});
+it('discards the initial preview after filling in missing mileage',async()=>{
+ const {accept,settleFactKm,openTripAcceptance}=acceptance(draft);
+ await accept('trip');
+ expect(settleFactKm).toHaveBeenCalledOnce();
+ expect(openTripAcceptance).toHaveBeenCalledWith(expect.objectContaining({initialPreview:null}));
 });
 const recalcSource=app.slice(app.indexOf('async function recalculateFactTrack('),app.indexOf('async function measureTripKm('));
 it('both entry points use the same validation, durable save and fact-hours reload',async()=>{
