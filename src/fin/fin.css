@@ -1014,6 +1014,17 @@ dialog.fin-accept-dialog > .modal-actions {
 .fin-accept-dialog .fin-link-btn { white-space: normal; text-align: left; height: auto; }
 [data-fin-trip-fact] .fin-card,
 dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
+.fin-accept-dialog[data-fin-surface] .fin-trip-kpi-grid { grid-template-columns: minmax(0, 1.55fr) repeat(2, minmax(0, 1fr)); }
+@media (max-width: 540px) {
+  .fin-accept-dialog[data-fin-surface] .fin-trip-kpi-grid { gap: 5px; }
+  .fin-accept-dialog[data-fin-surface] .fin-trip-kpi-grid .fin-kpi-card { padding: 10px 6px; }
+}
+.fin-accept-dialog .fin-return { display: grid; gap: 5px; min-width: 0; }
+.fin-accept-dialog .fin-return-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fin-accept-dialog .fin-return .fin-field { margin: 4px 0; }
+.fin-accept-dialog .fin-return input { box-sizing: border-box; width: 100%; min-width: 0; }
+.fin-accept-dialog .fin-return .fin-btn-row { flex-wrap: wrap; }
+.fin-accept-dialog .fin-return [data-accept-reset-return] { justify-self: start; }
 .fin-fact-task-link { font-weight: 600; overflow-wrap: anywhere; }
 
 /* Этап 7: приёмка факта задания */

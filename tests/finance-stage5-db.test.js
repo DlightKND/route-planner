@@ -1291,7 +1291,8 @@ describe('Stage 5 SQL migration (fin trip plans, circles, layout, shares, replan
         '20261214143401_fin_gps_nested_decision_guard',
         '20261215054123_gps_interval_editor',
         '20261229081014_gps_reconstruction',
-        '20261229172748_accept_reviewed_mileage'
+        '20261229172748_accept_reviewed_mileage',
+        '20261229223949_effective_trip_return'
       ]){
         try{
           let sql=file('../supabase/migrations/'+name+'.sql');
@@ -1318,6 +1319,130 @@ describe('Stage 5 SQL migration (fin trip plans, circles, layout, shares, replan
           ||case when $2 then '{}'::jsonb else '{"algorithm":2}'::jsonb end)
         from (select '2026-10-12 11:30Z'::timestamptz cutoff) src`,[trip,legacy]);
     };
+
+    const weekend=async()=>{
+      await db.exec('reset role; begin');
+      await q(`update trips set status='finished',started_at='2026-11-13 07:00Z',
+        finished_at='2026-11-16 02:30Z',fact_km=80,fact_km_source='odometer' where id=$1`,[trip]);
+      await q(`insert into vehicle_positions(trip_id,vehicle_id,ts,lat,lng,status,moving,speed) values
+        ($1,$2,'2026-11-13 17:00Z',50.48,30.12,'moving',true,50),
+        ($1,$2,'2026-11-13 19:21Z',50.45,30.52,'moving',true,20),
+        ($1,$2,'2026-11-13 19:26:36Z',50.45,30.52,'idle',false,5)`,[trip,id(70)]);
+      await q(`insert into vehicle_depot_events(vehicle_id,trip_id,depot_id,kind,position_ts)
+        values($1,$2,$3,'enter','2026-11-13 19:21Z')`,[id(70),trip,id(20)]);
+    };
+    const periodPreview=async(local=null,nights=null)=>
+      (await q('select public.fin_trip_accept_preview($1,$2,$3) v',[trip,nights,local]))[0].v;
+    it('counts a Friday return once despite Monday closure and an idle weekend',async()=>{
+      await weekend();
+      try{
+        await as(1);
+        const v=await periodPreview();
+        expect(v).toMatchObject({fact_days:1,fact_nights:0,default_nights:0,period:{source:'gps'},fact_cost:{lodging:0}});
+        expect(Date.parse(v.period.returned_at)).toBe(Date.parse('2026-11-13T19:26:36Z'));
+        expect(v.fact_cost.per_diem).toBe(v.people_count*v.rates.day_cost);
+        const [row]=await q('select public.trip_effective_periods($1) p',[[trip]]);
+        expect(row.p[trip]).toEqual(v.period);
+        await db.exec('reset role');
+        await q(`insert into vehicle_positions(trip_id,vehicle_id,ts,lat,lng,status,moving,speed)
+          values($1,$2,'2026-11-15 21:00Z',50.45,30.52,'idle',false,0)`,[trip,id(70)]);
+        await as(1);
+        expect((await periodPreview()).period).toEqual(v.period);
+        const extended=await periodPreview('2026-11-14T00:15');
+        expect(extended).toMatchObject({fact_days:2,fact_nights:1,period:{source:'manual'}});
+        expect(extended.fact_cost.lodging).toBe(extended.people_count*extended.rates.night_cost);
+        expect(extended.fact_cost.per_diem).toBe(2*v.fact_cost.per_diem);
+        expect((await periodPreview('2026-11-14T00:15',0)).fact_cost.lodging).toBe(0);
+        expect((await periodPreview()).period).toEqual(v.period);
+      }finally{await db.exec('rollback');}
+    });
+
+    it('does not infer a return for a car that never left the depot or one that drove out again',async()=>{
+      await weekend();
+      try{
+        await db.exec('savepoint at_base');
+        await q("delete from vehicle_positions where trip_id=$1 and ts<'2026-11-13 19:00Z'",[trip]);
+        await as(1);
+        expect((await periodPreview()).period.source).toBe('recorded');
+        await db.exec('rollback to savepoint at_base; reset role');
+        await q(`insert into vehicle_depot_events(vehicle_id,trip_id,depot_id,kind,position_ts)
+          values($1,$2,$3,'exit','2026-11-13 19:25Z')`,[id(70),trip,id(20)]);
+        await as(1);
+        expect((await periodPreview()).fact_days).toBe(4);
+      }finally{await db.exec('rollback');}
+    });
+
+    it('preserves time away from base, checks later work and invalidates stale previews',async()=>{
+      await weekend();
+      try{
+        await as(1);
+        const old=await periodPreview();
+        await db.exec('reset role');
+        await q(`insert into vehicle_positions(trip_id,vehicle_id,ts,lat,lng,status,moving,speed) values
+          ($1,$2,'2026-11-14 11:30Z',50.48,30.12,'moving',true,30),
+          ($1,$2,'2026-11-14 11:40Z',50.48,30.12,'idle',false,0)`,[trip,id(70)]);
+        await as(1);
+        const v=await periodPreview();
+        expect(v).toMatchObject({fact_days:4,fact_nights:3,period:{source:'recorded'}});
+        expect(v.review_version).not.toBe(old.review_version);
+        await db.exec('savepoint stale_period');
+        expect((await fails('select public.fin_trip_accept($1,$2,0,$3,$4)',
+          [op('stale'),trip,[],old.review_version])).code).toBe('PT409');
+        await db.exec('rollback to savepoint stale_period; reset role');
+        await q(`insert into trip_stays(trip_id,stay_from,stay_to,status,minutes_mgr,crew_ids)
+          values ($1,'2026-11-15 09:00Z','2026-11-15 10:00Z','approved',60,$2)`,[trip,[id(2)]]);
+        await as(1);
+        for(const local of ['2026-11-12T11:00','2026-11-14T12:00','2026-11-15T11:59','2026-11-16T04:31']){
+          await db.exec('savepoint invalid_period');
+          expect((await fails('select public.fin_trip_accept_preview($1,null,$2)',[trip,local])).code).toBe('22023');
+          await db.exec('rollback to savepoint invalid_period');
+        }
+        expect((await periodPreview('2026-11-15T12:00')).fact_days).toBe(3);
+      }finally{await db.exec('rollback');}
+    });
+
+    it('posts GPS time through the existing acceptance call and ignores subsequent telemetry',async()=>{
+      await weekend();
+      try{
+        await as(1);
+        const [row]=await q('select public.fin_trip_accept_preview($1) v',[trip]);
+        const v=row.v;
+        expect(v).toMatchObject({period:{source:'gps'},fact_days:1,fact_nights:0});
+        const [{a}]=await q('select public.fin_trip_accept($1,$2,$3,$4,$5) a',
+          [op('auto-period'),trip,v.fact_nights,v.tasks.map(t=>t.task_id),v.review_version]);
+        expect(a).toMatchObject({period:v.period,fact_cost:v.fact_cost});
+        await db.exec('reset role');
+        await q(`insert into vehicle_positions(trip_id,vehicle_id,ts,lat,lng,status,moving,speed)
+          values ($1,$2,'2026-11-14 11:30Z',50.48,30.12,'moving',true,30)`,[trip,id(70)]);
+        await as(1);
+        expect((await periodPreview()).period).toEqual(v.period);
+      }finally{await db.exec('rollback');}
+    });
+
+    it('commits only the reviewed return, preserves the raw GPS window and freezes the posted period',async()=>{
+      await weekend();
+      try{
+        await q('delete from vehicle_depot_events where trip_id=$1',[trip]);
+        await as(1);
+        expect((await periodPreview()).fact_days).toBe(4);
+        const time='2026-11-13T21:30',v=await periodPreview(time);
+        expect(v.fact_days).toBe(1);
+        const args=[op('return'),trip,0,v.tasks.map(t=>t.task_id),v.review_version,time];
+        const accept='select public.fin_trip_accept($1,$2,$3,$4,$5,$6) a';
+        const [{a}]=await q(accept,args);
+        expect(a).toMatchObject({period:v.period,fact_days:1,fact_nights:0,fact_cost:v.fact_cost});
+        expect((await q(accept,args))[0].a).toEqual(a);
+        await db.exec('savepoint wrong_replay');
+        expect(await fails(accept,[...args.slice(0,-1),'2026-11-14T12:00'])).toBeTruthy();
+        await db.exec('rollback to savepoint wrong_replay; reset role');
+        await q('delete from vehicle_positions where trip_id=$1',[trip]);
+        const [t]=await q('select finished_at,fin.trip_period(t) period from trips t where id=$1',[trip]);
+        expect(Date.parse(t.finished_at)).toBe(Date.parse('2026-11-16T02:30Z'));
+        expect(t.period).toEqual(v.period);
+        await as(1);
+        expect((await q('select public.fin_trip_fact_view($1) v',[trip]))[0].v.period).toEqual(v.period);
+      }finally{await db.exec('rollback');}
+    });
 
     it('distinguishes an initial build, an unverified import and a confirmed odometer', async()=>{
       await db.exec('reset role; begin');

@@ -2,6 +2,7 @@ import {wireDetailsPopover} from './details-popover.js';
 import {mountEntityActivity} from './entity-activity.js';
 import {tripLabel} from './workflow-meta.js';
 import {frameGpsRecordHead} from './gps-record-head.js';
+import {readTripPeriods,tripWithPeriod,recordedTrip} from './trip-periods.js';
 import {journalIcon as icon} from './journal-icons.js';
 import {intervalText} from './core/journal-display.js';
 import {calendarPeriodBounds} from './core/calendar-period.js';
@@ -25,12 +26,21 @@ export function createJournalTrips(ctx){
   const trips=(result(await query.range(offset,offset+499))||[]).filter(t=>t.started_at<bounds.until&&(!t.finished_at||t.finished_at>=bounds.from));
   if(!trips.length)return [];
   const batches=[];for(let i=0;i<trips.length;i+=100)batches.push(trips.slice(i,i+100).map(t=>t.id));
-  const summaries=await Promise.all(batches.map(async ids=>Promise.all([ctx.db().from('trip_stays').select('trip_id,vehicle_id,job_id,service_order_id,status,presence_evidence,stay_from,stay_to,recovery_acceptance,created_at,manual_origin,crew_source,recovery_key,task_allocations_explicit,mgr_at,mgr_by,eng_at,eng_by,minutes_mgr,minutes_eng,note,accepted_intervals').in('trip_id',ids).then(result),ctx.db().from('trip_tracks').select('trip_id,gps:data->trackKm,road:data->roadKm,line:data->lineKm,weak:data->weakChecks,motion:data->presence->motion_intervals').in('trip_id',ids).then(result)])));
+  const [summaries,periodMap]=await Promise.all([
+   Promise.all(batches.map(async ids=>Promise.all([ctx.db().from('trip_stays').select('trip_id,vehicle_id,job_id,service_order_id,status,presence_evidence,stay_from,stay_to,recovery_acceptance,created_at,manual_origin,crew_source,recovery_key,task_allocations_explicit,mgr_at,mgr_by,eng_at,eng_by,minutes_mgr,minutes_eng,note,accepted_intervals').in('trip_id',ids).then(result),ctx.db().from('trip_tracks').select('trip_id,gps:data->trackKm,road:data->roadKm,line:data->lineKm,weak:data->weakChecks,motion:data->presence->motion_intervals').in('trip_id',ids).then(result)]))),
+   readTripPeriods(ctx.db(),trips)
+  ]);
   const stops=journalStays(summaries.flatMap(s=>s[0]||[])),tracks=summaries.flatMap(s=>s[1]||[]);
-  return trips.map(t=>{const stays=(stops||[]).filter(s=>s.trip_id===t.id),saved=(tracks||[]).find(s=>s.trip_id===t.id),track=saved?.data?saved:{trackKm:saved?.gps,roadKm:saved?.road,presence:{motion_intervals:saved?.motion||[]}};return {...t,amounts:routeAmounts(track),review:reviewFor(stays,track,{gaps:Number(saved?.weak??saved?.data?.weakChecks??0)||routeAmounts(track).unknown.length||Number(saved?.line??saved?.data?.lineKm??0)>0,missingTrack:!saved||routeAmounts(track).gps==null})};});
+  return trips.map(t=>{const stays=(stops||[]).filter(s=>s.trip_id===t.id),saved=(tracks||[]).find(s=>s.trip_id===t.id),track=saved?.data?saved:{trackKm:saved?.gps,roadKm:saved?.road,presence:{motion_intervals:saved?.motion||[]}};return {...tripWithPeriod(t,periodMap[t.id]),amounts:routeAmounts(track),review:reviewFor(stays,track,{gaps:Number(saved?.weak??saved?.data?.weakChecks??0)||routeAmounts(track).unknown.length||Number(saved?.line??saved?.data?.lineKm??0)>0,missingTrack:!saved||routeAmounts(track).gps==null})};});
  }
  function destroy(){token++;view?.destroy();view=null;}
  async function read(id){
+  const data=await readSnapshot(id);
+  if(data?.trip?.id!==id)return data;
+  const map=await readTripPeriods(ctx.db(),[data.trip]);
+  return {...data,trip:tripWithPeriod(data.trip,map[id])};
+ }
+ async function readSnapshot(id){
   let response=await ctx.db().rpc('trip_journal_read',{p_trip:id});
   if(['PGRST202','42883'].includes(response.error?.code))response=await ctx.db().rpc('trip_workbench_read',{p_trip:id});
   if(!response.error)return response.data;
@@ -47,10 +57,11 @@ export function createJournalTrips(ctx){
   const current=()=>uid===ctx.userId()&&version===token&&root.isConnected;
   const [workbench,trackResponse,linksResponse]=await Promise.all([read(id),ctx.db().from('trip_tracks').select('data,km,updated_at').eq('trip_id',id).maybeSingle(),ctx.db().from('trip_service_orders').select('order_id,service_orders(id,number,title,job_id,status)').eq('trip_id',id)]);if(!current())return;
   if(workbench.trip.id!==id)throw Error('Ответ относится к другому выезду. Обновите журнал.');
-  const track=trackResponse.error?null:ctx.readTrack?await ctx.readTrack(workbench.trip,trackResponse.data):trackResponse.data;if(!current())return;
+  const track=trackResponse.error?null:ctx.readTrack?await ctx.readTrack(recordedTrip(workbench.trip),trackResponse.data):trackResponse.data;if(!current())return;
   const jobs=await ctx.jobs([...new Set([...(workbench.job_ids||[]),...(workbench.stays||[]).map(s=>s.job_id),...(workbench.removed||[]).map(r=>r.job_id)].filter(Boolean))]);if(!current())return;
   const orders=(linksResponse.data||[]).map(l=>l.service_orders).filter(Boolean),data={...workbench,jobIds:workbench.job_ids||[],removed:workbench.removed||[],history:workbench.history||[],stays:workbench.stays||[]};
   const editable=!workbench.reader&&ctx.canEdit(data.trip),amounts=routeAmounts(track),vehicle=ctx.vehicles().find(v=>v.id===data.trip.vehicle_id),name=vehicle?.plate||vehicle?.name||vehicle?.model||'Поездка';
+  if(data.trip.period)changed?.(id,{__period:data.trip.period,__status:data.trip.status});
   if(afterBuild&&trackResponse.data)changed?.(id,{__review:reviewFor(data.stays,track)});
   const sourceLabel=vehicle?.wialon_id?'Wialon · '+vehicle.wialon_id:'GPS приложения';
   const confirmedStops=data.stays.filter(s=>s.status==='approved').length;
@@ -58,7 +69,10 @@ export function createJournalTrips(ctx){
   const rawTable=rawSegments.length
    ?'<div class="journal-data-card"><h3>Исходные данные · интервалы трека ('+rawSegments.length+')</h3><div class="settlement-table-scroll"><table class="settlement-alloc-table" aria-label="Исходные интервалы GPS"><thead><tr><th scope="col">Тип</th><th scope="col">Интервал</th><th scope="col">Пробег</th></tr></thead><tbody>'+rawSegments.map(seg=>'<tr><th scope="row">'+(seg.kind==='track'?'GPS-движение':seg.kind==='road'?'Восстановленная дорога':'Разрыв GPS')+'</th><td>'+esc(intervalText(seg.fromTs,seg.toTs))+'</td><td>'+esc(kmText(seg.km))+'</td></tr>').join('')+'</tbody></table></div></div>'
    :'';
-  const dataSummary='<dl class="journal-data-summary"><div><dt>Техника</dt><dd>'+esc(name)+'</dd></div><div><dt>Период</dt><dd>'+esc(intervalText(data.trip.started_at,data.trip.finished_at))+'</dd></div><div><dt>Источник</dt><dd>'+esc(sourceLabel)+'</dd></div><div><dt>Пробег</dt><dd data-journal-mileage>GPS '+esc(kmText(amounts.gps))+' · Восстановлено '+esc(kmText(amounts.restored))+' · Всего '+esc(kmText(amounts.total))+'</dd></div><div><dt>Стоянки</dt><dd data-journal-confirmed>Подтверждено '+confirmedStops+' из '+data.stays.length+'</dd></div></dl>';
+  const closed=data.trip.period?.recorded_at;
+  const closedInfo=closed&&Date.parse(closed)!==Date.parse(data.trip.finished_at)
+   ?'<div><dt>Запись закрыта</dt><dd>'+esc(when(closed))+'</dd></div>':'';
+  const dataSummary='<dl class="journal-data-summary"><div><dt>Техника</dt><dd>'+esc(name)+'</dd></div><div><dt>Период</dt><dd>'+esc(intervalText(data.trip.started_at,data.trip.finished_at))+'</dd></div>'+closedInfo+'<div><dt>Источник</dt><dd>'+esc(sourceLabel)+'</dd></div><div><dt>Пробег</dt><dd data-journal-mileage>GPS '+esc(kmText(amounts.gps))+' · Восстановлено '+esc(kmText(amounts.restored))+' · Всего '+esc(kmText(amounts.total))+'</dd></div><div><dt>Стоянки</dt><dd data-journal-confirmed>Подтверждено '+confirmedStops+' из '+data.stays.length+'</dd></div></dl>';
   root.innerHTML='<header class="journal-trip-head"><button type="button" class="btn ghost gps-back" data-ut-back>← К журналу</button><div><h2>GPS-запись №'+esc(workbench.trip?.number!=null?String(workbench.trip.number):String(entry.recordNumber||id).slice(0,8))+'</h2><p>'+esc(name)+'</p></div><details class="journal-actions journal-record-actions"><summary aria-label="Действия с записью">⋯</summary><div class="journal-record-menu"><button type="button" class="btn ghost sm" data-journal-menu-trip>Открыть выезд</button></div></details></header><div class="journal-return-bar" data-journal-return-bar hidden><span data-journal-return-text>Настройка деталей для сверки</span><button type="button" class="btn ghost" data-journal-return-btn>← Вернуться к сверке</button></div><section class="journal-trip-settlement"></section><div class="journal-timeline-host">'+timelineHTML(data.trip,track,data.stays)+'</div><section class="journal-trip-overview"><div class="journal-overview-map"></div><div class="journal-mileage"><span>GPS <b>'+kmText(amounts.gps)+'</b></span><span>Восстановлено <b>'+kmText(amounts.restored)+'</b></span><span>Всего <b>'+kmText(amounts.total)+'</b></span></div><button type="button" class="btn ghost" data-overview-documents>Оформление · связано с выездом →</button></section><section class="journal-trip-stops"></section><section class="journal-trip-route" hidden></section><section class="entity-activity journal-gps-activity"></section><details class="journal-trip-documents journal-gps-data"><summary><span>Данные GPS</span><span class="journal-gps-data-source">'+esc(sourceLabel)+'</span></summary><div class="journal-data-card"><h2>Данные GPS-записи</h2><p>Связана с выездом. Привязка не подтверждает посещения и выполнение заданий.</p>'+dataSummary+'<button class="btn" data-journal-open-trip>Открыть карточку выезда</button></div>'+rawTable+'<div class="journal-data-card journal-history">'+(data.history_deferred?'':historyHTML(data,ctx.people()))+'</div></details><p class="journal-trip-message" role="status"></p>';
   const tripHead=root.querySelector('.journal-trip-head');
   frameGpsRecordHead(tripHead,{back,linkLabel:tripLabel(data.trip,id),linkHref:'#/trip/'+encodeURIComponent(id),openLink:()=>ctx.openTrip(id),source:vehicle?.wialon_id?'Wialon · '+vehicle.wialon_id:'GPS приложения',period:intervalText(data.trip.started_at,data.trip.finished_at),status:data.trip.status==='done'?'Выезд принят':data.trip.status==='finished'?'На проверке':data.trip.status==='in_progress'?'В пути':'Связана с выездом'});
@@ -379,8 +393,8 @@ export function createJournalTrips(ctx){
       const count=root.querySelector('[data-journal-confirmed]');
       if(count)count.textContent='Подтверждено '+data.stays.filter(x=>x.status==='approved').length+' из '+data.stays.length;
       routeMap?.refreshTrack?.(target);overviewMap?.refreshTrack?.(target);refreshTimeline();
-      ctx.onTrackEdit?.(data.trip,target);
-      changed?.(id,{fact_km:data.trip.fact_km,fact_km_source:data.trip.fact_km_source,__review:reviewFor(data.stays,track)});
+      ctx.onTrackEdit?.(recordedTrip(data.trip),target);
+      changed?.(id,{__period:data.trip.period,fact_km:data.trip.fact_km,fact_km_source:data.trip.fact_km_source,__review:reviewFor(data.stays,track)});
       return {review:financial.data,stays:data.stays,trip:data.trip,track};
      },
      restoreDraft:reviewDraft,

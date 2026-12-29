@@ -839,6 +839,16 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
     const segments=[{kind:'track',km:74.2,fromTs:ride.started_at,toTs:'2026-10-05T07:50:00Z',line:[[36.2,49.98],[36.23,49.99],[36.25,50.01]],fromPt:{lat:49.98,lng:36.2},toPt:{lat:50.01,lng:36.25}},{kind:'road',km:13.2,fromTs:'2026-10-05T07:50:00Z',toTs:'2026-10-05T08:20:00Z',line:[[36.25,50.01],[36.24,50.015],[36.23,50.01]],fromPt:{lat:50.01,lng:36.25},toPt:{lat:50.01,lng:36.23}}];
     tables.trip_tracks.push({trip_id:trip,km:87.4,updated_at:stamp,data:{trackKm:74.2,roadKm:13.2,segments,presence:{source_to:ride.finished_at,motion_intervals:[{...span('07:50','08:20'),source:'ors'}]}}});
   }
+  const suggestedReturn=ride.finished_at;
+  if(stage6AcceptJourney==='late')ride.finished_at='2026-10-08T01:30:00Z';
+  const tripPeriod=(tripId,local)=>{
+    if(!stage6AcceptJourney||tripId!==ride.id)return null;
+    const posted=globalThis.__finStage6?.settlements.get(tripId)?.period;
+    if(posted)return posted;
+    return {timezone:'Europe/Kyiv',started_at:ride.started_at,recorded_at:ride.finished_at,
+      earliest_at:'2026-10-05T14:42:00Z',suggested_at:suggestedReturn,
+      returned_at:local?local+':00+03:00':suggestedReturn,source:local?'manual':'gps'};
+  };
   if(unifiedJournalJourney==='automatic'){
     stays.splice(0,2);
     tables.trip_tracks.at(-1).data.presence.quality={accepted:156,rejected:3,coverage:.42,recovered:1,unresolved:1};
@@ -2574,6 +2584,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
       return db.dispatch(name,args);
     },
     async dispatch(name,args){
+      if(name==='trip_effective_periods')return {data:Object.fromEntries(args.p_trips.map(id=>[id,tripPeriod(id)])),error:null};
       if(name==='trip_gps_build_status'){
         if(presenceRecoveryJourney!=='automatic')return {data:null,error:null};
         if(!audit.gpsReady)return {data:'building',error:null};
@@ -3164,19 +3175,20 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
           if(!cands.length&&all.length===1)return {state:'ok',hours,rows:[{task_id:all[0].id,hours}]};
           return {state:cands.length>1?'needs_split':'no_task',hours,rows:[],candidates:(cands.length>1?cands:all).map(o=>o.id)};
         };
-        const draft=(tripId,nights)=>{
+        const draft=(tripId,nights,local)=>{
+          const period=tripPeriod(tripId,local);
           const trip=tables.trips.find(t=>t.id===tripId);
           const stays=(tables.trip_stays||[]).filter(x=>x.trip_id===tripId);
           const issues=[],byTask=new Map();let undecided=0;
           for(const stay of stays){const sp=split(stay);if(sp.state==='undecided'){undecided++;continue;}
             if(['needs_split','no_task'].includes(sp.state)){issues.push({kind:sp.state,stay_id:stay.id,hours:sp.hours,candidates:sp.candidates,text:sp.state==='needs_split'?'Стоянку нужно распределить между заданиями заявки.':'Заявка стоянки не входит в задания выезда — выберите задание.'});continue;}
             for(const row of sp.rows)byTask.set(row.task_id,r3((byTask.get(row.task_id)||0)+Number(row.hours)));}
-          const days=Math.max(1,Math.round((Date.parse(String(trip.finished_at||trip.started_at).slice(0,10))-Date.parse(String(trip.started_at).slice(0,10)))/864e5)+1);
+          const days=Math.max(1,Math.round((Date.parse(String(period?.returned_at||trip.finished_at||trip.started_at).slice(0,10))-Date.parse(String(trip.started_at).slice(0,10)))/864e5)+1);
           const n=nights??Math.max(0,days-1),people=2,km=Number(trip.fact_km??87.4);
           const cost={km:Math.round(km*12.5*100)/100,per_diem:days*people*500,lodging:n*people*1500};cost.total=Math.round((cost.km+cost.per_diem+cost.lodging)*100)/100;
           const tasks=tripTasks(tripId).map(o=>({task_id:o.id,number:o.number,title:o.title||'',hours:byTask.get(o.id)||0,plan_income:1500}));
           const income=tasks.reduce((a,t)=>a+t.plan_income,0);
-          return {trip_id:tripId,status:trip.status,fact_km:trip.fact_km??null,fact_km_source:trip.fact_km_source??null,
+          return {period,trip_id:tripId,status:trip.status,fact_km:trip.fact_km??null,fact_km_source:trip.fact_km_source??null,
             mileage_state:trip.fact_km==null?'missing':'ready',fact_days:days,fact_nights:n,default_nights:Math.max(0,days-1),people_count:people,fact_cost:cost,plan_income:income,cost_exceeds_income:cost.total>income,stays_undecided:undecided,issues,tasks,task_count:tasks.length,can_manage:role==='admin'};
         };
         audit.stage6=audit.stage6||[];audit.stage6.push({name,args:structuredClone(args)});
@@ -3217,7 +3229,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
           if(trip)trip.workbench_revision=(trip.workbench_revision||0)+1;
           return {data:{stay_id:stay.id,decision:args.p_decision,presence_hours:hours,minutes,trip_revision:trip?.workbench_revision,rows:rowsOut},error:null};
         }
-        if(name==='fin_trip_accept_preview')return {data:{...draft(args.p_trip_id,args.p_fact_nights),review_version:'preview-v1',accepted:stage6.settlements.has(args.p_trip_id)},error:null};
+        if(name==='fin_trip_accept_preview')return {data:{...draft(args.p_trip_id,args.p_fact_nights,args.p_return_local),review_version:'preview-v1',accepted:stage6.settlements.has(args.p_trip_id)},error:null};
         if(name==='fin_stay_tasks_set'){
           const stay=(tables.trip_stays||[]).find(x=>x.id===args.p_stay_id);const hours=r3(Number(stay?.minutes_mgr||0)/60);
           const sum=r3((args.p_task_hours||[]).reduce((a,r)=>a+Number(r.hours),0));
@@ -3227,7 +3239,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
         }
         if(name==='fin_trip_accept'){
           if(stage6.settlements.has(args.p_trip_id))return finError('trip_accepted','Выезд уже принят.','trip_id','55000');
-          const d=draft(args.p_trip_id,args.p_fact_nights);
+          const d=draft(args.p_trip_id,args.p_fact_nights,args.p_return_local);
           if(d.stays_undecided)return finError('stays_undecided',`Не решено стоянок: ${d.stays_undecided}.`,'stays','55000');
           if(d.issues.length)return finError('stays_unsplit',`Стоянок без распределения по заданиям: ${d.issues.length}.`,'stays','55000');
           const zero=new Set(args.p_zero_tasks_confirmed||[]);
