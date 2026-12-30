@@ -1,4 +1,4 @@
-import {openJournalDissection} from './journal-actions.mjs';
+import {openJournalRecord,openJournalStay} from './journal-actions.mjs';
 import { test, expect } from '@playwright/test';
 import { installMockBackend, fixtureIDs } from './mock-backend.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -385,11 +385,11 @@ for(const role of ['admin','engineer'])for(const source of scenes.filter(scene=>
       await expect(active.locator('#tpTabPresence')).toHaveCount(0);
       await active.locator('#tpTabEconomy').click();
       await active.locator('#tpReviewPresence').click();
-      await openJournalDissection(page);
-      await expect(page.locator('.view-planner.active .presence-review-workspace')).toBeVisible();
-      await page.locator('[data-review-stop]').first().click();
-      await expect(page.locator('.presence-review-detail')).toBeVisible();
-      if(role==='engineer')await expect(page.locator('[data-presence-save],[data-review-edit]')).toHaveCount(0);
+      await openJournalRecord(page);
+      await expect(page.locator('.view-planner.active [data-journal-trip].gr')).toBeVisible();
+      await openJournalStay(page);
+      await expect(page.locator('[data-journal-trip] [data-gr-panel].is-active')).toBeVisible();
+      if(role==='engineer')await expect(page.locator('[data-gr-save],[data-gr-form]')).toHaveCount(0);
       await shot(page,testInfo,`${role}-trip-presence`);
       await page.goto('/#/trip/'+fixtureIDs.trip);
       await expect(active).toBeVisible();

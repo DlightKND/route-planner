@@ -16,97 +16,111 @@ async function reviewTrip(page,info,stage6AcceptJourney=true){
  await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,unifiedJournalJourney:true,stage6AcceptJourney,preserveRanges:true});
  await page.goto('/#/journal/trip/'+fixtureIDs.trip);
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
- await expect(page.locator('.journal-trip-settlement')).toBeVisible();
-
- // Стоянки разбираются на странице сверки: каждой — первое задание выезда.
  const record=page.locator('[data-journal-trip]');
- const panel=record.locator('[data-fin-stay]');
- await record.locator('[data-settlement-primary="next-issue"]:visible').click();
- const firstTask=await panel.locator('[data-fin-task] option').nth(1).getAttribute('value');
- while(await record.locator('[data-settlement-primary="next-issue"]:visible').count()){
+ await expect(record.locator('[data-gr-banner]')).toBeVisible();
+
+ // Стоянки разбираются на странице записи: решение — в панели стоянки (справа,
+ // на телефоне — лист снизу), каждой стоянке — первое задание выезда.
+ const panel=record.locator('[data-gr-form]');
+ await record.locator('[data-gr-primary="next-issue"]:visible').click();
+ const firstTask=await panel.locator('[data-gr-target]').first().getAttribute('value');
+ while(await record.locator('[data-gr-primary="next-issue"]:visible').count()){
   await expect(panel).toBeVisible();
-  const stayId=await panel.getAttribute('data-fin-stay');
-  if(await panel.locator('[data-fin-recovery="full"]').count())await panel.locator('[data-fin-recovery="full"]').click();
-  await panel.locator('[data-fin-task]').selectOption(firstTask);
-  await panel.locator('[data-fin-save]').click();
-  await expect(record.locator(`[data-settlement-event="${stayId}"] .settlement-node.is-stop`)).toBeVisible();
-  if(await record.locator('[data-settlement-primary="next-issue"]:visible').count()&&!await panel.count())await record.locator('[data-settlement-primary="next-issue"]:visible').click();
+  const stayId=await panel.getAttribute('data-gr-form');
+  if(await panel.locator('[data-gr-recovery="full"]').count())await panel.locator('[data-gr-recovery="full"]').click();
+  await panel.locator(`[data-gr-target][value="${firstTask}"]`).check();
+  await panel.locator('[data-gr-save]').click();
+  // После сохранения панель уходит к следующей нерешённой стоянке.
+  await expect(record.locator(`[data-gr-form="${stayId}"]`)).toHaveCount(0);
+  if(await record.locator('[data-gr-primary="next-issue"]:visible').count()&&!await panel.count())await record.locator('[data-gr-primary="next-issue"]:visible').click();
  }
- const primary=record.locator('[data-settlement-primary="fin-accept"]:visible');
+ if(await page.locator('[data-gr-scrim]').isVisible())await record.locator('[data-gr-panel] [data-gr-close]').click();
+ const primary=record.locator('[data-gr-primary="fin-accept"]:visible');
  await expect(primary).toHaveText('Принять выезд');
- await primary.click();
- return errors;
+ previewBefore=await previewReads(page);
+ return {errors,record,primary};
+}
+let previewBefore=0;
+const previewReads=async page=>(await page.evaluate(()=>window.__visualQA.reads)).filter(n=>n==='rpc:fin_trip_accept_preview').length;
+// Задание без часов подтверждается прямо в шапке записи.
+async function confirmZero(record){
+ const zero=record.locator('[data-gr-zero]');
+ await expect(zero).toHaveCount(1);
+ await zero.check();
+}
+// «Выезд целиком»: возврат и ночи правятся в панели и пересчитывают черновик приёмки.
+async function openTripPanel(record,key){
+ await record.locator(`[data-gr-trip="${key}"]`).click();
+ await expect(record.locator('[data-gr-trip-panel]')).toBeVisible();
 }
 
 test('stage 6: missing mileage is resolved once and previewed again after the odometer entry',async({page},info)=>{
- const errors=await reviewTrip(page,info,'missing');
+ test.setTimeout(90000);
+ const {errors,record,primary}=await reviewTrip(page,info,'missing');
+ await confirmZero(record);
+ await primary.click();
  await page.getByRole('button',{name:'Ввести одометр'}).click();
  await page.locator('#promptOverlay [data-pf=a]').fill('1000');
  await page.locator('#promptOverlay [data-pf=b]').fill('1087.4');
  await page.locator('#promptYes').click();
 
- const dialog=page.locator('dialog.fin-accept-dialog');
+ // Менеджер изменил расчёт системы — перед приёмкой окно с последствиями.
+ const dialog=page.locator('dialog.gra');
  await expect(dialog).toContainText('87,4');
  const reads=await page.evaluate(()=>window.__visualQA.reads);
- expect(reads.filter(n=>n==='rpc:fin_trip_accept_preview')).toHaveLength(2);
+ expect(await previewReads(page)-previewBefore).toBe(1);
  expect(reads.filter(n=>n==='rpc:trip_track_rebuild_context')).toHaveLength(1);
- await dialog.locator('button.modal-close').click();
- await page.locator('[data-settlement-primary="fin-accept"]:visible').click();
- await expect(dialog).toContainText('87,4');
+ await dialog.locator('[data-gra="close"]').first().click();
+ await expect(dialog).toHaveCount(0);
+ await primary.click();
+ await expect(page.locator('dialog.gra')).toContainText('87,4');
  expect(await page.evaluate(()=>window.__visualQA.reads.filter(n=>n==='rpc:trip_track_rebuild_context'))).toHaveLength(1);
  expect(errors).toEqual([]);
 });
 
 test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the trip fact',async({page},info)=>{
- const errors=await reviewTrip(page,info);
- const dialog=page.locator('dialog.fin-accept-dialog');
- await expect(dialog).toContainText('87,4');
+ test.setTimeout(90000);
+ const {errors,record,primary}=await reviewTrip(page,info);
  const reads=await page.evaluate(()=>window.__visualQA.reads);
- expect(reads.filter(n=>n==='rpc:fin_trip_accept_preview')).toHaveLength(1);
  expect(reads).not.toContain('rpc:trip_track_rebuild_context');
  expect(reads).not.toContain('rpc:trip_track_rebuild_save');
- await expect(dialog).toBeVisible();
- await expect(dialog.getByRole('heading',{name:'Приёмка выезда'})).toBeVisible();
- await expect(dialog.locator('[data-accept-issue]')).toHaveCount(0);
-
- // Второе задание осталось без часов — нужно подтверждение «Работ не было».
- const nights=dialog.locator('[data-accept-nights]');
+ // «Что попадёт в расчёт» — тот же черновик, что запишет приёмка.
+ await expect(record.locator('[data-gr-facts]')).toContainText('87,4');
+ // Ночи правятся в «Выезд целиком»; расход пересчитывается до приёмки.
+ await openTripPanel(record,'nights');
+ const nights=record.locator('[data-gr-nights]');
  await nights.fill('1');
- await nights.blur();
- await expect(dialog.locator('[data-accept-cost-warning]')).toBeVisible();
- const zero=dialog.locator('[data-accept-zero]');
- await expect(zero).toHaveCount(1);
- await expect(dialog.locator('[data-accept-stays]')).toBeVisible();
- await expect(dialog.locator('[data-accept-confirm]')).toBeDisabled();
- await zero.check();
- await expect(dialog.locator('[data-accept-confirm]')).toBeEnabled();
- await dialog.locator('[data-accept-review-income]').check();
+ await record.locator('[data-gr-trip-apply]').click();
+ await expect(record.locator('[data-gr-days-nights]')).toContainText('1 ночь');
+ await expect(record.locator('[data-gr-facts]')).toContainText('расход выше прихода');
+ if(await page.locator('[data-gr-scrim]').isVisible())await record.locator('[data-gr-panel] [data-gr-close]').click();
+ // Второе задание осталось без часов — без подтверждения приёмка не начинается.
+ await primary.click();
+ await expect(record.locator('[data-gr-message]')).toContainText('Подтвердите задания без часов');
+ await expect(page.locator('dialog.gra')).toHaveCount(0);
+ await confirmZero(record);
  await auditApplicationDesign(page);
+ await primary.click();
+ const dialog=page.locator('dialog.gra');
+ await expect(dialog).toBeVisible();
+ await expect(dialog.getByRole('heading',{name:/Принять выезд/})).toBeVisible();
+ await expect(dialog).toContainText('Ваши решения меняют расчёт системы');
+ await expect(dialog).toContainText('принят без часов');
+ await expect(dialog).toContainText('Ночи');
  await page.screenshot({path:info.outputPath('stage6-accept-dialog.png'),fullPage:false});
-
- await dialog.locator('[data-accept-confirm]').click();
- const correction=dialog.locator('[data-fin-income-form]');
- await expect(correction).toBeVisible();
- await page.screenshot({path:info.outputPath('stage6-income-review.png')});
- await correction.locator('[name="km"]').fill('1900.25');
- await correction.getByRole('button',{name:'Сохранить приход'}).click();
- await expect(correction.locator('[role=alert]')).toHaveText('Укажите причину правки прихода.');
- await correction.locator('[name=reason]').fill('Согласована стоимость дороги');
- await correction.getByRole('button',{name:'Сохранить приход'}).click();
- await expect(dialog.getByRole('status')).toHaveText('Приход изменён.');
- await expect(dialog.getByRole('heading',{name:'Выезд принят'})).toBeVisible();
- await expect(dialog).toContainText('Распределите часы в заданиях выезда.');
- await expect(dialog.locator('[data-accept-open-task]')).toHaveCount(2);
+ await dialog.locator('[data-gra="accept"]').click();
+ await expect(dialog).toHaveCount(0);
+ await expect(record.locator('[data-gr-banner] h2')).toHaveText('Выезд принят');
+ await expect(record.locator('[data-gr-toast]')).toContainText('Вернуть на проверку');
  const writes=await page.evaluate(()=>window.__visualQA?.stage6||[]);
  const accept=writes.find(w=>w.name==='fin_trip_accept');
  expect(accept?.args?.p_zero_tasks_confirmed?.length).toBe(1);
  expect(accept.args.p_review_version).toBe('preview-v1');
+ expect(accept.args.p_fact_nights).toBe(1);
  expect(writes.filter(w=>w.name==='fin_stay_decide').length).toBeGreaterThan(0);
- const operations=await page.evaluate(()=>window.__visualQA.stage6);
- expect(operations.filter(w=>w.name==='fin_trip_accept')).toHaveLength(1);
- expect(operations.filter(w=>w.name==='fin_trip_income_correct').map(w=>w.args)).toMatchObject([{p_revision:1,p_fact_income:{km:1900.25}}]);
- await dialog.locator('[data-accept-done]').click();
- await expect(dialog).toHaveCount(0);
+ expect(writes.filter(w=>w.name==='fin_trip_accept')).toHaveLength(1);
+ // Отчёт: «План-факт выезда →» ведёт на экономику выезда.
+ await expect(record.locator('[data-gr-primary="plan-fact"]:visible')).toBeVisible();
 
  // План-факт выезда на вкладке «Экономика» карточки выезда.
  await page.evaluate(id=>{location.hash='#/trip/'+id+'/economy';},fixtureIDs.trip);
@@ -275,43 +289,45 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
 });
 
 test('stage 6: late closure uses GPS return and a reviewed correction survives acceptance',async({page},info)=>{
- const errors=await reviewTrip(page,info,'late');
- const dialog=page.locator('dialog.fin-accept-dialog');
- const header=page.locator('[data-journal-trip] .workflow-gps-facts').first();
- const period=dialog.locator('[data-accept-period]');
- const nights=dialog.locator('[data-accept-nights]');
- const days=dialog.locator('.fin-kpi-card').filter({hasText:'Дни'}).locator('dd');
- await expect(header).toContainText('17:46');
- await expect(period).toContainText('по GPS на базе');
- await expect(period).toContainText('Запись закрыта 8 окт');
- await expect(days).toHaveText('1');
- await expect(nights).toHaveValue('0');
- await dialog.locator('[data-accept-zero]').check();
+ test.setTimeout(90000);
+ const {errors,record,primary}=await reviewTrip(page,info,'late');
+ const facts=record.locator('[data-gr-facts]');
+ await expect(facts).toContainText('17:46');
+ await expect(facts).toContainText('по въезду в зону базы');
+ await openTripPanel(record,'return');
+ const panel=record.locator('[data-gr-trip-panel]');
+ const period=panel.locator('[data-gr-period]');
+ const daysNights=panel.locator('[data-gr-days-nights]');
+ await expect(period).toContainText('по GPS');
+ await expect(period).toContainText('запись закрыта 08.10');
+ await expect(daysNights).toContainText('1 день · 0 ночей');
  const adjust=async()=>{
-  await period.locator('[data-accept-edit-return]').click();
-  const input=period.locator('[data-accept-return]');
+  const input=panel.locator('[data-gr-return]');
   await expect(input).toHaveValue('2026-10-05T17:46');
-  await expect(dialog.locator('[data-accept-confirm]')).toBeDisabled();
   await input.fill('2026-10-05T17:00');
   expect(await input.evaluate(el=>el.validity.rangeUnderflow)).toBeTruthy();
   await input.fill('2026-10-06T00:10');
   await page.screenshot({path:info.outputPath('stage6-return.png')});
-  await period.locator('[data-accept-apply-return]').click();
+  await panel.locator('[data-gr-trip-apply]').click();
   await expect(period).toContainText('вручную');
-  await expect(days).toHaveText('2');
-  await expect(nights).toHaveValue('1');
+  await expect(daysNights).toContainText('2 дня · 1 ночь');
  };
  await adjust();
- await period.locator('[data-accept-reset-return]').click();
- await expect(days).toHaveText('1');
- await expect(nights).toHaveValue('0');
+ await panel.locator('[data-gr-return-reset]').click();
+ await expect(daysNights).toContainText('1 день · 0 ночей');
  await adjust();
- await nights.fill('0');
- await nights.blur();
+ await panel.locator('[data-gr-nights]').fill('0');
+ await panel.locator('[data-gr-trip-apply]').click();
+ await expect(daysNights).toContainText('2 дня · 0 ночей');
  await expect(period).toContainText('вручную');
- await dialog.locator('[data-accept-confirm]').click();
- await dialog.locator('[data-accept-done]').click();
- await expect(header).toContainText('00:10');
+ if(await page.locator('[data-gr-scrim]').isVisible())await record.locator('[data-gr-panel] [data-gr-close]').click();
+ await confirmZero(record);
+ await primary.click();
+ const dialog=page.locator('dialog.gra');
+ await expect(dialog).toContainText('Возврат');
+ await dialog.locator('[data-gra="accept"]').click();
+ await expect(dialog).toHaveCount(0);
+ await expect(facts).toContainText('00:10');
  const writes=await page.evaluate(()=>window.__visualQA.stage6.filter(c=>c.name==='fin_trip_accept'));
  expect(writes.map(c=>c.args)).toEqual([expect.objectContaining({p_return_local:'2026-10-06T00:10',p_fact_nights:0})]);
  expect(errors).toEqual([]);

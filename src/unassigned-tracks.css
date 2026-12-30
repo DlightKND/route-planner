@@ -1,34 +1,19 @@
-.unassigned-navigation,.unassigned-cardhead{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);flex-wrap:wrap}
-.unassigned-cardhead h3{margin:0;min-width:0;overflow-wrap:anywhere}
 .unassigned-filter{margin:0;flex:1;min-width:0;max-width:540px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 .unassigned-filter button{min-width:0;white-space:normal}
 .unassigned-list{display:grid;gap:var(--sp-4)}
 [data-ut-more][hidden]{display:none!important}
 .view-planner .subtabs{overflow-x:auto;flex-wrap:nowrap}
-.view-planner .subtabs .subtab{flex:0 0 auto;white-space:nowrap;overflow-wrap:normal;word-break:normal}
-.unassigned-period{color:var(--ink-dim);font-family:var(--mono);font-size:var(--fs-2);margin:var(--sp-3) 0;overflow-wrap:anywhere}
-.unassigned-actions,.unassigned-secondary{display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-2)}
-.unassigned-actions details{min-width:0}.unassigned-actions summary{cursor:pointer;padding:var(--sp-2);color:var(--ink-dim)}
-.unassigned-secondary{padding:var(--sp-2) 0}.unassigned-review{color:var(--ink-dim);margin-bottom:var(--sp-3)}
-.unassigned-detail{margin-top:var(--sp-4);min-width:0}.unassigned-preview{display:block;width:100%;max-height:260px;background:var(--panel-2);border-radius:var(--r-md)}
+.view-planner .subtabs .subtab{flex:0 0 auto;white-space:nowrap;overflow-wrap:normal;word-break:normal}.unassigned-preview{display:block;width:100%;max-height:260px;background:var(--panel-2);border-radius:var(--r-md)}
 .unassigned-preview polyline{fill:none;stroke:var(--accent);stroke-width:2.5;vector-effect:non-scaling-stroke}
-.unassigned-metrics,.unassigned-charge{display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--sp-3);margin:var(--sp-3) 0}
-.unassigned-charge strong{font-family:var(--mono);font-size:var(--fs-5)}.unassigned-charge span{color:var(--ink-dim)}
-.unassigned-event{padding:var(--sp-2) 0;color:var(--ink-dim);font-size:var(--fs-2)}
-@media(max-width:600px){.unassigned-actions>.btn{flex:1 1 140px;white-space:normal}.unassigned-actions>details{flex-basis:100%}.unassigned-toolbar h2{font-size:var(--fs-5)}}
 /* Trips owns the section; only the journal content scrolls on a wide screen. */
 .trip-section-switch{margin-bottom:var(--gap-block)}
 .unassigned-list{gap:var(--gap-list);align-content:start}
-.view .unassigned-card{margin:0}
 .unassigned-status:empty{display:none}
 #plUnassigned{min-width:0;min-height:0}
 @media(min-width:761px){
  #tripBoard{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0}
  #plUnassigned{flex:1;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:var(--sp-2)}
 }
-.view-planner #unassignedHost .unassigned-card{margin:0}
-.unassigned-select{display:flex;align-items:center;gap:var(--sp-3);min-height:44px;cursor:pointer;font-size:var(--fs-caption);margin:0}
-.unassigned-select input{width:auto;margin:0}
 .unassigned-merge-order{padding-left:var(--sp-6);margin:var(--sp-4) 0}
 .unassigned-merge-order li{padding:var(--sp-3) 0;border-bottom:1px solid var(--line)}
 .unassigned-merge-order li>span{display:inline-block;vertical-align:middle;width:calc(100% - 100px);min-width:0;overflow-wrap:anywhere}
@@ -41,20 +26,17 @@
 
 /* Interactive geographic preview; wheel scrolling still belongs to the journal. */
 .unassigned-map{height:240px;max-height:none;isolation:isolate;overflow:hidden}
-.unassigned-map .leaflet-control-attribution{font-size:10px}
-
-.unassigned-navigation{margin:var(--sp-3) 0;flex-wrap:nowrap}
-
-.unassigned-navigation>.q{flex:none;margin-inline:6px}
 /* GPS review workspace: the list and selected route have independent scroll. */
 .gps-journal-workspace{display:grid;grid-template-columns:minmax(300px,36%) minmax(0,1fr);gap:0;min-height:560px;height:100%;border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden;background:var(--panel)}
 .gps-journal-sidebar{min-width:0;overflow:auto;overscroll-behavior:contain;border-right:1px solid var(--line);padding:16px;scrollbar-gutter:stable}
 .gps-journal-search{display:grid;gap:12px;margin:16px 0}.gps-journal-search label{display:grid;gap:6px}.gps-journal-search input,.gps-journal-search select{width:100%}.gps-journal-search .gps-check{display:flex;align-items:center;gap:8px}.gps-check input{width:18px;height:18px;accent-color:var(--accent)}
-.gps-journal-selection{display:flex;align-items:center;justify-content:space-between;gap:8px}.gps-journal-workspace .unassigned-filter{max-width:none}.gps-journal-workspace .unassigned-list{gap:12px}.gps-journal-day{font-size:var(--fs-caption);color:var(--ink-dim);margin:20px 0 0}
-.gps-journal-card{border:1px solid var(--line);border-radius:var(--r-md);overflow:hidden}.gps-journal-card.is-selected{border-inline-start:4px solid var(--accent);background:var(--panel-2)}
-.gps-record-open{display:block;width:100%;text-align:left;border:0;background:transparent;color:var(--ink);padding:16px;cursor:pointer;font:inherit}.gps-record-open:focus-visible{outline:2px solid var(--focus);outline-offset:-3px}.gps-record-open>span{display:block}.gps-record-open .unassigned-cardhead{display:flex}.gps-record-open .tag{font-size:11px}.gps-mini{margin:12px 0;height:100px;overflow:hidden;background:var(--panel-2);border-radius:var(--r-sm)}.gps-mini .unassigned-preview{height:100%;max-height:100%}.gps-mini .hint{display:block;padding:24px}.gps-record-open .unassigned-period{font-size:var(--fs-caption);margin:8px 0}.gps-record-km{font-family:var(--mono)}.gps-journal-card .unassigned-select{padding:0 16px 12px}
-.gps-journal-detail{min-width:0;overflow:auto;padding:24px;overscroll-behavior:contain;scrollbar-gutter:stable}.gps-detail-head h2{margin:8px 0}.gps-journal-detail .unassigned-map{height:340px}.gps-detail-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;padding:20px 0;border-bottom:1px solid var(--line)}.gps-detail-metrics span{display:block;font-size:var(--fs-caption);color:var(--ink-dim)}.gps-detail-metrics b{display:block;margin-top:8px;font-family:var(--mono)}.gps-resolution-entry{padding:24px 0}.gps-resolution-entry .gps-resolution-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.gps-resolution-entry button{white-space:normal}.gps-back{display:none}.gps-event-history{margin-top:24px}
+.gps-journal-selection{display:flex;align-items:center;justify-content:space-between;gap:8px}.gps-journal-workspace .unassigned-filter{max-width:none}.gps-journal-workspace .unassigned-list{gap:12px}
+.gps-journal-detail{min-width:0;overflow:auto;padding:24px;overscroll-behavior:contain;scrollbar-gutter:stable}.gps-journal-detail .unassigned-map{height:340px}.gps-resolution-entry{padding:24px 0}.gps-resolution-entry .gps-resolution-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.gps-resolution-entry button{white-space:normal}.gps-back{display:none}
 @media(min-width:761px){#plUnassigned:has(.gps-journal-workspace){overflow:hidden;display:flex;flex-direction:column}#unassignedHost.gps-journal-workspace{flex:1;min-height:0}}
-@media(max-width:1000px){.gps-detail-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.gps-journal-workspace{display:block;height:auto;min-height:0;border:0;overflow:visible}.gps-journal-sidebar{border:0;padding:0;overflow:visible}.gps-journal-detail{display:none;padding:0 0 calc(32px + env(safe-area-inset-bottom));overflow:visible}.gps-show-detail .gps-journal-sidebar{display:none}.gps-show-detail .gps-journal-detail{display:block}.gps-back{display:inline-flex;margin-bottom:16px}.gps-journal-detail .unassigned-map{height:260px}.gps-resolution-entry .gps-resolution-choices{grid-template-columns:1fr}.gps-journal-search input{font-size:16px}}
-.gps-mini .unassigned-map{height:100px;pointer-events:none}.gps-record-open:disabled{opacity:1;cursor:default}
+
+.unassigned-map .leaflet-control-attribution{font-size:10px}
+/* Статус записи в реестре GPS. */
+.gps-triage-badge{display:inline-flex;align-items:center;margin-top:4px;padding:2px 8px;border-radius:999px;font-size:12px;line-height:18px;font-weight:500}
+.gps-triage-badge.is-warn{background:var(--warning-bg);color:var(--warning)}
+.gps-triage-badge.is-ok{background:var(--success-bg);color:var(--green)}

@@ -1,15 +1,16 @@
-import {finEsc as esc} from './format.js';
-import {finOperationId} from './errors.js';
-import {editorMap} from './gps-editor-map.js';
+import {finEsc as esc,finMoneySummary} from '../fin/format.js';
+import {finOperationId} from '../fin/errors.js';
+import {editorMap} from './editor-map.js';
 import {kyivClock,kyivDate,fromKyiv,parseDuration,durationClock,legWarnings,reverseOption,
  retimedLeg,original,sameGap,segmentKey} from '../core/gps-edit.js';
 
 const km=v=>Number.isFinite(+v)&&v!=null?Number(v).toLocaleString('ru-RU',{maximumFractionDigits:2})+' км':'—';
 const stamp=t=>kyivDate(t).replace('T',' ');
 const pair=(a,b)=>kyivClock(a)+'–'+kyivClock(b);
-const btn=(key,txt,cls='')=>`<button type="button" class="gx-btn ${cls}" data-gx="${key}">${txt}</button>`;
-const link=(key,txt)=>btn(key,txt,'gx-link');
-const route=(key,name,hint,amount='')=>btn(key,`<i></i><span>${name}<small>${hint}</small></span><strong>${amount}</strong>`,'gx-route');
+const btn=(key,txt,cls='')=>`<button type="button" class="btn ${cls}" data-gx="${key}">${txt}</button>`;
+const link=(key,txt)=>btn(key,txt,'ghost sm');
+// Способ расчёта участка — строка списка «Как считать участок», как радиокнопка.
+const option=(key,name,hint,amount='')=>`<button type="button" class="gre-option" data-gx="${key}" aria-pressed="false"><i aria-hidden="true"></i><span>${name}<small>${hint}</small></span><b>${amount}</b></button>`;
 const iso=t=>new Date(t).toISOString();
 const changed=p=>p.reset||p.start!==Date.parse(p.from)||p.end!==Date.parse(p.to);
 const duration=p=>(p.end-p.start)/1000;
@@ -17,16 +18,18 @@ const sum=parts=>parts.reduce((n,p)=>n+duration(p),0);
 const fmt=t=>durationClock(t).replace(/:00$/,'');
 const gapSide={before:'До GPS',after:'После GPS',between:'Между точками',island:'Внутри разрыва'};
 
-// host — правка раскрывается в ленте (не модальное окно); mapDock — куда поставить
-// карту участка (панель «Карта записи»). Без host — прежнее модальное окно.
+// Правка участка дороги и границ стоянки на GPS-записи. host — панель справа (правка
+// раскрывается в ней), mapDock — «Карта выезда», куда встаёт карта участка. Без host —
+// окно на весь экран (телефон). rate — ставка за км для «Как изменится расчёт».
 export function openGpsEditor({root,host=null,mapDock=null,trip,track,stay,legs,leg,review,fin,title,stopName,pane,readonly,
- leaflet,makeBase,onSaved,onClose,onConflict,switchLeg}){
+ leaflet,makeBase,onSaved,onClose,onConflict,switchLeg,rate=null,currency='грн'}){
  const doc=root.ownerDocument,win=doc.defaultView;
  const inline=!!host;
  const dialog=doc.createElement(inline?'section':'dialog');
  dialog.id='gx-editor';
+ dialog.className='gre'+(inline?' gre-inline':' gre-dialog');
  dialog.setAttribute('aria-labelledby','gx-title');
- if(inline){dialog.classList.add('gx-inline');dialog.setAttribute('open','');}
+ if(inline)dialog.setAttribute('open','');
  let mapEl=null;
  const data=track?.data||track||{},segments=data.segments||[],s=leg?.s;
  const ev=stay?.presence_evidence;
@@ -59,77 +62,81 @@ export function openGpsEditor({root,host=null,mapDock=null,trip,track,stay,legs,
  const note=origin&&auto?.direct!=null?
   'По прямой '+km(auto.direct)+(auto.offset>.15?' · смещение '+km(auto.offset):''):'';
  const timeFields=`
-   <div class="gx-inputs">
-    <div><label for="gx-bound" id="gx-bound-label">Отъезд</label><div class="gx-clock">
-      ${btn('less','−5') }<input id="gx-bound" inputmode="numeric" placeholder="ЧЧ:ММ" maxlength="8" autocomplete="off">${btn('more','+5')}
+   <div class="gre-fields">
+    <div class="gre-field"><label for="gx-bound" id="gx-bound-label">Отъезд</label><div class="gre-clock">
+      ${btn('less','−5','gre-step')}<input id="gx-bound" inputmode="numeric" placeholder="ЧЧ:ММ" maxlength="8" autocomplete="off">${btn('more','+5','gre-step')}
     </div></div>
-    <label>Длительность<input id="gx-duration" inputmode="numeric" placeholder="ЧЧ:ММ" maxlength="9" autocomplete="off"></label>
+    <div class="gre-field"><label for="gx-duration">Длительность</label><input id="gx-duration" inputmode="numeric" placeholder="ЧЧ:ММ" maxlength="9" autocomplete="off"></div>
    </div>
-   <details id="gx-exact"><summary>Дата и время обеих границ</summary>
-    <div class="gx-timepick">${['start','end'].map((key,i)=>`<label class="gx-upper">${i?'Конец':'Начало'}
-    <input type="date" id="gx-${key}-date"><input type="time" step="1" aria-label="${i?'Конец':'Начало'}" id="gx-${key}-time"></label>`).join('')}</div>
+   <details id="gx-exact" class="gre-exact"><summary>Дата и время обеих границ</summary>
+    <div class="gre-fields">${['start','end'].map((key,i)=>`<div class="gre-field"><label for="gx-${key}-date">${i?'Конец':'Начало'}</label>
+    <div class="gre-pair"><input type="date" id="gx-${key}-date"><input type="time" step="1" aria-label="${i?'Конец':'Начало'}, время" id="gx-${key}-time"></div></div>`).join('')}</div>
    </details>
-   <div id="gx-field-error" class="gx-note is-error" role="alert" hidden></div>
-   <div class="gx-scale"><div class="gx-between"><span>Стоянка <b id="gx-extra"></b></span><span id="gx-drive"></span></div>
+   <p id="gx-field-error" class="gre-note is-error" role="alert" hidden></p>
+   <div class="gre-scale"><div class="gre-between"><span>Стоянка <b id="gx-extra"></b></span><span id="gx-drive"></span></div>
     <input type="range" id="gx-range" data-ui-exact="true" min="0" step="1" aria-label="Изменить границу стоянки">
-    <div class="gx-between gx-ticks"><span id="gx-low"></span><span id="gx-high"></span></div></div>
-   <div class="gx-between gx-time-bottom">${link('zero',gpsSeconds?'Только GPS':'Стоянки не было')}${link('restoreTime','Вернуть расчёт')}</div>
-   <p id="gx-time-note" class="gx-note" hidden></p>`;
+    <div class="gre-between gre-ticks"><span id="gx-low"></span><span id="gx-high"></span></div></div>
+   <div class="gre-row">${link('zero',gpsSeconds?'Только GPS':'Стоянки не было')}${link('restoreTime','Вернуть расчёт')}</div>
+   <p id="gx-time-note" class="gre-note" hidden></p>`;
  dialog.innerHTML=`
-  <header class="gx-head"><div><h2 id="gx-title" tabindex="-1" title="${esc(title)}">${esc(title)}</h2>
-   <p>Запись №${esc(trip.number??'—')} · ${s?'Без GPS':'Стоянка'} ${sub} · Киев</p></div>
-   <button type="button" class="gx-btn gx-close" data-gx="close" aria-label="Закрыть">×</button></header>
-  <nav class="gx-tabs" aria-label="Что изменить">${btn('road','Дорога <span id="gx-km-tab"></span>')}${btn('stop','Стоянка <span id="gx-stop-tab"></span>')}</nav>
-  <div id="gx-work" class="gx-work">
-   <section class="gx-map">
+  <header class="gre-head"><div><h3 id="gx-title" tabindex="-1" title="${esc(title)}">${esc(title)}</h3>
+   <p>Запись №${esc(trip.number??'—')} · ${s?'без GPS':'стоянка'} ${sub} · Киев</p></div>
+   <button type="button" class="btn gr-icon" data-gx="close" aria-label="Закрыть">×</button></header>
+  <div class="gre-tabbar"><nav class="seg gre-tabs" aria-label="Что изменить">${btn('road','Дорога <span id="gx-km-tab"></span>','ghost sm')}${btn('stop','Время <span id="gx-stop-tab"></span>','ghost sm')}</nav></div>
+  <div id="gx-work" class="gre-work">
+   <section class="gre-map">
     <div id="gx-canvas" role="region" aria-label="Карта участка"></div>
-    <div class="gx-caption"><span><i></i>GPS</span><span id="gx-legend-selected"><i></i>Выбрано</span>
-     <label id="gx-old" hidden><input type="checkbox" id="gx-compare" checked><i></i>Было</label>
+    <div class="gre-caption"><span class="gre-key is-gps">GPS</span><span id="gx-legend-selected" class="gre-key is-selected">Выбрано</span>
+     <label id="gx-old" class="gre-key is-old" hidden><input type="checkbox" id="gx-compare" checked> Было</label>
      ${link('zoom','У точек GPS')}</div>
    </section>
-   <section id="gx-time">
-    <div class="gx-between"><h3 title="${esc(stopName||'')}">${inline?'Время: дорога и стоянка':'Стоянка'+(stay?' · '+esc(stopName):'')}</h3>${canTime?link('resetTime','Сбросить'):''}</div>
-    <div class="gx-anchor">${gps.length?gps.map(p=>pair(p.from,p.to)).join(', ')+' · '+fmt(gpsSeconds)+' по GPS':
-      stay?(ev?'Точное время стоянки GPS не зафиксировал.':pair(stay.stay_from,stay.stay_to)+' · защищённый интервал'):'У участка нет связанной стоянки.'}</div>
-    ${parts.length>1?`<label class="gx-upper">Часть стоянки<select id="gx-part">${parts.map((p,i)=>`<option value="${i}" ${p===current?'selected':''}>${esc(gapSide[p.side]||'Разрыв')} · ${pair(p.low,p.high)}</option>`).join('')}</select></label>`:''}
-    ${canTime?timeFields:`<p class="gx-note">${current?stamp(current.start)+' — '+stamp(current.end):'Границы подтверждённого GPS не изменяются.'}</p>`}
+   <section id="gx-time" class="gre-section">
+    <div class="gre-between"><h4 title="${esc(stopName||'')}">${s?'Границы участка':'Время стоянки'}</h4>${canTime?link('resetTime','Сбросить'):''}</div>
+    <p class="gre-anchor">${gps.length?gps.map(p=>pair(p.from,p.to)).join(', ')+' · '+fmt(gpsSeconds)+' по GPS':
+      stay?(ev?'Точное время стоянки GPS не зафиксировал.':pair(stay.stay_from,stay.stay_to)+' · защищённый интервал'):'У участка нет связанной стоянки.'}</p>
+    ${parts.length>1?`<div class="gre-field"><label for="gx-part">Часть стоянки</label><select id="gx-part">${parts.map((p,i)=>`<option value="${i}" ${p===current?'selected':''}>${esc(gapSide[p.side]||'Разрыв')} · ${pair(p.low,p.high)}</option>`).join('')}</select></div>`:''}
+    ${canTime?timeFields:`<p class="gre-note">${current?stamp(current.start)+' — '+stamp(current.end):'Границы подтверждённого GPS не изменяются.'}</p>`}
    </section>
-   <section id="gx-road">
-    <div class="gx-between"><h3>Дорога</h3>${canRoute?link('resetRoad','Сбросить'):''}</div>
-    ${legs.length>1?`<label class="gx-upper">Участок дороги<select id="gx-leg">${legs.map((l,i)=>`<option value="${i}" ${l===leg?'selected':''}>${pair(l.s.fromTs,l.s.toTs)} · ${km(l.s.km)}${l.pending?' · проверить':''}</option>`).join('')}</select></label>`:''}
-    ${s?`<p class="gx-note">${esc(note)}${s.gps_source?' · '+esc(s.gps_source):''}</p>`:''}
-    ${canRoute?`<div id="gx-routes">
-      ${route('auto',origin.kind==='line'?'По прямой':leg.risk?'Расчётный объезд':'Расчётный путь',s.gps_mode?'Вернуть автодостройку':'Автодостройка',km(origin.km))}
-      ${reverse?route('reverse','Обратно тем же путём','По предыдущему проезду','≈ '+km(reverse.km)):''}
-      ${route('rebuild','Перестроить','Точнее привязать к GPS')}
-     </div><div id="gx-tools">${btn('via','Через точки')}${btn('manual','Ввести км')}</div>
-     <div id="gx-special" hidden>${link('variants','← Варианты пути')}
-      <div id="gx-via" hidden><h4>Через точки на карте</h4><p class="gx-note">Добавляйте точки по ходу движения. Перетащите точку или нажмите на неё, чтобы убрать.</p>
-       <div id="gx-point-list"></div>${link('remove','Убрать последнюю точку')}</div>
-      <div id="gx-only" hidden><h4>Пробег без маршрута</h4>
-       <label class="gx-upper">Пробег участка, км<input id="gx-km" inputmode="decimal" autocomplete="off" maxlength="7" placeholder="Например, 32,5"></label>
-       <label class="gx-upper">Источник<select id="gx-evidence"><option>Путевой лист</option><option>Одометр</option><option>Со слов водителя</option></select></label>
-       <p class="gx-note">Геометрия дороги останется неизвестной.</p></div></div>
-      ${link('defer','Уточнить позже')}${btn('retry','Повторить запрос')}`:
-      `<p class="gx-note">${s?'Участок · '+km(s.km):'Выберите восстановленный участок в ленте или на карте.'}</p>`}
-    <div id="gx-comparison" hidden></div><div id="gx-rate"><span id="gx-speed"></span><strong id="gx-average"></strong></div>
-    <div id="gx-advice"><span id="gx-explain"></span>
-     <label id="gx-confirm" class="gx-check" hidden><input type="checkbox" id="gx-verify"><span id="gx-agreement"></span></label></div>
+   <section id="gx-road" class="gre-section">
+    <div class="gre-between"><h4>Как считать участок</h4>${canRoute?link('resetRoad','Сбросить'):''}</div>
+    ${legs.length>1?`<div class="gre-field"><label for="gx-leg">Участок дороги</label><select id="gx-leg">${legs.map((l,i)=>`<option value="${i}" ${l===leg?'selected':''}>${pair(l.s.fromTs,l.s.toTs)} · ${km(l.s.km)}${l.pending?' · проверить':''}</option>`).join('')}</select></div>`:''}
+    ${s?`<p class="gre-note">${esc(note)}${s.gps_source?' · '+esc(s.gps_source):''}</p>`:''}
+    ${canRoute?`<div id="gx-routes" class="gre-options" role="group" aria-label="Как считать участок">
+      ${option('auto',origin.kind==='line'?'По прямой':leg.risk?'Расчётный объезд':'Расчётный путь',s.gps_mode?'вернуть автодостройку':'как сейчас',km(origin.km))}
+      ${reverse?option('reverse','Обратно тем же путём','по предыдущему проезду','≈ '+km(reverse.km)):''}
+      ${option('rebuild','Перестроить по GPS','точнее привязать к точкам')}
+      ${option('via','Через точки на карте','отметить, где ехали')}
+      ${option('manual','Ввести пробег по документу','путевой лист, одометр',s.gps_mode==='manual'?km(s.km):'')}
+      ${option('defer','Уточнить позже','приёмка будет недоступна')}
+     </div>
+     <div id="gx-special" hidden>
+      <div id="gx-via" class="gre-sub" hidden><p class="gre-note">Добавляйте точки по ходу движения. Перетащите точку или нажмите на неё, чтобы убрать.</p>
+       <div id="gx-point-list" class="gre-row"></div>${link('remove','Убрать последнюю точку')}</div>
+      <div id="gx-only" class="gre-sub gre-fields" hidden>
+       <div class="gre-field"><label for="gx-km">Пробег участка, км</label><input id="gx-km" inputmode="decimal" autocomplete="off" maxlength="7" placeholder="Например, 32,5"></div>
+       <div class="gre-field"><label for="gx-evidence">Источник</label><select id="gx-evidence"><option>Путевой лист</option><option>Одометр</option><option>Со слов водителя</option></select></div>
+       <p class="gre-note">Геометрия дороги останется неизвестной: на карте — только края разрыва.</p></div></div>
+     ${btn('retry','Повторить запрос','ghost sm')}`:
+      `<p class="gre-note">${s?'Участок · '+km(s.km):'Выберите достроенный участок на графике, в списке или на карте.'}</p>`}
+    <div id="gx-impact" class="gre-impact"><p class="gre-impact-title">Как изменится расчёт</p>
+     <div id="gx-comparison" hidden></div><div id="gx-rate"><span id="gx-speed"></span><b id="gx-average"></b></div>
+     <div id="gx-values" aria-live="polite"></div></div>
+    <div id="gx-advice" class="gre-advice"><p id="gx-explain"></p>
+     <label id="gx-confirm" class="gre-check" hidden><input type="checkbox" id="gx-verify"><span id="gx-agreement"></span></label></div>
    </section>
   </div>
-  <footer class="gx-foot">
-   <div id="gx-warning" role="status"></div>
-   <div id="gx-buttons"><div id="gx-values" aria-live="polite"></div>
-    <div class="gx-actions">${btn('cancel',readonly?'Закрыть':'Отмена')}${!readonly?btn('save','Сохранить','primary amber'):''}</div></div>
-   <div id="gx-discard" hidden><b>Выйти без сохранения?</b><div class="gx-actions">${btn('drop','Выйти')}${btn('keep','Продолжить правку','primary')}</div></div>
+  <footer class="gre-foot">
+   <p id="gx-warning" role="status"></p>
+   <div id="gx-buttons" class="gre-row">${!readonly?btn('save','Сохранить','amber'):''}${btn('cancel',readonly?'Закрыть':'Отмена')}</div>
+   <div id="gx-discard" class="gre-discard" hidden><b>Выйти без сохранения?</b><div class="gre-row">${btn('keep','Продолжить правку','amber')}${btn('drop','Выйти')}</div></div>
   </footer>`;
  if(inline){
   host.append(dialog);
   if(mapDock){
-   mapEl=dialog.querySelector('.gx-map');
-   mapEl.classList.add('gx-map-docked');
+   mapEl=dialog.querySelector('.gre-map');
+   mapEl.classList.add('is-docked');
    mapDock.append(mapEl);
-   get('work').classList.add('gx-no-map');
+   get('work').classList.add('is-no-map');
   }
  }else doc.body.append(dialog);
  const save=action('save');
@@ -150,18 +157,20 @@ export function openGpsEditor({root,host=null,mapDock=null,trip,track,stay,legs,
   else if(field.top<visible.top)work.scrollTop-=Math.ceil(visible.top-field.top);
  });
  function resize(){
-  if(inline){map?.resize();return;}
+  const tabs=dialog.querySelector('.gre-tabbar');
+  if(inline){tabs.hidden=true;map?.resize();return;}
   const height=win.visualViewport?.height||win.innerHeight;
-  dialog.classList.toggle('gx-mobile',win.innerWidth<=760);
-  dialog.classList.toggle('gx-compact',height<=520);
-  dialog.classList.toggle('gx-keyboard',height+1<win.innerHeight);
-  dialog.style.setProperty('--gx-vh',height+'px');
+  dialog.classList.toggle('is-mobile',win.innerWidth<=760);
+  tabs.hidden=win.innerWidth>760;
+  dialog.classList.toggle('is-compact',height<=520);
+  dialog.classList.toggle('is-keyboard',height+1<win.innerHeight);
+  dialog.style.setProperty('--gre-vh',height+'px');
   alignViewport();
   map?.resize();
  }
  function tab(next){
   dialog.dataset.pane=next;
-  for(const name of ['road','stop'])action(name).setAttribute('aria-pressed',String(name===next));
+  for(const name of ['road','stop'])action(name)?.setAttribute('aria-pressed',String(name===next));
   get('work').scrollTop=0;
   if(next==='road')win.requestAnimationFrame(()=>map?.resize());
  }
@@ -270,7 +279,8 @@ export function openGpsEditor({root,host=null,mapDock=null,trip,track,stay,legs,
   const diff=trackKm-amount;
   const total=(Math.abs(diff)>.005?`<s>${km(amount)}</s> → `:'')+km(trackKm)+(pending?' + ?':'')+
     (Math.abs(diff)>.005&&!pending?`<em>${diff<0?'−':'+'}${km(Math.abs(diff))}</em>`:'');
-  get('values').innerHTML=metric('Вся запись',total)+(stay?metric('Стоянка',
+  const money=rate!=null&&!pending&&Math.abs(diff)>.005?metric('Расход км',`<s>${finMoneySummary(amount*rate,currency)}</s> → ${finMoneySummary(trackKm*rate,currency)}`):'';
+  get('values').innerHTML=metric('Пробег выезда',total)+money+(stay?metric('Стоянка',
    (stopSeconds!==baseline?'<s>'+fmt(baseline)+'</s> → ':'')+fmt(stopSeconds)):'');
  }
  function failed(error){
@@ -297,7 +307,7 @@ export function openGpsEditor({root,host=null,mapDock=null,trip,track,stay,legs,
   get('stop-tab').textContent=stay?fmt(secs):'—';
   get('agreement').textContent=confirmHint;
   show(get('confirm'),requires);
-  get('advice').classList.toggle('caution',!!(info.risk||requires||pending));
+  get('advice').classList.toggle('is-caution',!!(info.risk||requires||pending));
   get('explain').textContent=pending?'Пробег останется на проверке. Приёмка недоступна.':
    info.risk?'Расчётный путь требует проверки. Сопоставьте его с GPS и уточните путь у водителя.':
    mode==='manual'?'На карте будут видны только опорные точки этого участка.':
@@ -305,14 +315,15 @@ export function openGpsEditor({root,host=null,mapDock=null,trip,track,stay,legs,
   if(canRoute){
    show(get('special'),['via','manual'].includes(mode));
    show(get('via'),mode==='via');show(get('only'),mode==='manual');
-   show(get('routes'),get('special').hidden);show(get('tools'),get('special').hidden);
    show(action('retry'),!!routeError);
    action('resetRoad').disabled=!mode;
-   for(const key of ['auto','reverse','rebuild','defer']){
-    action(key)?.setAttribute('aria-pressed',String(mode===key||!mode&&key==='auto'&&!s.gps_mode));
+   // Без выбора отмечен способ, которым участок посчитан сейчас.
+   const now=s.gps_mode==='manual'?'manual':s.gps_mode==='defer'?'defer':s.gps_mode==='reverse'?'reverse':s.gps_mode==='route'?(s.gps_via?.length?'via':'rebuild'):'auto';
+   for(const key of ['auto','reverse','rebuild','via','manual','defer']){
+    action(key)?.setAttribute('aria-pressed',String(mode?mode===key:key===now));
    }
    if(mode==='via'){
-    get('point-list').innerHTML=via.map((v,i)=>btn('del-'+i,(i+1)+' ×')).join('')+'<strong>'+km(candidate?.km)+'</strong>';
+    get('point-list').innerHTML=via.map((v,i)=>btn('del-'+i,(i+1)+' ×','ghost sm')).join('')+'<b>'+km(candidate?.km)+'</b>';
     action('remove').disabled=!via.length;
    }
   }
@@ -349,7 +360,7 @@ export function openGpsEditor({root,host=null,mapDock=null,trip,track,stay,legs,
    candidate?.sec>road?.seconds?'Маршрут не помещается в доступное время.':
    candidate&&info.speed>300&&candidate.mode!=='reset'?'Средняя скорость выше 300 км/ч. Проверьте время и пробег.':
    requires&&!get('verify').checked?confirmHint+'.':'');
-  warn(timeError&&!dialog.classList.contains('gx-mobile')?'Проверьте время стоянки.':error);
+  warn(timeError&&!dialog.classList.contains('is-mobile')?'Проверьте время стоянки.':error);
   if(stale){save.textContent='Обновить сверку';save.disabled=false;warn('Обновите сверку и проверьте черновик.');return;}
   if(error||!dirty()||busy)return;
   const request={...version,p_edit:payload()};

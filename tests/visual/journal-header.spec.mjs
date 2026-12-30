@@ -1,4 +1,3 @@
-import {openJournalDissection,openJournalData,openOrphanDissection} from './journal-actions.mjs';
 import {test,expect} from '@playwright/test';
 import {mkdirSync} from 'node:fs';
 import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
@@ -35,26 +34,6 @@ test('journal header enters its full layout before a delayed data response',asyn
  await expect(page.locator('[data-ut-card]')).toHaveCount(3);const loaded=await page.locator('#unassignedHost').boundingBox();expect(loaded).toEqual(initial);await shot(page,info,'05-loaded-shell');expect(errors).toEqual([]);
 });
 
-test('journal header stop filters fit long labels and back arrows stay visible at every level',async({page},info)=>{
- const errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
- await page.clock.setFixedTime(new Date('2026-10-05T17:00Z'));await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,unifiedJournalJourney:true,preserveRanges:true});
- await page.goto('/#/journal/trip/'+fixtureIDs.trip+'/stops');if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.presence-stop')).toHaveCount(5);await page.evaluate(()=>document.fonts.ready);
- const back=page.locator('.journal-trip-head [data-ut-back]');await expect(back).toBeVisible();await expect(back).toHaveAccessibleName('К сверке');await expect(back).toHaveAttribute('data-ui','icon');await expect(back).toHaveAttribute('data-ui-variant','secondary');await shot(page,info,'06-trip-back');
- // Mockup v65 stop table: search and filter chips stay inline above the Стоянка / Длительность / Заявки columns.
- const tools=page.locator('.journal-stop-tools');await expect(tools.getByRole('searchbox',{name:'Найти стоянку'})).toBeVisible();
- if(page.viewportSize().width>760)await expect(page.locator('.journal-stop-table thead th')).toHaveText(['Стоянка','Длительность','Заявки','Открыть']);
- const chips=tools.locator('[data-review-mode]');await expect(chips.first()).toBeVisible();
- for(const chip of await chips.all()){const box=await chip.boundingBox();if(box&&box.x+box.width<=page.viewportSize().width)expect(box.height).toBeGreaterThanOrEqual(info.project.use.hasTouch?48:36);}
- await expect(page.locator('[data-stop-count]')).toHaveText('Показано 5 из 5');
- await auditApplicationDesign(page);await shot(page,info,'07-stop-filters');
- await tools.locator('[data-review-mode=done]').click();await expect(page.locator('.presence-stop')).toHaveCount(2);await tools.locator('[data-review-mode=pending]').click();await expect(page.locator('.presence-stop')).toHaveCount(3);await tools.locator('[data-review-mode=all]').click();await expect(page.locator('.presence-stop')).toHaveCount(5);
- await tools.getByRole('searchbox').fill('нет такого объекта');await expect(page.locator('.presence-stop')).toHaveCount(0);await expect(page.locator('.journal-stop-empty')).toBeVisible();await tools.getByRole('searchbox').fill('');await expect(page.locator('.presence-stop')).toHaveCount(5);
- await expect(page.locator('.journal-stop-request').first()).toHaveText(/№|Без заявки/);
- await page.locator('[data-review-stop="journal-stay-3"]').click();const collapse=page.locator('[data-review-open][aria-expanded=true]');await expect(collapse).toHaveAttribute('data-ui','icon');await expect(page.locator('.journal-stop-detail-row .presence-review-detail')).toBeVisible();await expect(page.locator('.journal-trip-head')).toBeVisible();if(page.viewportSize().width>760)await expect(page.locator('.journal-trip-overview')).toBeVisible();await shot(page,info,'08-stop-back');await collapse.click();await expect(page.locator('.journal-stop-detail-row')).toHaveCount(0);await back.click();
- if(await page.locator('.journal-trip-settlement').isVisible())await back.click();
- const exit=page.locator('.journal-page-head>[data-journal-exit]');await expect(exit).toBeVisible();await expect(exit).toHaveAccessibleName('К выездам');await expect(page.locator('.journal-actions [data-journal-exit]')).toHaveCount(0);await shot(page,info,'09-queue-back');await exit.click();await expect(page.locator('#tripBoard')).toBeVisible();expect(errors).toEqual([]);expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
-});
 
 async function checkMenu(page,details){
  const trigger=details.locator(':scope>summary'),panel=details.locator(':scope>.anchored-context-panel');
@@ -68,26 +47,3 @@ async function checkMenu(page,details){
  }
  await auditApplicationDesign(page);return {trigger,panel};
 }
-test('journal header linked trip is one review page with the record menu and keeps the stop actions menu',async({page},info)=>{
- const errors=[];page.on('pageerror',e=>errors.push(e.message));
- await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());await page.clock.setFixedTime(new Date('2026-10-05T17:00Z'));await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,unifiedJournalJourney:true,preserveRanges:true});await page.goto('/#/journal/trip/'+fixtureIDs.trip);if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.journal-trip-settlement')).toBeVisible();await page.evaluate(()=>document.fonts.ready);
- await expect(page.locator('[data-journal-pane]')).toHaveCount(0);
- await openJournalData(page);await expect(page.locator('.journal-gps-data .journal-data-card').first()).toBeVisible();
- await expect(page).toHaveURL(new RegExp('/trip/'+fixtureIDs.trip+'$'));
- await openJournalDissection(page);await expect(page.locator('.presence-stop')).toHaveCount(5);
- await shot(page,info,'10-trip-sections');
- await page.locator('[data-review-stop="journal-stay-3"]').click();await expect(page.locator('.journal-trip-head')).toBeVisible();const stopMenu=page.locator('.journal-stop-actions'),{trigger,panel}=await checkMenu(page,stopMenu);await shot(page,info,'11-stop-actions');await page.keyboard.press('Escape');await expect(panel).toBeHidden();await expect(trigger).toBeFocused();await trigger.click();await panel.locator('[data-review-draft]').click();await expect(panel).toBeHidden();await expect(page.locator('.journal-decision-state')).toContainText('Черновик сохранён');
- const colors=await page.locator('.rail .nav-i.active').evaluate(el=>({marker:getComputedStyle(el,'::before').backgroundColor,ink:getComputedStyle(el).color,tab:getComputedStyle(document.querySelector('.subtab.active[data-ui=tab]')).borderBottomColor,focus:document.documentElement.style.getPropertyValue('--focus')}));expect(colors.marker).toBe(colors.tab);if(info.project.metadata.theme==='light')expect(colors.marker).toBe('rgb(48, 43, 37)');else expect(colors.marker).toBe('rgb(255, 225, 0)');
- expect(errors).toEqual([]);expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
-});
-test('journal header GPS source is one page with the record menu',async({page},info)=>{
- const errors=await boot(page,info);
- await page.locator('[data-ut-details]').first().click();
- await expect(page.locator('.journal-trip-tabs')).toHaveCount(0);
- await expect(page.locator('.journal-trip-settlement')).toBeVisible();
- await openJournalData(page);await expect(page.locator('.journal-trip-documents')).toBeVisible();
- await openOrphanDissection(page);await expect(page.locator('.journal-orphan-overview')).toBeVisible();
- await page.locator('.orphan-list-modes [data-orphan-pane=route]').click();await expect(page.locator('.journal-trip-route')).toBeVisible();
- await shot(page,info,'12-source-sections');
- expect(errors).toEqual([]);expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
-});

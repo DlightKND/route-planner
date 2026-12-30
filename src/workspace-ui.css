@@ -298,7 +298,6 @@ html:root { --workspace-width:none; }
 }
 
 /* Presence evidence and the manager's decision occupy separate columns. */
-dialog.presence-editor { width:960px;max-width:calc(100vw - 32px);padding:24px; }
 .presence-review-metrics { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:20px 0 24px; }
 .presence-review-metrics>div { min-width:0;padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2); }
 .presence-review-metrics span { display:block;font-size:11px;color:var(--ink-dim);line-height:1.5; }
@@ -310,9 +309,7 @@ dialog.presence-editor { width:960px;max-width:calc(100vw - 32px);padding:24px; 
 .presence-workspace-field:last-child { margin-bottom:0; }
 .presence-field-label { font-size:12px;color:var(--ink-dim);margin:0 0 8px; }
 .presence-workspace-field select { max-width:100%; }
-.presence-editor>.presence-reason,.presence-editor>label { display:block;margin-top:24px; }
 @media(max-width:760px) {
- dialog.presence-editor { padding:16px; }
  .presence-review-metrics { grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
  .presence-review-metrics>div { padding:12px; }
  .presence-workspace { grid-template-columns:minmax(0,1fr);gap:16px; }
@@ -387,12 +384,9 @@ dialog.presence-editor { width:960px;max-width:calc(100vw - 32px);padding:24px; 
 }
 dialog.entity-panel-dialog.entity-review-dialog { width:820px; }
 dialog.entity-panel-dialog.entity-trip-picker-dialog { width:860px; }
-dialog.presence-editor.presence-editor { width:960px; }
-dialog.presence-editor[open] { display:flex;flex-direction:column;overflow:hidden; }
-.presence-editor>form,.presence-editor-foot { flex:none; }
+.presence-editor-foot { flex:none; }
 .presence-editor-body { min-height:0;overflow:auto;overscroll-behavior:contain;padding-right:4px; }
 .presence-editor-body>label { display:block;margin-top:24px; }
-.presence-editor .presence-editor-foot { padding-top:16px;margin-top:16px;border-top:1px solid var(--line);background:var(--panel); }
 .workspace-page :is(#jobActivitySection,#tripActivitySection) { padding:0;border:0;background:transparent; }
 .workspace-page :is(#jobActivitySection,#tripActivitySection)>h3 { display:none; }
 #jobEstimatePane>.workspace-section-head { margin-bottom:24px; }
@@ -1370,7 +1364,6 @@ html#dlight-ui[data-ui-system] .workspace-masthead .entity-toolbar>.entity-tabs 
 html#dlight-ui[data-ui-system] .workspace-masthead .entity-toolbar>:is(.entity-savebar,.order-savebar) { padding-bottom:12px!important; }
 @media (max-width:760px){ html#dlight-ui[data-ui-system] .workspace-masthead .entity-toolbar>.entity-tabs { order:9; } }
 html#dlight-ui[data-ui-system] .workspace-masthead .entity-toolbar { row-gap:0!important; }
-html#dlight-ui[data-ui-system] .view .journal-trip-head>.journal-trip-tabs.workflow-gps-tabs>button { margin-bottom:-1px!important; }
 /* The map side tabs scroll sideways (overflow hidden on Y), so a negative margin would
    add a pixel of vertical overflow. Their divider is an inset shadow instead: the
    tab marker paints over it and the strip keeps its exact height. */

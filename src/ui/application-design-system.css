@@ -164,20 +164,16 @@ html#dlight-ui[data-ui-system] [data-ui][aria-busy=true]>*{visibility:hidden}
 html#dlight-ui[data-ui-system] [data-ui][aria-busy=true]::after{content:''!important;display:block;position:absolute;inset:50% auto auto 50%;width:14px;height:14px;margin:-7px 0 0 -7px;border:2px solid var(--ink);border-right-color:transparent;border-radius:999px;animation:ui-spin .8s linear infinite}
 @keyframes ui-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){html#dlight-ui[data-ui-system] [data-ui][aria-busy=true]::after{animation:none}}
-@media(max-width:760px){html#dlight-ui[data-ui-system] dialog.journal-allocation-editor{inset:auto 0 0!important;margin:0!important;width:100%!important;max-width:none!important;height:auto!important;max-height:85dvh!important;border-radius:16px 16px 0 0!important;padding:20px 16px max(20px,env(safe-area-inset-bottom))}}
 /* Tabs keep their full label in a local scroll strip instead of squeezing text. */
 html#dlight-ui[data-ui-system] :is(.subtabs,.entity-tabs,.side-tabs2,.journal-trip-tabs:not(.anchored-context-panel)){flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;min-width:0;max-width:100%}
 html#dlight-ui[data-ui-system] [data-ui=tab]{margin-bottom:0!important;flex:0 0 auto!important;width:auto!important;min-width:max-content!important;max-width:none!important}
-html#dlight-ui[data-ui-system] .journal-periodbar .rangebar{display:grid!important;grid-template-columns:minmax(130px,1fr) auto minmax(130px,1fr);width:360px;max-width:calc(100vw - 32px);gap:8px;padding:16px}
-html#dlight-ui[data-ui-system] .journal-periodbar .rangebar input{width:100%!important;min-width:0!important}
-html#dlight-ui[data-ui-system] .journal-periodbar .rangebar .rquick{grid-column:1/-1}
 @media(max-width:760px){html#dlight-ui[data-ui-system] dialog.entity-panel-dialog:not(.entity-inline-editor){inset:auto 0 0!important;margin:0!important;width:100%!important;max-width:none!important;height:auto!important;max-height:85dvh!important}}
 html#dlight-ui[data-ui-system] [data-ui-group=segments]{width:100%;max-width:var(--segment-width,480px);flex-wrap:nowrap!important}
 html#dlight-ui[data-ui-system] [data-ui=segment]{white-space:nowrap!important}
 html#dlight-ui[data-ui-system] [data-ui]:focus-visible{outline:2px solid var(--focus)!important;outline-offset:3px!important}
-html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact,.lf-values table,.linked-modal table)){font:400 var(--ui-font)/1.5 var(--sans)!important}
-html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact,.lf-values table,.linked-modal table)) th{font-weight:500}
-html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact,.lf-values table,.linked-modal table)) :is(th,td){padding:12px}
+html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact,.lf-values table,.linked-modal table,.gr-table)){font:400 var(--ui-font)/1.5 var(--sans)!important}
+html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact,.lf-values table,.linked-modal table,.gr-table)) th{font-weight:500}
+html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact,.lf-values table,.linked-modal table,.gr-table)) :is(th,td){padding:12px}
 html#dlight-ui[data-ui-system] :is(.card h3,.kcard h4,.order-card-title){font:600 16px/1.4 var(--sans)!important}
 html#dlight-ui[data-ui-system] [data-ui-table-frame]{min-width:0;max-width:100%;overflow:auto;overscroll-behavior-x:contain}
 html#dlight-ui[data-ui-system] [data-ui-table-frame]:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
@@ -192,7 +188,7 @@ html#dlight-ui[data-ui-system] small{font:400 var(--ui-help)/1.5 var(--sans)!imp
 :where(html#dlight-ui[data-ui-system] [data-ui=icon],html#dlight-ui[data-ui-system] [data-ui=chip],html#dlight-ui[data-ui-system] [data-ui=badge]){display:inline-flex}
 html#dlight-ui[data-ui-system] .dispatcher-toolbar{align-items:start}
 html#dlight-ui[data-ui-system] .dispatcher-toolbar>.searchbox{align-self:start}
-html#dlight-ui[data-ui-system] [data-summary-dates],html#dlight-ui[data-ui-system] .journal-periodbar>details>summary{font:600 13px/20px var(--mono)!important;padding-inline:4px!important}
+html#dlight-ui[data-ui-system] [data-summary-dates]{font:600 13px/20px var(--mono)!important;padding-inline:4px!important}
 @media(max-width:760px){html#dlight-ui[data-ui-system] .summary-period-top{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}html#dlight-ui[data-ui-system] .summary-period-top .summary-period-today{justify-self:start;min-width:max-content;width:auto}}
 /* Timeline commands use full icon targets; duration handles retain data geometry. */
 html#dlight-ui[data-ui-system] [data-ui-group=filters]>[data-ui=chip]{margin:0!important}
@@ -260,28 +256,13 @@ html#dlight-ui[data-ui-system] .journal-page-head>[data-journal-exit]{grid-colum
 html#dlight-ui[data-ui-system] .journal-page-head>h1{grid-column:2;grid-row:1}
 html#dlight-ui[data-ui-system] .journal-page-head>[data-journal-list-toggle]{grid-column:3;grid-row:1}
 html#dlight-ui[data-ui-system] .journal-page-head>[data-journal-period]{grid-column:4;grid-row:1}
-html#dlight-ui[data-ui-system] .journal-page-head>.journal-search-toggle{grid-column:5;grid-row:1}
 html#dlight-ui[data-ui-system] .journal-page-head>.journal-filters{grid-column:6;grid-row:1}
 html#dlight-ui[data-ui-system] .journal-page-head>.journal-actions{grid-column:7;grid-row:1}
-html#dlight-ui[data-ui-system] .journal-trip-head{display:grid;grid-template-columns:var(--ui-icon) minmax(0,1fr) var(--ui-icon);gap:12px 8px}
-html#dlight-ui[data-ui-system] .journal-trip-head>.journal-back{grid-column:1;grid-row:1}
-html#dlight-ui[data-ui-system] .journal-trip-head>.journal-trip-menu{position:relative;inset:auto;grid-column:3;grid-row:1;justify-self:end}
-html#dlight-ui[data-ui-system] .journal-trip-head>div:not(.journal-trip-tabs){grid-column:1/-1;grid-row:2}
-html#dlight-ui[data-ui-system] .journal-trip-head h2{padding-right:0}
-html#dlight-ui[data-ui-system] .presence-review-detail>.journal-back{margin:12px var(--journal-gutter)!important}
 /* Long mutually exclusive labels stack instead of sharing three cramped columns. */
-html#dlight-ui[data-ui-system] .presence-stop-filters{right:var(--journal-gutter);top:8px}
-html#dlight-ui[data-ui-system] .presence-stop-filters>summary[data-ui=icon]{display:flex;border-color:var(--input-line)!important;background:var(--panel)!important}
-html#dlight-ui[data-ui-system] .presence-review-sidebar>header{min-height:calc(var(--ui-icon) + 16px);align-items:center;padding-right:calc(var(--journal-gutter) + var(--ui-icon) + 8px)}
-html#dlight-ui[data-ui-system] .journal-stop-filter-body.anchored-context-panel{padding:16px!important;gap:12px}
-html#dlight-ui[data-ui-system] .presence-review-filter[data-ui-group=segments]{display:grid!important;grid-template-columns:minmax(0,1fr);width:100%}
-html#dlight-ui[data-ui-system] .presence-review-filter>[data-ui=segment]{width:100%;text-align:left;justify-content:flex-start;white-space:normal;overflow-wrap:anywhere}
-html#dlight-ui[data-ui-system] .journal-stop-filter-body input[type=search]{margin:0;width:100%}
 @media(max-width:1100px){
  html#dlight-ui[data-ui-system] .journal-page-head{grid-template-columns:var(--ui-icon) minmax(0,1fr) repeat(3,var(--ui-icon));gap:8px;padding-block:8px}
  html#dlight-ui[data-ui-system] .journal-page-head>h1{grid-column:2/4;grid-row:1;min-width:0}
  html#dlight-ui[data-ui-system] .journal-page-head>[data-journal-period]{grid-column:1/-1;grid-row:2;margin:0;width:100%;min-width:0;max-width:none}
- html#dlight-ui[data-ui-system] .journal-page-head>.journal-search-toggle{grid-column:3}
  html#dlight-ui[data-ui-system] .journal-page-head>.journal-filters{grid-column:4}
  html#dlight-ui[data-ui-system] .journal-page-head>.journal-actions{grid-column:5}
  html#dlight-ui[data-ui-system] .journal-page-head>.journal-search{grid-column:1/-1;grid-row:4}
@@ -299,7 +280,6 @@ html#dlight-ui[data-ui-system] .journal-stop-filter-body input[type=search]{marg
 /* Keep nested mobile navigation scoped to the current screen. */
 @media(max-width:1100px){
  html#dlight-ui[data-ui-system] .unified-gps-journal.gps-show-detail .journal-page-head{display:none}
- html#dlight-ui[data-ui-system] .journal-stop-open:not(.journal-route-open)>.journal-trip-head{display:none}
 }
 
 /* Navigation overflow is a non-modal popover above the live mobile rail. */

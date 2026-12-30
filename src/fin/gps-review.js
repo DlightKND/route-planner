@@ -2,7 +2,6 @@ import {segmentKey} from '../core/gps-edit.js';
 // Сверка GPS-записи (этап 6): решение по стоянке — задание, достройка, состав.
 // Чистые функции: лента «стоянки и дорога», расчёт присутствия, разметка решения.
 
-const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const round3 = v => Math.round((Number(v) || 0) * 1000) / 1000;
 const num = v => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
@@ -196,60 +195,4 @@ export function buildReviewFeed({trip,track,stays=[],name=s=>s.id}){
  if(items.length||segments.length)missing(end);
  for(const row of feed)if(row.kind==='road')row.km=Math.round(row.km*100)/100;
  return feed;
-}
-
-export function unmeasuredRoads(items){
- return items.filter(i=>i.kind==='road'&&(!i.measured||i.gap)).length;
-}
-
-// Разметка панели решения по стоянке.
-export function decisionHTML(row, choice, { tasks = [], error = '', saving = false, blocked = false } = {}) {
-  const { gps, recovery, parts } = stayParts(row);
-  const total = gps + recovery;
-  const gpsPct = total > 0 ? Math.round((gps / total) * 100) : 100;
-  const minutes = acceptedMinutes(row, choice);
-  const reasons = {gps_idle:'Остановка по сигналу GPS вне объекта',stationary:'Машина у объекта по обе стороны разрыва',
-    parked:'Между точками до и после потери GPS меньше 30 м. Обе в зоне одной заявки.',
-    departure:'Вычтено время дороги после остановки',arrival:'Вычтено время дороги до остановки',route:'Расчёт по направлению и времени дороги в обе стороны'};
-  const recoveryChoice = parts.length ? `
-    <div class="fin-stay-recovery">
-      <p class="fin-stay-parts"><span>По GPS · ${esc(durationText(gps))}</span><span class="is-recovery">Достройка · ${esc(durationText(recovery))}</span></p>
-      ${parts.map((part, index) => {
-        const selected = parts.length > 1 ? choice.intervals?.[index] || {} : choice;
-        const label = parts.length > 1 ? `Участок ${index + 1} · ${durationText(part.minutes)}` : 'Решение по достройке';
-        return `<div class="fin-recovery-interval" data-fin-interval="${index}">
-          ${parts.length > 1 ? `<b>${esc(label)}</b>` : ''}
-          ${reasons[part.basis] ? `<small>${esc(reasons[part.basis])}</small>` : ''}
-          <div class="seg fin-stay-recovery-choice" role="group" aria-label="${esc(label)}">
-            ${[['full', 'Целиком'], ['partial', 'Частично'], ['reject', 'Отклонить']].map(([key, text]) =>
-              `<button type="button" class="btn ghost sm" data-fin-recovery="${key}" aria-pressed="${selected.recovery === key}">${text}</button>`).join('')}
-          </div>
-          ${selected.recovery === 'partial' ? `<label class="fin-stay-partial">Принять из достройки, мин <input type="number" min="0" max="${esc(part.minutes)}" step="0.001" inputmode="decimal" data-fin-partial value="${esc(selected.partial ?? '')}"></label>` : ''}
-        </div>`;
-      }).join('')}
-    </div>` : '';
-  const split = choice.decision === 'split';
-  const taskSelect = `<label class="fin-stay-task">Задание
-      <select data-fin-task>
-        <option value="" ${!split && !choice.task ? 'selected' : ''}>Выберите задание</option>
-        ${tasks.map(t => `<option value="${esc(t.task_id)}" ${!split && choice.task === t.task_id ? 'selected' : ''}>№${esc(t.number)} · ${esc(t.title || 'Задание')}</option>`).join('')}
-        ${tasks.length > 1 ? `<option value="__split" ${split ? 'selected' : ''}>Несколько заданий…</option>` : ''}
-      </select></label>`;
-  const splitRows = split ? `<div class="fin-stay-split">${tasks.map(t => `<label><span>№${esc(t.number)} · ${esc(t.title || 'Задание')} · мин</span><input type="number" min="0" step="0.001" inputmode="decimal" data-fin-split="${esc(t.task_id)}" value="${choice.split?.[t.task_id] == null ? '' : esc(round3(choice.split[t.task_id] * 60))}" aria-label="Минуты по заданию №${esc(t.number)}"></label>`).join('')}
-      <p class="fin-stay-hint" data-fin-minute-total>Время стоянки: ${minutes == null ? '—' : esc(round3(minutes)) + ' мин'}</p></div>` : '';
-  return `
-    <div class="fin-stay-bar" aria-hidden="true"><span class="is-recovery" style="width:${100 - gpsPct}%"></span><span class="is-gps" style="width:${gpsPct}%"></span></div>
-    ${recoveryChoice}
-    ${taskSelect}${splitRows}
-    <p class="fin-stay-hint" data-fin-accepted aria-live="polite"${minutes == null ? ' hidden' : ''}>${minutes == null ? '' : choice.decision==='ignore'?'Не учитывается':'В учёт: '+esc(durationText(minutes))}</p>
-    ${error ? `<p class="fin-stay-hint is-error" role="alert">${esc(error)}</p>` : ''}
-    <div class="settlement-issue-actions">
-      <button type="button" class="btn" data-fin-save ${saving || blocked ? 'disabled' : ''}>${saving ? 'Сохраняем…' : 'Сохранить решение'}</button>
-      <button type="button" class="btn ghost" data-fin-ignore ${saving || blocked ? 'disabled' : ''}>Не учитывать</button>
-      ${row.automatic || ['approved','rejected'].includes(row.status) ? `<button type="button" class="btn ghost" data-fin-reset-default>${row.automatic ? 'Вернуть авторасчёт' : 'Отменить изменения'}</button>` : ''}
-      <details class="journal-actions fin-stay-menu"><summary>Действия со стоянкой</summary><div class="fin-stay-menu-list">
-        <button type="button" class="btn ghost sm" data-settlement-dissect-stop="${esc(row.id)}">Изменить границы и время</button>
-        <button type="button" class="btn ghost sm" data-settlement-route-stop="${esc(row.id)}">Показать на маршруте</button>
-      </div></details>
-    </div>`;
 }

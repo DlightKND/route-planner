@@ -29,7 +29,7 @@ describe('CSS cascade manifest (src/styles.css)', () => {
     }
   });
 
-  it('keeps deterministic cascade tier order (base -> DS -> planner -> mockup-v65 -> journal-settlement)', () => {
+  it('keeps deterministic cascade tier order (base -> DS -> planner -> mockup-v65 -> GPS record)', () => {
     const idx = name => imports.indexOf(name);
     expect(idx('./base-legacy.css')).toBe(0);
     expect(idx('./ui/application-design-system.css')).toBeGreaterThan(idx('./base-legacy.css'));
@@ -37,7 +37,10 @@ describe('CSS cascade manifest (src/styles.css)', () => {
     expect(idx('./planner-graph.css')).toBeGreaterThan(idx('./ui/application-design-system.css'));
     expect(idx('./planner-statistics.css')).toBeGreaterThan(idx('./planner-graph.css'));
     expect(idx('./mockup-v65.css')).toBeGreaterThan(idx('./planner-graph.css'));
-    expect(idx('./journal-settlement.css')).toBeGreaterThan(idx('./mockup-v65.css'));
+    expect(idx('./gps-record/record.css')).toBeGreaterThan(idx('./mockup-v65.css'));
+    // GPS-запись — один слой без !important: прежние «Сверка», v17 и окно правки удалены.
+    for (const gone of ['./journal-settlement.css','./gps-lane.css','./gps-record.css','./fin/gps-editor.css']) expect(idx(gone)).toBe(-1);
+    expect(readFileSync(resolve(SRC, 'gps-record/record.css'), 'utf8')).not.toContain('!important');
   });
 
   it('rejects shadow declarations masked by the workspace reset', () => {

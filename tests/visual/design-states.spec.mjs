@@ -1,4 +1,4 @@
-import {openOrphanOverview,openJournalDissection} from './journal-actions.mjs';
+import {openOrphanOverview,openJournalRecord,openJournalStay} from './journal-actions.mjs';
 import {test,expect} from '@playwright/test';
 import {clickDispatcherControl} from './dispatcher-controls.mjs';
 import {mkdirSync} from 'node:fs';
@@ -46,9 +46,11 @@ test('design state: assignment travel and crew-aware trip selection',async({page
  expect(await page.evaluate(()=>window.__visualQA.entityWrites)).toEqual([]);
 });
 test('design state: presence evidence and decision stay separate',async({page},info)=>{
- const errors=await start(page,info,'trip/'+fixtureIDs.trip);await page.locator('#tpTabEconomy').click();await page.locator('#tpReviewPresence').click();await openJournalDissection(page);
- const workspace=page.locator('.presence-review-workspace');await expect(workspace).toBeVisible();
- await expect(workspace.locator('.presence-review-sidebar')).toBeVisible();await expect(workspace.locator('.presence-review-detail')).toBeHidden();await capture(page,info,'presence-list',errors);await workspace.locator('[data-review-stop]').first().click();await expect(workspace.locator('.presence-review-detail')).toBeVisible();
+ const errors=await start(page,info,'trip/'+fixtureIDs.trip);await page.locator('#tpTabEconomy').click();await page.locator('#tpReviewPresence').click();await openJournalRecord(page);
+ const record=page.locator('[data-journal-trip]');if(page.viewportSize().width>760)await expect(record.locator('[data-gr-panel] .gr-panel-empty')).toBeVisible();await capture(page,info,'presence-list',errors);
+ await openJournalStay(page);const panel=record.locator('[data-gr-panel]');
+ // Что записал GPS — отдельно от решения «Куда учесть».
+ await expect(panel.locator('.gr-q-title').first()).toHaveText('Что записал GPS');
  await capture(page,info,'presence-review',errors);
 });
 test('design state: GPS resolution separates the operation, parameters and saved facts',async({page},info)=>{
@@ -74,7 +76,7 @@ test('design state: current decisions remain separate from incoming notification
  const errors=await start(page,info,'notifications',{decisionQueue:true});const queue=page.locator('.notice-decisions');
  await expect(queue.locator('.notice-decision-card')).toHaveCount(2);await expect(queue).toContainText('Проверка результата');await expect(queue).toContainText('Проверка присутствия');
  await expect(page.locator('.notice-incoming .notice-toolbar')).toBeVisible();await capture(page,info,'notifications-decisions',errors);
- await queue.getByRole('link',{name:'Проверить результат',exact:true}).click();await expect(page.locator('.view-order.active')).toBeVisible();await page.goBack();await queue.getByRole('link',{name:'Проверить присутствие',exact:true}).click();await expect(page.locator('.journal-trip-head')).toBeVisible();expect(await page.evaluate(()=>window.__visualQA.entityWrites)).toEqual([]);
+ await queue.getByRole('link',{name:'Проверить результат',exact:true}).click();await expect(page.locator('.view-order.active')).toBeVisible();await page.goBack();await queue.getByRole('link',{name:'Проверить присутствие',exact:true}).click();await expect(page.locator('[data-journal-trip] .grt')).toBeVisible();expect(await page.evaluate(()=>window.__visualQA.entityWrites)).toEqual([]);
 });
 async function expandMapSheet(page){if(page.viewportSize().width<=760)await page.locator('#sideHandle').click();}
 test('design state: map work and directory have one scope navigation and working filters',async({page},info)=>{

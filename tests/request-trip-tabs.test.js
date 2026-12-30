@@ -150,7 +150,7 @@ it('asks for the plan change reason before any write and keeps the unsaved plan'
   const start=app.indexOf('const tripTabs=createEntityTabs'),end=app.indexOf("document.querySelector('.view-trip')?.addEventListener",start);
   vm.runInContext(app.slice(start,end),context);
   const rpc=vi.fn();Object.assign(context,{curTripJobs:new Set(),routeAll:()=>[],vehicles:[],canWriteTrip:()=>true,
-    tripPresenceDirty:false,tripPlanDirty:true,tripEditId:'trip-1',tripNewPlanId:null,tripGpsSource:null,seedTripFromOrders:()=>false,sb:{rpc},tripWorkbench:{stays:[]},readPresenceForm:()=>[],promptDialog:vi.fn(async()=>null)});
+    tripPresenceDirty:false,tripPlanDirty:true,tripEditId:'trip-1',tripNewPlanId:null,tripGpsSource:null,seedTripFromOrders:()=>false,sb:{rpc},tripWorkbench:{stays:[]},promptDialog:vi.fn(async()=>null)});
   const saveStart=app.indexOf("$('tpSave').onclick=async"),saveEnd=app.indexOf('async function delTrip(',saveStart);
   vm.runInContext(app.slice(saveStart,saveEnd),context);
   get('tpNotes').value='Новый маршрут';get('tpTabEconomy').click();await get('tpSave').onclick();

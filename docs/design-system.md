@@ -28,7 +28,7 @@
 | Настройки профиля, пользователь | Сохранить параметры | «Сохранить настройки», если форма пакетная | Отмена secondary | Switch допустим для отдельно немедленно сохраняемой настройки; не смешивать два режима без пояснения |
 | Удаление черновика, разрешённая роль | Удалить конкретную запись | Красная «Удалить черновик» только в подтверждении | «Отмена» secondary и начальный фокус | Назвать номер/объект и последствия; после удаления фокус на соседнюю запись/заголовок |
 
-Проверенные точки текущего кода: `src/workspace-ui.js` (диспетчер, контекст заявки), `src/service-orders.js` (`orderSave`, `orderResultSave`, `orderResultSubmitReview`, `data-review-accept`), `src/trip-workbench.js` (`wbPresenceSave`, `tripAllocationApprove`), `src/entity-actions.js` (редактор и меню), `src/presence-review-controls.js`, `src/presence-review-workspace.js`. Матрица уточняет целевые подписи; старые ID и бизнес-обработчики сохраняются при миграции.
+Проверенные точки текущего кода: `src/workspace-ui.js` (диспетчер, контекст заявки), `src/service-orders.js` (`orderSave`, `orderResultSave`, `orderResultSubmitReview`, `data-review-accept`), `src/trip-workbench.js` (`wbPresenceSave`, `tripAllocationApprove`), `src/entity-actions.js` (редактор и меню), `src/gps-record/page.js` и `src/gps-record/view.js` (GPS-запись). Матрица уточняет целевые подписи; старые ID и бизнес-обработчики сохраняются при миграции.
 
 ### Одна primary: точное правило
 
