@@ -210,16 +210,16 @@ describe('GPS financial review recovery',()=>{
     return {get,mount,writes,data,stay,reload,error};
   }
 
-  it('opens a prefilled editable result without issuing separate stay decisions',async()=>{
+  it.each([true,false])('protects unsaved changes before accepting a prefilled row (automatic=%s)',async automatic=>{
     const quality={accepted:15,rejected:2,coverage:.39,recovered:1,unresolved:0};
     const {get,mount,writes,data,stay}=fixture({presence:{quality}});
-    Object.assign(stay,{automatic:true,decision:'task',open:false,recovery:'full',gps_minutes:60,
+    Object.assign(stay,{automatic,status:automatic?'detected':'approved',decision:'task',open:false,recovery:'full',gps_minutes:60,
       recovery_parts:[{key:'a',minutes:30,basis:'arrival',accepted:30}],
       split:{state:'ok',rows:[{task_id:'o2',hours:1.5}]}});
     data.counts={open:0,decided:1,total:1};
     const view=mount();
     await vi.waitFor(()=>expect(get('[data-settlement-primary="fin-accept"]')).toBeTruthy());
-    expect(get('.lane-chip').textContent).toBe('Авто');
+    if(automatic)expect(get('.lane-chip').textContent).toBe('Авто');
     expect(get('[data-settlement-metrics]').textContent).toContain('15 из 17');
     expect(get('[data-settlement-metrics]').textContent).toContain('39%');
     expect(get('[data-fin-task]').value).toBe('o2');

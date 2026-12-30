@@ -502,6 +502,7 @@ export function mountJournalSettlement(root,ctx){
      reviewBlock='Решение сохранено. Выезд изменился. Обновите сверку.';
     }
    }
+   if(!reviewBlock&&data.counts&&data.trip.status==='finished')fin.onCounts?.(data.counts);
    if(!reviewBlock&&restoreDraft){
     const row=reviewRow(restoreDraft.id);
     if(row&&review.editable&&!review.settled&&draftKey(row)===restoreDraft.key){
@@ -532,17 +533,17 @@ export function mountJournalSettlement(root,ctx){
  function reviewRow(id){return review?.stays?.find(r=>r.id===id)||null;}
  function choiceFor(row){
   if(!finChoices.has(row.id)){
-   const saved=row.status==='detected'&&review?.editor?.history?.find(h=>h.change.stay_id===row.id)?.change;
+   const saved=!row.automatic&&row.status==='detected'&&review?.editor?.history?.find(h=>h.change.stay_id===row.id)?.change;
    const previous=saved?.prior_split?.rows?.length?saved.prior_split:row.split;
    finChoices.set(row.id,initialChoice({...row,split:previous},review?.tasks||[]));
   }
   return finChoices.get(row.id);
  }
- // Opening a prefilled row is read-only. A changed option must be saved
- // or reset before accepting the stored defaults, even after collapsing it.
+ // Protect both automatic and previously signed choices, including after
+ // collapsing an edited stop or reopening a settled trip.
  function editedDefault(){
   return review?.stays?.find(row=>{
-   if(!row.automatic||!finChoices.has(row.id))return false;
+   if((!row.automatic&&!['approved','rejected'].includes(row.status))||!finChoices.has(row.id))return false;
    const proposal=initialChoice(row,review.tasks||[]);
    const next=decidePayload(row,finChoices.get(row.id),pendingCrewChoice.get(row.id)||row.crew_ids);
    const previous=decidePayload(row,proposal,row.crew_ids);
@@ -562,7 +563,7 @@ export function mountJournalSettlement(root,ctx){
  function decisionLabel(row){
   if(!row)return 'Требует решения';
   if(row.missing_crew)return 'Укажите исполнителей стоянки';
-  if(row.status==='rejected')return 'Не учитывается';
+  if(row.status==='rejected'||row.decision==='ignore')return 'Не учитывается';
   if(row.status!=='approved'&&!row.automatic)return 'Требует решения';
   const rows=row.split?.rows||[];
   const tasks=review?.tasks||[];
@@ -728,7 +729,7 @@ export function mountJournalSettlement(root,ctx){
  function laneStop(item,{editable}){
   const stay=item.stay,row=reviewRow(stay.id),open=isOpen(row);
   const selected=activeEventId===stay.id;
-  const autoTask=row?.automatic&&row.decision==='task';
+  const autoTask=row?.automatic&&['task','split'].includes(row.decision);
   const nodeCls=open?'is-issue':row.status==='approved'||autoTask?'is-stop':'is-rejected';
   const parts=row?stayParts(row):{gps:0,recovery:0,parts:[]};
   const minutes=row?(row.status==='approved'||row.status==='rejected'?Number(row.minutes)||0:parts.gps+parts.recovery):0;
@@ -736,7 +737,7 @@ export function mountJournalSettlement(root,ctx){
   const label=decisionLabel(row);
   const chip=autoTask?['Авто','is-ok']:row?.automatic?['Без начисления','is-off']:row?.missing_crew?['Укажите исполнителей','is-open']:row?.status==='rejected'?['Не учитывается','is-off']:
    open?['Нужно решение','is-open']:row?.split?.rows?.length?['Учтена','is-ok']:['Выберите задание','is-open'];
-  const detail=(row?.status==='approved'||autoTask)&&row.split?.rows?.length?label:'';
+  const detail=(row?.status==='approved'||autoTask)&&row.split?.rows?.length?label:row?.automatic?'Не учитывается':'';
   const sub=[work,detail].filter(Boolean).join(' · ');
   const body=selected&&row?(editable&&!review.settled?`<div class="settlement-issue-body fin-stay-decide" data-fin-stay="${esc(stay.id)}">${decisionHTML(row,choiceFor(row),{tasks:review.tasks||[],error:reviewBlock||finErrors.get(stay.id)||'',saving:finSaving===stay.id,blocked:!!reviewBlock||!!finSaving})}
      ${engineerPicker(stay)}</div>`:`<div class="settlement-issue-body"><div class="settlement-issue-actions">${stayTools(stay.id)}</div></div>`):'';
@@ -768,7 +769,8 @@ export function mountJournalSettlement(root,ctx){
    return;
   }
   const counts=review.counts||{total:0,decided:0,open:0};
-  const automatic=(review.stays||[]).filter(r=>r.automatic).length;
+  const automatic=(review.stays||[]).filter(r=>r.automatic);
+  const ignored=automatic.filter(r=>r.decision==='ignore').length;
   const quality=(state.track?.data||state.track)?.presence?.quality;
   const feed=buildReviewFeed({trip:state.trip,track:state.track,stays:state.stays,name:(stay,index)=>stopTitle(stay,state.jobs,index)});
   feedItems=feed;
@@ -799,7 +801,10 @@ export function mountJournalSettlement(root,ctx){
   }
   else if(review.settled){banner.innerHTML=`<span>Выезд принят</span><span class="settlement-decision-scope">Разобрано ${counts.decided} из ${counts.total}</span>`;}
   else if(counts.open>0){/* Макет v17: строка ситуации нейтральная, без жёлтой заливки. */banner.classList.add('is-neutral');banner.innerHTML=`<span>Сверьте стоянки выезда · Разобрано ${counts.decided} из ${counts.total}</span>`;}
-  else if(review.can_accept&&automatic){banner.innerHTML='<span>Выезд готов к приёмке. Авторасчёт можно поправить в ленте.</span>';}
+  else if(review.can_accept&&automatic.length){
+   banner.innerHTML=`<span>Выезд готов к приёмке. Авторасчёт можно поправить в ленте.</span>
+    <span class="settlement-decision-scope">Учитываем&nbsp;·&nbsp;${automatic.length-ignored}<br>Пропускаем&nbsp;·&nbsp;${ignored}</span>`;
+  }
   else if(review.can_accept){banner.innerHTML=`<span>Все стоянки разобраны · можно принять выезд</span>`;}
   else{banner.classList.add('is-neutral');banner.innerHTML=`<span>Выезд ещё не завершён · Разобрано ${counts.decided} из ${counts.total}</span>`;}
   metricsEl.dataset.metricCount='4';
@@ -823,6 +828,7 @@ export function mountJournalSettlement(root,ctx){
   }
   let cta='';
   if(reviewBlock)cta='<button type="button" class="btn amber" data-settlement-primary="refresh-review">Обновить сверку</button>';
+  else if(review.settled&&ctx.editable&&fin.onReopen)cta='<button type="button" class="btn" data-settlement-primary="fin-reopen">Вернуть на проверку</button>';
   else if(!review.settled&&flagged&&issue?.kind!=='gps_change'&&review.editable)cta='<button type="button" class="btn amber" data-settlement-primary="check-road">Проверить дорогу</button>';
   else if(!review.settled&&issue&&review.editable)cta='<button type="button" class="btn amber" data-settlement-primary="review-edits">Проверить правки</button>';
   else if(counts.open>0)cta='<button type="button" class="btn amber" data-settlement-primary="next-issue">Следующая стоянка</button>';
@@ -916,7 +922,7 @@ export function mountJournalSettlement(root,ctx){
     const minutes=acceptedMinutes(row,choice);
     const hint=box.querySelector('[data-fin-accepted]');
     hint.hidden=minutes==null;
-    hint.textContent=minutes==null?'':'В учёт: '+finDuration(minutes);
+    hint.textContent=choice.decision==='ignore'?'Не учитывается':minutes==null?'':'В учёт: '+finDuration(minutes);
     const total=box.querySelector('[data-fin-minute-total]');
     if(total)total.textContent='Время стоянки: '+(minutes==null?'—':minutes+' мин');
    };
@@ -970,12 +976,16 @@ export function mountJournalSettlement(root,ctx){
      return;
     }
     if(action==='next-issue'){const first=activeEventId?nextOpenAfter(activeEventId)||openRows()[0]:openRows()[0];if(first)selectStop(first.id);return;}
+    if(action==='fin-reopen'){
+     if(!finSaving&&review.settled&&ctx.editable)await fin.onReopen?.();
+     return;
+    }
     if(action==='fin-accept'){
      if(finSaving||editor?.isDirty())return;
      const edited=editedDefault();
      if(edited){
       laneFilter='all';
-      finErrors.set(edited.id,'Сохраните правку или верните авторасчёт перед приёмкой.');
+      finErrors.set(edited.id,'Сохраните правку или отмените изменения перед приёмкой.');
       selectStop(edited.id);return;
      }
      await fin.onAccept?.();return;
@@ -1181,7 +1191,7 @@ export function mountJournalSettlement(root,ctx){
    mapView?.openFullscreen?.();
   },
   isDirty(){return drafts.size>0||!!editor?.isDirty()||!!editedDefault();},
-  discard(){drafts.clear();pendingJobChoice.clear();pendingCrewChoice.clear();editingResolvedId=null;render();},
+  discard(){drafts.clear();pendingJobChoice.clear();pendingCrewChoice.clear();finChoices.clear();finErrors.clear();editingResolvedId=null;render();},
   destroy(){
    destroyed=true;editor?.destroy();
    timelineView?.destroy();

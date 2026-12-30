@@ -223,12 +223,12 @@ export function decisionHTML(row, choice, { tasks = [], error = '', saving = fal
     <div class="fin-stay-bar" aria-hidden="true"><span class="is-recovery" style="width:${100 - gpsPct}%"></span><span class="is-gps" style="width:${gpsPct}%"></span></div>
     ${recoveryChoice}
     ${taskSelect}${splitRows}
-    <p class="fin-stay-hint" data-fin-accepted aria-live="polite"${minutes == null ? ' hidden' : ''}>${minutes == null ? '' : 'В учёт: '+esc(durationText(minutes))}</p>
+    <p class="fin-stay-hint" data-fin-accepted aria-live="polite"${minutes == null ? ' hidden' : ''}>${minutes == null ? '' : choice.decision==='ignore'?'Не учитывается':'В учёт: '+esc(durationText(minutes))}</p>
     ${error ? `<p class="fin-stay-hint is-error" role="alert">${esc(error)}</p>` : ''}
     <div class="settlement-issue-actions">
       <button type="button" class="btn" data-fin-save ${saving || blocked ? 'disabled' : ''}>${saving ? 'Сохраняем…' : 'Сохранить решение'}</button>
       <button type="button" class="btn ghost" data-fin-ignore ${saving || blocked ? 'disabled' : ''}>Не учитывать</button>
-      ${row.automatic ? '<button type="button" class="btn ghost" data-fin-reset-default>Вернуть авторасчёт</button>' : ''}
+      ${row.automatic || ['approved','rejected'].includes(row.status) ? `<button type="button" class="btn ghost" data-fin-reset-default>${row.automatic ? 'Вернуть авторасчёт' : 'Отменить изменения'}</button>` : ''}
       <details class="journal-actions fin-stay-menu"><summary>Действия со стоянкой</summary><div class="fin-stay-menu-list">
         <button type="button" class="btn ghost sm" data-settlement-dissect-stop="${esc(row.id)}">Изменить границы и время</button>
         <button type="button" class="btn ghost sm" data-settlement-route-stop="${esc(row.id)}">Показать на маршруте</button>

@@ -17,7 +17,7 @@ import {mountJournalSettlement} from './journal-settlement.js';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const when=v=>v?new Date(v).toLocaleString('ru-RU',{timeZone:'Europe/Kyiv',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}):'Продолжается';
 const result=({data,error})=>{if(error)throw error;return data;};
-const reviewFor=(stays,track,{gaps=null,missingTrack=!track||routeAmounts(track).gps==null}={})=>({total:stays.length,confirmed:stays.filter(s=>s.status==='approved').length,done:stays.filter(reviewedStop).length,recovery:stays.some(s=>s.presence_evidence?.recovery_parts?.length),gaps:gaps??routeAmounts(track).unknown.length,missingTrack,conflicts:stays.filter(s=>presenceRoadConflicts(s,track).length).length});
+const reviewFor=(stays,track,{automatic=0,gaps=null,missingTrack=!track||routeAmounts(track).gps==null}={})=>({total:stays.length,confirmed:stays.filter(s=>s.status==='approved').length,done:Math.min(stays.length,stays.filter(reviewedStop).length+automatic),recovery:stays.some(s=>s.presence_evidence?.recovery_parts?.length),gaps:gaps??routeAmounts(track).unknown.length,missingTrack,conflicts:stays.filter(s=>presenceRoadConflicts(s,track).length).length});
 export function createJournalTrips(ctx){
  let view=null,token=0;
  async function list(offset=0,vehicleId=''){
@@ -31,7 +31,7 @@ export function createJournalTrips(ctx){
    readTripPeriods(ctx.db(),trips)
   ]);
   const stops=journalStays(summaries.flatMap(s=>s[0]||[])),tracks=summaries.flatMap(s=>s[1]||[]);
-  return trips.map(t=>{const stays=(stops||[]).filter(s=>s.trip_id===t.id),saved=(tracks||[]).find(s=>s.trip_id===t.id),track=saved?.data?saved:{trackKm:saved?.gps,roadKm:saved?.road,presence:{motion_intervals:saved?.motion||[]}};return {...tripWithPeriod(t,periodMap[t.id]),amounts:routeAmounts(track),review:reviewFor(stays,track,{gaps:Number(saved?.weak??saved?.data?.weakChecks??0)||routeAmounts(track).unknown.length||Number(saved?.line??saved?.data?.lineKm??0)>0,missingTrack:!saved||routeAmounts(track).gps==null})};});
+  return trips.map(t=>{const stays=(stops||[]).filter(s=>s.trip_id===t.id),saved=(tracks||[]).find(s=>s.trip_id===t.id),track=saved?.data?saved:{trackKm:saved?.gps,roadKm:saved?.road,presence:{motion_intervals:saved?.motion||[]}};return {...tripWithPeriod(t,periodMap[t.id]),amounts:routeAmounts(track),review:reviewFor(stays,track,{automatic:periodMap[t.id]?.auto_stays||0,gaps:Number(saved?.weak??saved?.data?.weakChecks??0)||routeAmounts(track).unknown.length||Number(saved?.line??saved?.data?.lineKm??0)>0,missingTrack:!saved||routeAmounts(track).gps==null})};});
  }
  function destroy(){token++;view?.destroy();view=null;}
  async function read(id){
@@ -76,6 +76,27 @@ export function createJournalTrips(ctx){
   root.innerHTML='<header class="journal-trip-head"><button type="button" class="btn ghost gps-back" data-ut-back>← К журналу</button><div><h2>GPS-запись №'+esc(workbench.trip?.number!=null?String(workbench.trip.number):String(entry.recordNumber||id).slice(0,8))+'</h2><p>'+esc(name)+'</p></div><details class="journal-actions journal-record-actions"><summary aria-label="Действия с записью">⋯</summary><div class="journal-record-menu"><button type="button" class="btn ghost sm" data-journal-menu-trip>Открыть выезд</button></div></details></header><div class="journal-return-bar" data-journal-return-bar hidden><span data-journal-return-text>Настройка деталей для сверки</span><button type="button" class="btn ghost" data-journal-return-btn>← Вернуться к сверке</button></div><section class="journal-trip-settlement"></section><div class="journal-timeline-host">'+timelineHTML(data.trip,track,data.stays)+'</div><section class="journal-trip-overview"><div class="journal-overview-map"></div><div class="journal-mileage"><span>GPS <b>'+kmText(amounts.gps)+'</b></span><span>Восстановлено <b>'+kmText(amounts.restored)+'</b></span><span>Всего <b>'+kmText(amounts.total)+'</b></span></div><button type="button" class="btn ghost" data-overview-documents>Оформление · связано с выездом →</button></section><section class="journal-trip-stops"></section><section class="journal-trip-route" hidden></section><section class="entity-activity journal-gps-activity"></section><details class="journal-trip-documents journal-gps-data"><summary><span>Данные GPS</span><span class="journal-gps-data-source">'+esc(sourceLabel)+'</span></summary><div class="journal-data-card"><h2>Данные GPS-записи</h2><p>Связана с выездом. Привязка не подтверждает посещения и выполнение заданий.</p>'+dataSummary+'<button class="btn" data-journal-open-trip>Открыть карточку выезда</button></div>'+rawTable+'<div class="journal-data-card journal-history">'+(data.history_deferred?'':historyHTML(data,ctx.people()))+'</div></details><p class="journal-trip-message" role="status"></p>';
   const tripHead=root.querySelector('.journal-trip-head');
   frameGpsRecordHead(tripHead,{back,linkLabel:tripLabel(data.trip,id),linkHref:'#/trip/'+encodeURIComponent(id),openLink:()=>ctx.openTrip(id),source:vehicle?.wialon_id?'Wialon · '+vehicle.wialon_id:'GPS приложения',period:intervalText(data.trip.started_at,data.trip.finished_at),status:data.trip.status==='done'?'Выезд принят':data.trip.status==='finished'?'На проверке':data.trip.status==='in_progress'?'В пути':'Связана с выездом'});
+  async function reopenRecord(){
+   if(!current())return;
+   tripHead.querySelector('.journal-record-actions').open=false;
+   if(saving||pendingSave||settlementView?.isDirty()||review?.isDirty()){
+    message.textContent='Сохраните или отмените правки перед возвратом выезда.';
+    return;
+   }
+   if(await ctx.reopenTrip?.(id,current)&&current()){
+    changed?.(id,{__status:'finished',__review:reviewFor(data.stays,track)});
+    pane='settlement';
+    await remount('Выезд возвращён на проверку. Исправьте нужные стоянки или дорогу и примите запись повторно.');
+   }
+  }
+  // Legacy accepted trips may predate the financial settlement screen.
+  if(editable&&ctx.role()==='admin'&&data.trip.status==='done'&&ctx.reopenTrip){
+   const button=root.ownerDocument.createElement('button');
+   button.type='button';button.className='btn ghost sm';
+   button.textContent='Вернуть на проверку';button.dataset.journalMenuReopen='';
+   button.onclick=reopenRecord;
+   tripHead.querySelector('.journal-record-menu').append(button);
+  }
   const recordMenu=wireDetailsPopover(tripHead.querySelector('.journal-record-actions'),{label:'Действия с записью'});
   let buildTimer,buildState=null,buildErrors=0;
   // Only watch a finished trip without a stored route. Reading never starts
@@ -364,6 +385,10 @@ export function createJournalTrips(ctx){
     fin:ctx.role()==='admin'?{
      db:ctx.db(),
      route:ctx.routeEdit,
+     onCounts:counts=>{
+      if(!current()||counts.total!==data.stays.length||!Number.isInteger(counts.decided))return;
+      changed?.(id,{__review:{...reviewFor(data.stays,track,{gaps:entry.review?.gaps,missingTrack:entry.review?.missingTrack}),done:counts.decided}});
+     },
      refreshTrack:async(saved)=>{
       // A committed write is never replayed just because refreshing the UI failed.
       const [snapshot,stored,financial]=await Promise.all([read(id),
@@ -394,7 +419,7 @@ export function createJournalTrips(ctx){
       if(count)count.textContent='Подтверждено '+data.stays.filter(x=>x.status==='approved').length+' из '+data.stays.length;
       routeMap?.refreshTrack?.(target);overviewMap?.refreshTrack?.(target);refreshTimeline();
       ctx.onTrackEdit?.(recordedTrip(data.trip),target);
-      changed?.(id,{__period:data.trip.period,fact_km:data.trip.fact_km,fact_km_source:data.trip.fact_km_source,__review:reviewFor(data.stays,track)});
+      changed?.(id,{__period:data.trip.period,fact_km:data.trip.fact_km,fact_km_source:data.trip.fact_km_source,__review:reviewFor(data.stays,track,{automatic:data.trip.period?.auto_stays||0})});
       return {review:financial.data,stays:data.stays,trip:data.trip,track};
      },
      restoreDraft:reviewDraft,
@@ -417,7 +442,14 @@ export function createJournalTrips(ctx){
       }catch(e){if(current())message.textContent='Не удалось обновить сверку. '+e.message;}
       finally{saving=false;}
      },
-     onAccept:async()=>{const result=await ctx.acceptTrip?.(id);if(result?.ok&&current())await remount('Выезд принят.');},
+     onReopen:reopenRecord,
+     onAccept:async()=>{
+      const result=await ctx.acceptTrip?.(id);
+      if(result?.ok&&current()){
+       changed?.(id,{__status:'done',__review:{...reviewFor(data.stays,track),done:data.stays.length}});
+       await remount('Выезд принят.');
+      }
+     },
      onDecided:async(nextStayId,decision)=>{
       if(!current())return;
       const stay=data.stays.find(s=>s.id===decision?.stay_id);
