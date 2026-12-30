@@ -32,6 +32,23 @@ function sitesOf(stops){
 }
 function witness(points,i,dir,gap,hard){const a=points[i],b=points[i+dir];if(!b)return false;const dt=Math.abs(time(b)-time(a));return dt>0&&dt<=gap&&haversineKm(a,b)/(dt/36e5)<=hard;}
 
+// A tracker can sleep after an idle fix, then wake just as the car leaves.
+// Only relax the cadence of the first neighbour *after* the gap. A second
+// neighbour must restore normal cadence. Keep in sync with gps_parked_job.
+function parkedResume(points,i,sites,radius,minStay,gap,hard,dropped){
+ const a=points[i-1],b=points[i],next=points[i+1];
+ if(!next||a.status!=='idle'||a.moving===true||a.speed<0||a.speed>5||b.speed==null||b.speed<0||b.speed>10||
+    b.t-a.t<minStay*MIN||b.t-a.t>12*60*MIN||haversineKm(a,b)*1000>=TRACK_DEFAULTS.jitterM||
+    next.t-b.t<=gap||!witness(points,i,1,2*gap,hard)||!nearby(b,next)||
+    !witness(points,i+1,1,gap,hard))return null;
+ if(dropped.some(p=>p.t>points[i-2].t&&p.t<points[i+2].t))return null;
+ const matches=sites.filter(s=>haversineKm(a,s)*1000<=radius||haversineKm(b,s)*1000<=radius);
+ const site=matches[0];
+ if(matches.length!==1||site.job_ids.length!==1||haversineKm(a,site)*1000>radius||
+    haversineKm(b,site)*1000>radius)return null;
+ return site;
+}
+
 // The standard write-side operation: mileage validation and presence proposals
 // share one bounded ORS cache. Plain map reads continue to use measureTrip.
 export async function rebuildTripTrack(points,opts={},ctx={},reach=null){
@@ -49,7 +66,7 @@ export async function rebuildTripTrack(points,opts={},ctx={},reach=null){
 
  const component=(site,from,to,kind,payload)=>components.push({site,from,to,kind,...payload});
  const drive=(a,b,from,to,r)=>{if(to>from)motion.push({...interval(from,to),minutes:minutes(from,to),source:'ors'});return {kind:'road',km:r.km,line:r.line||null,fromTs:iso(from),toTs:iso(to),fromPt:coords(a),toPt:coords(b),minutes:minutes(from,to),ms:to-from,driveSeconds:(to-from)/1000,driveSource:'ors',why:'достроено при потере навигации',gapFromTs:a.gapFromTs||a.ts,gapToTs:b.gapToTs||b.ts};};
- const addPart=(site,a,b,from,to,side)=>{if(to<=from)return;const p={key:[a.ts,b.ts,site.key,side].join('|'),...interval(from,to),side,basis:site.origin?'gps_idle':confidences[side],minutes:minutes(from,to),gap_from:a.ts,gap_to:b.ts,anchor_from:{...coords(a),ts:a.ts},anchor_to:{...coords(b),ts:b.ts}};parts.push(p);component(site,from,to,'recovery',{part:p});};
+ const addPart=(site,a,b,from,to,side,basis=site.origin?'gps_idle':confidences[side])=>{if(to<=from)return;const p={key:[a.ts,b.ts,site.key,side].join('|'),...interval(from,to),side,basis,minutes:minutes(from,to),gap_from:a.ts,gap_to:b.ts,anchor_from:{...coords(a),ts:a.ts},anchor_to:{...coords(b),ts:b.ts}};parts.push(p);component(site,from,to,'recovery',{part:p});};
  // Only adjacent, regularly observed samples lock GPS time. A long gap, even
  // between identical coordinates, never becomes immutable observed presence.
  for(let i=1;i<real.length;i++){
@@ -62,8 +79,16 @@ export async function rebuildTripTrack(points,opts={},ctx={},reach=null){
  if(usable)for(let i=1;i<real.length;i++){
   const a=real[i-1],b=real[i],from=time(a),to=time(b),dt=to-from;if(dt<=gap)continue;
   const skip=reason=>skipped.push({from:a.ts,to:b.ts,reason});
-  if(!witness(real,i-1,-1,gap,hard)||!witness(real,i,1,gap,hard)){skip('Недостаточно соседних GPS-точек для проверки опор');continue;}
   if(obs.uncertain.has(i)){skip('Спорные сообщения GPS внутри разрыва');continue;}
+  const approach=witness(real,i-1,-1,gap,hard);
+  if(!approach||!witness(real,i,1,gap,hard)){
+   const parked=approach&&parkedResume(real,i,sites,rad,minStay,gap,hard,m.dropped);
+   if(parked){
+    addPart(parked,a,b,from,to,'after','parked');
+    replacement.set(routeKey(a,b),[]);
+   }else skip('Недостаточно соседних GPS-точек для проверки опор');
+   continue;
+  }
   const sa=siteAt(a,sites,rad),sb=siteAt(b,sites,rad);
   let site,mode;
   if(!sa&&(!sb||obs.moving(i))&&obs.stopped(i-1)&&a.status==='idle'&&b.status!=='idle'){
