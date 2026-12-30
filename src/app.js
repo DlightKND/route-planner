@@ -15,6 +15,7 @@ import { createChangeRequestsUI } from './app/change-requests-modal.js';
 import { createTariffProfilesAdmin } from './app/tariff-profiles-admin.js';
 import { createUsersAdmin } from './app/users-admin.js';
 import { createRescheduleUI } from './app/reschedule-modal.js';
+import { tripFinishTasks, openTripFinishDialog } from './app/trip-finish-dialog.js';
 import { createEquipmentModelsAdmin, emLabel } from './app/equipment-models-admin.js';
 import { createAvoidZones } from './app/avoid-zones.js';
 import { ensureTurf } from './app/lazy-libs.js';
@@ -4877,7 +4878,18 @@ async function tripAction(id,kind,engineerName){
   const question=noVehicle?'У выезда не указана машина. GPS машины не попадёт в выезд: поездка запишется в журнал GPS отдельной записью, и её придётся привязать вручную. Всё равно начать выезд?'
     :kind==='start'?`Начать выезд${engineerName?' '+engineerName:''} на выбранном автомобиле? План связанных заданий будет зафиксирован.`
     :engineerName?a.q.replace('выезд?', 'выезд '+engineerName+'?'):a.q;
-  if(!group&&!await confirmDialog(question,noVehicle?{okText:'Начать без машины',danger:true}:{okText:a.ok})) return {ok:false,cancelled:true};
+  // Завершение: сначала задания выезда без результата — внести его сейчас или завершить и вернуться позже.
+  let finishTasks=null,finishTrip=row;
+  if(kind==='finish'){
+    try{const {data:links,error:linkError}=await sb.from('trip_service_orders').select('order_id,ordinal,service_orders(id,number,title,status,job_id)').eq('trip_id',id).order('ordinal');if(linkError)throw linkError;finishTasks=tripFinishTasks(links);if(finishTasks.length&&!row?.number){const {data:head}=await sb.from('trips').select('id,number').eq('id',id).maybeSingle();finishTrip=head;}}
+    catch{finishTasks=null;}
+  }
+  if(finishTasks?.length){
+    const choice=await openTripFinishDialog({trip:finishTrip,tasks:finishTasks,question:question.replace(/^Завершить выезд[^?]*\?\s*/,''),esc,protect:dialog=>protectNativeForm(dialog,{trigger:document.activeElement,confirmDiscard:async()=>true})});
+    if(!choice) return {ok:false,cancelled:true};
+    if(choice.action==='result'){await serviceOrders.openResult(choice.order.id,choice.order.job_id,id);return {ok:false,cancelled:true};}
+  }
+  else if(!group&&!await confirmDialog(question,noVehicle?{okText:'Начать без машины',danger:true}:{okText:a.ok})) return {ok:false,cancelled:true};
   const reason=!group&&delegatedOwnerIntervenes(row)?await askInterventionReason():'';
   if(reason===null)return {ok:false,cancelled:true};
   try{
