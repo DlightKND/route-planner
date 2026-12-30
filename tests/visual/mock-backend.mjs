@@ -1016,6 +1016,14 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
     // The whole trip was planned for last week and is still not started; one stop lost its task.
     for(const g of plannerGroups){g.parts=g.parts.map(p=>({...p,date:'2026-10-02'}));g.auto_parts=structuredClone(g.parts);if(g.kind==='road')g.route_stale=true;}
   }
+  if(canonicalPlanner==='finishing'){
+    // П. 2 плана: выезд №58 идёт, №101 в работе, №114 привязано, но не начато — так завершают выезд.
+    Object.assign(ride,{status:'in_progress',started_at:'2026-10-05T04:00:00Z'});task.status='in_progress';
+    const pending='20000000-0000-4000-8000-000000000114';
+    tables.service_orders.push({...structuredClone(task),id:pending,number:114,title:'Поверка счётчика воды',status:'assigned',revision:1,lead_engineer:engineer,engineer_ids:[engineer],trip_service_orders:[],service_order_items:[]});
+    tables.trip_service_orders.push({trip_id:trip,order_id:pending,ordinal:1,service_orders:tables.service_orders.at(-1),trips:ride});
+    audit.tripFinish=[];
+  }
   if(canonicalPlanner==='edges'){
     // П. 1–2 плана: у выезда №58 нет экипажа — сервер поставил его по команде заданий; №114 привязано к выезду,
     // но его точки нет в маршруте — работа стоит перед обратной дорогой; №115 — черновик в выезде №59,
@@ -2579,6 +2587,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
     },
     async rpc(name,args={}) {
       audit.reads.push("rpc:" + name);
+      if(canonicalPlanner==='finishing'&&name==='trip_finish'){const row=tables.trips.find(t=>t.id===args.p_trip);if(row)row.status='finished';audit.tripFinish.push(structuredClone(args));return {data:'finished',error:null};}
       const admin=['fin_request_view','fin_task_economics_view','fin_period_finance','fin_event_costs'];
       const staff=['fin_task_summaries','fin_task_view','fin_task_fact_view','fin_terms_read','fin_catalog_list','fin_trip_view','fin_trip_fact_view'];
       if((role!=='admin'&&admin.includes(name))||(role==='logist'&&staff.includes(name))){
