@@ -19,8 +19,8 @@ it('segment keyboard navigation calls the real screen action and retains native 
 });
 
 it('keeps journal back controls visible as named icon buttons when the parent changes',async()=>{
- const w=new Window();windows.push(w);const d=w.document;d.body.innerHTML='<button class="btn ghost gps-back">← К журналу</button><details class="presence-stop-filters"><summary aria-label="Фильтры остановок"><svg></svg><span class="sr-only">Фильтры остановок</span></summary></details>';
- controllers.push(installApplicationDesignSystem(d));const back=d.querySelector('button');expect(back.dataset.ui).toBe('icon');expect(back.dataset.uiVariant).toBe('secondary');expect(back.getAttribute('aria-label')).toBe('К журналу');expect(d.querySelector('summary').dataset.ui).toBe('icon');back.textContent='← К остановке';await new Promise(r=>setTimeout(r,10));expect(back.getAttribute('aria-label')).toBe('К остановке');expect(back.querySelector('svg')).not.toBeNull();expect(back.textContent).toBe('');
+ const w=new Window();windows.push(w);const d=w.document;d.body.innerHTML='<button class="btn ghost gps-back">← К журналу</button>';
+ controllers.push(installApplicationDesignSystem(d));const back=d.querySelector('button');expect(back.dataset.ui).toBe('icon');expect(back.dataset.uiVariant).toBe('secondary');expect(back.getAttribute('aria-label')).toBe('К журналу');back.textContent='← К остановке';await new Promise(r=>setTimeout(r,10));expect(back.getAttribute('aria-label')).toBe('К остановке');expect(back.querySelector('svg')).not.toBeNull();expect(back.textContent).toBe('');
 });
 
 it('reserves primary for the page command while repeated decisions remain independently actionable',()=>{

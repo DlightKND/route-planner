@@ -30,7 +30,7 @@ import { createClientEditModal } from './app/client-edit-modal.js';
 import { createEquipmentModal } from './app/equipment-modal.js';
 import {plannerWorkDayValues,plannerWorkDayFields,plannerWorkDayReceipt} from './core/planner-workspace.js';
 import {resolveEntityDraft} from './entity-draft-resolution.js';
-import {decisionReason,stopTitle,journalStays,presenceColumns} from './core/gps-journal.js';
+import {stopTitle,journalStays,presenceColumns} from './core/gps-journal.js';
 import {distanceText,googleTripLinks,intervalText} from './core/journal-display.js';
 import {calendarPeriodBounds} from './core/calendar-period.js';
 import {mapTaskRows,requestsWithoutTask,groupUnplanned,plannedRows,clientWork,selectionSummary,assembleChoices,workDays,matchesTask,routeReachKm,taskHours,haversineKm} from './core/map-work.js';
@@ -52,8 +52,8 @@ import {buildSnapshot,slimMeasure,tripEnds,trackOpts} from './core/track-snapsho
 // поэтому мост на window не нужен. Дальше извлекаем по модулю, см. MODULES.md.
 
 import * as core from './core/index.js';
-import { presenceSummary, validatePresence, remainingStops, sameEditablePlan } from './core/trip-review.js';
-import { removedHTML, readPresenceForm } from './trip-workbench.js';
+import { presenceSummary, remainingStops, sameEditablePlan } from './core/trip-review.js';
+import { removedHTML } from './trip-workbench.js';
 import { createServiceOrders } from './service-orders.js';
 import { mountEntityActivity, placeActivity } from './entity-activity.js';
 import {mountEntityActions,openEntityPanel,entityFieldValue} from './entity-actions.js';
@@ -68,7 +68,7 @@ import { installOperationsUI } from './operations-ui.js';
 import {renderCatalogTable} from './catalog-table.js';
 import {installApplicationDesignSystem} from './ui/application-design-system.js';
 import {metaDate,metaPeriod,crewLabel,metadataList,rememberNumbers,requestLabel,tripLabel} from './workflow-meta.js';
-import {frameGpsResolutionPrompt,restoreGpsResolutionPrompt,framePresenceWorkspace,installWorkspaceStructure,presentRequestWorkspace,setCatalogWorkspace,setSettingsWorkspace,presentDispatcherSection} from './workspace-ui.js';
+import {frameGpsResolutionPrompt,restoreGpsResolutionPrompt,installWorkspaceStructure,presentRequestWorkspace,setCatalogWorkspace,setSettingsWorkspace,presentDispatcherSection} from './workspace-ui.js';
 import { installInfoHints } from './info-hints.js';
 import {wireKanbanDrag as wireKanban} from './kanban-drag.js';
 import { mountReviewQueue, refreshReviewIds, placeReviewBadge, reviewBadgeHTML } from './fin/review-queue.js';
@@ -113,28 +113,23 @@ const journalTrips=createJournalTrips({
   void loadFactHours(trip.id).catch(()=>notify('Пробег обновлён. Не удалось обновить сводку.','warn'));
  },
  reopenTrip:(id,current)=>reopenTripFin(id,current),
- acceptTrip:(id,options)=>acceptTripFin(id,options),db:()=>sb,userId:()=>session?.user?.id,role:()=>role,period:()=>dashRanges.journal,vehicles:()=>vehicles,people:()=>profilesList,
- confirm:confirmDialog,prompt:promptDialog,leaflet:()=>L,makeTrackBase:()=>makeBase(baseKey())||makeBase('map-'+mapMode),canEdit:canWriteTrip,openTrip,openOrder:id=>serviceOrders.open(id),confirmTrip:id=>tripAction(id,'confirm'),currency:()=>appSettings.currency||'грн',showTripMap:id=>showTripOnMap(id,{back:location.hash}),onNavigate:state=>routeSet(journalRecordRoute(state.tripId,state)),
- jobs:async ids=>{if(!ids.length)return [];const {data,error}=await sb.from('jobs').select('id,number,clients(name),equipment(model)').in('id',ids);if(error)throw error;return data||[];},
+ settleMileage:id=>settleFactKm(id),
+ afterTripAccepted:async()=>{
+  if(role==='admin')await refreshReviewIds(sb);
+  await loadAll();await loadVehicles();await loadFactHours();
+  if(dispCur!=='tracking')renderTripsView();
+  notifications.refreshBadge();
+ },
+ db:()=>sb,userId:()=>session?.user?.id,role:()=>role,period:()=>dashRanges.journal,vehicles:()=>vehicles,people:()=>profilesList,
+ confirm:confirmDialog,prompt:promptDialog,leaflet:()=>L,makeTrackBase:()=>makeBase(baseKey())||makeBase('map-'+mapMode),canEdit:canWriteTrip,openTrip,currency:()=>appSettings.currency||'грн',onNavigate:state=>routeSet(journalRecordRoute(state.tripId,state)),
+ jobs:async ids=>{if(!ids.length)return [];const {data,error}=await sb.from('jobs').select('id,number,clients(name,lat,lng),equipment(model)').in('id',ids);if(error)throw error;return data||[];},
  afterManualVisit:async trip=>{
   try{
    await loadFactHours(trip.id);
   }catch(e){notify('Посещение сохранено. Не удалось обновить сводку: '+e.message,'warn');}
  },
  readTrack:async(trip,stored)=>(await loadFactTrack(trip.id,trip,stored))?.measure||null,
- rebuild:async id=>{try{const measured=await recalculateFactTrack(id);if(!measured.ok)throw Error(measured.why||'Нет достоверного GPS');return measured.reviewNotice;}finally{busyDone();}},
- save:async(trip,stay,note)=>{
-  if(!canWriteTrip(trip))throw Error('Нет права изменять этот выезд');
-  const stays=Array.isArray(stay)?stay:[stay];
-  const reason=Array.isArray(stay)?note:decisionReason(stay,note);
-  validatePresence(stays);
-  const {data:revision,error}=await sb.rpc('trip_presence_save',{p_trip:trip.id,p_expected:trip.workbench_revision,p_stays:stays,p_reason:reason});
-  if(error)throw error;
-  try{
-   await loadFactHours(trip.id);
-  }catch(e){notify('Решение сохранено; обновить сводку не удалось: '+e.message,'warn');}
-  return revision;
- }
+ rebuild:async id=>{try{const measured=await recalculateFactTrack(id);if(!measured.ok)throw Error(measured.why||'Нет достоверного GPS');return measured.reviewNotice;}finally{busyDone();}}
 });
 const unassignedTracks=createUnassignedTracks({tripReviews:journalTrips,showRecordMap:(id,meta)=>showRecordOnMap(id,{...meta,back:location.hash}),showTripMap:id=>showTripOnMap(id,{back:location.hash}),tripPoints:id=>tripPreviewPoints(id),db:()=>sb,userId:()=>session?.user?.id,role:()=>role,vehicles:()=>vehicles,people:()=>profilesList,
  onSource:(id,pane)=>routeSet('journal/record/'+id+(pane==='settlement'?'':'/'+pane)),onExit:()=>plannerSub('trips'),onList:()=>routeSet('journal'),onRecord:(id,state)=>routeSet(journalRecordRoute(id,state)),period:()=>dashRanges.journal,leaflet:()=>L,makeTrackBase:()=>makeBase(baseKey())||makeBase('map-'+mapMode),

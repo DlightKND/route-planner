@@ -96,7 +96,6 @@ button,input,select,textarea { font-family:var(--sans); }
 .view-trip .trip-grid { gap:24px; }
 .view-trip .trip-time-metrics { gap:12px; }
 .view-trip .trip-time-metrics>div { padding:16px;background:var(--panel-2);border-radius:8px; }
-.view-trip .presence-gps-note { padding:12px 16px;background:var(--panel-2);border-radius:8px; }
 .view-job #jobOrders { margin-top:24px; }
 .view-job #jobOrders .order-children { margin-top:0; }
 .view-job #jobOrders .order-children>summary { font-size:17px;font-weight:600;padding-bottom:12px; }
@@ -158,7 +157,7 @@ button,input,select,textarea { font-family:var(--sans); }
 .notice-device h2 { margin:0;font-size:16px; }
 .notice-device p { margin:4px 0 0;color:var(--ink-dim);font-size:13px; }
 .notice-device .btn { flex:none; }
-dialog.overlay::backdrop,dialog.entity-panel-dialog::backdrop,dialog.presence-editor::backdrop { background:var(--overlay-backdrop);backdrop-filter:var(--overlay-blur); }
+dialog.overlay::backdrop,dialog.entity-panel-dialog::backdrop { background:var(--overlay-backdrop);backdrop-filter:var(--overlay-blur); }
 dialog.overlay .modal { padding:24px;border-radius:16px; }
 dialog.overlay .modal.s { max-width:440px; }
 dialog.overlay .modal-head { margin-bottom:20px; }

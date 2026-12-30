@@ -39,12 +39,9 @@
 @import './planner-statistics.css';
 @import './planner-overview.css';
 @import './mockup-v65.css';
-@import './journal-settlement.css';
-@import './fin/gps-editor.css';
 
 @import './fin/linked.css';
 @import './dispatcher-gps-v17.css';
-@import './gps-lane.css';
-@import './gps-record.css';
+@import './gps-record/record.css';
 @import './fin/plan-fact-tree.css';
 @import './fin/plan-fact-grid.css';

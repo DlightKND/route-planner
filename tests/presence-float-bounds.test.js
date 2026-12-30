@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { validatePresence } from '../src/core/trip-review.js';
 import { presenceBounds } from '../src/core/trip-presence-recovery.js';
-import { buildRecoveryPayload } from '../src/journal-settlement.js';
 
 // Real trip #8 stay: 13.233 GPS + 61.417 + 9.7 recovery = 84.35000000000001 in float math.
 const parts = [
@@ -23,17 +22,5 @@ describe('presence bounds tolerate float summation', () => {
   });
   it('still rejects a real change of the GPS part', () => {
     expect(() => validatePresence([stay({ minutes_mgr:5, recovery_acceptance:{ p1:0, p2:0 } })])).toThrow(/GPS-часть/);
-  });
-  it('settlement payload keeps three decimals so the server interval check matches', () => {
-    const p = buildRecoveryPayload(stay({ recovery_acceptance:{ p1:10, p2:0 } }));
-    expect(p.minutes_mgr).toBe(23.233);
-  });
-});
-
-import { rejectedPresence } from '../src/journal-settlement.js';
-describe('settlement «Не учитывать» on a GPS-backed stop', () => {
-  it('keeps the trusted GPS minutes instead of 0', () => {
-    expect(rejectedPresence(stay({}))).toEqual({ minutes_mgr:13.233, recovery_acceptance:{ p1:0, p2:0 } });
-    expect(rejectedPresence({ id:'x' })).toEqual({ minutes_mgr:0 });
   });
 });

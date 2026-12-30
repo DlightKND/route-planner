@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {stayNumbers,stayState,recordCalc,splitSentence,recordHeader,recordRecommendations,recordDays,roadKind,planHours} from '../src/fin/gps-record-model.js';
+import {stayNumbers,stayState,recordCalc,splitSentence,recordHeader,recordRecommendations,recordDays,roadKind,planHours} from '../src/gps-record/model.js';
 
 // Kyiv is UTC+3 in October.
 const at=(day,hm)=>new Date(`2026-10-${day}T${hm}:00+03:00`).toISOString();

@@ -2,7 +2,6 @@ import {wireBoardCompact} from './kanban-drag.js';
 import {journalIcon} from './journal-icons.js';
 import {metaDate,metaPeriod,metadataList,requestLabel} from './workflow-meta.js';
 import {openEntityPanel} from './entity-actions.js';
-import {presenceBounds} from './core/trip-presence-recovery.js';
 
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const element=(doc,tag,className)=>{const node=doc.createElement(tag);node.className=className;return node;};
@@ -33,24 +32,6 @@ export function frameGpsResolutionPrompt(overlay,context,onSwitch){
  const target=doc.querySelector('.gps-journal-detail .gps-resolution-entry');if(target&&doc.defaultView.matchMedia('(min-width: 1100px)').matches){const anchor=doc.createComment('GPS form return');overlay.before(anchor);overlay._gpsReturnAnchor=anchor;overlay.classList.add('gps-inline-overlay');target.closest('.gps-journal-detail').append(overlay);overlay._gpsInert=[];let child=overlay;while(child.parentElement&&child.parentElement!==doc.body){for(const sibling of child.parentElement.children)if(sibling!==child){overlay._gpsInert.push([sibling,sibling.inert]);sibling.inert=true;}child=child.parentElement;}overlay.scrollIntoView?.({block:'nearest'});}
 }
 
-export function framePresenceWorkspace(dialog,stay){
- const row=dialog.querySelector('[data-presence-id]'),table=row?.closest('.wb-table-scroll');if(!row||!table)return;
- const doc=dialog.ownerDocument,workspace=element(doc,'div','presence-workspace');workspace.dataset.presenceId=row.dataset.presenceId;
- const evidence=element(doc,'section','presence-evidence-panel'),decision=element(doc,'section','presence-decision-panel');
- evidence.innerHTML='<h3>Интервалы присутствия</h3>';decision.innerHTML='<h3>Команда и доли</h3>';
- for(const [index,cell] of [...row.children].entries()){
-  const field=element(doc,'div','presence-workspace-field'),label=element(doc,'p','presence-field-label');label.textContent=cell.dataset.label;field.append(label);while(cell.firstChild)field.append(cell.firstChild);
-  (index===0||index===4?evidence:decision).append(field);
- }
- workspace.append(evidence,decision);table.replaceWith(workspace);
- const metrics=element(doc,'div','presence-review-metrics'),bounds=presenceBounds(stay),calendar=stay.stay_from&&stay.stay_to?(Date.parse(stay.stay_to)-Date.parse(stay.stay_from))/60000:null;
- const amount=value=>value==null?'—':Number(value).toLocaleString('ru-RU',{maximumFractionDigits:1})+' мин';
- metrics.innerHTML=[['Календарная длительность',amount(calendar)],['Наблюдено GPS',amount(bounds?.gps??stay.minutes_raw)],['Предложено дополнительно',amount(bounds?bounds.extra:stay.minutes_raw!=null?0:null)],['Итог к подтверждению','']].map(([label,value],i)=>`<div><span>${label}</span><b ${i===3?'data-presence-review-total':''}>${value}</b></div>`).join('');workspace.before(metrics);
- const paint=()=>{const input=workspace.querySelector('[data-presence="minutes_mgr"]');metrics.querySelector('[data-presence-review-total]').textContent=amount(input.value===''?null:Number(input.value));};paint();dialog.addEventListener('input',()=>doc.defaultView.queueMicrotask(paint));
- const title=dialog.querySelector('#presenceEditorTitle');if(title)title.textContent='Проверка присутствия';
- const footer=dialog.querySelector('.presence-editor-foot'),later=element(doc,'button','btn ghost');later.type='button';later.textContent='Проверить позже';later.onclick=()=>dialog.querySelector('.presence-editor-head button').click();footer.prepend(later);
- const body=element(doc,'div','presence-editor-body');for(const child of [...dialog.children])if(child.tagName!=='FORM'&&child!==footer)body.append(child);dialog.insertBefore(body,footer);
-}
 
 // Screen structure is separate from record ownership and save handlers.
 // Existing inputs are moved, never copied, so drafts and listeners survive.

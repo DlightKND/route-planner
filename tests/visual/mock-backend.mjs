@@ -3225,6 +3225,8 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
         const gpsMinutes=stay=>{const ev=stay.presence_evidence;if(!ev)return null;return r3((ev.gps_intervals||[]).reduce((a,i)=>a+(Date.parse(i.to)-Date.parse(i.from))/60000,0));};
         const parts=stay=>(stay.presence_evidence?.recovery_parts||[]).map(p=>({key:p.key,from:p.from,to:p.to,minutes:Number(p.minutes)||0,accepted:stay.recovery_acceptance?.[p.key]??null}));
         if(name==='fin_gps_review_view'){
+          // Сверку видят администратор и менеджер выезда (логист, владелец, куратор); суммы — только администратор.
+          if(!['admin','logist'].includes(role))return finError('forbidden','Сверку видит менеджер выезда.','trip_id','42501');
           const trip=tables.trips.find(t=>t.id===args.p_trip_id);
           const stays=(tables.trip_stays||[]).filter(x=>x.trip_id===args.p_trip_id).sort((a,b)=>Date.parse(a.stay_from)-Date.parse(b.stay_from));
           const tasks=tripTasks(args.p_trip_id).map(o=>({task_id:o.id,job_id:o.job_id,number:o.number,title:o.title||'',hours:r3(stays.filter(x=>x.status==='approved').reduce((a,x)=>a+Number((split(x).rows.find(r=>r.task_id===o.id)||{}).hours||0),0))}));
@@ -3238,10 +3240,10 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
           }
           const decided=rows.filter(r=>!r.open).length,settled=stage6.settlements.has(args.p_trip_id);
           const d=draft(args.p_trip_id,null);
-          return {data:{review_version:'gps-v1',trip:{id:trip.id,number:trip.number,status:trip.status,started_at:trip.started_at,finished_at:trip.finished_at,fact_km:trip.fact_km,workbench_revision:trip.workbench_revision},settled,editable:!settled&&['in_progress','finished','done'].includes(trip.status)&&role==='admin',can_accept:!settled&&['finished','done'].includes(trip.status),counts:{total:rows.length,decided,open:rows.length-decided},tasks,tasks_without_hours:tasks.filter(t=>!t.hours),stays:rows,money:{plan_income:d.plan_income,fact_cost:d.fact_cost,cost_exceeds_income:d.cost_exceeds_income,issues:d.issues}},error:null};
+          return {data:{review_version:'gps-v1',trip:{id:trip.id,number:trip.number,status:trip.status,started_at:trip.started_at,finished_at:trip.finished_at,fact_km:trip.fact_km,workbench_revision:trip.workbench_revision},settled,editable:!settled&&['in_progress','finished','done'].includes(trip.status)&&['admin','logist'].includes(role),can_accept:!settled&&['finished','done'].includes(trip.status),counts:{total:rows.length,decided,open:rows.length-decided},tasks,tasks_without_hours:tasks.filter(t=>!t.hours),stays:rows,money:role==='admin'?{plan_income:d.plan_income,fact_cost:d.fact_cost,cost_exceeds_income:d.cost_exceeds_income,issues:d.issues}:null},error:null};
         }
         if(name==='fin_stay_decide'){
-          if(role!=='admin')return finError('forbidden','Сверяет только менеджер выезда.','stay_id','42501');
+          if(!['admin','logist'].includes(role))return finError('forbidden','Сверяет только менеджер выезда.','stay_id','42501');
           const stay=(tables.trip_stays||[]).find(x=>x.id===args.p_stay_id);if(!stay)return finError('not_found','Стоянка не найдена.','stay_id','P0002');
           if(stage6.settlements.has(stay.trip_id))return finError('trip_accepted','Выезд уже принят — сверка закрыта.','trip_id','55000');
           const ps=parts(stay),gm=gpsMinutes(stay),mode=args.p_recovery?.mode||'full';

@@ -1,17 +1,12 @@
-import {mountEntityActivity} from './entity-activity.js';
-import {frameGpsRecordHead} from './gps-record-head.js';
-import {tripLabel} from './workflow-meta.js';
 import {journalIcon as icon} from './journal-icons.js';
 import {intervalText} from './core/journal-display.js';
-import {journalEntries,tripAttention,tripReviewIssues,kmText} from './core/gps-journal.js';
+import {journalEntries,tripAttention,tripReviewIssues} from './core/gps-journal.js';
 import {calendarPeriodBounds} from './core/calendar-period.js';
 import {gpsSegments,mountGpsTrackMap} from './gps-track-map.js';
 import {TRACK_STYLE} from './core/track-style.js';
-import {timelineHTML,mountJournalRoute,wireJournalTimeline,floatJournalTimeline} from './journal-route.js';
 import {wireDetailsPopover} from './details-popover.js';
 import {infoHint} from './info-hints.js';
-import {mountSourceStops,observedSourceStops} from './journal-source-stops.js';
-import {manualDraftFields,manualVisitPartyFields,manualVisitTimeFields,renderManualVisitDrafts} from './journal-manual-drafts.js';
+import {mountGpsSource} from './gps-record/source.js';
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number=value=>Number(value||0).toLocaleString('ru',{maximumFractionDigits:2});
 const date=value=>!value||!Number.isFinite(Date.parse(value))?'Нет даты':new Date(value).toLocaleString('ru',{timeZone:'Europe/Kyiv',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -36,14 +31,14 @@ export function trackPreview(points){
 export function createUnassignedTracks(ctx){
  let sourceView=null,pendingTrip=null;let listScroll=0;let activeId=null,choosing=false,search='',vehicleFilter='',gapsOnly=false;const previews=new Map();
  let rows=[],tripRows=[],mode='all',offset=0,more=false,owner=null,version=0,selected=[],mergePreview=null;
- const maps=new Set(),resolutionDrafts=new Map(),peekPoints=new Map();let peekId=null,peekToken=0;let sourceActivity;let headerMenus=[];
+ const maps=new Set(),resolutionDrafts=new Map(),peekPoints=new Map();let peekId=null,peekToken=0;let headerMenus=[];
  function clearHeaderMenus(){headerMenus.forEach(menu=>menu.destroy());headerMenus=[];}
  function clearMaps(scope){for(const entry of maps)if(!scope||scope.contains(entry.container)){entry.destroy();maps.delete(entry);}}
  function drawMap(box,points,mini=false){const entry=mountGpsTrackMap(box.querySelector('svg.unassigned-preview'),points,{leaflet:ctx.leaflet?.(),makeBase:ctx.makeTrackBase,mini,color:getComputedStyle(box).getPropertyValue('--accent').trim()||'#25845a'});if(entry)maps.add(entry);}
  const manager=()=>ctx.role()==='admin';
  const host=()=>document.getElementById('unassignedHost');
  const mergeEligible=r=>r&&!r._trip&&(r.state==='review'||r.state==='recording'&&new Date(r.last_ts)<=Date.now()-300000);
- function reset(){sourceView=null;peekId=null;sourceActivity?.destroy();sourceActivity=null;clearHeaderMenus();pendingTrip=null;ctx.tripReviews?.destroy();previews.clear();peekPoints.clear();activeId=null;choosing=false;clearMaps();resolutionDrafts.clear();rows=[];tripRows=[];selected=[];mergePreview=null;owner=null;version++;if(host()){const period=document.getElementById('tripJournalPeriod');if(period&&host().contains(period))document.getElementById('plUnassigned').before(period);host().replaceChildren();}}
+ function reset(){sourceView=null;peekId=null;clearHeaderMenus();pendingTrip=null;ctx.tripReviews?.destroy();previews.clear();peekPoints.clear();activeId=null;choosing=false;clearMaps();resolutionDrafts.clear();rows=[];tripRows=[];selected=[];mergePreview=null;owner=null;version++;if(host()){const period=document.getElementById('tripJournalPeriod');if(period&&host().contains(period))document.getElementById('plUnassigned').before(period);host().replaceChildren();}}
  const vehicle=id=>ctx.vehicles().find(v=>v.id===id);
  const vehicleName=id=>{const v=vehicle(id);return [v?.name||v?.model||'Машина',v?.plate].filter(Boolean).join(' · ');};
  const person=id=>{const p=ctx.people().find(v=>v.id===id);return p?.full_name||p?.name||p?.email||'Инженер';};
@@ -171,236 +166,32 @@ export function createUnassignedTracks(ctx){
   const card=host().querySelector('[data-ut-card="'+result.track_id+'"]');card?.scrollIntoView({block:'nearest'});
  }
  function detailFailure(box,id,error,state){box.innerHTML='<p class="err" role="alert">'+escape(error.message||'Не удалось загрузить запись')+'</p><button class="btn" data-ut-retry>Повторить загрузку</button><button class="btn ghost gps-back" data-ut-back>← К журналу</button>';box.querySelector('[data-ut-retry]').onclick=()=>details(id,true,state);box.querySelector('[data-ut-back]').onclick=()=>{host().classList.remove('gps-show-detail','journal-map-expanded');ctx.onList?.();host().querySelector('.gps-journal-sidebar').scrollTop=listScroll;};}
- function mountManualDraftEditor(panel,source){
-  let working=false;
-  const retry=new Map();
-  const uid=ctx.userId(),current=()=>uid===ctx.userId()&&activeId===source.id&&panel.isConnected;
-  async function load(){
-   const {data,error}=await ctx.db().from('gps_manual_visit_drafts').select(manualDraftFields)
-    .eq('track_id',source.id).order('stay_from');
-   if(!current())return;
-   if(error){
-    panel.textContent='Не удалось загрузить ручные посещения: '+error.message+' ';
-    const button=panel.ownerDocument.createElement('button');
-    button.type='button';button.className='btn ghost';button.textContent='Повторить';
-    button.onclick=()=>perform(button,load);panel.append(button);return;
-   }
-   renderManualVisitDrafts(panel,data||[],{
-    onCreate:button=>perform(button,()=>edit()),
-    onEdit:(draft,button)=>perform(button,()=>edit(draft)),
-    onRemove:(draft,button)=>perform(button,()=>remove(draft))
-   });
-  }
-  async function edit(draft){
-   if(working)return;
-   working=true;
-   try{
-    const {data:jobs,error}=await ctx.db().from('jobs').select('id,clients(name)').is('deleted_at',null).order('created_at',{ascending:false});
-    if(error)throw error;
-    if(!current())return;
-    const pending=retry.get(draft?.id||'new');
-    const fields=[
-     ...manualVisitTimeFields(draft,source),
-     ...manualVisitPartyFields(jobs||[],ctx.people(),{job:draft?.job_id,crew:draft?.crew_ids})
-    ];
-    for(const field of fields)if(pending?.values[field.key]!=null)field.value=pending.values[field.key];
-    const values=await ctx.prompt('Черновик посещения без GPS · время по Киеву',fields,{okText:'Сохранить черновик'});
-    if(!values||!current())return;
-    const id=draft?.id||pending?.id||crypto.randomUUID();
-    retry.set(draft?.id||'new',{id,values});
-    await rpc('gps_manual_visit_draft_save',{p_track:source.id,p_id:id,p_expected:draft?.revision??0,
-     p_from:values.from,p_to:values.to,p_job:values.job,p_crew:values.crew,p_reason:values.reason,p_remove:false});
-    retry.delete(draft?.id||'new');
-    if(current()){await load();ctx.notify('Черновик посещения сохранён.','ok');}
-   }finally{working=false;}
-  }
-  async function remove(draft){
-   if(working)return;
-   working=true;
-   try{
-    if(!await ctx.confirm('Удалить черновик ручного посещения?',{okText:'Удалить',danger:true})||!current())return;
-    await rpc('gps_manual_visit_draft_save',{p_track:source.id,p_id:draft.id,p_expected:draft.revision,
-     p_from:null,p_to:null,p_job:null,p_crew:null,p_reason:null,p_remove:true});
-    retry.delete(draft.id);
-    if(current())await load();
-   }finally{working=false;}
-  }
-  void load();
-  return ()=>working;
- }
- async function details(id,open=true,state={},reload=false){if(!manager()&&!rows.find(r=>r.id===id)?._direct)return;if((id!==activeId||reload)&&!await leave())return;const mobile=window.innerWidth<=1100,pane=host()?.closest('.pane');if(open&&!host()?.classList.contains('gps-show-detail'))listScroll=host().querySelector('.gps-journal-sidebar')?.scrollTop||0;const uid=ctx.userId(),r=rows.find(x=>x.id===id),box=host()?.querySelector('.gps-journal-detail');if(!r||!box)return;if(!reload&&id===activeId&&r._trip&&pendingTrip?.id===id){host().classList.toggle('gps-show-detail',open);await pendingTrip.promise.catch(()=>{});if(uid===ctx.userId()&&activeId===id&&box.querySelector('.journal-trip-head'))return details(id,open,state);return;}if(!reload&&id===activeId&&r._trip&&box.querySelector('.journal-trip-head')){host().classList.toggle('gps-show-detail',open);ctx.tripReviews.navigate(state);paintList();return;}sourceView=null;sourceActivity?.destroy();sourceActivity=null;activeId=id;host().classList.toggle('gps-show-detail',open);paintList();clearMaps(box);clearMaps(host().querySelector('[data-journal-shared-timeline]'));box.innerHTML='<p role="status">Загружаем трек…</p>';
-  if(r._trip){sourceView=null;let mounting;try{mounting=ctx.tripReviews.mount(box,{...r._trip,recordNumber:recordNumber(r)},{...state,back:async()=>{if(!await leave())return;host().classList.remove('gps-show-detail');ctx.onList?.();host().querySelector('.gps-journal-sidebar').scrollTop=listScroll;host().querySelector('[data-ut-details="'+id+'"]')?.focus({preventScroll:true});},changed:(tripId,stay)=>{const t=tripRows.find(t=>t.id===tripId);if(t){if(stay.__status)t.status=stay.__status;if(stay.__period){t.period=stay.__period;t.finished_at=r.ended_at=r.last_ts=t.period.returned_at;}if(t.review){if(stay.__review)t.review=stay.__review;else if(!stay.__period&&!['approved','rejected'].includes(stay.__previousStatus))t.review.done=Math.min(t.review.total,t.review.done+1);}}paintList();}});pendingTrip={id,promise:mounting};await mounting;if(uid!==ctx.userId()||activeId!==id||!box.isConnected)return;if(open)ctx.onRecord?.(r._trip.id,state);if(mobile&&open&&box.isConnected){if(pane)pane.scrollTop=0;box.querySelector('[data-ut-back]')?.focus({preventScroll:true});}}catch(e){if(uid===ctx.userId()&&activeId===id&&box.isConnected)detailFailure(box,id,e,state);}finally{if(pendingTrip?.promise===mounting)pendingTrip=null;}return;}ctx.tripReviews?.destroy();
+ async function details(id,open=true,state={},reload=false){if(!manager()&&!rows.find(r=>r.id===id)?._direct)return;if((id!==activeId||reload)&&!await leave())return;const mobile=window.innerWidth<=1100,pane=host()?.closest('.pane');if(open&&!host()?.classList.contains('gps-show-detail'))listScroll=host().querySelector('.gps-journal-sidebar')?.scrollTop||0;const uid=ctx.userId(),r=rows.find(x=>x.id===id),box=host()?.querySelector('.gps-journal-detail');if(!r||!box)return;if(!reload&&id===activeId&&r._trip&&pendingTrip?.id===id){host().classList.toggle('gps-show-detail',open);await pendingTrip.promise.catch(()=>{});if(uid===ctx.userId()&&activeId===id&&box.querySelector('.grt'))return details(id,open,state);return;}if(!reload&&id===activeId&&r._trip&&box.querySelector('.grt')){host().classList.toggle('gps-show-detail',open);ctx.tripReviews.navigate(state);paintList();return;}sourceView=null;activeId=id;host().classList.toggle('gps-show-detail',open);paintList();clearMaps(box);clearMaps(host().querySelector('[data-journal-shared-timeline]'));box.innerHTML='<p role="status">Загружаем трек…</p>';
+  if(r._trip){sourceView=null;clearMaps(box);let mounting;try{mounting=ctx.tripReviews.mount(box,{...r._trip,recordNumber:recordNumber(r)},{...state,queue:{ids:()=>tripRows.filter(t=>t.status==='finished').map(t=>t.id),open:tripId=>openRecord(tripId)},back:async()=>{if(!await leave())return;host().classList.remove('gps-show-detail');ctx.onList?.();host().querySelector('.gps-journal-sidebar').scrollTop=listScroll;host().querySelector('[data-ut-details="'+id+'"]')?.focus({preventScroll:true});},changed:(tripId,stay)=>{const t=tripRows.find(t=>t.id===tripId);if(t){if(stay.__status)t.status=stay.__status;if(stay.__period){t.period=stay.__period;t.finished_at=r.ended_at=r.last_ts=t.period.returned_at;}if(t.review){if(stay.__review)t.review=stay.__review;else if(!stay.__period&&!['approved','rejected'].includes(stay.__previousStatus))t.review.done=Math.min(t.review.total,t.review.done+1);}}paintList();}});pendingTrip={id,promise:mounting};await mounting;if(uid!==ctx.userId()||activeId!==id||!box.isConnected)return;if(open)ctx.onRecord?.(r._trip.id,state);if(mobile&&open&&box.isConnected){if(pane)pane.scrollTop=0;box.querySelector('[data-ut-back]')?.focus({preventScroll:true});}}catch(e){if(uid===ctx.userId()&&activeId===id&&box.isConnected)detailFailure(box,id,e,state);}finally{if(pendingTrip?.promise===mounting)pendingTrip=null;}return;}ctx.tripReviews?.destroy();
   try{const {quote,points}=await previewFor(id);if(uid!==ctx.userId()||activeId!==id||!box.isConnected)return;
   const {data:events,error}=await ctx.db().from('unassigned_track_events').select('action,reason,created_at').eq('track_id',id).order('id',{ascending:false});if(error)throw error;if(uid!==ctx.userId()||activeId!==id||!box.isConnected)return;
   const canResolve=manager()&&['recording','review'].includes(r.state)&&!(r.state==='recording'&&new Date(r.last_ts)>Date.now()-300000);
-  box.innerHTML='<button type="button" class="btn ghost gps-back" data-ut-back>← К списку</button><header class="gps-detail-head"><p class="design-eyebrow">Выбранная GPS-запись</p><h2>GPS-запись №'+escape(recordNumber(r))+'</h2><p>'+escape(vehicleName(r.vehicle_id))+'</p><span class="tag">'+escape(status[r.state])+'</span><p class="unassigned-period">'+date(r.started_at)+' — '+(r.state==='recording'?'последняя точка '+date(r.last_ts):date(r.ended_at||r.last_ts))+'</p></header>'+trackPreview(points)+'<div class="gps-detail-metrics"><div><span>По GPS</span><b>'+number(quote.km)+' км</b></div><div><span>Точки телеметрии</span><b>'+number(quote.points)+'</b></div><div><span>Разрывы / выбросы</span><b>'+quote.gaps+' / '+quote.rejected+'</b></div><div><span>Себестоимость</span><b>'+(quote.rate==null?'Не настроена':number(quote.cost)+' '+escape(ctx.currency()))+'</b></div></div><p class="hint">Разрывы линии — участки без GPS. Пробег по ним не измерен.</p>'
-   +(r.state==='charged'?'<section class="card"><h3>Внутренний расход (списание)</h3><p>'+escape(person(r.engineer_id))+' · '+number(r.resolution?.km)+' км × '+number(r.resolution?.rate)+' = '+number(r.resolution?.cost)+' '+escape(r.resolution?.currency||ctx.currency())+'</p><p>'+escape(r.resolution?.reason)+'</p></section>':'')
-   +(canResolve?'<section class="gps-resolution-entry"><h3>Назначение записи</h3><p class="hint">Привяжите поездку к существующему выезду, создайте новый выезд или отнесите на внутренние расходы.</p><div class="gps-resolution-choices"><button type="button" class="btn amber" data-ut-action="link">Связать с выездом</button><button type="button" class="btn" data-ut-action="create">Создать выезд</button><button type="button" class="btn ghost" data-ut-action="charge">Отнести на внутренние расходы</button></div></section>':r.state==='recording'?'<p class="hint">Запись продолжается. Оформление доступно после завершения.</p>':'')
-   +(r._supplement?'<p class="gps-supplement-note">'+(r.resolution?.accounting
-     ?'Запись учтена в основном треке · добавлено GPS-точек: '+number(r.resolution.accounting.points_added)
-     :'Дополнительная запись. Пробег и часы учитываются по основному треку выезда.')+'</p>':'')
-   +(r.state==='linked'?'<button type="button" class="btn" data-ut-trip>Открыть выезд</button>':'')+(manager()&&r.state==='charged'?'<button type="button" class="btn ghost" data-ut-cancel>Отменить списание</button>':'')
-   +'<details class="gps-event-history"><summary>История решения · '+(events||[]).length+'</summary>'+(events||[]).map(e=>'<p class="unassigned-event">'+date(e.created_at)+' · '+escape(e.reason)+'</p>').join('')+'</details>';
-  const documents=document.createElement('details');documents.className='journal-trip-documents journal-gps-data';documents.hidden=true;documents.innerHTML='<summary><span>Данные GPS</span><span class="journal-gps-data-source"></span></summary>';documents.querySelector('.journal-gps-data-source').textContent='GPS · '+vehicleName(r.vehicle_id);for(const node of [...box.querySelectorAll('.gps-event-history,.card,[data-ut-trip],[data-ut-cancel]')])documents.append(node);
-  const discussion=document.createElement('section');discussion.className='entity-activity journal-gps-activity';
-  const trip={id:r.id,started_at:r.started_at,finished_at:r.ended_at||r.last_ts},parts=gpsSegments(points),track={trackKm:Number(quote.km),roadKm:0,segments:parts.flatMap((p,i)=>[{kind:'track',line:p.map(x=>[+x.lng,+x.lat]),fromTs:p[0].ts,toTs:p.at(-1).ts},...(i<parts.length-1?[{kind:'line',fromTs:p.at(-1).ts,toTs:parts[i+1][0].ts,fromPt:p.at(-1),toPt:parts[i+1][0],why:'Нет последовательных GPS-точек. Расстояние не измерено.'}]:[])])};
-  const sourceHead=box.querySelector('.gps-detail-head'),sourceTitle=document.createElement('div'),sourceTabs=document.createElement('div');
-  sourceTitle.append(...sourceHead.childNodes);sourceHead.classList.add('journal-trip-head');
-  sourceHead.append(box.querySelector('[data-ut-back]'),sourceTitle);
-  sourceTabs.className='journal-actions journal-record-actions';
-  sourceTabs.innerHTML='<summary aria-label="Действия с записью">⋯</summary><div class="journal-record-menu"><button type="button" class="btn ghost sm" data-orphan-pane="stops" data-journal-dissect>Разбор трека</button></div>';
-  sourceTabs.remove();const sourceMenuNode=document.createElement('details');sourceMenuNode.className=sourceTabs.className;sourceMenuNode.innerHTML=sourceTabs.innerHTML;
-  sourceHead.append(sourceMenuNode);headerMenus.push(wireDetailsPopover(sourceMenuNode,{label:'Действия с записью'}));
-  frameGpsRecordHead(sourceHead,{back:()=>sourceHead.querySelector('[data-ut-back]')?.click(),linkLabel:r.trip_id?tripLabel(null,r.trip_id):'Без выезда',linkHref:r.trip_id?'#/trip/'+encodeURIComponent(r.trip_id):'',openLink:r.trip_id&&ctx.openTrip?()=>ctx.openTrip(r.trip_id):null,source:'GPS · '+vehicleName(r.vehicle_id),status:r.state==='linked'||r.trip_id?'Связана с выездом':r.state==='charged'?'Внутренний расход':r.state==='recording'?'Идёт запись':'Без выезда'});
-  const stays=observedSourceStops(parts);
-
-  // Build v5 Сверка pane for unlinked / internal / supplement GPS records
-  const settlement=document.createElement('section');settlement.className='journal-trip-settlement settlement-view';
-  const bannerCls=r.state==='charged'?'':'is-warning';
-  const bannerLabel=r.state==='charged'?'Отнесено на внутренние расходы':r.state==='linked'?'Связана с выездом':r.state==='recording'?'Идёт запись GPS':'Запись без выезда — выберите назначение';
-  const costText=quote.rate==null?'Не настроена':number(quote.cost)+' '+escape(ctx.currency());
-  settlement.innerHTML=`
-   <div class="settlement-summary-wrap">
-    <section class="settlement-summary" aria-label="Сводка GPS-записи">
-     <div class="settlement-decision ${bannerCls}"><span>${escape(bannerLabel)}</span><span class="settlement-decision-scope">Остановок: ${stays.length}</span></div>
-     <div class="settlement-summary-body">
-      <dl class="settlement-metrics" data-metric-count="3">
-       <div class="settlement-metric"><dt>Пробег по GPS</dt><dd>${escape(number(quote.km))}<small>км</small></dd><span class="settlement-metric-note">${escape(number(quote.points))} точек телеметрии</span></div>
-       <div class="settlement-metric"><dt>Остановки / разрывы</dt><dd>${stays.length}<small>ост.</small></dd><span class="settlement-metric-note">Разрывов: ${escape(quote.gaps)} · выбросов: ${escape(quote.rejected)}</span></div>
-       <div class="settlement-metric"><dt>Себестоимость</dt><dd>${costText}</dd><span class="settlement-metric-note">${quote.rate!=null?escape(number(quote.rate)+' '+ctx.currency()+'/км'):'Настройте тариф машины'}</span></div>
-      </dl>
-     </div>
-    </section>
-   </div>
-   <div class="settlement-below">
-    <section class="settlement-panel orphan-settlement-assign">
-     ${r.state==='charged'
-      ?`<h3>Внутренний расход</h3><p>${escape(person(r.engineer_id))} · ${escape(number(r.resolution?.km))} км × ${escape(number(r.resolution?.rate))} = <strong>${escape(number(r.resolution?.cost))} ${escape(r.resolution?.currency||ctx.currency())}</strong></p><p>${escape(r.resolution?.reason||'')}</p>${manager()?'<div class="orphan-settlement-actions"><button type="button" class="btn ghost" data-ut-cancel>Отменить списание</button></div>':''}`
-      :canResolve
-      ?`<h3>Назначение записи</h3><p>Выберите, как учесть эту поездку в системе: привязать к существующему выезду, создать новый выезд или отнести на внутренние расходы.</p><div class="orphan-settlement-actions"><button type="button" class="btn amber" data-ut-action="link">Связать с выездом</button><button type="button" class="btn" data-ut-action="create">Создать выезд</button><button type="button" class="btn ghost" data-ut-action="charge">Отнести на внутренние расходы</button><button type="button" class="btn ghost" data-orphan-pane="stops">Разбор трека →</button></div>`
-      :r.state==='recording'
-      ?`<h3>Запись продолжается</h3><p>Оформление станет доступно автоматически после завершения поездки.</p>`
-      :`<h3>Запись оформлена</h3><div class="orphan-settlement-actions">${r.trip_id?'<button type="button" class="btn" data-ut-trip>Открыть выезд</button>':''}<button type="button" class="btn ghost" data-orphan-pane="stops">Разбор трека →</button></div>`}
-    </section>
-    <section class="settlement-panel">
-     <header class="settlement-panel-head"><h3>Карта и остановки записи</h3><button type="button" class="btn ghost" data-orphan-pane="stops">Открыть разбор трека →</button></header>
-     <div class="settlement-map-host" style="height:360px"><div class="settlement-map-canvas" data-orphan-settlement-map></div></div>
-    </section>
-   </div>
-  `;
-  const orphanSettlementMapHost=settlement.querySelector('[data-orphan-settlement-map]');
-  const orphanSettlementMap=mountJournalRoute(orphanSettlementMapHost,{trip,track,stays,leaflet:ctx.leaflet?.(),makeBase:ctx.makeTrackBase,mini:true,canEdit:false,onStop:()=>switchOrphanPane('stops'),onDrive:()=>switchOrphanPane('route'),onExpand:()=>orphanSettlementMap?.openFullscreen?.()});
-  maps.add({container:orphanSettlementMapHost,destroy:()=>orphanSettlementMap.destroy()});
-
-  const overview=document.createElement('section');overview.className='journal-orphan-overview';
-  for(const node of [...box.children])if(!node.matches('.gps-back,.gps-detail-head'))overview.append(node);
-  const stopsPanel=document.createElement('section');stopsPanel.className='journal-link-required';
-  overview.append(stopsPanel);
-  const resolution=box.querySelector('.gps-resolution-entry')||overview.querySelector('.gps-resolution-entry');
+  clearMaps(box);ctx.tripReviews?.destroy();
+  const back=async()=>{if(!await leave())return;delete box.dataset.orphanSection;host().classList.remove('gps-show-detail','journal-map-expanded');ctx.onList?.();window.requestAnimationFrame(()=>{host().querySelector('.gps-journal-sidebar').scrollTop=listScroll;host().querySelector('[data-ut-details="'+id+'"]')?.focus({preventScroll:true});});};
   let merging=false;
-  if(r._supplement){
-   const suppNote=overview.querySelector('.gps-supplement-note');
-   if(suppNote)settlement.querySelector('.orphan-settlement-assign')?.prepend(suppNote.cloneNode(true));
-   if(!r.resolution?.accounting&&ctx.applySupplement){
-    const apply=document.createElement('button');apply.type='button';apply.className='btn amber';
-    apply.textContent='Проверить и учесть GPS';
-    apply.onclick=()=>perform(apply,async()=>{
-     merging=true;
-     try{
-      const receipt=await ctx.applySupplement(id,r.trip_id);
-      if(!receipt||uid!==ctx.userId())return;
-      previews.delete(id);merging=false;
-      await load();
-      ctx.notify('Дополнительный GPS учтён в выезде.','ok');await openRecord(r.trip_id,{pane:'settlement'});
-     }finally{merging=false;}
-    });
-    settlement.querySelector('.orphan-settlement-actions')?.prepend(apply);
-   }
-   const parent=document.createElement('button');parent.type='button';parent.className='btn';
-   parent.textContent='К журналу GPS выезда';parent.onclick=()=>openRecord(r.trip_id);
-   settlement.querySelector('.orphan-settlement-actions')?.prepend(parent);
-  }
-  if(resolution){resolution.classList.add('workflow-gps-pinned');resolution.querySelector('h3')?.remove();}
-  box.append(settlement,overview,documents,discussion);
-  sourceActivity=mountEntityActivity({root:discussion,db:ctx.db(),entity:'gpsTrack',id,userId:ctx.userId,people:ctx.people});
-  const route=document.createElement('section');route.className='journal-trip-route';route.hidden=true;box.append(route);
-  const routeView=mountJournalRoute(route,{trip,track,stays,leaflet:ctx.leaflet?.(),makeBase:ctx.makeTrackBase,canEdit:false});
-  maps.add({container:route,destroy:()=>routeView.destroy()});
-  const timeline=document.createElement('div');timeline.className='journal-timeline-host';timeline.innerHTML=timelineHTML(trip,track,stays);
-  overview.append(timeline);const timelineView=wireJournalTimeline(timeline);maps.add({container:timeline,destroy:()=>timelineView.destroy()});
-  const selectSourceStop=stayId=>{
-   const index=stays.findIndex(s=>s.id===stayId);
-   miniView.select(stayId);routeView.select(stayId);
-   timeline.querySelectorAll('[data-journal-stop]').forEach(b=>b.classList.toggle('is-selected',b.dataset.journalStop===stayId));
-   timelineView.syncSelected?.();
-   if(index<0)return;
-   const row=stopsPanel.querySelectorAll('.gps-source-stop')[index];
-   stopsPanel.querySelectorAll('.gps-source-stop').forEach((el,i)=>el.classList.toggle('is-selected',i===index));
-   if(row){selectOrphanOverviewMode('list');row.scrollIntoView?.({block:'nearest'});row.querySelector('select,button')?.focus?.({preventScroll:true});}
-  };
-  timeline.querySelectorAll('[data-journal-stop]').forEach(button=>button.onclick=()=>selectSourceStop(button.dataset.journalStop));
-  timeline.querySelectorAll('[data-journal-drive-from]').forEach(button=>button.onclick=()=>switchOrphanPane('route'));
-  overview.classList.add('journal-orphan-split');
-  overview.querySelector('svg.unassigned-preview')?.remove();
-  const listCol=document.createElement('div');listCol.className='orphan-col orphan-list';
-  const mapCol=document.createElement('section');mapCol.className='orphan-col orphan-map journal-trip-overview';mapCol.setAttribute('aria-label','Карта GPS-записи');
-  const display=document.createElement('div');display.className='seg journal-overview-modes orphan-overview-modes';display.setAttribute('role','group');display.setAttribute('aria-label','Вид обзора');
-  display.innerHTML='<button type="button" data-journal-overview-mode="list" aria-pressed="false">Список</button><button type="button" data-journal-overview-mode="map" aria-pressed="false">Карта</button>';
-  sourceHead.after(display);
-  const preference='dlight-journal-overview-mode';
-  function selectOrphanOverviewMode(value){
-   box.dataset.journalMapMode=value;
-   display.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.journalOverviewMode===value)));
-   try{window.sessionStorage.setItem(preference,value);}catch{/* Ignore storage errors. */}
-   if(value==='map')miniView?.fitRoute?.();
-  }
-  display.querySelectorAll('button').forEach(b=>b.onclick=()=>selectOrphanOverviewMode(b.dataset.journalOverviewMode));
-  const listModes=document.createElement('div');listModes.className='seg journal-list-modes orphan-list-modes';listModes.setAttribute('role','group');listModes.setAttribute('aria-label','Состав GPS-записи');
-  listModes.innerHTML='<button type="button" data-orphan-pane="stops" aria-pressed="true" class="on">Стоянки</button><button type="button" data-orphan-pane="route" aria-pressed="false">Дорога</button>';
-  listCol.append(listModes,stopsPanel);
-  const routeModes=listModes.cloneNode(true);routeModes.classList.replace('orphan-list-modes','orphan-route-modes');route.prepend(routeModes);
-  const miniBox=document.createElement('div');miniBox.className='journal-overview-map';
-  const metrics=overview.querySelector('.gps-detail-metrics'),metricsHint=metrics?.nextElementSibling?.matches('p.hint')?metrics.nextElementSibling:null;
-  const dataLink=document.createElement('button');dataLink.type='button';dataLink.className='btn ghost orphan-data-link';dataLink.dataset.orphanPane='documents';dataLink.textContent='Данные GPS-записи →';
-  mapCol.append(miniBox,timeline);if(metrics)mapCol.append(metrics);if(metricsHint)mapCol.append(metricsHint);mapCol.append(dataLink);
-  const pinnedBar=overview.querySelector('.gps-resolution-entry');
-  overview.prepend(listCol,mapCol);if(pinnedBar)overview.append(pinnedBar);
-  const miniView=mountJournalRoute(miniBox,{trip,track,stays,leaflet:ctx.leaflet?.(),makeBase:ctx.makeTrackBase,mini:true,canEdit:false,
-   onStop:stayId=>selectSourceStop(stayId),
-   onDrive:()=>switchOrphanPane('route'),
-   onExpand:()=>miniView?.openFullscreen?.()});
-  maps.add({container:miniBox,destroy:()=>miniView.destroy()});
-  delete box.dataset.journalMapMode;
-  let sourcePane='settlement';function switchOrphanPane(pane,notify=true){
-   sourcePane=pane;box.dataset.orphanSection=pane;
-   box.querySelector('[data-ut-back]').setAttribute('aria-label',pane==='route'?'К разбору трека':'К журналу');
-   if(pane==='documents'){pane='settlement';sourcePane=pane;box.dataset.orphanSection=pane;documents.open=true;}
-   box.querySelector('.journal-record-actions')?.removeAttribute('open');
-   settlement.hidden=pane!=='settlement';overview.hidden=pane!=='stops';route.hidden=pane!=='route';documents.hidden=pane!=='settlement';display.hidden=pane!=='stops';
-   discussion.hidden=false;
-   box.classList.toggle('journal-route-open',pane==='route');
-   host().classList.toggle('journal-map-expanded',pane==='route');
-   const routeBox=pane==='route'&&route.querySelector('.journal-route-map');
-   if(routeBox){routeBox.after(timeline);floatJournalTimeline(timeline,true);routeView.fitRoute?.();}
-   else if(pane==='stops'){miniBox.after(timeline);floatJournalTimeline(timeline,true);miniView.fitRoute?.();}
-   else if(pane==='settlement'){orphanSettlementMap.fitRoute?.();}
-   box.querySelectorAll('.journal-list-modes [data-orphan-pane]').forEach(b=>{const on=b.dataset.orphanPane===pane;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
-   if(notify)ctx.onSource?.(id,pane);
-  }
-  const draftResponse=canResolve?await ctx.db().from('gps_record_stop_drafts').select('revision,source_revision,source_points,stops').eq('track_id',id).maybeSingle():null;
-  if(uid!==ctx.userId()||activeId!==id||!stopsPanel.isConnected)return;
-  const draftUI=mountSourceStops(stopsPanel,{stays,source:r,quote,draft:draftResponse?.data,writable:canResolve&&!draftResponse?.error,
-   save:payload=>rpc('gps_record_stop_draft_save',payload),
-   openMap:stayId=>{if(stayId){miniView.select(stayId);selectOrphanOverviewMode('map');}else switchOrphanPane('route');}
-  });
-  if(draftResponse?.error)stopsPanel.querySelector('[data-source-status]').textContent='Не удалось прочитать выбор стоянок: '+draftResponse.error.message;
-  box.querySelectorAll('[data-orphan-pane]').forEach(b=>b.onclick=()=>switchOrphanPane(b.dataset.orphanPane));
-  let manualWorking=()=>false;
-  if(canResolve){
-   const manualPanel=document.createElement('section');
-   stopsPanel.after(manualPanel);manualWorking=mountManualDraftEditor(manualPanel,r);
-  }
-  sourceView={id,...draftUI,isSaving:()=>draftUI.isSaving()||manualWorking()||merging,navigate:pane=>switchOrphanPane(pane,false)};switchOrphanPane(state.pane||'settlement',open);box.querySelector('[data-ut-back]').onclick=async()=>{if(sourcePane==='route'){switchOrphanPane('stops');return;}if(sourcePane==='stops'){switchOrphanPane('settlement');return;}if(!await leave())return;box.classList.remove('journal-route-open');delete box.dataset.journalMapMode;delete box.dataset.orphanSection;host().classList.remove('gps-show-detail','journal-map-expanded');ctx.onList?.();window.requestAnimationFrame(()=>{host().querySelector('.gps-journal-sidebar').scrollTop=listScroll;host().querySelector('[data-ut-details="'+id+'"]')?.focus({preventScroll:true});});};box.querySelectorAll('[data-ut-action]').forEach(b=>b.onclick=()=>perform(b,()=>resolve(id,b.dataset.utAction)));box.querySelectorAll('[data-ut-trip]').forEach(b=>b.addEventListener('click',()=>ctx.openTrip(r.trip_id)));box.querySelectorAll('[data-ut-cancel]').forEach(b=>b.addEventListener('click',e=>perform(e.currentTarget,()=>cancel(id))));paintList();if(open&&mobile)window.requestAnimationFrame(()=>{if(pane)pane.scrollTop=0;box.querySelector('[data-ut-back]')?.focus({preventScroll:true});});
+  const view=mountGpsSource(box,{ctx,record:r,quote,points,events:events||[],number:recordNumber(r),vehicle:vehicleName(r.vehicle_id),person,manager:manager(),canResolve,back,rpc,perform,
+   resolve:action=>resolve(id,action),cancel:()=>cancel(id),openTrip:r.trip_id?()=>ctx.openTrip(r.trip_id):null,openRecord:tripId=>openRecord(tripId),
+   applySupplement:r._supplement&&!r.resolution?.accounting&&ctx.applySupplement?async()=>{
+    merging=true;
+    try{
+     const receipt=await ctx.applySupplement(id,r.trip_id);
+     if(!receipt||uid!==ctx.userId())return;
+     previews.delete(id);merging=false;
+     await load();
+     ctx.notify('Дополнительный GPS учтён в выезде.','ok');await openRecord(r.trip_id);
+    }finally{merging=false;}
+   }:null,
+   navigate:pane=>ctx.onSource?.(id,pane)});
+  maps.add({container:box,destroy:()=>view.destroy()});
+  sourceView={id,isDirty:view.isDirty,discard:view.discard,isSaving:()=>view.isSaving()||merging,navigate:pane=>view.navigate(pane)};
+  if(state.pane==='documents')view.navigate('documents');
+  if(open)ctx.onSource?.(id,state.pane==='documents'?'documents':'settlement');
+  paintList();if(open&&mobile)window.requestAnimationFrame(()=>{if(pane)pane.scrollTop=0;box.querySelector('[data-ut-back]')?.focus({preventScroll:true});});
   }catch(e){if(activeId===id&&box.isConnected)detailFailure(box,id,e,state);}
  }
  async function resolve(id,action){const uid=ctx.userId(),row=rows.find(x=>x.id===id);if(!row)return;

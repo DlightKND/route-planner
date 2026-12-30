@@ -1,6 +1,6 @@
 import {kyivDate,fromKyiv,original,legWarnings} from '../core/gps-edit.js';
 import {haversineKm} from '../core/track.js';
-import {durationText,acceptedMinutes} from './gps-review.js';
+import {durationText,acceptedMinutes} from '../fin/gps-review.js';
 
 // GPS-запись (редизайн «Решение → Расчёт → Разбор по дням»). Чистые функции:
 // что попадёт в расчёт, шапка решения, рекомендации и геометрия графика по дням.
@@ -300,4 +300,66 @@ export function choiceImpact({row,choice,calc}){
  }).filter(l=>Math.abs(l.after-l.before)>=.5);
  const delta=lines.reduce((a,l)=>a+l.after-l.before,0);
  return {minutes,lines,total:{before:calc.total.minutes,after:r3(calc.total.minutes+delta)}};
+}
+
+// Вид «Список»: таблица стоянок и таблица участков дороги.
+export function recordRows({feed=[],legs=[],review,calc,stays=[],title=()=>''}){
+ const rows=new Map((review?.stays||[]).map(r=>[r.id,r]));
+ const tasks=review?.tasks||[];
+ const stayRows=stays.slice().sort((a,b)=>Date.parse(a.stay_from)-Date.parse(b.stay_from)).map(s=>{
+  const row=rows.get(s.id),state=calc?.states.get(s.id)||stayState(row);
+  const ev=s.presence_evidence||{};
+  const gps=(ev.gps_intervals||[]).reduce((a,p)=>a+(Date.parse(p.to)-Date.parse(p.from))/60000,0);
+  const rec=(ev.recovery_parts||[]).reduce((a,p)=>a+(Number(p.minutes)||0),0);
+  const split=(row?.split?.rows||[]).map(r=>{const t=tasks.find(x=>x.task_id===r.task_id);return {task:t,minutes:r3((Number(r.hours)||0)*60)};});
+  return {id:s.id,n:calc?.numbers.get(s.id),from:Date.parse(s.stay_from),to:Date.parse(s.stay_to),title:title(s),state,
+   gps:ev.gps_intervals?r3(gps):null,recovered:r3(rec),split,minutes:Number(row?.minutes)||Math.round((Date.parse(s.stay_to)-Date.parse(s.stay_from))/60000),manual:!!(row?.manual||s.manual_origin)};
+ });
+ const roadRows=feed.filter(f=>f.kind==='road').map(f=>{
+  const {kind,label,pieces}=roadKind(f,legs);
+  const leg=pieces.find(l=>l.pending)||pieces[0];
+  const info=leg?roadInfo(leg):null;
+  const minutes=Math.max(0,(f.end-f.start)/60000);
+  const km=r3((Number(f.km)||0)+(Number(f.lineKm)||0));
+  return {id:f.id,from:f.start,to:f.end,title:f.title||'',kind,label,km,direct:info?.direct??null,
+   speed:minutes>0&&km>0?Math.round(km/(minutes/60)):null,editable:pieces.length>0,pending:pieces.some(l=>l.pending),risk:!!info?.risk,
+   status:kind==='defer'?'Отложен':pieces.some(l=>l.pending)||info?.risk?'Проверить':kind==='manual'?'Вручную':kind==='gps'?'GPS':kind==='none'?'Нет данных':'Расчёт'};
+ });
+ return {stays:stayRows,roads:roadRows};
+}
+
+// Стоянки GPS-записи без выезда: участки без движения от 10 минут в одной точке.
+export function observedSourceStops(parts){
+ const minutes=s=>(Date.parse(s.stay_to)-Date.parse(s.stay_from))/60000;
+ return parts.flatMap(part=>{
+  const stops=[];
+  let start=null,last=null;
+  const finish=()=>{
+   if(start&&last&&Date.parse(last.ts)-Date.parse(start.ts)>=600000){
+    const stay={id:'observed-'+start.ts,stay_from:start.ts,stay_to:last.ts,lat:+start.lat,lng:+start.lng,status:'detected'};
+    stay.minutes_raw=minutes(stay);stops.push(stay);
+   }
+   start=last=null;
+  };
+  for(const point of part){
+   if(point.status!=='idle'){finish();continue;}
+   if(start&&(Math.abs(point.lat-start.lat)>.001||Math.abs(point.lng-start.lng)>.001))finish();
+   start??=point;last=point;
+  }
+  finish();return stops;
+ });
+}
+
+// Стоянка выезда, к которой относится выбор, сделанный до привязки GPS-записи.
+export function matchSourceStay(stays,draft){
+ const key=s=>`${Date.parse(s.stay_from)}/${Date.parse(s.stay_to)}`;
+ const exact=stays.filter(s=>!s.manual_origin&&key(s)===key(draft));
+ if(exact.length===1)return exact[0];
+ const start=Date.parse(draft.stay_from),end=Date.parse(draft.stay_to);
+ const near=stays.filter(s=>{
+  if(s.manual_origin||s.lat==null||s.lng==null||Math.abs(s.lat-draft.lat)>.003||Math.abs(s.lng-draft.lng)>.003)return false;
+  const from=Date.parse(s.stay_from),to=Date.parse(s.stay_to);
+  return (Math.min(to,end)-Math.max(from,start))*2>=Math.max(to-from,end-start);
+ });
+ return near.length===1?near[0]:null;
 }
