@@ -132,6 +132,38 @@ test('stage 6b: GPS record is one review page with per-stay decisions',async({pa
  expect(errors).toEqual([]);
 });
 
+test('GPS gap separates each editable road from measured travel and missing time',async({page},info)=>{
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',r=>{
+  const u=new URL(r.request().url());
+  if(u.hostname.endsWith('tile.openstreetmap.org'))return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>'});
+  return u.origin==='http://127.0.0.1:4173'?r.continue():r.abort();
+ });
+ await page.clock.setFixedTime(new Date('2026-10-05T17:00:00Z'));
+ await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,unifiedJournalJourney:'gps-gap'});
+ await page.goto('/#/journal/trip/'+fixtureIDs.trip);
+ if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
+ const rows=page.locator('[data-journal-trip] [data-settlement-road]');
+ await expect(rows).toHaveCount(4);
+ await expect(rows.nth(1)).toContainText('10:05:39–10:07:52');
+ await expect(rows.nth(2)).toContainText('Нет данных GPS');
+ await expect(rows.nth(2)).toContainText('10:07:52–16:50:36');
+ await expect(rows.nth(2).locator('button')).toHaveCount(0);
+ await rows.nth(1).scrollIntoViewIfNeeded();
+ await page.screenshot({path:info.outputPath('gps-gap.png')});
+ for(const [index,period,distance] of [[0,'10:00:07–10:05:39','1,71 км'],[3,'16:50:36–16:56:11','0,07 км']]){
+  const button=rows.nth(index).locator('button');
+  await expect(button).toContainText(period);
+  await expect(button).toContainText(distance);
+  await button.click();
+  await expect(page.locator('#gx-title')).toContainText(period);
+  await expect(page.locator('#gx-km-tab')).toHaveText(distance);
+  await page.locator('[data-gx=close]').click();
+  await expect(page.locator('#gx-editor')).toHaveCount(0);
+ }
+ expect(errors).toEqual([]);
+});
+
 // Exercise the real production editor. The SQL contract is also exercised in
 // finance-integrity.sql. This adapter only supplies transaction results to the UI.
 test('GPS editor keeps the page and separates time, road and task credit',async({page},info)=>{

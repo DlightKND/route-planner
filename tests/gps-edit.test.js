@@ -43,8 +43,7 @@ describe('GPS editor',()=>{
   const more={...leg,kind:'line',fromTs:at('09:00'),toTs:at('10:00'),km:2};
   const track={segments:[gps,more,leg]};
   const rows=buildReviewFeed({trip,track});
-  expect(rows).toHaveLength(1);
-  expect(rows[0]).toMatchObject({legs:[1,2],km:222.87,lineKm:2,gap:true});
+  expect(rows).toMatchObject([{legs:[],km:3.87},{legs:[1],lineKm:2,gap:true},{legs:[2],km:219}]);
   const edited={...leg,gps_original:leg,fromTs:at('10:10'),gps_mode:'manual',km:19};
   expect(segmentKey(edited)).toBe(segmentKey(leg));
   expect(lineOf(edited)).toEqual([]);
@@ -57,7 +56,25 @@ describe('GPS editor',()=>{
   const stays=[{id:'stop',stay_from:at('10:10'),stay_to:at('10:45')}];
   const rows=buildReviewFeed({trip,stays,track:{segments:[leg]}});
   expect(rows.flatMap(row=>row.legs||[])).toEqual([0]);
-  expect(rows.at(-1)).toMatchObject({conflict:true,km:219});
+  expect(rows.find(r=>r.legs?.includes(0))).toMatchObject({conflict:true,km:219,from:leg.fromTs,to:leg.toTs});
+ });
+ it('keeps an uncovered interval separate from two editable roads and measured movement',()=>{
+  const ts=s=>'2026-11-19T'+s+'Z';
+  const sample={started_at:ts('08:00:07.700'),finished_at:ts('14:56:11.000')};
+  const segments=[
+   {...leg,fromTs:sample.started_at,toTs:ts('08:05:39.000'),km:1.7054,gps_mode:'route'},
+   {...gps,fromTs:ts('08:05:39.000'),toTs:ts('08:07:52.000'),km:.403916},
+   {...leg,fromTs:ts('14:50:36.000'),toTs:sample.finished_at,km:.0674}
+  ];
+  const rows=buildReviewFeed({trip:sample,track:{segments}});
+  expect(rows).toMatchObject([{legs:[0],km:1.71},{legs:[],km:.4},
+   {legs:[],source:'unknown',from:segments[1].toTs,to:segments[2].fromTs,gap:true,measured:false},
+   {legs:[2],km:.07}]);
+  const stays=[{id:'parked',stay_from:segments[1].toTs,stay_to:segments[2].fromTs}];
+  const rebuilt=buildReviewFeed({trip:sample,track:{segments},stays});
+  expect(rebuilt.map(r=>r.source||r.kind)).toEqual(['road','track','stay','road']);
+  expect(rebuilt.filter(r=>r.legs?.length).map(r=>[r.from,r.to])).toEqual(
+   [segments[0],segments[2]].map(s=>[s.fromTs,s.toTs]));
  });
  it('only offers a contiguous return path and flags the detour',()=>{
   expect(legWarnings(leg,3600).risk).toBe(true);

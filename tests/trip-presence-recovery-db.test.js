@@ -4,6 +4,7 @@ import {PGlite} from '@electric-sql/pglite';
 import {readFileSync} from 'node:fs';
 import {rebuildTripTrack} from '../src/core/trip-presence-recovery.js';
 const file=p=>readFileSync(new URL(p,import.meta.url),'utf8'),id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+const parkedMigration=file('../supabase/migrations/20261230123950_gps_parked_resume.sql');
 let db;
 const q=async(sql,args=[])=>(await db.query(sql,args)).rows;
 const as=async(n,role='authenticated')=>{await q("select set_config('test.uid',$1,true)",[n?id(n):'']);await db.exec('set local role '+role);};
@@ -70,6 +71,9 @@ beforeAll(async()=>{
  `);
  await db.exec(file('../supabase/migrations/20261229121542_gps_on_finish.sql'));
  await db.exec(file('../supabase/migrations/20261229121805_gps_queue_private.sql'));
+ const editor=file('../supabase/migrations/20261215054123_gps_interval_editor.sql');
+ await db.exec(editor.slice(editor.indexOf('create table fin.gps_edit_state'),editor.indexOf('create function fin.gps_leg_id')));
+ await db.exec(parkedMigration);
 },30000);
 afterAll(async()=>await db?.close());
 beforeEach(async()=>{
@@ -80,6 +84,81 @@ beforeEach(async()=>{
  for(const [i,p]of raw().entries())await q('insert into vehicle_positions(id,trip_id,ts,lat,lng) values($1,$2,$3,$4,$5)',[i+1,id(10),p.ts,p.lat,p.lng]);
 });
 afterEach(async()=>await db.exec('rollback'));
+async function delayedResume(){
+ const pts=[{...point(98.94,-1),status:'moving',speed:14},{...point(99,0),status:'idle',speed:0}, {...point(99.01,400),speed:6},
+   {...point(99.06,406),speed:6},point(99.16,407)];
+ await db.exec('delete from vehicle_positions;update settings set stay_radius_m=2500');
+ for(const [i,p] of pts.entries())await q(`insert into vehicle_positions(id,trip_id,ts,lat,lng,status,speed,moving)
+    values($1,$2,$3,$4,$5,$6,$7,$8)`,[i+1,id(10),p.ts,p.lat,p.lng,p.status||'moving',p.speed??15,p.status!=='idle']);
+ await as(1);
+ const c=await context();
+ const m=await rebuildTripTrack(pts,{stayRadiusM:2500},{...c.trip,stops:c.stops},async()=>({ok:true,km:.05,sec:50}));
+ Object.assign(m.presence,{source_digest:c.source_digest,source_to:c.source_to,source_from:c.source_from});
+ expect(m.presence.stays[0]).toMatchObject({gps_minutes:0,recovered_minutes:400,job_id:id(20)});
+ return {c,m};
+}
+it('allows a verified delayed GPS restart as a proposal and rejects the same input without raw evidence',async()=>{
+ const {c,m}=await delayedResume();
+ await db.exec('reset role');
+ const job=async cutoff=>(await q('select dlight_private.gps_parked_job($1,$2,$3,$4) job',
+   [id(10),m.presence.stays[0].stay_from,m.presence.stays[0].stay_to,cutoff]))[0].job;
+ expect(await job(c.source_to)).toBe(id(20));
+ expect(await job(m.presence.stays[0].stay_to)).toBeNull();
+ await as(1);
+ await save(c,m);
+ const s=await stay();
+ expect(s.status).toBe('detected');
+ expect(s.presence_evidence.recovery_parts[0].basis).toBe('parked');
+ await db.exec('reset role');
+ const validate=()=>q('select dlight_private.validate_presence_evidence($1,$2,$3,$4,$5)',
+   [id(10),c.source_to,s.lat,s.lng,s.presence_evidence]);
+ await validate();
+ await db.exec('update vehicle_positions set speed=35 where id=3');
+ await deny(validate,/Опоры/);
+ await db.exec('update vehicle_positions set speed=6 where id=3;delete from vehicle_positions where id=5');
+ await deny(validate,/Опоры/);
+});
+it('adds a missed draft once, preserving manual road geometry, its base and all approved decisions',async()=>{
+ const {m}=await delayedResume();
+ const [proposal]=m.presence.stays;
+ const first={...proposal,key:'existing',stay_from:point(99,-1).ts,
+  stay_to:new Date(Date.parse(proposal.stay_from)-30000).toISOString()};
+ const part=proposal.presence_evidence.recovery_parts[0];
+ const track=structuredClone(m);
+ track.presence.stays=[first];
+ track.presence.skipped.unshift({from:part.gap_from,to:part.gap_to,reason:'Недостаточно соседних GPS-точек для проверки опор'});
+ track.presence.quality.recovered=0;
+ const before=track.segments.at(-1);
+ const edited={...before,km:1.75,gps_original:before,gps_mode:'route',gps_checked:true};
+ track.segments[track.segments.length-1]=edited;
+ await db.exec('reset role');
+ await q('insert into trip_tracks(trip_id,km,data) values($1,80,$2)',[id(10),track]);
+ const original={...track,segments:[...track.segments.slice(0,-1),before]};
+ await q('insert into fin.gps_edit_state(trip_id,basis) values($1,fin.gps_basis($2))',[id(10),original]);
+ await q(`insert into trip_stays(trip_id,lat,lng,job_id,stay_from,stay_to,minutes_raw,status)
+   values($1,50,30,$2,$3,$4,1,'approved')`,[id(10),id(20),first.stay_from,first.stay_to]);
+ const fill=parkedMigration.slice(parkedMigration.indexOf('-- Existing drafts'));
+ await q('insert into fin.trip_settlements values($1)',[id(10)]);
+ await db.exec(fill);
+ expect(await q('select status from trip_stays')).toEqual([{status:'approved'}]);
+ await db.exec('delete from fin.trip_settlements;update fin.gps_edit_state set conflict=true');
+ await db.exec(fill);
+ expect(await q('select status from trip_stays')).toEqual([{status:'approved'}]);
+ await db.exec('update fin.gps_edit_state set conflict=false');
+ await db.exec(fill);
+ await db.exec(fill);
+ expect(await q('select status from trip_stays order by stay_from')).toEqual([{status:'approved'},{status:'detected'}]);
+ const [row]=await q('select data,km::int,basis=fin.gps_basis($1) matches from trip_tracks join fin.gps_edit_state using(trip_id)',
+   [{...original,presence:{...m.presence,stays:[first,proposal]}}]);
+ expect(row.data.segments).toEqual(track.segments);
+ expect(row.data.presence.stays[1]).toEqual(proposal);
+ expect(row.data.presence.skipped).toEqual(m.presence.skipped);
+ expect(row.data.presence.stays).toEqual([first,proposal]);
+ expect(row.data.presence.motion_intervals).toEqual(m.presence.motion_intervals);
+ expect(row.data.presence.drive_complete).toEqual(m.presence.drive_complete);
+ expect(row.km).toBe(80);
+ expect(row.matches).toBe(true);
+});
 it('stores observed GPS and proposed time atomically, before confirmation',async()=>{
  await as(1);const {c,m}=await calculate();await save(c,m);const s=await stay();expect(s.minutes_raw).toBe(180);expect(s.minutes_mgr).toBeNull();expect(s.status).toBe('detected');expect(s.presence_evidence.recovery_parts[0].minutes).toBe(180);expect(await q('select * from trip_tracks')).toHaveLength(1);
 });

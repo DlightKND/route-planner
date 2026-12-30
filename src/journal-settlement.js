@@ -1,4 +1,4 @@
-import {editLegs,sameGap} from './core/gps-edit.js';
+import {editLegs,sameGap,kyivClock} from './core/gps-edit.js';
 import {openGpsEditor} from './fin/gps-editor.js';
 import {intervalText} from './core/journal-display.js';
 import {routeAmounts,stopTitle,kmText,presenceRoadConflicts} from './core/gps-journal.js';
@@ -11,8 +11,7 @@ import {finOperationId,parseFinError} from './fin/errors.js';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const cssEsc=v=>typeof globalThis.CSS?.escape==='function'?globalThis.CSS.escape(String(v)):String(v).replace(/["\\]/g,'\\$&');
 const fmtNum=v=>Number(v||0).toLocaleString('ru-RU',{maximumFractionDigits:2});
-const clockFmt=new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Kyiv',hour:'2-digit',minute:'2-digit'});
-const clock=ts=>{if(!ts)return '—';const d=new Date(ts);return Number.isFinite(+d)?clockFmt.format(d):'—';};
+const clock=ts=>ts&&Number.isFinite(Date.parse(ts))?kyivClock(ts):'—';
 const plural=(n,a,b,c)=>{const x=Math.abs(n)%100,y=x%10;return x>10&&x<20?c:y===1?a:y>1&&y<5?b:c;};
 const round2=v=>Math.round((Number(v)||0)*100)/100;
 
@@ -622,7 +621,7 @@ export function mountJournalSettlement(root,ctx){
  function segmentClick(seg){
   if(!fin||!review||destroyed)return;
   const all=editLegs(state.track,review);
-  const leg=all.find(l=>l.s===seg)||all.find(l=>l.pending)||all[0];
+  const leg=seg?all.find(l=>l.s===seg):all.find(l=>l.pending)||all[0];
   if(!leg){reviewNotice='Участок подтверждён GPS. Дороги для правки нет.';render();return;}
   const item=feedItems.find(x=>x.legs?.includes(leg.index));
   openEditor({road:item,chosen:leg});
@@ -665,7 +664,7 @@ export function mountJournalSettlement(root,ctx){
   }
   const stay=stop||state.stays.find(s=>linked(s,leg));
   const name=stay?stopTitle(stay,state.jobs,state.stays.indexOf(stay)):'';
-  const title=road?(road.legs?.length?'Отрезок дороги ':'Дорога ')+clock(road.from)+'–'+clock(road.to):name||'Участок дороги';
+  const title=road&&leg?'Отрезок дороги '+kyivClock(leg.s.fromTs)+'–'+kyivClock(leg.s.toTs):name||'Участок дороги';
   const oldTop=scrollBox.scrollTop;
   const focusSelector=sid?'[data-settlement-pick-stop="'+cssEsc(sid)+'"]':
     road?'[data-settlement-road="'+cssEsc(road.id)+'"] button':'[data-settlement-track-tools] summary';
@@ -705,14 +704,15 @@ export function mountJournalSettlement(root,ctx){
   const mode=pieces.find(l=>l.s.gps_mode)?.s.gps_mode||'';
   const minutes=Math.max(0,Math.round((Date.parse(item.to)-Date.parse(item.from))/60000));
   const total=(Number(item.km)||0)+(Number(item.lineKm)||0);
-  const dist=total>0?kmText(total):'пробег не измерен';
+  const dist=total>0?fmtNum(total)+' км':'пробег не измерен';
   let kind='gps',label='По GPS',text=[finDuration(minutes),dist];
   if(mode==='defer'){kind='defer';label='Не уточнён';text=[finDuration(minutes),'пробег не указан'];}
   else if(mode==='manual'){kind='manual';label='Вручную';text.push(pieces.find(l=>l.s.gps_source)?.s.gps_source||'');}
   else if(mode==='reverse'){kind='rest';label='Обратный путь';}
   else if(mode==='route'){kind='rest';label='Путь исправлен';}
   else if(pieces.length){kind='rest';label=item.lineKm>0&&!item.km?'По прямой':'Достроено';}
-  else if(!item.measured){kind='none';label='Нет GPS';}
+  else if(!item.measured){kind='none';label='Нет данных GPS';text=[finDuration(minutes),'Движение и стоянка не подтверждены'];}
+  text.unshift(kyivClock(item.from)+'–'+kyivClock(item.to));
   const flag=mode==='defer'?'Блокирует приёмку':pieces.some(l=>l.pending)||item.conflict?'Проверить':'';
   const keys=new Set(pieces.map(l=>l.key));
   const edit=edits.find(h=>h.change?.legs?.some?.(x=>keys.has(x.key)));
@@ -744,7 +744,7 @@ export function mountJournalSettlement(root,ctx){
   return `<li class="lane-item lane-stop${open&&selected?' has-issue':''}${selected?' is-current':''}${row?.status==='rejected'?' is-off':''}" data-settlement-event="${esc(stay.id)}" data-stop-status="${esc(row?.status||'detected')}">
     <button type="button" class="lane-row" data-settlement-pick-stop="${esc(stay.id)}" aria-pressed="${selected}" aria-expanded="${selected}">
      <span class="settlement-node ${nodeCls}" aria-hidden="true">${item.index+1}</span>
-     <span class="lane-main"><strong title="${esc(item.title)}">${esc(title)}</strong>${sub?`<small>${esc(sub)}</small>`:''}<span class="lane-time">${esc(clock(stay.stay_from))}–${esc(clock(stay.stay_to))}${parts.recovery&&open?' · достройка '+esc(finDuration(parts.recovery)):''}</span><span class="lane-chip lane-chip-inline ${chip[1]}">${esc(chip[0])}</span></span>
+     <span class="lane-main"><strong title="${esc(item.title)}">${esc(title)}</strong>${sub?`<small>${esc(sub)}</small>`:''}<span class="lane-time">${esc(clock(stay.stay_from))}–${esc(clock(stay.stay_to))}${parts.recovery&&(open||autoTask)?' · достройка '+esc(finDuration(parts.recovery)):''}</span><span class="lane-chip lane-chip-inline ${chip[1]}">${esc(chip[0])}</span></span>
      <span class="lane-side"><b>${esc(finDuration(minutes))}</b><span class="lane-chip ${chip[1]}">${esc(chip[0])}</span></span>
     </button>${body}</li>`;
  }

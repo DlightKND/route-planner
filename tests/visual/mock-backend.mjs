@@ -857,7 +857,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
     for(const s of stays.slice(1))Object.assign(s,{status:'detected',minutes_mgr:null});
     tables.trip_tracks.at(-1).data.presence.quality={accepted:156,rejected:3,coverage:.42,recovered:1,unresolved:1};
   }
-  if(unifiedJournalJourney==='gps-edit'){
+  if(['gps-edit','gps-gap'].includes(unifiedJournalJourney)){
     settings.ors_proxy='https://anqfbljgfimoaziztdxe.supabase.co/functions/v1/ors';
     const ts=h=>'2026-10-05T'+h+':00Z';
     const stop=stays[2],track=tables.trip_tracks.find(t=>t.trip_id===trip);
@@ -872,6 +872,18 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
        fromPt:point,toPt:end,line:[[36.23,50.01],[36.11,49.73],[36.61,49.8],[36.23,50.03]]}];
     Object.assign(track,{km:300.4,data:{km:300.4,trackKm:81.4,roadKm:219,lineKm:0,segments,
       presence:{version:1,usable:true,source_to:ride.finished_at,motion_intervals:[{source:'ors',from:ts('12:20'),to:ts('13:05')}]}}});
+    if(unifiedJournalJourney==='gps-gap'){
+      const ts=h=>'2026-10-05T'+h+'Z';
+      const leg=(kind,km,a,b)=>({kind,km,fromTs:ts(a),toTs:ts(b),fromPt:point,toPt:end,line:[[36.23,50.01],[36.23,50.03]]});
+      segments.splice(0,segments.length,leg('road',1.7054,'07:00:07.700','07:05:39'),
+        leg('track',.404,'07:05:39','07:07:52'),leg('road',.0674,'13:50:36','13:56:11'));
+      Object.assign(segments[0],{gps_original:structuredClone(segments[0]),gps_mode:'route',gps_checked:true});
+      stays.splice(0,stays.length);
+      Object.assign(ride,{started_at:segments[0].fromTs,finished_at:segments[2].toTs,fact_km:2.18});
+      track.km=2.18;
+      Object.assign(track.data,{km:2.18,trackKm:.404,roadKm:1.7728});
+      Object.assign(track.data.presence,{source_to:ride.finished_at,motion_intervals:segments.map(s=>({from:s.fromTs,to:s.toTs,source:s.kind==='track'?'gps':'ors'}))});
+    }
     audit.editFixture={track,stop,ride};
   }
   if(unifiedJournalJourney==='long'){
@@ -4019,7 +4031,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
       return {data:{answer:body.question?"Ответ на уточнение":"## Главный вывод\nРасходы на транспорт ниже плана на **20 тыс. грн**.\n"+section.repeat(24),usage}};
     } },
   };
-  if(unifiedJournalJourney==='gps-edit'){
+  if(['gps-edit','gps-gap'].includes(unifiedJournalJourney)){
     const rpc=db.rpc.bind(db);
     const {track,ride,stop}=audit.editFixture;
     audit.writes=[];
@@ -4027,7 +4039,8 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
       const leg=track.data.segments[2];
       if(name==='fin_gps_review_view'){
         const response=await rpc(name,args);
-        response.data.editor={legs:[{index:2,key:'leg',from:leg.fromTs,to:leg.toTs,risk:!leg.gps_mode,pending:!leg.gps_mode}],issues:[]};
+        const legs=track.data.segments.flatMap((s,index)=>s.kind==='road'?[{index,key:index===2?'leg':'first',from:s.fromTs,to:s.toTs,risk:!s.gps_mode,pending:!s.gps_mode}]:[]);
+        response.data.editor={legs,issues:[]};
         return response;
       }
       if(name.startsWith('gps_edit_')){

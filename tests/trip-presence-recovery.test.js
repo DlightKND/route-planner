@@ -1,4 +1,4 @@
-import {it,expect,vi} from 'vitest';
+import {describe,it,expect,vi} from 'vitest';
 import {rebuildTripTrack,presenceBounds,acceptedPresenceIntervals,intervalMinutes} from '../src/core/trip-presence-recovery.js';
 const base={lat:49.07,lng:33.42};
 const p=(km,min)=>({...base,lng:base.lng+km/(111.32*Math.cos(base.lat*Math.PI/180)),ts:new Date(Date.UTC(2026,9,12,6)+min*60000).toISOString()});
@@ -6,6 +6,35 @@ const run=(km,from,to)=>Array.from({length:to-from+1},(_,i)=>p(km,from+i));
 const stop=km=>({...p(km,0),job_id:'job-'+km,name:'Объект '+km});
 const reach=sec=>vi.fn(async(a,b,dt)=>({sec:typeof sec==='function'?sec(a,b):sec,ok:true,km:Math.abs((a.lng-b.lng))*111,line:[[a.lng,a.lat],[b.lng,b.lat]]}));
 const context=(stops,points)=>({stops,started_at:points[0].ts,finished_at:points.at(-1).ts});
+describe('late GPS restart',()=>{
+ const samples=()=>[{...p(97.74,-1),status:'moving',speed:14},{...p(97.8,0),status:'idle',moving:false,speed:0},
+  {...p(97.823,402+44/60),status:'moving',moving:true,speed:6},
+  {...p(97.897,408+19/60),status:'moving',speed:6},p(98.04,409+19/60)];
+ const recover=(pts,sites=[stop(100)])=>rebuildTripTrack(pts,{stayRadiusM:2500},context(sites,pts),reach(40));
+ it('recovers a sleeping tracker at a single job despite a 5:35 delay, without adding road time or km',async()=>{
+  const pts=samples(),m=await recover(pts);
+  expect(m.presence.stays).toHaveLength(1);
+  expect(m.presence.stays[0]).toMatchObject({job_id:'job-100',gps_minutes:0,recovered_minutes:402.733,
+   presence_evidence:{recovery_parts:[{from:pts[1].ts,to:pts[2].ts,basis:'parked'}]}});
+  expect(m.presence.skipped.some(x=>x.from===pts[1].ts)).toBe(false);
+  expect(m.segments.some(s=>s.fromTs===pts[1].ts)).toBe(false);
+  expect(m.segments.filter(s=>s.kind==='road')).toHaveLength(1);
+ });
+ it.each(['moving','fast','ambiguous','far','late','missing','overnight','outside'])('keeps an uncertain gap open (%s)',async mode=>{
+  const pts=samples(),sites=[stop(100)];
+  if(mode==='moving')pts[1].moving=true;
+  if(mode==='fast')pts[2].speed=40;
+  if(mode==='ambiguous')sites.push(stop(98));
+  if(mode==='far')Object.assign(pts[2],p(97.90,402+44/60));
+  if(mode==='late')for(const pt of pts.slice(3))pt.ts=new Date(Date.parse(pt.ts)+6*60000).toISOString();
+  if(mode==='missing')pts.pop();
+  if(mode==='overnight')for(const pt of pts.slice(2))pt.ts=new Date(Date.parse(pt.ts)+12*3600000).toISOString();
+  if(mode==='outside')sites.splice(0,1);
+  const m=await recover(pts,sites);
+  expect(m.presence.stays).toHaveLength(0);
+  expect(m.presence.skipped.some(x=>x.from===pts[1].ts)).toBe(true);
+ });
+});
 it('restores missing arrival using the same ORS response and locks three observed hours',async()=>{
  const points=[p(0,-1),p(1,0),...run(100,360,540)],road=reach(3*3600);
  const m=await rebuildTripTrack(points,{},context([stop(100)],points),road);
