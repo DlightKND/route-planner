@@ -288,7 +288,7 @@ export function stayFormHTML({row,choice,tasks=[],people=[],crew=[],error='',sav
  const recovery=parts.parts.length?`<fieldset class="gr-fieldset"><legend>Достройка в учёт · ${esc(dur(parts.recovery))}</legend>
    ${parts.parts.map((p,i)=>{const sel=parts.parts.length>1?choice.intervals?.[i]||{}:choice;return `<div class="gr-recovery" data-gr-interval="${i}">
     ${parts.parts.length>1?`<p><b>Участок ${i+1}</b> · ${esc(dur(p.minutes))}</p>`:''}
-    <div class="seg" role="group" aria-label="Достройка${parts.parts.length>1?' '+(i+1):''}">${[['full','Целиком'],['partial','Частично'],['reject','Не учитывать']].map(([k,l])=>`<button type="button" class="btn ghost sm" data-gr-recovery="${k}" aria-pressed="${sel.recovery===k}"${blocked?' disabled':''}>${l}</button>`).join('')}</div>
+    <div class="seg" role="group" aria-label="Достройка${parts.parts.length>1?' '+(i+1):''}">${[['full','Целиком'],['partial','Частично'],['reject','Отклонить']].map(([k,l])=>`<button type="button" class="btn ghost sm" data-gr-recovery="${k}" aria-pressed="${sel.recovery===k}"${blocked?' disabled':''}>${l}</button>`).join('')}</div>
     ${sel.recovery==='partial'?`<label class="gr-inline-field">Из достройки, мин <input type="number" min="0" max="${esc(p.minutes)}" step="1" inputmode="numeric" data-gr-partial value="${esc(sel.partial??'')}"${blocked?' disabled':''}></label>`:''}</div>`;}).join('')}
   </fieldset>`:'';
  const split=choice.decision==='split'?(()=>{const total=minutes||0,used=Object.values(choice.split||{}).reduce((a,h)=>a+(Number(h)||0)*60,0),left=Math.round(total-used);

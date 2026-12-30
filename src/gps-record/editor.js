@@ -82,7 +82,7 @@ export function openGpsEditor({root,host=null,mapDock=null,trip,track,stay,legs,
   <header class="gre-head"><div><h3 id="gx-title" tabindex="-1" title="${esc(title)}">${esc(title)}</h3>
    <p>Запись №${esc(trip.number??'—')} · ${s?'без GPS':'стоянка'} ${sub} · Киев</p></div>
    <button type="button" class="btn gr-icon" data-gx="close" aria-label="Закрыть">×</button></header>
-  <nav class="seg gre-tabs" aria-label="Что изменить">${btn('road','Дорога <span id="gx-km-tab"></span>','ghost sm')}${btn('stop','Время <span id="gx-stop-tab"></span>','ghost sm')}</nav>
+  <div class="gre-tabbar"><nav class="seg gre-tabs" aria-label="Что изменить">${btn('road','Дорога <span id="gx-km-tab"></span>','ghost sm')}${btn('stop','Время <span id="gx-stop-tab"></span>','ghost sm')}</nav></div>
   <div id="gx-work" class="gre-work">
    <section class="gre-map">
     <div id="gx-canvas" role="region" aria-label="Карта участка"></div>
@@ -157,7 +157,7 @@ export function openGpsEditor({root,host=null,mapDock=null,trip,track,stay,legs,
   else if(field.top<visible.top)work.scrollTop-=Math.ceil(visible.top-field.top);
  });
  function resize(){
-  const tabs=dialog.querySelector('.gre-tabs');
+  const tabs=dialog.querySelector('.gre-tabbar');
   if(inline){tabs.hidden=true;map?.resize();return;}
   const height=win.visualViewport?.height||win.innerHeight;
   dialog.classList.toggle('is-mobile',win.innerWidth<=760);

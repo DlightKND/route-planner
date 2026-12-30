@@ -34,3 +34,9 @@
 .gps-journal-detail{min-width:0;overflow:auto;padding:24px;overscroll-behavior:contain;scrollbar-gutter:stable}.gps-journal-detail .unassigned-map{height:340px}.gps-resolution-entry{padding:24px 0}.gps-resolution-entry .gps-resolution-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.gps-resolution-entry button{white-space:normal}.gps-back{display:none}
 @media(min-width:761px){#plUnassigned:has(.gps-journal-workspace){overflow:hidden;display:flex;flex-direction:column}#unassignedHost.gps-journal-workspace{flex:1;min-height:0}}
 @media(max-width:760px){.gps-journal-workspace{display:block;height:auto;min-height:0;border:0;overflow:visible}.gps-journal-sidebar{border:0;padding:0;overflow:visible}.gps-journal-detail{display:none;padding:0 0 calc(32px + env(safe-area-inset-bottom));overflow:visible}.gps-show-detail .gps-journal-sidebar{display:none}.gps-show-detail .gps-journal-detail{display:block}.gps-back{display:inline-flex;margin-bottom:16px}.gps-journal-detail .unassigned-map{height:260px}.gps-resolution-entry .gps-resolution-choices{grid-template-columns:1fr}.gps-journal-search input{font-size:16px}}
+
+.unassigned-map .leaflet-control-attribution{font-size:10px}
+/* Статус записи в реестре GPS. */
+.gps-triage-badge{display:inline-flex;align-items:center;margin-top:4px;padding:2px 8px;border-radius:999px;font-size:12px;line-height:18px;font-weight:500}
+.gps-triage-badge.is-warn{background:var(--warning-bg);color:var(--warning)}
+.gps-triage-badge.is-ok{background:var(--success-bg);color:var(--green)}

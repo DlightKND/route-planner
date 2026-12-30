@@ -359,7 +359,8 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
     const target=origin?.isConnected?origin:$(sid?'[data-gr-panel] [data-gr-action="bounds"]':'[data-gr-panel] [data-gr-edit-road]');
     target?.focus({preventScroll:true});
    }});
-  if(host){editor.anchor='[data-gr-panel] [data-gr-editor-host]';render();}
+  if(host)editor.anchor='[data-gr-panel] [data-gr-editor-host]';
+  render();
  }
 
  // ---- выезд целиком и приёмка ----
@@ -621,7 +622,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
   if(editing&&head.primary?.key==='fin-accept')head.reason='Сначала сохраните решение или отмените правку';
   if(review.settled&&admin)head.primary={key:'plan-fact',label:'План-факт выезда →',secondary:true};
   // Пока в панели несохранённое решение, главная команда страницы — «Сохранить решение».
-  if(head.primary&&(editedRow()||editing))head.primary={...head.primary,secondary:true};
+  if(head.primary&&(editedRow()||editor))head.primary={...head.primary,secondary:true};
   const secondary=[];
   if(head.primary?.key==='fin-accept'&&queueNext())secondary.push({key:'fin-accept-next',label:'Принять и открыть следующий →'});
   if(review.settled)secondary.push({key:'print',label:'Скачать PDF'});

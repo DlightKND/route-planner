@@ -75,7 +75,7 @@ test('stage 6b: GPS record is one review page with per-stay decisions',async({pa
  await expect(panel).toHaveAttribute('data-gr-form','journal-stay-3');
  expect(await map.evaluate(el=>el.isConnected)).toBe(true);
  expect(await heading.evaluate(el=>el.isConnected)).toBe(true);
- await expect(panel.locator('[data-gr-recovery]')).toHaveText(['Целиком','Частично','Не учитывать']);
+ await expect(panel.locator('[data-gr-recovery]')).toHaveText(['Целиком','Частично','Отклонить']);
  await chooseTask(panel,firstTask);
  await panel.locator('[data-gr-save]').click();
  await expect(panel.locator('.gr-error')).toContainText('достройке');
