@@ -1292,7 +1292,8 @@ describe('Stage 5 SQL migration (fin trip plans, circles, layout, shares, replan
         '20261215054123_gps_interval_editor',
         '20261229081014_gps_reconstruction',
         '20261229172748_accept_reviewed_mileage',
-        '20261229223949_effective_trip_return'
+        '20261229223949_effective_trip_return',
+        '20261230074051_gps_review_reopen'
       ]){
         try{
           let sql=file('../supabase/migrations/'+name+'.sql');
@@ -1496,6 +1497,153 @@ describe('Stage 5 SQL migration (fin trip plans, circles, layout, shares, replan
         expect(await q(`select s.fact_km::float8, tr.km::float8, d.revision from fin.trip_settlements s
           join trip_tracks tr using(trip_id) join fin.stay_decisions d using(trip_id) where s.trip_id=$1`,[trip]))
           .toEqual([{fact_km:80,km:80.04,revision:1}]);
+      }finally{await db.exec('rollback');}
+    });
+
+    const reviewGPS=async()=>(await q('select public.fin_gps_review_view($1) v',[trip]))[0].v;
+    const reopenPreview=async()=>(await q('select public.fin_trip_reopen_preview($1) v',[trip]))[0].v;
+    const reopen='select public.fin_trip_reopen($1,$2,$3,$4) v';
+    const acceptDraft=async()=>{
+      const v=(await q('select public.fin_trip_accept_preview($1) v',[trip]))[0].v;
+      return (await q('select public.fin_trip_accept($1,$2,$3,$4,$5) a',
+        [op('accept-gps'),trip,v.fact_nights,v.tasks.filter(t=>!t.hours).map(t=>t.task_id),v.review_version]))[0].a;
+    };
+    const prepareLegacy=async()=>{
+      await db.exec('reset role; begin');
+      await finish();
+      await saveTrack(true);
+      const tasks=await q('select * from fin.trip_task_rows($1)',[trip]);
+      const {task_id:task,job_id:job}=tasks[0];
+      await q('insert into public.trip_jobs(trip_id,job_id,ord) values($1,$2,0) on conflict do nothing',[trip,job]);
+      const evidence={version:1,gps_intervals:[{from:'2026-10-12T09:00:00Z',to:'2026-10-12T09:30:00Z'}],
+        recovery_parts:[{from:'2026-10-12T09:30:00Z',to:'2026-10-12T10:00:00Z',key:'old',side:'after',minutes:30}]};
+      await q(`insert into public.trip_stays(trip_id,job_id,stay_from,stay_to,minutes_raw,crew_ids,presence_evidence) values
+        ($1,$2,'2026-10-12 09:00Z','2026-10-12 10:00Z',30,$3,$4),
+        ($1,null,'2026-10-12 10:05Z','2026-10-12 10:30Z',25,$3,null),
+        ($1,$2,'2026-10-12 11:00Z','2026-10-12 11:30Z',30,$3,null)`,[trip,job,[id(2)],evidence]);
+      await q('update trip_stays set service_order_id=$2 where trip_id=$1 and job_id is not null',[trip,task]);
+      return {job,task,tasks};
+    };
+
+    it('prepares legacy recovered and raw stops, leaves orphans unbilled and preserves an explicit override',async()=>{
+      const {task}=await prepareLegacy();
+      try{
+        await as(1);
+        const first=await reviewGPS();
+        expect(first.counts).toMatchObject({total:3,open:0,decided:3});
+        expect(first.stays[0]).toMatchObject({automatic:true,decision:'task',minutes:60,recovery:'full'});
+        expect(first.stays[1]).toMatchObject({automatic:true,decision:'ignore',open:false});
+        expect(first.stays[2]).toMatchObject({automatic:true,decision:'task',minutes:30});
+        const v=await preview();
+        expect(v.tasks.find(t=>t.task_id===task).hours).toBe(1.5);
+        expect(v.stays_undecided).toBe(0);
+        await q("select public.fin_stay_decide($1,$2,'ignore','[]',null,null,$3)",
+          [op('custom'),first.stays[2].id,v.review_version]);
+        expect((await reviewGPS()).stays[2]).toMatchObject({status:'rejected',automatic:false});
+        await acceptDraft();
+        await db.exec('reset role');
+        expect(await q('select hours::float8 from fin.task_presence where trip_id=$1',[trip])).toEqual([{hours:1}]);
+      }finally{await db.exec('rollback');}
+    });
+
+    it('splits a shared job by planned hours, without billing other jobs or losing a minute',async()=>{
+      const {job,task,tasks}=await prepareLegacy();
+      try{
+        const second=tasks[1].task_id;
+        await q('update service_orders set job_id=$1 where id=$2',[job,second]);
+        await q('update trip_stays set service_order_id=null where trip_id=$1',[trip]);
+        await q('update fin.trip_circles set work_hours=case when task_id=$2 then 1 when task_id=$3 then 2 else 0 end where trip_id=$1',[trip,task,second]);
+        await as(1);
+        const v=await reviewGPS();
+        expect(v.stays[0]).toMatchObject({decision:'split',automatic:true,open:false});
+        expect(v.stays[0].split.rows.map(r=>r.hours)).toEqual([0.333,0.667]);
+        expect(v.stays[1].decision).toBe('ignore');
+        const result=await acceptDraft();
+        expect(result.tasks.filter(t=>t.hours).map(t=>t.hours).sort()).toEqual([0.5,1]);
+      }finally{await db.exec('rollback');}
+    });
+
+    it('reopens atomically, rejects stale, unauthorized and repeated transitions, then replaces presence exactly once',async()=>{
+      const {task,job}=await prepareLegacy();
+      try{
+        await as(1);
+        await acceptDraft();
+        const old=await reopenPreview();
+        await db.exec('reset role');
+        await q(`update fin.trip_settlements set revision=2,income_delta='{"km":15}',income_delta_reason='Правка' where trip_id=$1`,[trip]);
+        await q('insert into fin.task_closures(task_id,closed_by) values ($1,$2)',[task,id(1)]);
+        await q("update public.service_orders set status='completed' where id=$1",[task]);
+        await q("update public.jobs set status='done' where id=$1",[job]);
+        await as(1);
+        const current=await reopenPreview();
+        expect(current.tasks.map(o=>o.id)).toEqual([task]);
+        expect(current.jobs.map(j=>j.id)).toEqual([job]);
+        const args=[op('reopen'),trip,'Проверить время на объекте',current];
+        for(const [actor,reason,expected,code] of [[2,args[2],current,'42501'],[1,' ',current,'22023'],[1,args[2],old,'PT409']]){
+          await as(actor);
+          await db.exec('savepoint invalid_reopen');
+          expect((await fails(reopen,[op('no'),trip,reason,expected])).code).toBe(code);
+          await db.exec('rollback to savepoint invalid_reopen');
+        }
+        await as(1);
+        const result=await q(reopen,args);
+        expect(await q(reopen,args)).toEqual(result);
+        expect((await reviewGPS())).toMatchObject({settled:false,editable:true,trip:{status:'finished'},counts:{open:0}});
+        await db.exec('reset role');
+        expect(await q('select * from fin.task_presence where trip_id=$1',[trip])).toHaveLength(0);
+        expect(await q('select status from service_orders where id=$1',[task])).toEqual([{status:'review'}]);
+        expect(await q('select status from jobs where id=$1',[job])).toEqual([{status:'in_progress'}]);
+        expect(await q("select reason from fin.audit_log where entity_id=$1 and action='trip_reopen'",[trip])).toEqual([{reason:args[2]}]);
+        await as(1);
+        await acceptDraft();
+        await db.exec('reset role');
+        const [settled]=await q('select revision,income_delta,income_delta_reason from fin.trip_settlements where trip_id=$1',[trip]);
+        expect(settled).toEqual({revision:3,income_delta:{km:15},income_delta_reason:'Правка'});
+        expect(await q('select hours::float8 from fin.task_presence where trip_id=$1',[trip])).toEqual([{hours:1.5}]);
+        expect(await q('select * from fin.trip_rechecks where trip_id=$1',[trip])).toHaveLength(0);
+      }finally{await db.exec('rollback');}
+    });
+
+    it('keeps a corrected return and zero lodging when reopened and can reset both to the GPS default',async()=>{
+      await weekend();
+      try{
+        await as(1);
+        const local='2026-11-14T00:15',v=await periodPreview(local);
+        await q('select public.fin_trip_accept($1,$2,0,$3,$4,$5)',
+          [op('manual'),trip,v.tasks.map(t=>t.task_id),v.review_version,local]);
+        await q(reopen,[op('period'),trip,'Проверить дату возвращения',await reopenPreview()]);
+        expect(await periodPreview()).toMatchObject({fact_days:2,fact_nights:0,period:{source:'manual',returned_at:v.period.returned_at}});
+        const auto=await periodPreview('auto');
+        expect(auto).toMatchObject({fact_days:1,fact_nights:0});
+        const [{a}]=await q('select public.fin_trip_accept($1,$2,0,$3,$4,$5) a',
+          [op('reset'),trip,auto.tasks.map(t=>t.task_id),auto.review_version,'auto']);
+        expect(a.period).toEqual(auto.period);
+      }finally{await db.exec('rollback');}
+    });
+
+    it('protects accepted stops, keeps work and prevents closing a task with too few corrected hours',async()=>{
+      const {task}=await prepareLegacy();
+      try{
+        await as(1);
+        const [periods]=await q('select public.trip_effective_periods($1) p',[[trip]]);
+        expect(periods.p[trip].auto_stays).toBe(3);
+        await acceptDraft();
+        await db.exec('savepoint locked');
+        expect((await fails("select public.trip_presence_save($1,0,'[]','Редактирование')",[trip])).code).toBe('55000');
+        await db.exec('rollback to savepoint locked; reset role');
+        const [{id:fact}]=await q(`insert into fin.work_facts(task_id,trip_id,work_id)
+          select $1,$2,id from fin.task_works where task_id=$1 limit 1 returning id`,[task,trip]);
+        await q('insert into fin.work_fact_hours(work_fact_id,profile_id,hours) values($1,$2,1.5)',[fact,id(2)]);
+        await as(1);
+        await q(reopen,[op('hours'),trip,'Исправить часы присутствия',await reopenPreview()]);
+        const v=await reviewGPS();
+        await q("select public.fin_stay_decide($1,$2,'ignore','[]',null,null,$3)",
+          [op('shorter'),v.stays[2].id,v.review_version]);
+        await acceptDraft();
+        await db.exec('reset role');
+        expect(await q('select hours::float8 from fin.task_presence where trip_id=$1',[trip])).toEqual([{hours:1}]);
+        expect(await q('select hours::float8 from fin.work_fact_hours where work_fact_id=$1',[fact])).toEqual([{hours:1.5}]);
+        expect((await fails('insert into fin.task_closures(task_id,closed_by) values ($1,$2)',[task,id(1)])).code).toBe('55000');
       }finally{await db.exec('rollback');}
     });
 

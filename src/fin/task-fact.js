@@ -39,8 +39,12 @@ export function sourceWorks(view, source) {
   return works.filter(work => allowed.has(String(work.id)));
 }
 
+function excessSource(view) {
+  return view?.sources?.find(s => s.accepted && s.trip_id && s.people?.some(p => Number(p.remainder) < 0));
+}
+
 export function canCloseFact(view, dirty) {
-  return !!view?.editable && !dirty && !view.unaccepted_trips && !(view.is_depot && !view.depot_accepted);
+  return !!view?.editable && !dirty && !view.unaccepted_trips && !excessSource(view) && !(view.is_depot && !view.depot_accepted);
 }
 
 // Черновик факта источника: часы по людям в каждой работе, материалы, «Завершена».
@@ -253,7 +257,9 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
   // Что мешает закрыть задание — коротко, по одной причине.
   function closeIssues() {
     if (view.hide_money || view.closed) return [];
+    const excess = excessSource(view);
     return [
+      excess ? 'проверьте часы работ в выезде №' + (excess.trip_number ?? '—') + ', распределено больше подтверждённого времени' : '',
       !dirty && view.is_depot && !view.depot_accepted ? 'сохраните часы в депо или причину нулевого факта' : '',
       view.unaccepted_trips ? `не принято выездов: ${view.unaccepted_trips}` : '',
       !dirty && Number(view.remainder_hours || 0) > 0 ? `не распределено ${finSpan(view.remainder_hours)} присутствия` : '',

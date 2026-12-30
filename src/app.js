@@ -75,6 +75,7 @@ import { createNotifications, loadNotificationDecisions } from './notifications.
 import { installEngineerPickers } from './engineer-picker.js';
 import { createCircleRouter, parseCircleOrsGeojson } from './fin/circle-router.js';
 import { mountTripPlan } from './fin/trip-plan.js';
+import { openTripReopen } from './fin/trip-reopen.js';
 import { openTripAcceptance, readTripAcceptance } from './fin/trip-accept.js';
 import { mountTripPlanFact } from './fin/trip-plan-fact.js';
 import { mountRequestPlanFact } from './fin/request-plan-fact.js';
@@ -110,6 +111,7 @@ const journalTrips=createJournalTrips({
   if(tripCache[trip.id])Object.assign(tripCache[trip.id],trip);
   void loadFactHours(trip.id).catch(()=>notify('Пробег обновлён. Не удалось обновить сводку.','warn'));
  },
+ reopenTrip:(id,current)=>reopenTripFin(id,current),
  acceptTrip:id=>acceptTripFin(id),db:()=>sb,userId:()=>session?.user?.id,role:()=>role,period:()=>dashRanges.journal,vehicles:()=>vehicles,people:()=>profilesList,
  confirm:confirmDialog,prompt:promptDialog,leaflet:()=>L,makeTrackBase:()=>makeBase(baseKey())||makeBase('map-'+mapMode),canEdit:canWriteTrip,openTrip,openOrder:id=>serviceOrders.open(id),confirmTrip:id=>tripAction(id,'confirm'),currency:()=>appSettings.currency||'грн',showTripMap:id=>showTripOnMap(id,{back:location.hash}),onNavigate:state=>routeSet(journalRecordRoute(state.tripId,state)),
  jobs:async ids=>{if(!ids.length)return [];const {data,error}=await sb.from('jobs').select('id,number,clients(name),equipment(model)').in('id',ids);if(error)throw error;return data||[];},
@@ -2611,6 +2613,10 @@ function configureEntityActions(kind,record){
    {label:'Редактировать маршрут на карте',hidden:!id||!canWriteTrip(record)||!['planned','assigned','in_progress'].includes(record?.status),onSelect:()=>showTripOnMap(id,{editing:true})},
    {label:$('tpKmCalc')?.textContent||'Свести пробег по треку',hidden:!id||!canWriteTrip(record),onSelect:()=>$('tpKmCalc')?.click()},
    {label:'Журнал GPS',hidden:!id,onSelect:()=>openJournalTrip(id)},
+   {label:'Вернуть на проверку',hidden:role!=='admin'||record?.status!=='done'||!canWriteTrip(record),onSelect:async()=>{
+     if(!await leaveTripEditor())return;
+     if(await reopenTripFin(id,()=>tripEditId===id))await openJournalTrip(id,{pane:'settlement'});
+   }},
    {label:'Отменить выезд',danger:true,hidden:!id||!canWriteTrip(record)||['done','cancelled'].includes(record?.status),onSelect:async()=>{if(!await leaveTripEditor())return;if(!await confirmDialog('Отменить этот выезд?',{title:'Отмена выезда',okText:'Отменить выезд',danger:true}))return;try{if(await changeEntityStatus('trip',record,'cancelled')){showToast('Выезд отменён');await renderTrips();await openTrip(id);}}catch(e){notify(e.message||'Не удалось отменить выезд','err');}}}
   ]});
   let datesAction=$('tripDatesAction');if(!datesAction){datesAction=document.createElement('button');datesAction.id='tripDatesAction';datesAction.type='button';datesAction.className='btn sm ghost';$('tpFrom').closest('.row').before(datesAction);}
@@ -4721,6 +4727,25 @@ if($('staysMap')) $('staysMap').onclick=async()=>{
 // Принимаем сохранённый результат сверки. Повторная достройка может
 // изменить границы уже подтверждённых стоянок и запускается отдельно.
 let reviewQueue=null;
+const pendingTripReturns=new Set();
+async function reopenTripFin(id,isCurrent=()=>true){
+  if(role!=='admin'||pendingTripReturns.has(id))return false;
+  const uid=session?.user?.id;
+  const current=()=>!!uid&&uid===session?.user?.id&&isCurrent();
+  pendingTripReturns.add(id);
+  try{
+    if(!await openTripReopen({db:sb,tripId:id,current})||!current())return false;
+    const refreshed=await Promise.allSettled([refreshReviewIds(sb),loadAll(),loadFactHours()]);
+    if(!current())return false;
+    if(refreshed.some(r=>r.status==='rejected'))notify('Выезд возвращён. Обновите сводку.','warn');
+    else showToast('Выезд возвращён на проверку');
+    notifications.refreshBadge();
+    return true;
+  }catch(error){
+    if(current())notify(error.message||'Не удалось проверить возврат выезда.','err');
+    return false;
+  }finally{pendingTripReturns.delete(id);}
+}
 async function acceptTripFin(id){
   const row=trips.find(t=>t.id===id)||getTrip(id)||tripCache[id];
   if(!canWriteTrip(row||null)){ notify('Принимает менеджер выезда.','err'); return {ok:false}; }

@@ -309,7 +309,7 @@ export function openTripAcceptance({ db, tripId, initialPreview = null, tripNumb
         editingReturn = input.value;
         void changeReturn(editingReturn);
       });
-      dialog.querySelector('[data-accept-reset-return]')?.addEventListener('click', () => { void changeReturn(null); });
+      dialog.querySelector('[data-accept-reset-return]')?.addEventListener('click', () => { void changeReturn('auto'); });
       const nightsInput = dialog.querySelector('[data-accept-nights]');
       if (nightsInput) nightsInput.onchange = async () => {
         const value = Math.max(0, Math.round(Number(nightsInput.value)));
