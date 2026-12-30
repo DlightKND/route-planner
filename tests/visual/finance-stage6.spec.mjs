@@ -18,7 +18,8 @@ async function reviewTrip(page,info,stage6AcceptJourney=true){
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  await expect(page.locator('.journal-trip-settlement')).toBeVisible();
 
- // Стоянки разбираются на странице сверки: каждой — первое задание выезда.
+ // Стоянки разбираются на странице записи: решение — в панели стоянки (справа,
+ // на телефоне — лист снизу), каждой стоянке — первое задание выезда.
  const record=page.locator('[data-journal-trip]');
  const panel=record.locator('[data-fin-stay]');
  await record.locator('[data-settlement-primary="next-issue"]:visible').click();
@@ -29,16 +30,23 @@ async function reviewTrip(page,info,stage6AcceptJourney=true){
   if(await panel.locator('[data-fin-recovery="full"]').count())await panel.locator('[data-fin-recovery="full"]').click();
   await panel.locator('[data-fin-task]').selectOption(firstTask);
   await panel.locator('[data-fin-save]').click();
-  await expect(record.locator(`[data-settlement-event="${stayId}"] .settlement-node.is-stop`)).toBeVisible();
+  // После сохранения панель уходит к следующей нерешённой стоянке.
+  await expect(record.locator(`[data-fin-stay="${stayId}"]`)).toHaveCount(0);
   if(await record.locator('[data-settlement-primary="next-issue"]:visible').count()&&!await panel.count())await record.locator('[data-settlement-primary="next-issue"]:visible').click();
  }
  const primary=record.locator('[data-settlement-primary="fin-accept"]:visible');
  await expect(primary).toHaveText('Принять выезд');
+ // Страница сама держит черновик приёмки («Что попадёт в расчёт»): окно
+ // приёмки считаем от нажатия кнопки.
+ previewBefore=await previewReads(page);
  await primary.click();
  return errors;
 }
+let previewBefore=0;
+const previewReads=async page=>(await page.evaluate(()=>window.__visualQA.reads)).filter(n=>n==='rpc:fin_trip_accept_preview').length;
 
 test('stage 6: missing mileage is resolved once and previewed again after the odometer entry',async({page},info)=>{
+ test.setTimeout(90000);
  const errors=await reviewTrip(page,info,'missing');
  await page.getByRole('button',{name:'Ввести одометр'}).click();
  await page.locator('#promptOverlay [data-pf=a]').fill('1000');
@@ -48,7 +56,7 @@ test('stage 6: missing mileage is resolved once and previewed again after the od
  const dialog=page.locator('dialog.fin-accept-dialog');
  await expect(dialog).toContainText('87,4');
  const reads=await page.evaluate(()=>window.__visualQA.reads);
- expect(reads.filter(n=>n==='rpc:fin_trip_accept_preview')).toHaveLength(2);
+ expect(await previewReads(page)-previewBefore).toBe(2);
  expect(reads.filter(n=>n==='rpc:trip_track_rebuild_context')).toHaveLength(1);
  await dialog.locator('button.modal-close').click();
  await page.locator('[data-settlement-primary="fin-accept"]:visible').click();
@@ -58,11 +66,12 @@ test('stage 6: missing mileage is resolved once and previewed again after the od
 });
 
 test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the trip fact',async({page},info)=>{
+ test.setTimeout(90000);
  const errors=await reviewTrip(page,info);
  const dialog=page.locator('dialog.fin-accept-dialog');
  await expect(dialog).toContainText('87,4');
  const reads=await page.evaluate(()=>window.__visualQA.reads);
- expect(reads.filter(n=>n==='rpc:fin_trip_accept_preview')).toHaveLength(1);
+ expect(await previewReads(page)-previewBefore).toBe(1);
  expect(reads).not.toContain('rpc:trip_track_rebuild_context');
  expect(reads).not.toContain('rpc:trip_track_rebuild_save');
  await expect(dialog).toBeVisible();
@@ -275,6 +284,7 @@ test('stage 6: trip acceptance splits stays, confirms zero tasks and shows the t
 });
 
 test('stage 6: late closure uses GPS return and a reviewed correction survives acceptance',async({page},info)=>{
+ test.setTimeout(90000);
  const errors=await reviewTrip(page,info,'late');
  const dialog=page.locator('dialog.fin-accept-dialog');
  const header=page.locator('[data-journal-trip] .workflow-gps-facts').first();

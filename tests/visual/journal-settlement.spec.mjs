@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
 import {auditApplicationDesign} from './application-design-audit.mjs';
 
-test('GPS record review page passes DLIGHT DS audit, aligns 50/50 split with Разбор трека, and supports seamless return',async({page},info)=>{
+test('GPS record review page passes DLIGHT DS audit, keeps the decision layout, aligns Разбор трека 50/50 and supports seamless return',async({page},info)=>{
  const errors=[];
  page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>{
@@ -31,24 +31,30 @@ test('GPS record review page passes DLIGHT DS audit, aligns 50/50 split with Р�
  await auditApplicationDesign(page);
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width+1);
 
- // 3. On desktop (>=1101px), timeline card and map card share equal 50/50 widths/heights AND the settlement pane scrolls vertically
+ // 3. Desktop (>=1101px): «Разбор по дням» слева, карта и панель стоянки — правая
+ // колонка до 400 px с общим верхним краем; страница записи прокручивается.
  if(page.viewportSize().width>=1101){
   const boxes=await page.evaluate(()=>{
-   const left=document.querySelector('.settlement-timeline-card').getBoundingClientRect();
-   const right=document.querySelector('.settlement-map-wrap').getBoundingClientRect();
+   const left=document.querySelector('.gr-days-card').getBoundingClientRect();
+   const right=document.querySelector('.gr-side').getBoundingClientRect();
    const host=document.querySelector('.journal-trip-settlement');
    const before=host.scrollTop;
    host.scrollTop=600;
    const after=host.scrollTop;
    host.scrollTop=0;
-   return {lw:left.width,rw:right.width,lh:left.height,rh:right.height,sh:host.scrollHeight,ch:host.clientHeight,before,after};
+   return {lw:left.width,rw:right.width,lt:left.top,rt:right.top,sh:host.scrollHeight,ch:host.clientHeight,before,after};
   });
-  expect(Math.abs(boxes.lw-boxes.rw)).toBeLessThanOrEqual(2);
-  expect(Math.abs(boxes.lh-boxes.rh)).toBeLessThanOrEqual(2);
+  expect(boxes.rw).toBeLessThanOrEqual(401);
+  expect(boxes.lw).toBeGreaterThan(boxes.rw);
+  expect(Math.abs(boxes.lt-boxes.rt)).toBeLessThanOrEqual(2);
   if(boxes.sh>boxes.ch+8){
    expect(boxes.after,'Desktop Сверка must scroll vertically').toBeGreaterThan(boxes.before);
   }
  }
+ // Шапка решения и расчёт — над разбором; на телефоне главная кнопка — внизу.
+ await expect(page.locator('.gr-head')).toBeVisible();
+ await expect(page.locator('[data-gr-calc] [data-settlement-metrics]')).toContainText('Пробег');
+ await expect(page.locator('[data-settlement-primary="next-issue"]:visible')).toHaveCount(1);
 
  // 4. The summary counts decided stays and offers the next one
  await expect(page.locator('[data-settlement-banner]')).toContainText('Разобрано');
@@ -62,6 +68,8 @@ test('GPS record review page passes DLIGHT DS audit, aligns 50/50 split with Р�
  await auditApplicationDesign(page);
  await expect(page.locator('[data-journal-return-bar]')).toBeHidden();
  await page.locator('[data-gx="cancel"]').click();
+ // На телефоне решение по стоянке — лист снизу; закрываем его, чтобы вернуться к записи.
+ if(await page.locator('[data-gr-scrim]').isVisible())await page.locator('[data-gr-panel] [data-gr-close]').click();
  await page.locator('[data-settlement-track-tools] > summary').click();
  const scroll=()=>page.evaluate(()=>['.gps-journal-detail','.journal-trip-settlement','[data-settlement-scroll]'].map(q=>document.querySelector(q).scrollTop));
  await page.evaluate(()=>{

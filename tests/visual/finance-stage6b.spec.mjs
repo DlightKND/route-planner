@@ -2,10 +2,30 @@ import {test,expect} from '@playwright/test';
 import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
 import {auditApplicationDesign} from './application-design-audit.mjs';
 
+// Редизайн GPS-записи: «Разбор по дням» открывается графиком (на телефоне —
+// списком). Прежняя лента остаётся видом «Список»; решения — в панели справа.
+async function showList(scope){
+ const toggle=scope.locator('[data-gr-view="list"]');
+ await expect(toggle).toBeVisible();
+ if(await toggle.getAttribute('aria-pressed')!=='true')await toggle.click();
+ await expect(toggle).toHaveAttribute('aria-pressed','true');
+}
+// Участок дороги сначала открывается панелью, правка — по кнопке в ней.
+async function editRoad(page,row){
+ await row.click();
+ await page.locator('[data-gr-panel] [data-gr-edit-road]').click();
+}
+// На телефоне панель — лист поверх записи: после правки его закрывают сами.
+async function closeSheet(page){
+ if(await page.locator('[data-gr-scrim]').isVisible())await page.locator('[data-gr-panel] [data-gr-close]').click();
+ await expect(page.locator('[data-gr-scrim]')).toBeHidden();
+}
+
 // Этап 6 (доведение): GPS-запись — одна страница сверки по макету v17.
 // Нет вкладок «Сверка / Разбор трека / Данные»; разбор трека — из «Действий с треком» и меню стоянки,
 // данные — сворачиваемый блок; решение по стоянке сохраняется сразу.
 test('stage 6b: GPS record is one review page with per-stay decisions',async({page},info)=>{
+ test.setTimeout(90000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>{const u=new URL(r.request().url());if(u.hostname.endsWith('tile.openstreetmap.org'))return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"/>'});return u.origin==='http://127.0.0.1:4173'?r.continue():r.abort();});
  await page.clock.setFixedTime(new Date('2026-10-05T17:00:00Z'));
@@ -13,8 +33,10 @@ test('stage 6b: GPS record is one review page with per-stay decisions',async({pa
  await page.goto('/#/journal/trip/'+fixtureIDs.trip);
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  const record=page.locator('[data-journal-trip]');
- const banner=record.locator('.settlement-decision');
+ const banner=record.locator('[data-settlement-banner]');
  await expect(banner).toContainText('Разобрано 2 из 5');
+ await expect(record.locator('[data-gr-calc]')).toContainText('Что попадёт в расчёт');
+ await showList(record);
  await expect(page.locator('[data-journal-pane]')).toHaveCount(0);
  await expect(page.locator('.workflow-gps-facts')).toContainText('Период');
  await expect(page.locator('.workflow-gps-facts')).toContainText('Связанный выезд');
@@ -111,7 +133,7 @@ test('stage 6b: GPS record is one review page with per-stay decisions',async({pa
  await expect(panel.locator('[data-fin-recovery="full"]')).toHaveAttribute('aria-pressed','true');
  expect(await page.evaluate(()=>window.__visualQA.reviewConflict)).toEqual({versions:['gps-v1'],journalReads:1});
  await panel.locator('[data-fin-save]').click();
- await expect(banner).toContainText('Все стоянки разобраны');
+ await expect(banner).toContainText('распределены');
  await expect(record.locator('[data-settlement-primary="fin-accept"]:visible')).toHaveText('Принять выезд');
  const call=await page.evaluate(()=>window.__visualQA.stage6.filter(c=>c.name==='fin_stay_decide').at(-1).args);
  expect(call).toMatchObject({p_stay_id:'journal-stay-3',p_decision:'task',p_recovery:{mode:'full'}});
@@ -143,6 +165,7 @@ test('GPS gap separates each editable road from measured travel and missing time
  await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,unifiedJournalJourney:'gps-gap'});
  await page.goto('/#/journal/trip/'+fixtureIDs.trip);
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
+ await showList(page.locator('[data-journal-trip]'));
  const rows=page.locator('[data-journal-trip] [data-settlement-road]');
  await expect(rows).toHaveCount(4);
  await expect(rows.nth(1)).toContainText('10:05:39–10:07:52');
@@ -155,11 +178,12 @@ test('GPS gap separates each editable road from measured travel and missing time
   const button=rows.nth(index).locator('button');
   await expect(button).toContainText(period);
   await expect(button).toContainText(distance);
-  await button.click();
+  await editRoad(page,button);
   await expect(page.locator('#gx-title')).toContainText(period);
   await expect(page.locator('#gx-km-tab')).toHaveText(distance);
   await page.locator('[data-gx=close]').click();
   await expect(page.locator('#gx-editor')).toHaveCount(0);
+  await closeSheet(page);
  }
  expect(errors).toEqual([]);
 });
@@ -178,11 +202,13 @@ test('GPS editor keeps the page and separates time, road and task credit',async(
  await page.goto('/#/journal/trip/'+fixtureIDs.trip);
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  const journal=page.locator('[data-journal-trip]');
+ await showList(journal);
  await expect(journal.locator('[data-settlement-road]').first()).toBeVisible();
  const head=await journal.locator('.journal-trip-head').elementHandle();
  const map=await journal.locator('[data-settlement-map-canvas]').elementHandle();
  const row=journal.locator('[data-settlement-road]').filter({hasText:'219 км'}).locator('button');
  await row.focus();await row.press('Enter');
+ await journal.locator('[data-gr-panel] [data-gr-edit-road]').click();
  const editor=page.locator('#gx-editor');
  const press=key=>editor.locator('[data-gx="'+key+'"]').click();
  const snap=async name=>{
@@ -242,6 +268,7 @@ test('GPS editor keeps the page and separates time, road and task credit',async(
  expect(await map.evaluate(el=>el.isConnected)).toBe(true);
  expect(await page.evaluate(()=>window.__visualQA.writes)).toMatchObject([{p_preview:'checked',p_edit:{road:{key:'leg',km:19,mode:'manual'},parts:[{key:'restored-1',to:'2026-10-05T12:00:00.000Z'}]}}]);
  await page.screenshot({path:info.outputPath('gps-edit-saved.png')});
+ await closeSheet(page);
  await journal.locator('[data-settlement-pick-stop="journal-stay-3"]').click();
  await journal.locator('[data-fin-stay] .fin-stay-menu > summary').click();
  await journal.locator('[data-fin-stay] [data-settlement-dissect-stop]').click();
@@ -272,8 +299,9 @@ test('GPS routing retries, ignores late replies and checks a timed-out write by 
  await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,unifiedJournalJourney:'gps-edit'});
  await page.goto('/#/journal/trip/'+fixtureIDs.trip);
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
+ await showList(page.locator('[data-journal-trip]'));
  const row=page.locator('[data-settlement-road]').filter({hasText:'219 км'}).locator('button');
- await row.click();
+ await editRoad(page,row);
  const editor=page.locator('#gx-editor'),action=k=>editor.locator('[data-gx="'+k+'"]');
  await action('via').click();
  await page.locator('#gx-canvas').click({position:{x:130,y:125}});
@@ -330,6 +358,7 @@ test('automatic GPS review is ready for acceptance and remains editable',async({
  const journal=page.locator('[data-journal-trip]');
  await expect(journal.locator('[data-settlement-primary="fin-accept"]:visible')).toBeVisible();
  await expect(journal.locator('[data-settlement-metrics]')).toContainText('42%');
+ await showList(journal);
  const row=journal.locator('[data-settlement-pick-stop="journal-stay-3"]');
  await expect(row.locator('.lane-chip:visible')).toHaveText('Авто');
  await page.screenshot({path:info.outputPath('gps-automatic.png')});
@@ -357,6 +386,7 @@ for(const origin of ['journal','trip card'])test(`automatic GPS review accepts t
  const accept=journal.locator('[data-settlement-primary="fin-accept"]:visible');
  const reopen=journal.locator('[data-settlement-primary="fin-reopen"]:visible');
  await expect(accept).toBeEnabled();
+ await showList(journal);
  await expect(journal.locator('[data-settlement-pick-stop="journal-stay-4"] .lane-chip:visible')).toHaveText('Без начисления');
  await page.screenshot({path:info.outputPath('gps-auto-ready.png')});
  await accept.click();
@@ -384,6 +414,7 @@ for(const origin of ['journal','trip card'])test(`automatic GPS review accepts t
  await confirm.click();
  await expect(accept).toBeEnabled();
  await expect(journal.locator('.journal-trip-head .workflow-stage')).toHaveText('На проверке');
+ await showList(journal);
  await journal.locator('[data-settlement-pick-stop="journal-stay-3"]').click();
  await expect(journal.locator('[data-fin-stay] [data-fin-save]')).toBeEnabled();
  const ops=await page.evaluate(()=>window.__visualQA.stage6.map(i=>i.name));

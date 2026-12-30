@@ -82,7 +82,7 @@ export async function readTripAcceptance(db, tripId, nights = null, local = null
   return data;
 }
 
-export function openTripAcceptance({ db, tripId, initialPreview = null, tripNumber = null, currency = 'грн', onReviewStays = null, onOpenTask = null, onAccepted = null, doc = document } = {}) {
+export function openTripAcceptance({ db, tripId, initialPreview = null, tripNumber = null, currency = 'грн', zeroConfirmed = [], onReviewStays = null, onOpenTask = null, onAccepted = null, doc = document } = {}) {
   return new Promise(resolve => {
     const dialog = doc.createElement('dialog');
     dialog.className = 'fin-accept-dialog';
@@ -94,7 +94,8 @@ export function openTripAcceptance({ db, tripId, initialPreview = null, tripNumb
     let incomeModel = null, incomeDraft = null, incomeSaved = false, reviewIncome = false;
     let nights = null;
     let returnLocal = null, editingReturn = null, returnError = '';
-    const zero = new Set();
+    // «Работ не было», отмеченное в шапке GPS-записи, приходит уже подтверждённым.
+    const zero = new Set((zeroConfirmed || []).map(String));
     const splitDrafts = new Map();
     let errorText = '';
 

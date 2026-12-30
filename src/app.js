@@ -113,7 +113,7 @@ const journalTrips=createJournalTrips({
   void loadFactHours(trip.id).catch(()=>notify('Пробег обновлён. Не удалось обновить сводку.','warn'));
  },
  reopenTrip:(id,current)=>reopenTripFin(id,current),
- acceptTrip:id=>acceptTripFin(id),db:()=>sb,userId:()=>session?.user?.id,role:()=>role,period:()=>dashRanges.journal,vehicles:()=>vehicles,people:()=>profilesList,
+ acceptTrip:(id,options)=>acceptTripFin(id,options),db:()=>sb,userId:()=>session?.user?.id,role:()=>role,period:()=>dashRanges.journal,vehicles:()=>vehicles,people:()=>profilesList,
  confirm:confirmDialog,prompt:promptDialog,leaflet:()=>L,makeTrackBase:()=>makeBase(baseKey())||makeBase('map-'+mapMode),canEdit:canWriteTrip,openTrip,openOrder:id=>serviceOrders.open(id),confirmTrip:id=>tripAction(id,'confirm'),currency:()=>appSettings.currency||'грн',showTripMap:id=>showTripOnMap(id,{back:location.hash}),onNavigate:state=>routeSet(journalRecordRoute(state.tripId,state)),
  jobs:async ids=>{if(!ids.length)return [];const {data,error}=await sb.from('jobs').select('id,number,clients(name),equipment(model)').in('id',ids);if(error)throw error;return data||[];},
  afterManualVisit:async trip=>{
@@ -4747,7 +4747,7 @@ async function reopenTripFin(id,isCurrent=()=>true){
     return false;
   }finally{pendingTripReturns.delete(id);}
 }
-async function acceptTripFin(id){
+async function acceptTripFin(id,{zeroConfirmed=[]}={}){
   const row=trips.find(t=>t.id===id)||getTrip(id)||tripCache[id];
   if(!canWriteTrip(row||null)){ notify('Принимает менеджер выезда.','err'); return {ok:false}; }
   let initialPreview;
@@ -4764,7 +4764,7 @@ async function acceptTripFin(id){
     initialPreview=null; // После записи пробега нужны новые часы, сумма и версия сверки.
   }
   const outcome=await openTripAcceptance({
-    db:sb,tripId:id,initialPreview,tripNumber:row?.number,currency:appSettings.currency||'грн',
+    db:sb,tripId:id,initialPreview,tripNumber:row?.number,currency:appSettings.currency||'грн',zeroConfirmed,
     onOpenTask:taskId=>serviceOrders.openFact(taskId),
     onReviewStays:()=>openJournalTrip(id,{pane:'settlement'}),
     onAccepted:async()=>{

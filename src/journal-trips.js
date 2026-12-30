@@ -443,8 +443,8 @@ export function createJournalTrips(ctx){
       finally{saving=false;}
      },
      onReopen:reopenRecord,
-     onAccept:async()=>{
-      const result=await ctx.acceptTrip?.(id);
+     onAccept:async(options={})=>{
+      const result=await ctx.acceptTrip?.(id,options);
       if(result?.ok&&current()){
        changed?.(id,{__status:'done',__review:{...reviewFor(data.stays,track),done:data.stays.length}});
        await remount('Выезд принят.');

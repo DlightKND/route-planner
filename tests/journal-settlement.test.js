@@ -219,6 +219,10 @@ describe('GPS financial review recovery',()=>{
     data.counts={open:0,decided:1,total:1};
     const view=mount();
     await vi.waitFor(()=>expect(get('[data-settlement-primary="fin-accept"]')).toBeTruthy());
+    // Редизайн: по умолчанию «Разбор по дням» — график, прежняя лента — вид «Список».
+    expect(get('[data-gr-view="graph"]').getAttribute('aria-pressed')).toBe('true');
+    expect(get('[data-gr-calc] [data-gr-task="o2"]').textContent.replace(/\u00a0/g,' ')).toContain(automatic?'предложено':'1 ч 30 мин');
+    get('[data-gr-view="list"]').click();
     if(automatic)expect(get('.lane-chip').textContent).toBe('Авто');
     expect(get('[data-settlement-metrics]').textContent).toContain('15 из 17');
     expect(get('[data-settlement-metrics]').textContent).toContain('39%');
