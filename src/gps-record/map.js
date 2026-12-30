@@ -77,7 +77,7 @@ export function mountRecordMap(host,{track,stays=[],numbers=new Map(),states=new
    for(const p of group)markers.set(p.stay.id,marker);
   }
  }
- function fit(){if(map&&bounds?.isValid())map.fitBounds(bounds,{padding:[24,24],maxZoom:15});}
+ function fit(){if(!map||!bounds?.isValid())return;const pad=box.clientHeight<120?6:24;map.fitBounds(bounds,{padding:[pad,pad],maxZoom:15});}
  function build(){
   if(!L){box.innerHTML='<p class="grm-empty">Карта недоступна. Данные маршрута и стоянок сохранены.</p>';return;}
   try{
@@ -94,13 +94,17 @@ export function mountRecordMap(host,{track,stays=[],numbers=new Map(),states=new
  const controls=host.querySelector('.grm-controls');
  if(L&&map){L.DomEvent.disableClickPropagation(controls);}
  controls.onclick=e=>{const k=e.target.closest('[data-grm]')?.dataset.grm;if(!map||!k)return;if(k==='in')map.zoomIn();if(k==='out')map.zoomOut();if(k==='fit')fit();};
- const observer=globalThis.ResizeObserver&&new ResizeObserver(()=>map?.invalidateSize());observer?.observe(box);
+ // Превью на телефоне — карта высотой в строку: после такой смены размера выезд вписывается заново.
+ let height=box.clientHeight;
+ const observer=globalThis.ResizeObserver&&new ResizeObserver(()=>{if(!map)return;map.invalidateSize();const h=box.clientHeight;if(Math.abs(h-height)>80&&!active&&!focusLayer)fit();height=h;});observer?.observe(box);
  return {
-  select(id){
+  select(id,{zoom=false}={}){
    active=id||null;
    for(const [sid,m] of markers)m.getElement()?.classList.toggle('is-selected',sid===active);
    const m=active&&markers.get(active);
-   if(map&&m&&!map.getBounds().pad(-.15).contains(m.getLatLng()))map.panTo(m.getLatLng());
+   // В панели стоянки карта приближена к ней; в карточке выезда только сдвигается.
+   if(map&&m&&zoom)map.setView(m.getLatLng(),Math.max(map.getZoom(),14),{animate:false});
+   else if(map&&m&&!map.getBounds().pad(-.15).contains(m.getLatLng()))map.panTo(m.getLatLng());
   },
   focusRoad(segments){
    focusLayer?.remove();focusLayer=null;

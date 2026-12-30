@@ -175,7 +175,7 @@ export function mountGpsSource(root,{ctx,record:r,quote,points,events=[],number,
   <div class="gr-workspace">
    <div class="gs-main"><section class="gr-card gs-stops-card" data-gs-stops></section><div data-gs-manual></div></div>
    <aside class="gr-side"><section class="gr-card gr-map-card" aria-labelledby="gsMapTitle">
-    <header class="gr-card-head"><h2 id="gsMapTitle">Карта записи</h2><span class="gr-grow"></span><button type="button" class="btn ghost sm" data-gs-map-open>Открыть карту</button></header>
+    <header class="gr-card-head"><h2 id="gsMapTitle">Карта записи</h2><span class="gr-grow"></span><button type="button" class="btn ghost sm" data-gs-map-open aria-label="Открыть карту записи">Открыть<span class="gr-wide"> карту</span></button></header>
     <div class="gr-map-host" data-gs-map></div>
     <footer class="gr-map-legend"><span class="gr-key"><i class="gr-sw is-road"></i>GPS</span><span class="gr-key"><i class="gr-sw is-none"></i>разрыв без точек</span></footer></section></aside>
   </div>
@@ -186,7 +186,7 @@ export function mountGpsSource(root,{ctx,record:r,quote,points,events=[],number,
     <dt>Источник</dt><dd>GPS · ${esc(vehicle)}</dd><dt>Точки</dt><dd>${esc(num(quote.points))}</dd><dt>Разрывы</dt><dd>${esc(num(quote.gaps))}</dd><dt>Выбросы</dt><dd>${esc(num(quote.rejected))}</dd>
     <dt>Участки GPS</dt><dd>${parts.length}</dd></dl></div></details>
   </div>
-  <section class="gr-card gr-activity" aria-label="Комментарии" data-gs-activity></section>`;
+  <section class="gr-card gr-activity entity-activity" aria-label="Комментарии" data-gs-activity></section>`;
  const $=s=>root.querySelector(s);
  function paint(){
   if(destroyed)return;
@@ -222,6 +222,7 @@ export function mountGpsSource(root,{ctx,record:r,quote,points,events=[],number,
   on('[data-gs-note]',el=>{notes.set(el.dataset.gsNote,el.value);const save=$('[data-gs-save]');if(save){save.disabled=saving||!dirty();save.classList.toggle('amber',dirty());}},'oninput');
   on('[data-gs-save]',()=>void saveStops());
   on('[data-gs-map-open]',()=>openFullMap());
+  on('.gr-map-card [data-gs-map]',()=>{if((doc.defaultView?.innerWidth||0)<=760)openFullMap();});
   on('[data-gs-manual-new]',el=>perform(el,()=>editManual()));
   on('[data-gs-manual-edit]',el=>perform(el,()=>editManual(manual.find(d=>d.id===el.dataset.gsManualEdit))));
   on('[data-gs-manual-remove]',el=>perform(el,()=>removeManual(manual.find(d=>d.id===el.dataset.gsManualRemove))));

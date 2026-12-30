@@ -77,7 +77,7 @@ test('GPS record is one page with the decision, calculation, days, map and panel
  await page.keyboard.press('Escape');
  await expect(r.locator('.grt .gr-menu-list')).toBeHidden();
  await expect(menu).toBeFocused();
- await r.locator('[data-gr-map-open]').click();
+ await r.locator('[data-gr-map-open]:visible').click();
  const full=page.locator('dialog.grm-dialog');
  await expect(full.locator('.leaflet-container')).toBeVisible();
  await full.locator('[data-grm-close]').click();
@@ -146,5 +146,35 @@ test('a direct road link opens the list of roads',async({page},info)=>{
  const r=record(page);
  await expect(r.locator('[data-gr-view="list"]')).toHaveAttribute('aria-pressed','true');
  await expect(r.locator('[data-gr-tab="road"]')).toHaveAttribute('aria-pressed','true');
+ expect(errors).toEqual([]);
+});
+
+test('record scrolls on phone, the map preview does not catch the finger, comments attach files with the shared button',async({page},info)=>{
+ const errors=await open(page,info);
+ const r=record(page);
+ // Колонка журнала ограничена высотой экрана: прокручивается сама запись.
+ const scroll=await r.evaluate(el=>({oy:getComputedStyle(el).overflowY,more:el.scrollHeight>el.clientHeight+1}));
+ if(phone(page))expect(scroll).toEqual({oy:'auto',more:true});
+ // На телефоне карта — строка с превью: превью не перехватывает касания, «Открыть» — полная карта.
+ const preview=r.locator('.gr-map-card [data-gr-map] .leaflet-container');
+ await expect(preview).toHaveCSS('pointer-events',phone(page)?'none':'auto');
+ if(phone(page)){
+  const box=await r.locator('.gr-map-card [data-gr-map]').boundingBox();
+  expect(box.height).toBeLessThanOrEqual(72);
+  await expect(r.locator('.gr-map-legend')).toBeHidden();
+ }
+ // Комментарии записи — общий блок: выбор файлов спрятан под кнопкой со скрепкой.
+ const attach=r.locator('[data-gr-activity] .comment-attach');
+ await expect(attach).toBeVisible();
+ await expect(attach.locator('input[type=file]')).toHaveCSS('opacity','0');
+ const size=await attach.boundingBox();expect(size.width).toBeLessThanOrEqual(48);
+ // На компьютере выбранная стоянка показывает карту у себя в панели, карточка карты скрыта.
+ if(!phone(page)){
+  await r.locator('[data-gr-primary="next-issue"]').first().click();
+  await expect(r.locator('[data-gr-panel] [data-gr-map] .leaflet-container')).toBeVisible();
+  await expect(r.locator('.gr-map-card')).toBeHidden();
+  await r.locator('[data-gr-panel] [data-gr-close]').click();
+  await expect(r.locator('.gr-map-card [data-gr-map] .leaflet-container')).toBeVisible();
+ }
  expect(errors).toEqual([]);
 });

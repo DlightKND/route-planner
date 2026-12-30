@@ -89,7 +89,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
    <aside class="gr-side">
     <section class="gr-card gr-map-card" aria-labelledby="grMapTitle">
      <header class="gr-card-head"><h2 id="grMapTitle">Карта выезда</h2><span class="gr-card-sub" data-gr-map-sub></span><span class="gr-grow"></span>
-      <button type="button" class="btn ghost sm" data-gr-map-open>Открыть карту</button></header>
+      <button type="button" class="btn ghost sm" data-gr-map-open aria-label="Открыть карту выезда">Открыть<span class="gr-wide"> карту</span></button></header>
      <div class="gr-map-host" data-gr-map></div>
      <footer class="gr-map-legend"><span class="gr-key"><i class="gr-sw is-road"></i>GPS</span><span class="gr-key"><i class="gr-sw is-road-rest"></i>достроено</span><span class="gr-key"><i class="gr-sw is-object"></i>объект</span><span class="gr-key"><i class="gr-sw is-depot"></i>база</span></footer>
     </section>
@@ -97,7 +97,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
    </aside>
   </div>
   <div class="gr-more" data-gr-more></div>
-  <section class="gr-card gr-activity" aria-label="Комментарии" data-gr-activity></section>
+  <section class="gr-card gr-activity entity-activity" aria-label="Комментарии" data-gr-activity></section>
   <div class="gr-scrim" data-gr-scrim hidden></div>
   <div class="gr-foot" data-gr-foot></div>
   <div class="gr-toast" data-gr-toast role="status" hidden></div>`;
@@ -278,7 +278,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
   sel={kind:'stay',id:sid,leg:null,focus:''};sheet=true;
   const stay=state.stays.find(s=>s.id===sid);if(stay)openDay(stay.stay_from);
   ctx.onNavigate?.({tripId:id,stopId:sid});
-  map?.clearRoad();render();map?.select(sid);
+  map?.clearRoad();render();map?.select(sid,{zoom:mapDocked()});
   if(scroll)$(`[data-gr-body] [data-gr-stay="${cssEsc(sid)}"]`)?.scrollIntoView?.({block:'nearest',behavior:'smooth'});
   revealPanel();
  }
@@ -294,7 +294,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
  }
  function segmentsIn(item){const segs=track?.data?.segments||track?.segments||[];return segs.filter(s=>Date.parse(s.toTs)>item.start&&Date.parse(s.fromTs)<item.end);}
  function selectTrip(focus=''){if(editor)return;sel={kind:'trip',id:'trip',leg:null,focus};sheet=true;render();revealPanel();}
- function closePanel(){if(editor)return;sel={kind:null,id:null,leg:null,focus:''};sheet=false;map?.clearRoad();map?.select(null);render();}
+ function closePanel(){if(editor)return;sel={kind:null,id:null,leg:null,focus:''};sheet=false;map?.clearRoad();map?.select(null);render();map?.fit();}
  function step(delta){
   if(sel.kind==='stay'){const order=state.stays.slice().sort((a,b)=>Date.parse(a.stay_from)-Date.parse(b.stay_from));const i=order.findIndex(s=>s.id===sel.id);if(order[i+delta])selectStay(order[i+delta].id);}
   else if(sel.kind==='road'){const order=feed.filter(x=>x.kind==='road'&&x.legs?.length);const i=order.findIndex(x=>x.id===sel.id);if(order[i+delta])selectRoad(order[i+delta].id);}
@@ -354,6 +354,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
   const wide=(win.innerWidth||0)>760;
   if(wide){sheet=false;render();}
   const host=wide?$('[data-gr-panel] [data-gr-editor-host]'):null;
+  if(host)homeMap();
   const mapDock=host?$('[data-gr-map]'):null;
   const rate=preview?.fact_cost?.km!=null&&Number(preview.fact_km)>0?Number(preview.fact_cost.km)/Number(preview.fact_km):null;
   map?.destroy();map=null;
@@ -567,8 +568,23 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
   return menuHTML(items.map(([key,label])=>({key,label})),{cls:'gr-stay-menu'})+`
    ${items.some(([k])=>k==='attach')?`<label class="gr-field">Заявка<select data-gr-attach-job>${candidateJobs().map(j=>`<option value="${esc(j.id)}">${esc(j.label)}</option>`).join('')}</select></label>`:''}`;
  }
+ // Карта записи: на компьютере открытая стоянка или участок дороги держит карту у себя в панели,
+ // карточка «Карта выезда» на это время скрыта (макет GpsAudit, состояния 3 и 4). Правка GPS
+ // и телефон оставляют карту в карточке.
+ function homeMap(){
+  const host=$('[data-gr-map]'),card=$('.gr-map-card');if(!host||!card)return;
+  card.hidden=false;
+  if(host.parentNode!==card){card.querySelector('.gr-map-legend').before(host);map?.resize();}
+ }
+ function dockMap(){
+  const slot=!editor&&(win.innerWidth||0)>760?$('[data-gr-panel] [data-gr-panel-map]'):null,host=$('[data-gr-map]');
+  if(!slot||!host)return homeMap();
+  slot.hidden=false;slot.prepend(host);$('.gr-map-card').hidden=true;map?.resize();
+ }
+ const mapDocked=()=>!!$('[data-gr-panel] [data-gr-map]');
  function renderPanel(calc,roads){
   const panel=$('[data-gr-panel]');
+  homeMap();
   const stay=sel.kind==='stay'?state.stays.find(s=>s.id===sel.id):null;
   const item=sel.kind==='road'?feed.find(x=>x.id===sel.id):null;
   const active=!!(stay||item||sel.kind==='trip');
@@ -592,6 +608,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
   }else if(sel.kind==='trip'){
    panel.innerHTML=tripPanelHTML({preview,review,returnDraft:tripDraft.ret,nightsDraft:tripDraft.nights,error:tripError,busy:tripBusy,admin,currency:currency,focus:sel.focus});
   }else panel.innerHTML=emptyPanelHTML();
+  dockMap();
  }
  function topMenu(){
   const items=[];
@@ -705,6 +722,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
   on('[data-gr-close],[data-gr-scrim]',()=>closePanel());
   on('[data-gr-step]',el=>step(Number(el.dataset.grStep)));
   on('[data-gr-map-open]',()=>openFullMap());
+  on('.gr-map-card [data-gr-map]',()=>{if((win.innerWidth||0)<=760)openFullMap();});
   on('[data-gr-trip]',el=>selectTrip(el.dataset.grTrip));
   on('[data-gr-edit-road]',(el,e)=>{if(e?.detail>1)return;const road=feed.find(x=>x.id===sel.id);const leg=road&&editLegs(track,review).find(l=>l.index===sel.leg);if(road)openEditor({road,chosen:leg,origin:el});});
   on('[data-gr-draft]',el=>openVisit(drafts.find(d=>d.id===el.dataset.grDraft)));
@@ -780,6 +798,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
   if(key==='no-work')return toggleNoWork();
   if(key==='rebuild')return rebuild();
   if(key==='map')return openFullMap();
+  if(key==='open-trip'){ctx.openTrip?.(id);return;}
   if(key==='print'){win.print();return;}
   if(key==='reopen'){
    if(!admin||!ctx.reopenTrip)return;

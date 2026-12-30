@@ -95,7 +95,7 @@ export function calcHTML({calc,review,preview,amounts,quality,currency='грн',
  const from=period?.started_at||review?.trip?.started_at,to=period?.returned_at||review?.trip?.finished_at;
  const source=period?.source==='manual'?'возврат — вручную':period?.source==='gps'?'возврат — по въезду в зону базы':'';
  const cost=p?.fact_cost;
- const edit=canEdit?key=>`<button type="button" class="btn ghost sm gr-fact-edit" data-gr-trip="${key}">Изменить</button>`:()=>'';
+ const edit=canEdit?key=>`<button type="button" class="gr-row-link gr-fact-edit" data-gr-trip="${key}">Изменить</button>`:()=>'';
  const fact=(label,value,sub='',key='')=>`<div class="gr-fact"><dt>${label}</dt><dd>${value}</dd>${sub?`<small>${sub}</small>`:''}${key?edit(key):''}</div>`;
  const facts=[
   fact('Пробег',esc(km(factKm)),[restored?`достроено ${esc(km(restored))} (${Math.round(restored/Math.max(total,1e-9)*100)}${NB}%)`:'',
@@ -168,6 +168,8 @@ function panelHead({mark,title,dirty=false,nav=true,stepLabel=''}){
   ${nav?'<button type="button" class="btn gr-icon" data-gr-close aria-label="Закрыть">×</button>':''}</header>`;
 }
 
+// Место для карты записи: на компьютере выбранная стоянка или участок показывает карту в своей панели.
+const MAP_SLOT='<div class="gr-panel-map" data-gr-panel-map hidden><div class="gr-panel-map-foot"><small>Пунктир — достроенная дорога.</small><button type="button" class="btn sm" data-gr-map-open>Открыть карту</button></div></div>';
 const kv=pairs=>`<dl class="gr-kv">${pairs.filter(Boolean).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>`;
 
 export function stayPanelHTML({stay,row,n,state,where='',decided,form='',impact=null,dirty=false,editing=false}){
@@ -185,6 +187,7 @@ export function stayPanelHTML({stay,row,n,state,where='',decided,form='',impact=
   <div class="gr-panel-body">
    <div class="gr-panel-info">
     <div class="gr-panel-top"><b>${esc(weekday(a))} · <span class="gr-mono">${esc(clock(a))}–${esc(clock(b))}</span> · ${esc(dur(length))}</b>${where?`<small>${esc(where)}</small>`:''}</div>
+    ${MAP_SLOT}
     <section class="gr-q"><p class="gr-q-title">Что записал GPS</p><p>${esc(gps)}</p></section>
     <section class="gr-q"><p class="gr-q-title">Как решили</p>${kv(decided)}</section>
    </div>
@@ -219,7 +222,7 @@ export function roadPanelHTML({item,info,label,kind,pieces=[],legIndex,rate=null
  }
  const acts=info?`<div class="gr-panel-acts"><button type="button" class="btn" data-gr-edit-road>${canEdit?'Изменить путь или пробег':'Подробнее'}</button></div>`:'';
  return `${panelHead({mark:`<span class="gr-road-mark is-${esc(kind)}" aria-hidden="true"></span>`,title:'Участок дороги',nav:!editing,stepLabel:'ий участок'})}
-  <div class="gr-panel-body"><div class="gr-panel-info">${top}${legs}${body}${acts}</div><div data-gr-editor-host></div></div>`;
+  <div class="gr-panel-body"><div class="gr-panel-info">${top}${MAP_SLOT}${legs}${body}${acts}</div><div data-gr-editor-host></div></div>`;
 }
 
 export function emptyPanelHTML(){
@@ -236,14 +239,14 @@ export function topHTML({number,status,tone='neutral',meta='',trip=null,queue=nu
   <div class="grt-title"><h1>GPS-запись №${esc(number)}</h1><span class="gr-badge is-${esc(tone)}" data-gr-status>${esc(status)}</span>
    ${meta?`<p>${esc(meta)}</p>`:''}<span class="gr-grow"></span>
    ${trip?`<a class="btn" href="${esc(trip.href)}" data-gr-open-trip>${esc(trip.label)} ↗</a>`:''}
-   ${menuHTML(menu)}</div>`;
+   ${menuHTML(trip?[{key:'open-trip',label:'Открыть '+trip.label.replace(/^В/,'в'),cls:'is-phone'},...menu]:menu)}</div>`;
 }
 
 // Меню «Другие действия»: кнопка и список, который открывает page.js.
 export function menuHTML(items,{label='Другие действия',cls=''}={}){
  if(!items.length)return '';
- return `<div class="gr-menu${cls?' '+cls:''}"><button type="button" class="btn${cls?' ghost sm':''}" data-gr-menu-toggle aria-haspopup="menu" aria-expanded="false">${esc(label)}</button>
-  <div class="gr-menu-list" role="menu" hidden>${items.map(m=>`<button type="button" class="gr-menu-item" role="menuitem" data-gr-action="${esc(m.key)}"${m.disabled?' disabled':''}>${esc(m.label)}</button>`).join('')}</div></div>`;
+ return `<div class="gr-menu${cls?' '+cls:''}"><button type="button" class="btn${cls?' ghost sm':''}" data-gr-menu-toggle aria-haspopup="menu" aria-expanded="false"><span class="gr-menu-label">${esc(label)}</span><span class="gr-menu-dots" aria-hidden="true">⋯</span></button>
+  <div class="gr-menu-list" role="menu" hidden>${items.map(m=>`<button type="button" class="gr-menu-item${m.cls?' '+esc(m.cls):''}" role="menuitem" data-gr-action="${esc(m.key)}"${m.disabled?' disabled':''}>${esc(m.label)}</button>`).join('')}</div></div>`;
 }
 
 const LIST_STATE={accepted:['Учтена','is-ok'],proposed:['Предложено',''],zero:['0 ч',''],open:['Нужно решение','is-warn'],ignored:['Не учитывается','']};
@@ -270,7 +273,7 @@ export function listHTML({rows,tab='stays',filter='all',activeStay,activeRoad}){
    <td><span class="gr-n is-${esc(r.state)}">${r.n}</span></td><td class="gr-mono gr-when">${esc(stamp(r.from))}–${esc(clock(r.to))}</td>
    <td class="gr-where"><button type="button" class="gr-row-link" data-gr-stay="${esc(r.id)}" title="${esc(r.title)}">${esc(r.title)}</button></td>
    <td class="gr-num">${r.manual?'вручную':r.gps==null?esc(dur(r.minutes)):esc(dur(r.gps))}</td><td class="gr-num">${r.recovered?esc(dur(r.recovered)):'—'}</td>
-   <td>${r.split.length?r.split.map(x=>esc((x.task?.number!=null?'№'+x.task.number:'Задание')+' · '+dur(x.minutes))).join(', '):r.state==='zero'?'0 ч':'—'}</td>
+   <td class="gr-in${r.split.length||r.state==='zero'?'':' is-empty'}">${r.split.length?r.split.map(x=>esc((x.task?.number!=null?'№'+x.task.number:'Задание')+' · '+dur(x.minutes))).join(', '):r.state==='zero'?'0 ч':'—'}</td>
    <td><span class="gr-badge ${c}">${esc(l)}</span></td></tr>`;}).join('')||'<tr><td colspan="7" class="gr-dim">Стоянок нет.</td></tr>'}</tbody></table></div>`;
 }
 
@@ -282,9 +285,9 @@ export function stayFormHTML({row,choice,tasks=[],people=[],crew=[],error='',sav
  const gain=minutes==null?'':'+'+dur(minutes);
  const radio=(value,label,sub='')=>`<label class="gr-option${target===value?' is-on':''}"><input type="radio" name="gr-target-${esc(row.id)}" value="${esc(value)}" data-gr-target${target===value?' checked':''}${blocked?' disabled':''}>
    <span>${label}</span><small>${sub}</small></label>`;
- const options=tasks.map(t=>radio(t.task_id,`<b>${esc(t.number!=null?'№'+t.number:'Задание')}</b> · ${esc(t.title||'')}`,target===t.task_id?gain:''))
+ const options=tasks.map(t=>radio(t.task_id,`<b>${esc(t.number!=null?'№'+t.number:'Задание')}</b> · ${esc(t.title||'')}`,gain))
   .concat(tasks.length>1?[radio('__split','Несколько заданий','разделить время')]:[])
-  .concat([radio('__ignore','Не учитывать',choice.decision==='ignore'?'0 ч':'')]).join('');
+  .concat([radio('__ignore','Не учитывать','0 ч')]).join('');
  const recovery=parts.parts.length?`<fieldset class="gr-fieldset"><legend>Достройка в учёт · ${esc(dur(parts.recovery))}</legend>
    ${parts.parts.map((p,i)=>{const sel=parts.parts.length>1?choice.intervals?.[i]||{}:choice;return `<div class="gr-recovery" data-gr-interval="${i}">
     ${parts.parts.length>1?`<p><b>Участок ${i+1}</b> · ${esc(dur(p.minutes))}</p>`:''}
