@@ -2615,7 +2615,7 @@ function configureEntityActions(kind,record){
    {label:'Журнал GPS',hidden:!id,onSelect:()=>openJournalTrip(id)},
    {label:'Вернуть на проверку',hidden:role!=='admin'||record?.status!=='done'||!canWriteTrip(record),onSelect:async()=>{
      if(!await leaveTripEditor())return;
-     if(await reopenTripFin(id,()=>tripEditId===id))await openJournalTrip(id,{pane:'settlement'});
+     if(await reopenTripFin(id,()=>tripEditId===id))await openJournalTrip(id,{pane:'settlement',reload:true});
    }},
    {label:'Отменить выезд',danger:true,hidden:!id||!canWriteTrip(record)||['done','cancelled'].includes(record?.status),onSelect:async()=>{if(!await leaveTripEditor())return;if(!await confirmDialog('Отменить этот выезд?',{title:'Отмена выезда',okText:'Отменить выезд',danger:true}))return;try{if(await changeEntityStatus('trip',record,'cancelled')){showToast('Выезд отменён');await renderTrips();await openTrip(id);}}catch(e){notify(e.message||'Не удалось отменить выезд','err');}}}
   ]});

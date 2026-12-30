@@ -313,7 +313,7 @@ test('automatic GPS review is ready for acceptance and remains editable',async({
  expect(errors).toEqual([]);
 });
 
-test('automatic GPS review accepts the entire record and reopens it only on explicit confirmation',async({page},info)=>{
+for(const origin of ['journal','trip card'])test(`automatic GPS review accepts the entire record and reopens it from the ${origin} only on explicit confirmation`,async({page},info)=>{
  test.setTimeout(110000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',route=>new URL(route.request().url()).origin==='http://127.0.0.1:4173'?route.continue():route.abort());
@@ -338,7 +338,11 @@ test('automatic GPS review accepts the entire record and reopens it only on expl
  await dialog.locator('[data-reopen-cancel]').click();
  await expect(reopen).toBeEnabled();
  await journal.locator('.journal-record-actions summary').click();
- await journal.locator('[data-journal-menu-reopen]').click();
+ if(origin==='trip card'){
+  await journal.locator('[data-journal-menu-trip]').click();
+  await page.locator('#tripMore').click();
+  await page.locator('dialog[open] [data-action]').filter({hasText:'Вернуть на проверку'}).click();
+ }else await journal.locator('[data-journal-menu-reopen]').click();
  const confirm=dialog.locator('[data-reopen-confirm]');
  await dialog.locator('[data-reopen-reason]').fill('Поправить время у клиента');
  await expect(confirm).toBeDisabled();
@@ -347,6 +351,7 @@ test('automatic GPS review accepts the entire record and reopens it only on expl
  await page.screenshot({path:info.outputPath('gps-reopen.png')});
  await confirm.click();
  await expect(accept).toBeEnabled();
+ await expect(journal.locator('.journal-trip-head .workflow-stage')).toHaveText('На проверке');
  await journal.locator('[data-settlement-pick-stop="journal-stay-3"]').click();
  await expect(journal.locator('[data-fin-stay] [data-fin-save]')).toBeEnabled();
  const ops=await page.evaluate(()=>window.__visualQA.stage6.map(i=>i.name));

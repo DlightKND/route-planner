@@ -447,7 +447,21 @@ export function createUnassignedTracks(ctx){
    sourceView.discard();
   }
   if(!ctx.tripReviews?.isDirty())return true;const ok=!!await ctx.confirm('Выйти без сохранения решения по остановке?',{title:'Несохранённые изменения',okText:'Выйти без сохранения',cancelText:'Продолжить работу',danger:true});if(ok)ctx.tripReviews.discard();return ok;}
- async function openRecord(tripId,state={}){const id='trip:'+tripId;if(activeId===id&&host()?.querySelector('[data-journal-trip]')){if(!host().classList.contains('gps-show-detail'))listScroll=host().querySelector('.gps-journal-sidebar').scrollTop;host().classList.add('gps-show-detail');ctx.tripReviews.navigate(state);if(state.roadId)ctx.onRecord?.(tripId,state);return;}if(!rows.some(r=>r.id===id))rows.push({id,_trip:{id:tripId},_direct:true});else rows.find(r=>r.id===id)._direct=true;await details(id,true,state);}
+ async function openRecord(tripId,{reload=false,...state}={}){
+  const id='trip:'+tripId;
+  // Navigation retains a draft. A status change from the trip card needs
+  // a fresh snapshot even if this journal entry is still mounted.
+  if(!reload&&activeId===id&&host()?.querySelector('[data-journal-trip]')){
+   if(!host().classList.contains('gps-show-detail'))listScroll=host().querySelector('.gps-journal-sidebar').scrollTop;
+   host().classList.add('gps-show-detail');
+   ctx.tripReviews.navigate(state);
+   if(state.roadId)ctx.onRecord?.(tripId,state);
+   return;
+  }
+  if(!rows.some(r=>r.id===id))rows.push({id,_trip:{id:tripId},_direct:true});
+  else rows.find(r=>r.id===id)._direct=true;
+  await details(id,true,state,reload);
+ }
  async function openSource(id,state={}){if(!manager())return;if(activeId===id&&sourceView?.id===id){if(!host().classList.contains('gps-show-detail'))listScroll=host().querySelector('.gps-journal-sidebar').scrollTop;host().classList.add('gps-show-detail');sourceView.navigate(state.pane||'settlement');return;}if(!rows.some(r=>r.id===id)){const {data,error}=await ctx.db().from('unassigned_tracks').select('*').eq('id',id).maybeSingle();if(error)throw error;if(!data)throw Error('GPS-запись недоступна');if(data.state==='linked'&&data.trip_id&&data.resolution?.link_mode!=='supplement')return openRecord(data.trip_id,state);
    rows.push({...data,_supplement:data.resolution?.link_mode==='supplement'});}return details(id,true,state);}
  return {open,openRecord,openSource,setVehicle(vid){vehicleFilter=vid||'';const sel=host()?.querySelector('[data-ut-vehicle]');if(sel)sel.value=vehicleFilter;if(owner===ctx.userId()&&host()?.querySelector('.journal-page-head'))return load();},isDirty:()=>!!(sourceView?.isDirty()||sourceView?.isSaving()||ctx.tripReviews?.isDirty()),showList:async()=>{if(!await leave())return;ctx.tripReviews?.navigate({pane:'settlement'});host()?.classList.remove('gps-show-detail','journal-map-expanded');if(host())host().querySelector('.gps-journal-sidebar').scrollTop=listScroll;},reset,leave,refresh:async()=>{if(!await leave())return;previews.clear();peekPoints.clear();selected=[];mergePreview=null;paintSelection();host()?.querySelectorAll('[data-ut-select]').forEach(c=>c.checked=false);return load();}};
