@@ -2,7 +2,7 @@ import {beforeAll,afterAll,beforeEach,afterEach,it,expect} from 'vitest';
 import {PGlite} from '@electric-sql/pglite';
 import {readFileSync} from 'node:fs';
 
-// Миграция 20261225160000 (п. 1 плана графика, С3 и С6): выезд без экипажа ставится по команде заданий,
+// Миграция 20261225172904 (п. 1 плана графика, С3 и С6): выезд без экипажа ставится по команде заданий,
 // задание без точки маршрута — работой перед обратной дорогой. Раскладка по часам здесь подменена простой
 // заглушкой: проверяется, какие отрезки отдаёт planner_project_baseline, а не как их ставит planner_place.
 const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
@@ -33,7 +33,7 @@ beforeAll(async()=>{
   select coalesce(jsonb_agg(s.value||jsonb_build_object('parts',jsonb_build_array(jsonb_build_object('id','p'||s.ordinality,'date',p_date,'start',8+s.ordinality,'end',9+s.ordinality,'offset',0))) order by s.ordinality),'[]')
   from jsonb_array_elements(p_segments) with ordinality s$$;
  `);
- await db.exec(readFileSync(new URL('../supabase/migrations/20261225160000_planner_trip_crew_route.sql',import.meta.url),'utf8'));
+ await db.exec(readFileSync(new URL('../supabase/migrations/20261225172904_planner_trip_crew_route.sql',import.meta.url),'utf8'));
 },30000);
 afterAll(async()=>db?.close());
 beforeEach(async()=>{
