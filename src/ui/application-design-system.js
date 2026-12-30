@@ -27,7 +27,7 @@ export function controlKind(el) {
   if(el.matches('.chip,.echip,.rchip,.veh-btn,.son,#rVariants>button,[data-ut-mode],[data-activity-filter],.design-filter-chips>button') || el.parentElement?.matches(UI_SELECTORS.filters))return 'chip';
   if(el.parentElement?.matches(UI_SELECTORS.segment))return 'segment';
   if(el.matches('.entity-menu-item,.gr-menu-item,.ctxmenu button,.gp-secondary>button,.anchored-context-panel>button,.anchored-context-panel>.q>.qm'))return 'menu';
-  if(el.matches('.gr-day-head,.gre-option,.gr-row-link,.kcard h4>.crumb,.lf-row,.lf-record,.order-child,.order-card-title,.trip-job-open,.trip-review-item,.workflow-route-point,.wf-row,.wk-h,.depot-car,.notice-read,.pw-entity-link,.pw-queue-row,.pw-queue-item,.pw-tile'))return 'row';
+  if(el.matches('.gr-day-head,.gre-option,.gr-row-link,.gs-stop-main,.kcard h4>.crumb,.lf-row,.lf-record,.order-child,.order-card-title,.trip-job-open,.trip-review-item,.workflow-route-point,.wf-row,.wk-h,.depot-car,.notice-read,.pw-entity-link,.pw-queue-row,.pw-queue-item,.pw-tile'))return 'row';
   if(isIcon(el))return 'icon';
   if(el.matches('a:not(.btn):not(.crumb),.lf-link,.pw-link,.pw-filter-clear'))return 'link';
   if(el.matches('summary,[role=button]:not(button)'))return 'disclosure';

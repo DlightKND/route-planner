@@ -265,6 +265,13 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
  // ---- выбор ----
  function dayOf(ts){const t=Date.parse(ts);return Number.isFinite(t)?kyivDate(t).slice(0,10):null;}
  function openDay(ts){const k=dayOf(ts);if(!k)return;expanded??=new Set();expanded.add(k);}
+ // На компьютере панель стоит под картой: если её не видно, разбор с панелью поднимается к верху.
+ function revealPanel(){
+  if((win.innerWidth||0)<=760)return;
+  const panel=$('[data-gr-panel]'),box=root.getBoundingClientRect(),r=panel?.getBoundingClientRect();
+  if(!r||r.top>=box.top&&r.top+Math.min(r.height,240)<=Math.min(box.bottom,win.innerHeight))return;
+  $('[data-gr-work]')?.scrollIntoView?.({block:'start',behavior:'smooth'});
+ }
  function selectStay(sid,{scroll=true}={}){
   if(editor||!sid)return;
   if(sid!==sel.id)reviewNotice='';
@@ -273,6 +280,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
   ctx.onNavigate?.({tripId:id,stopId:sid});
   map?.clearRoad();render();map?.select(sid);
   if(scroll)$(`[data-gr-body] [data-gr-stay="${cssEsc(sid)}"]`)?.scrollIntoView?.({block:'nearest',behavior:'smooth'});
+  revealPanel();
  }
  function selectRoad(rid,leg=null){
   if(editor||!review)return;
@@ -282,9 +290,10 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
   openDay(item.from);ctx.onNavigate?.({tripId:id,roadId:item.id});render();
   const chosen=legs.find(l=>l.index===sel.leg);map?.select(null);
   map?.focusRoad(chosen?[chosen.s]:segmentsIn(item));
+  revealPanel();
  }
  function segmentsIn(item){const segs=track?.data?.segments||track?.segments||[];return segs.filter(s=>Date.parse(s.toTs)>item.start&&Date.parse(s.fromTs)<item.end);}
- function selectTrip(focus=''){if(editor)return;sel={kind:'trip',id:'trip',leg:null,focus};sheet=true;render();}
+ function selectTrip(focus=''){if(editor)return;sel={kind:'trip',id:'trip',leg:null,focus};sheet=true;render();revealPanel();}
  function closePanel(){if(editor)return;sel={kind:null,id:null,leg:null,focus:''};sheet=false;map?.clearRoad();map?.select(null);render();}
  function step(delta){
   if(sel.kind==='stay'){const order=state.stays.slice().sort((a,b)=>Date.parse(a.stay_from)-Date.parse(b.stay_from));const i=order.findIndex(s=>s.id===sel.id);if(order[i+delta])selectStay(order[i+delta].id);}

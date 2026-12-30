@@ -290,6 +290,7 @@
 .gr .gr-view { display: inline-flex; --segment-width: 220px; }
 .gr .gr-list-bar > .seg { --segment-width: 240px; }
 .gr .gr-map-card .gr-card-head { flex-wrap: nowrap; }
+.gr .gr-map-card .gr-card-head h2 { flex: none; white-space: nowrap; }
 .gr .gr-map-card .gr-card-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gr .gr-map-card .gr-card-head .btn { flex: none; }
 .gr .gr-side { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -447,7 +448,9 @@
   background: var(--ink);
   color: var(--panel);
 }
-.gr .gr-work > span { display: block; padding: 0 6px; overflow: hidden; font-family: var(--gr-mono); font-size: 12px; line-height: 22px; white-space: nowrap; }
+.gr .gr-work { container-type: inline-size; }
+.gr .gr-work > span { display: block; padding: 0 6px; overflow: hidden; font-family: var(--gr-mono); font-size: 12px; line-height: 22px; white-space: nowrap; text-align: center; }
+@container (max-width: 88px) { .gr .gr-work > span > i { display: none; } }
 .gr .gr-work.is-proposed { border-style: dashed; background: var(--panel); color: var(--ink); }
 .gr .gr-work.is-zero { border: 1px dashed var(--ink-dim); background: var(--panel); color: var(--ink-dim); }
 .gr .gr-work.is-open { border: 1px dashed var(--warning); background: var(--warning-bg); color: var(--warning); }
@@ -676,6 +679,7 @@
 /* ---------- Окна: приёмка, посещение, карта ---------- */
 .gra {
   width: min(560px, calc(100vw - 32px));
+  margin: auto;
   max-height: calc(100dvh - 32px);
   padding: 0;
   border: 1px solid var(--line);
@@ -870,6 +874,10 @@
 .gre.is-mobile .gre-caption { gap: 4px 12px; padding-inline: 12px; }
 
 /* ---------- Ширина ---------- */
+@media (min-width: 761px) {
+  .gr .gr-list :is(.gr-when, .gr-from) { white-space: nowrap; }
+  .gr .gr-list .gr-where > * { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+}
 @media (max-width: 1320px) {
   .gr .gr-facts:not(.is-four) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .gr .gr-facts:not(.is-four) .gr-fact:nth-child(4) { border-left: 0; }
