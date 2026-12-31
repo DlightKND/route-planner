@@ -409,7 +409,10 @@ for(const origin of ['journal','trip card'])test(`automatic GPS review accepts t
  await dialog.locator('[data-reopen-cancel]').click();
  await expect(journal.locator('[data-gr-banner] h2')).toHaveText('Выезд принят');
  if(origin==='trip card'){
-  await journal.locator('[data-gr-open-trip]').click();
+  // На телефоне выезд открывается из меню «Другие действия» шапки записи.
+  const tripLink=journal.locator('[data-gr-open-trip]');
+  if(await tripLink.isVisible())await tripLink.click();
+  else{await journal.locator('.grt [data-gr-menu-toggle]').click();await journal.locator('.grt [data-gr-action="open-trip"]').click();}
   await page.locator('#tripMore').click();
   await page.locator('dialog[open] [data-action]').filter({hasText:'Вернуть на проверку'}).click();
  }else{
