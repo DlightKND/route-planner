@@ -52,7 +52,7 @@
 | entity-tabs | Вкладки записи с сохранением состояния панелей | Описан | Есть | P1 | [src/entity-tabs.js:3](../src/entity-tabs.js#L3) | [Контракт](design-system.md#select--combobox--checkbox--radio--switch--tabs) |
 | record-card | Карточка, строка списка, доска состояний | Частично | Есть | P1 | [src/service-orders.js:241](../src/service-orders.js#L241) | [Контракт](design-system.md#pattern-data) |
 | grouped-list | Группированный справочник, раскрытие уровней | Пропуск | Есть | P1 | [src/app/work-catalog-admin.js:76](../src/app/work-catalog-admin.js#L76) | [Контракт](design-system.md#pattern-data) |
-| disclosure | Свёрнутый блок / details / accordion | Частично | Есть | P1 | [src/gps-record/view.js:382](../src/gps-record/view.js#L382) | [Контракт](design-system.md#pattern-layers) |
+| disclosure | Свёрнутый блок / details / accordion | Частично | Есть | P1 | [src/gps-record/view.js:385](../src/gps-record/view.js#L385) | [Контракт](design-system.md#pattern-layers) |
 | help-popover | Пояснение по нажатию с keyboard-доступом | Пропуск | Есть | P1 | [src/info-hints.js:23](../src/info-hints.js#L23) | [Контракт](design-system.md#pattern-layers) |
 | context-panel | Немодальный контекстный popover | Частично | Есть | P1 | [src/context-panels.js:3](../src/context-panels.js#L3) | [Контракт](design-system.md#pattern-layers) |
 | modal-editor | Модальный редактор / подтверждение | Описан | Есть | P1 | [src/modal-shell.js:76](../src/modal-shell.js#L76) | [Контракт](design-system.md#menu--dialog--feedback) |
@@ -63,8 +63,8 @@
 | reorder | Перестановка маршрута / карточек / панелей | Пропуск | Есть | P0 | [src/app.js:6369](../src/app.js#L6369) | [Контракт](design-system.md#pattern-workflows) |
 | schedule-manipulation | Перенос / изменение / разделение графика | Пропуск | Есть | P0 | [src/planner-workspace.js:917](../src/planner-workspace.js#L917) | [Контракт](design-system.md#pattern-workflows) |
 | map-explorer | Карта / миникарта / маркеры / список | Частично | Есть | P1 | [src/gps-track-map.js:12](../src/gps-track-map.js#L12) | [Контракт](design-system.md#pattern-data) |
-| gps-evidence | Измерение / восстановление / принятое решение | Частично | Есть | P0 | [src/gps-record/view.js:188](../src/gps-record/view.js#L188) | [Контракт](design-system.md#pattern-data) |
-| allocation-editor | Распределение времени / пробега и остаток | Частично | Есть | P0 | [src/gps-record/view.js:291](../src/gps-record/view.js#L291) | [Контракт](design-system.md#pattern-workflows) |
+| gps-evidence | Измерение / восстановление / принятое решение | Частично | Есть | P0 | [src/gps-record/view.js:191](../src/gps-record/view.js#L191) | [Контракт](design-system.md#pattern-data) |
+| allocation-editor | Распределение времени / пробега и остаток | Частично | Есть | P0 | [src/gps-record/view.js:294](../src/gps-record/view.js#L294) | [Контракт](design-system.md#pattern-workflows) |
 | charts-tables | Сопоставимые диаграммы и таблицы | Пропуск | Есть | P1 | [src/fin/stat-bullets.js:252](../src/fin/stat-bullets.js#L252) | [Контракт](design-system.md#pattern-data) |
 | activity-comments | Лента, комментарии, закрепление, доказательства | Пропуск | Есть | P1 | [src/entity-activity.js:98](../src/entity-activity.js#L98) | [Контракт](design-system.md#pattern-data) |
 | notifications-inbox | Входящие: прочитано / действия / счётчик | Пропуск | Есть | P1 | [src/notifications.js:60](../src/notifications.js#L60) | [Контракт](design-system.md#pattern-feedback) |
@@ -143,4 +143,4 @@
 
 Связь type/role с ID классифицирует сигнал, а не автоматически распознаёт смысл каждого его вхождения.
 
-Хеш проверенных production-исходников: `8b8358c1c66bc2263b1f23b580096c44dc59b511887f2ede6bef05e36891780d`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.
+Хеш проверенных production-исходников: `6815b72c89ac8e8984c31f9eb0372c93f71e16079112dc2c433d69668a8e012a`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.

@@ -90,6 +90,8 @@
   cursor: pointer;
 }
 .gr .gr-menu-item:disabled { color: var(--ink-dim); cursor: default; }
+.gr .gr-menu-item.is-phone { display: none; }
+.gr .gr-menu-dots { display: none; }
 .gr .gr-stay-menu { align-self: flex-start; }
 .gr .gr-stay-menu .gr-menu-list { left: 0; right: auto; top: auto; bottom: calc(100% + 4px); }
 
@@ -280,7 +282,7 @@
 .gr .gr-fact dt { color: var(--ink-dim); font-size: 12px; line-height: 18px; }
 .gr .gr-fact dd { margin: 2px 0 0; font-size: 16px; line-height: 22px; font-weight: 600; }
 .gr .gr-fact small { display: block; margin-top: 2px; color: var(--ink-dim); font-size: 12px; line-height: 18px; }
-.gr .gr-fact-edit { margin-top: 8px; }
+.gr .gr-fact-edit { display: inline-flex; align-items: center; min-height: 32px; margin-top: 4px; }
 .gr .gr-rule { padding: 12px 24px; border-top: 1px solid var(--line); background: var(--panel-2); color: var(--ink-dim); font-size: 12px; line-height: 18px; }
 .gr .gr-rule b { color: var(--ink); font-weight: 600; }
 
@@ -540,6 +542,10 @@
 .gr.is-editing .gr-map-card > .gr-card-head,
 .gr.is-editing .gr-map-legend { display: none; }
 .gr .gr-panel-top { display: flex; flex-direction: column; }
+.gr .gr-panel-map:not([hidden]) { display: flex; flex-direction: column; gap: 8px; }
+.gr .gr-panel-map .gr-map-host { height: 200px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; }
+.gr .gr-panel-map-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.gr .gr-panel-map-foot small { color: var(--ink-dim); font-size: 12px; line-height: 18px; }
 .gr .gr-panel-top b { font-size: 16px; line-height: 22px; font-weight: 600; }
 .gr .gr-panel-top small { color: var(--ink-dim); font-size: 12px; line-height: 18px; }
 .gr .gr-q { display: flex; flex-direction: column; gap: 4px; padding: 12px; border-radius: 8px; background: var(--panel-2); }
@@ -558,19 +564,20 @@
 .gr .gr-form { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 :is(.gr, .gra) .gr-fieldset { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
 :is(.gr, .gra) .gr-fieldset > legend { margin-bottom: 8px; padding: 0; color: var(--ink-dim); font-size: 12px; line-height: 18px; font-weight: 600; }
-.gr .gr-options { display: flex; flex-direction: column; gap: 8px; }
+.gr .gr-options { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
 .gr .gr-option {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr) auto;
   gap: 12px;
   align-items: center;
   min-height: 48px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
   cursor: pointer;
 }
-.gr .gr-option.is-on { border-color: var(--ink); background: var(--panel-2); }
+.gr .gr-option > span { flex: 1 1 auto; min-width: 0; }
+.gr .gr-option > small { margin-left: auto; text-align: right; }
+.gr .gr-option.is-on > span { font-weight: 600; }
 .gr .gr-option:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
 .gr .gr-option small { color: var(--ink-dim); font-family: var(--gr-mono); font-size: 12px; white-space: nowrap; }
 .gr .gr-recovery { display: flex; flex-direction: column; gap: 8px; }
@@ -903,7 +910,7 @@
   .gr[data-gps-source] .gr-head .gr-cta .btn { width: 100%; }
   .gr .gr-foot:not(:empty) {
     position: sticky;
-    bottom: var(--rail-h, 0px);
+    bottom: 0;
     z-index: 30;
     display: flex;
     flex-direction: column;
@@ -914,8 +921,8 @@
     background: var(--panel);
   }
   .gr .gr-foot .btn { width: 100%; }
-  .unified-gps-journal .gps-journal-detail.gr { height: auto; padding: 16px 16px 0; overflow: visible; }
-  .gr .gr-map-card .gr-card-sub { display: none; }
+  /* Колонка журнала на телефоне ограничена по высоте экрана: прокручивается сама запись. */
+  .unified-gps-journal .gps-journal-detail.gr { padding: 16px 16px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: auto; }
   .gr .gr-toast { bottom: calc(var(--rail-h, 0px) + 16px); }
   .gr .gr-check { width: 100%; min-height: 48px; }
   .gr .gr-recs-bar .btn { width: 100%; }
@@ -925,10 +932,11 @@
   .gr .gr-card-head { padding: 12px 16px; }
   .gr .gr-calc .gr-table-wrap { display: none; }
   .gr .gr-cards { display: block; }
-  .gr .gr-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .gr .gr-fact { padding: 12px 16px; border-left: 0; border-top: 1px solid var(--line); }
-  .gr .gr-fact:nth-child(even) { border-left: 1px solid var(--line); }
-  .gr .gr-fact:nth-child(-n + 2) { border-top: 0; }
+  .gr .gr-facts:is(.is-four, :not(.is-four)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gr .gr-facts:is(.is-four, :not(.is-four)) .gr-fact { padding: 12px 16px; border-left: 0; border-top: 1px solid var(--line); }
+  .gr .gr-facts:is(.is-four, :not(.is-four)) .gr-fact:nth-child(even) { border-left: 1px solid var(--line); }
+  .gr .gr-facts:is(.is-four, :not(.is-four)) .gr-fact:nth-child(-n + 2) { border-top: 0; }
+  .gr .gr-fact-edit { min-height: 44px; margin-top: 0; }
   .gr .gr-rule { padding: 12px 16px; }
   .gr .gr-strip { margin: 12px 16px; }
   .gr .gr-day-head { flex-wrap: wrap; row-gap: 0; min-height: 56px; padding: 0 16px; }
@@ -936,7 +944,6 @@
   .gr .gr-day-body > .gr-row { min-width: 560px; }
   .gr .gr-legend { padding: 16px; }
   .gr .gr-list-bar { padding: 12px 16px; }
-  .gr .gr-facts.is-four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gr :is(.gs-stop, .gs-foot) { padding-inline: 16px; }
   .gr .gs-status { padding-inline: 16px; }
   .gr .gs-choice { flex-basis: 100%; }
@@ -963,7 +970,34 @@
   .gr .gr-list tfoot :is(td, th) { padding: 0; }
   .gr .gr-table :is(th, td):first-child { padding-left: 16px; }
   .gr .gr-side { gap: 12px; }
-  .gr .gr-map-host { height: 200px; }
+  /* Карта на телефоне — строка с превью и «Открыть» (макет, экран «Телефон»): превью не ловит
+     палец, страница прокручивается, полная карта открывается окном. */
+  .gr .gr-map-card { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding: 12px 16px; }
+  .gr .gr-map-card > .gr-card-head { display: contents; }
+  .gr .gr-map-card .gr-card-head h2 { grid-area: 1 / 2; align-self: end; min-width: 0; white-space: normal; }
+  .gr .gr-map-card .gr-card-head h2:not(:has(+ .gr-card-sub)) { grid-row: 1 / 3; align-self: center; }
+  .gr .gr-map-card .gr-card-sub { grid-area: 2 / 2; align-self: start; color: var(--ink-dim); font-size: 12px; line-height: 18px; white-space: normal; }
+  .gr .gr-map-card .gr-card-head > .gr-grow { display: none; }
+  .gr .gr-map-card .gr-card-head > .btn { grid-area: 1 / 3 / 3 / 4; }
+  .gr .gr-map-card .gr-card-head > .btn .gr-wide { display: none; }
+  .gr .gr-map-card .gr-map-host { grid-area: 1 / 1 / 3 / 2; width: 96px; height: 64px; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+  .gr .gr-map-card .gr-map-host > * { pointer-events: none; }
+  .gr .gr-map-card .gr-map-host :is(.grm-controls, .leaflet-control-container, .leaflet-marker-pane, .leaflet-tooltip-pane) { display: none; }
+  .gr .gr-map-card .gr-map-legend { display: none; }
+  /* Шапка на телефоне — одна строка: назад, номер записи, «Другие действия» (выезд — в меню). */
+  .gr .grt { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; }
+  .gr :is(.grt-row, .grt-title) { display: contents; }
+  .gr .grt :is(.grt-crumbs, .grt-queue, .gr-grow, [data-gr-open-trip], [data-gr-status]) { display: none; }
+  .gr .grt [data-ut-back] { grid-area: 1 / 1; }
+  .gr .grt-title h1 { grid-area: 1 / 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gr .grt-title > .gr-menu { grid-area: 1 / 3; }
+  .gr .grt-title > p { grid-area: 2 / 1 / 3 / -1; font-size: 12px; line-height: 18px; }
+  .gr .grt-title > .gr-menu > .btn { width: 48px; min-width: 48px; padding: 0; }
+  .gr .grt-title > .gr-menu > .btn .gr-menu-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .gr .grt-title > .gr-menu > .btn .gr-menu-dots { display: inline; font-size: 20px; line-height: 1; }
+  .gr .gr-menu-item.is-phone { display: flex; }
+  .gr .gr-list td.gr-in.is-empty { display: none; }
+  .gr .gr-list .gr-where > * { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .gr .gr-panel:not(.is-active) { display: none; }
   /* Панель на телефоне — лист снизу поверх записи. */
   .gr .gr-panel.is-sheet {
