@@ -4,7 +4,7 @@
 
 // GPS-запись без выезда открывается из реестра той же страницей.
 export async function openOrphanOverview(page){
- await page.locator('[data-ut-details]').first().click();
+ await page.locator('[data-ut-open-link]').first().click();
  await page.locator('[data-gps-source] [data-gs-head]').waitFor();
 }
 // Запись выезда открыта и сверка загружена.

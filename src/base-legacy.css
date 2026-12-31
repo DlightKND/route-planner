@@ -711,8 +711,7 @@
      нажмёшь куда-нибудь ещё. Медиазапрос убирает наведение с пальца
      целиком, а не латает один случай. */
   @media (hover: hover) {
-    .pt:hover, .wf-row:hover, .chip:hover, .stat.nav:hover, .kcard:hover,
-    .icobtn:hover, .btn:hover:not(:disabled) { border-color: var(--ink-dim); }
+    .pt:hover, .wf-row:hover, .chip:hover, .stat.nav:hover, .icobtn:hover, .btn:hover:not(:disabled) { border-color: var(--ink-dim); }
     .emrow:hover,
 .son:hover,
 .ctxmenu button:hover,
@@ -1003,7 +1002,6 @@
     .btn.ghost { border-color: var(--line); }
     .seg button, .subtab, .son, .side-tabs .stab, .tab { min-height: 44px; }
     .chip { min-height: 32px; display: inline-flex; align-items: center; }
-    .kmove { min-height: 44px; font-size: 16px; }
     .qm { width: 32px; height: 32px; font-size: var(--fs-3); }
     .listhead { min-height: 44px; }
     .wf-row,
@@ -1167,8 +1165,6 @@
     /* Канбан в три колонки на 390 px — это горизонтальная прокрутка, в
        которой видна одна колонка, а две соседние обрезаны краем. Стопкой:
        статус за статусом, листается вертикально, как всё остальное. */
-    .kanban { flex-direction: column; overflow-x: visible; }
-    .kcol { max-width: none; min-width: 0; width: 100%; }
     /* Мелкая кнопка не должна получать паддинг обычной: три действия
        в карточке переставали помещаться в строку, и «×» уезжал вниз. */
     .btn.sm { padding: var(--pad-row); }
@@ -1206,18 +1202,12 @@
      и глазу не за что зацепиться. Состояние даём чернилами. */
   .chip.on { background: var(--ink); color: var(--panel); border-color: var(--ink); font-weight: 600; }
   .chip.on:hover { border-color: var(--ink); }
-  .kanban { display: flex; gap: var(--gap-block); overflow-x: auto; padding-bottom: var(--sp-3); align-items: flex-start; }
   /* Колонки росли жёстко по 300 px и упирались в max-height:72vh: три штуки
      занимали меньше половины экрана, а единственная заполненная
      прокручивалась внутри себя, хотя под ней оставался пустой экран.
      Теперь ширина тянется, а высота идёт по содержимому. */
-  .kcol { flex: 1 1 300px; min-width: 260px; max-width: 480px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--r-md); display: flex; flex-direction: column; }
-  .kcol-h { padding: var(--pad-row); font-family: var(--mono); font-size: var(--fs-2); letter-spacing: .5px; text-transform: uppercase; color: var(--ink-dim); border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; }
-  .kcol-h .cnt { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-pill); padding: var(--pad-tag); color: var(--ink); }
   /* Свой скролл у колонки убран: два вложенных скролла — это когда листаешь
      и не понимаешь, что именно поехало. Колонка растёт, страница скроллит одна. */
-  .kcol-b { padding: var(--gap-row); display: flex; flex-direction: column; gap: var(--gap-row); }
-  .kcard { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-sm); padding: var(--pad-row); }
   .multi-eng { min-height: 92px; padding: var(--sp-2); }
   .trip-job-row { display:flex; gap:var(--sp-3); align-items:center; padding:var(--sp-3); border-radius:var(--r-sm); }
   .trip-job-row + .trip-job-row { margin-top:var(--gap-row); }
@@ -1235,18 +1225,9 @@
   .trip-task-option span { display:flex; align-items:baseline; justify-content:space-between; gap:var(--sp-2); min-width:0; width:100%; }
   .trip-task-option b { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--fs-3); font-weight:500; }
   .trip-task-option small { color:var(--ink-dim); white-space:nowrap; }
-  .kcard h4 { margin: 0 0 var(--sp-2); font-size: var(--fs-4); }
-  .kcard .meta { font-size: var(--fs-2); color: var(--ink-dim); margin: var(--sp-1) 0; }
   /* Чипы стояли строкой с margin 2px сверху и снизу, и при схлопывании
      с такой же метой между ними оставалось два пикселя — пилюля упиралась
      в текст. Своя строка со своим воздухом. */
-  .kcard .ktags { display: flex; flex-wrap: wrap; gap: var(--gap-tight); margin: var(--sp-3) 0; }
-  .kcard .acts { display: flex; flex-wrap: wrap; gap: var(--gap-row); margin-top: var(--sp-3); align-items: center; }
-  .kcard select.kmove { font-size: var(--fs-2); padding: var(--pad-tag); border-radius: var(--r-sm); }
-  @media (pointer: coarse) { .kcard select.kmove { font-size: 16px; padding: var(--sp-3); } }
-  .kcard[draggable="true"] { cursor: grab; }
-  .kcard.dragging { opacity: .45; }
-  .kcol.over { border-color: var(--accent); background: var(--panel); }
   /* Страница выезда. Колонок столько, сколько влезает по 380 px:
      на ноутбуке две, на широком мониторе три. Экономика — во всю строку. */
   /* Колонок ровно три на любой ширине. auto-fit тут не годится: карточка
@@ -1826,8 +1807,6 @@
 
 /* Список вместо доски на телефоне: карточки во всю ширину, без колонок,
    заголовков и пустых секций. */
-.klist{display:flex;flex-direction:column;gap: var(--sp-4)}
-.klist .kcard{width:100%}
 /* Счётчик внутри чипа — заменяет заголовок колонки, которого в списке нет. */
 .chip-n{font-family:var(--mono);font-weight:600;margin-left: var(--sp-3);opacity:.75}
 

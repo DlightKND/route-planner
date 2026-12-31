@@ -26,7 +26,7 @@ window.__windowAudit={confirmDialog,promptDialog,openVersion,askSignature,openRe
  vehicle:()=>{vehState=[{vehicle_id:'vehicle-a',ts:new Date().toISOString(),lat:49.99,lng:36.23,speed:0,depot_state:'outside',last_move_at:'2026-10-05T06:00:00Z',odometer:50232}];showVehModal('vehicle-a');},
  depotPopup:async()=>{await window.__windowAudit.settleMap();const c={...clients[0],id:'audit-depot',name:'Депо · демонстрационная база',is_base:true};clients.push(c);renderMarkers();markerById[c.id].openPopup();clients.pop();},
  orgProfile:()=>document.getElementById('profileBtn').click(),
- closeAll:()=>{document.querySelectorAll('.overlay.on,.sheet.on,.sheet-back.on,.map-pop.on,.ctxmenu.on').forEach(x=>x.classList.remove('on'));document.querySelectorAll('dialog').forEach(x=>x.close());document.querySelectorAll('[popover]:popover-open').forEach(x=>x.hidePopover());document.querySelectorAll('.gpop').forEach(x=>x.remove());document.querySelectorAll('.planner-filter-menu').forEach(x=>x.open=false);document.getElementById('phView').hidden=true;map.closePopup();document.body.click();},
+ closeAll:()=>{document.querySelectorAll('.overlay.on,.sheet.on,.sheet-back.on,.map-pop.on,.ctxmenu.on').forEach(x=>x.classList.remove('on'));document.querySelectorAll('dialog').forEach(x=>x.close());document.querySelectorAll('[popover]:popover-open').forEach(x=>x.hidePopover());document.querySelectorAll('.gpop').forEach(x=>x.remove());document.querySelectorAll('.dp-menu').forEach(x=>x.open=false);document.getElementById('phView').hidden=true;map.closePopup();document.body.click();},
 };`;
 const bundle=await build({stdin:{contents:readFileSync('src/app.js','utf8')+hooks,resolveDir:resolve('src'),sourcefile:'app.js'},bundle:true,format:'esm',write:false,loader:{'.css':'empty'},define:{...config.define,'import.meta.env':'{}'}});
 const browser=await chromium.launch({headless:true,executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH});
@@ -64,8 +64,8 @@ const cases=[
  {id:'factLegend',selector:'.mleg',before:call('openStayBindingMap',past)},
  {id:'ctxMenu',before:call('switchTab','map'),open:call('showCtxMenu',{latlng:{lat:49.99,lng:36.23},originalEvent:{clientX:340,clientY:460}})},
  {id:'engineer-options',selector:'.engineer-options',before:call('openTrip',trip),click:'#tpEng + .engineer-picker',pointerClick:true},
- {id:'planner-filter-jobs',selector:'#plJobs .planner-filter-panel',before:call('switchTab','planner','jobs'),click:'#plJobs .planner-filter-menu > summary'},
- {id:'planner-filter-trips',selector:'#plTrips .planner-filter-panel',before:call('switchTab','planner','trips'),click:'#plTrips .planner-filter-menu > summary'},
+ {id:'planner-filter-jobs',selector:'#plJobs .dp-menu.is-sheet > .dp-menu-panel',before:call('switchTab','planner','jobs'),click:'#plJobs .dp-menu.is-sheet > summary'},
+ {id:'planner-filter-trips',selector:'#plTrips .dp-menu.is-sheet > .dp-menu-panel',before:call('switchTab','planner','trips'),click:'#plTrips .dp-menu.is-sheet > summary'},
  {id:'hint',selector:'.q.on .qbody',open:call('openPush'),click:'#pushOverlay .qm'},
  {id:'phView',before:call('openJob',job),template:true,fill:()=>{const p=document.querySelector('#phView');p.hidden=false;document.querySelector('#phViewImg').src='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"><rect width="900" height="600" fill="#627b86"/><text x="40" y="100" fill="white" font-size="40">Демонстрационный снимок</text></svg>');}},
  {id:'map-client',selector:'.leaflet-popup',open:call('clientPopup')},
@@ -154,7 +154,7 @@ for(const d of dimensions)for(const theme of ['light','dark']){
     entry.tabStayedInside=entry.tabFocusPath.every(x=>x.inside||x.tag==='BODY');
    }
    // Real keyboard close behaviour, without accepting or saving any action.
-   await page.keyboard.press('Escape');entry.escapeStillVisible=await root.evaluate(el=>{if(el.matches('.overlay,.sheet,.map-pop,.ctxmenu'))return el.classList.contains('on');if(el.closest('.q'))return el.closest('.q').classList.contains('on');if(el.closest('.planner-filter-menu'))return el.closest('.planner-filter-menu').open;return el.getClientRects().length>0;}).catch(()=>false);
+   await page.keyboard.press('Escape');entry.escapeStillVisible=await root.evaluate(el=>{if(el.matches('.overlay,.sheet,.map-pop,.ctxmenu'))return el.classList.contains('on');if(el.closest('.q'))return el.closest('.q').classList.contains('on');if(el.closest('.dp-menu'))return el.closest('.dp-menu').open;return el.getClientRects().length>0;}).catch(()=>false);
    entry.focusAfter=await page.evaluate(()=>document.activeElement?.id||document.activeElement?.className||document.activeElement?.tagName);
   }catch(e){entry.error=e.message.slice(0,500);entry.toast=await page.locator('#toast').textContent();entry.pickerTrace=await page.evaluate(()=>window.__pickerTrace);}
   entry.runtimeErrors=[...errors];entry.remoteBlocked=[...new Set(remote)];

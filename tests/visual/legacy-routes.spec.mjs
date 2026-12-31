@@ -13,6 +13,6 @@ for(const role of ['admin','engineer'])for(const route of ['dash','planner/mine'
  await expect(page.locator('.view-schedule')).toHaveClass(/active/);await expect(page.locator('.pw-calendar').first()).toBeVisible();
  await expect(page).toHaveURL(/#\/schedule$/);
  await expect(page.locator('.view-dash,#plMine,#attnBody,#mineList,.vg-feed')).toHaveCount(0);
- await expect(page.locator('.rail [data-sub="mine"],.subtab[data-sub="mine"]')).toHaveCount(0);
+ await expect(page.locator('.rail [data-sub="mine"],.dp-tab[data-sub="mine"]')).toHaveCount(0);
  expect(errors).toEqual([]);expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
 });

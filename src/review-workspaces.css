@@ -19,8 +19,6 @@
 
 @media(max-width:760px) {
   .view-trip #tpPresenceTitle { font-size:16px;line-height:1.4; }
-  .view-planner #plTrips:has(.gps-show-detail)>.stickyhead { display:none; }
-  .view-planner #plTrips:has(.gps-show-detail) { padding-top:16px; }
   .gps-resolution-entry { padding:16px 0; }
   .gps-resolution-entry h3 { margin:0 0 8px; }
   .gps-resolution-entry .gps-resolution-choices { gap:8px; }

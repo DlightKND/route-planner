@@ -39,8 +39,8 @@
 @import './mockup-v65.css';
 
 @import './fin/linked.css';
-@import './dispatcher-gps-v17.css';
 @import './gps-record/record.css';
+@import './dispatcher/section.css';
 @import './gps-record/journal.css';
 @import './fin/plan-fact-tree.css';
 @import './fin/plan-fact-grid.css';

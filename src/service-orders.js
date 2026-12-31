@@ -16,6 +16,8 @@ import { mountEntityActivity, placeActivity } from './entity-activity.js';
 import { mountEntityResponsibility } from './entity-responsibility.js';
 import { createEntityTabs } from './entity-tabs.js';
 import { mountEntityActions, openEntityPanel } from './entity-actions.js';
+import { cardHTML, counted, menuHTML, rangeText, recHTML, spanText, stateHTML, valueHTML, esc as escape } from './dispatcher/section.js';
+import { createStatusList } from './dispatcher/lists.js';
 export const ORDER_STATUS={draft:'Черновик',assigned:'Назначено',in_progress:'В работе',paused:'Приостановлено',review:'На проверке',completed:'Завершено',cancelled:'Отменено'};
 export const ORDER_NEXT={draft:['assigned','cancelled'],assigned:['draft','in_progress','cancelled'],in_progress:['paused','review','completed'],paused:['in_progress','review','cancelled'],review:['in_progress','completed'],completed:[],cancelled:[]};
 export function orderTransitionBlocker(o,status){
@@ -47,8 +49,7 @@ const historicalClosedDraft=o=>o.status==='draft'&&o.jobs?.status==='done'&&o.se
 const humanDate=value=>/^\d{4}-\d{2}-\d{2}$/.test(value||'')?value.slice(8,10)+'.'+value.slice(5,7)+'.'+value.slice(0,4):value||'';
 const historicalClosedNote='Заявка закрыта в старой системе. Задание осталось черновиком: подтверждённый результат работ не переносился.';
 export function createServiceOrders(ctx){
- const $=id=>document.getElementById(id);let orders=[],current=null,items=[],selectedJob=null,allJobs=[],stockCatalog=[],workCatalog=[],stockLoaded=false,stockError='',dirty=false,scope=null,query='',crewFilter='',showClosed=false,showHistorical=false,viewMode='kanban',loaded=false;
- const visibleStates=Object.fromEntries(Object.keys(ORDER_STATUS).map(s=>[s,!['completed','cancelled'].includes(s)]));
+ const $=id=>document.getElementById(id);let orders=[],current=null,items=[],selectedJob=null,allJobs=[],stockCatalog=[],workCatalog=[],stockLoaded=false,stockError='',dirty=false,scope=null,query='',crewFilter='',showHistorical=false,loaded=false,boardList=null,pausedCount=0;
  let taskEstimate=null,taskCircles=null,taskFinance=null;
  let entityTabs=null,tabEntity=null,tabValue=null,loadedUser=null;
  let backCard=null;
@@ -62,7 +63,7 @@ export function createServiceOrders(ctx){
   return enrichTaskSummaries(api(),ctx.role?.(),rows,known);
  }
  async function load(jobId,known){
-  const query=api().from('service_orders').select('id,number,title,status,closed_with_remainder_at,work_mode,date_from,date_to,lead_engineer,engineer_ids,owner_id,curator_id,revision,created_by,legacy_trip_id,job_id,seed_request_id,jobs!service_orders_job_id_fkey(status,clients(name),due_date),trip_service_orders(trip_id,trips(id,date_from,date_to,status,vehicle_label,engineer_ids,deleted_at))').order('created_at',{ascending:false});
+  const query=api().from('service_orders').select('id,number,title,status,closed_with_remainder_at,work_mode,date_from,date_to,lead_engineer,engineer_ids,owner_id,curator_id,revision,created_by,legacy_trip_id,job_id,seed_request_id,jobs!service_orders_job_id_fkey(number,status,clients(name),due_date),trip_service_orders(trip_id,trips(id,date_from,date_to,status,vehicle_label,engineer_ids,deleted_at))').order('created_at',{ascending:false});
   if(jobId)query.eq('job_id',jobId);
   const {data,error}=await query;
   if(error)throw error;
@@ -73,9 +74,9 @@ export function createServiceOrders(ctx){
  async function loadWorkCatalog(){if(workCatalog.length)return;const {data,error}=await api().rpc('fin_catalog_list',{p_include_inactive:false});if(error)throw error;workCatalog=Array.isArray(data?.items)?data.items:[];}
  function invalidateCaches(){workCatalog=[];stockCatalog=[];stockLoaded=false;stockError='';}
  function belongs(o,jid){return o.job_id===jid;}
- function childHtml(jobId,expanded=false){const rows=orders.filter(o=>belongs(o,jobId));return `<details class="order-children" ${expanded?'open':''}><summary>Задания · ${rows.length}</summary>${rows.map(o=>`<button type="button" class="order-child" data-order-open="${o.id}" data-order-origin="${jobId}"><span class="workspace-record-id">ЗАДАНИЕ №${o.number}</span><strong>${esc(o.title)}</strong><span class="order-child-period">${esc(planningPeriod(o.date_from,o.date_to))}</span><span>${esc(ORDER_STATUS[o.status])} · выездов ${visibleTripCount(o)}${historicalClosedDraft(o)?' · старая заявка закрыта, факт не перенесён':''}</span><span class="workspace-task-footer"><span>${esc((o.engineer_ids||[]).map(name).join(', ')||'Команда не назначена')}</span><b>Открыть →</b></span></button>`).join('')}${manager()?`<button class="btn sm" type="button" data-order-new="${jobId}">+ Создать задание</button>`:''}<button type="button" class="btn sm ghost" data-order-scope="${jobId}">Канбан заданий заявки</button></details>`;}
- function wireChildren(root){root.querySelectorAll('[data-order-open]').forEach(b=>b.onclick=e=>{e.stopPropagation();open(b.dataset.orderOpen,b.dataset.orderOrigin);});root.querySelectorAll('[data-order-new]').forEach(b=>b.onclick=e=>{e.stopPropagation();open(null,b.dataset.orderNew);});root.querySelectorAll('[data-order-scope]').forEach(b=>b.onclick=e=>{e.stopPropagation();scope=b.dataset.orderScope;ctx.showBoard();});root.querySelectorAll('.order-children').forEach(d=>d.addEventListener('dragstart',e=>{e.preventDefault();e.stopPropagation();}));}
- async function attachJobs(root){try{await load();root.querySelectorAll('.kcard[data-kid]').forEach(card=>{card.querySelector('.order-children')?.remove();card.insertAdjacentHTML('beforeend',childHtml(card.dataset.kid));});wireChildren(root);}catch(e){ctx.notify('Не удалось загрузить задания: '+e.message,'err');}}
+ function wireChildren(root){root.querySelectorAll('[data-order-open]').forEach(b=>b.onclick=e=>{e.stopPropagation();open(b.dataset.orderOpen,b.dataset.orderOrigin);});root.querySelectorAll('[data-order-new]').forEach(b=>b.onclick=e=>{e.stopPropagation();open(null,b.dataset.orderNew);});root.querySelectorAll('[data-order-scope]').forEach(b=>b.onclick=e=>{e.stopPropagation();scope=b.dataset.orderScope;ctx.showBoard();});}
+ // Свежий список заданий для страниц заявки и выезда (кэш модуля).
+ async function reload(){try{await load();}catch(e){ctx.notify('Не удалось загрузить задания: '+e.message,'err');}}
  const taskButton=(task,origin,label=task.title,action='data-order-open')=>`<button type="button" class="btn ghost related-record-link" ${action}="${esc(task.id)}" data-order-origin="${esc(origin)}">${esc(label)}</button>`;
  function taskTable(tasks,origin,trip,requestLabel,{circles=null}={}){
   const actions=trip?'':(manager()? `<button class="btn amber" type="button" data-order-new="${esc(origin)}">Создать задание</button>`:'')+
@@ -237,22 +238,74 @@ export function createServiceOrders(ctx){
   return {tasks,remaining:false,pendingGPS};
  }
  function progress(o){return o.fin_summary?orderProgress(o.fin_summary):'Состав работ не уточнён';}
- function card(o){const summary=o.fin_summary,planned=summary?.works_count||0,done=summary?.done_works_count||0,blocker=o.status==='draft'?orderTransitionBlocker(o,'assigned'):'';
- return `<article class="kcard" data-kid="${o.id}"><div class="workspace-record-id">ЗАДАНИЕ №${o.number} · ${esc(ORDER_STATUS[o.status])}${ctx.reviewBadge?.('task',o.id)||''}</div><button class="order-card-title" data-order-open="${o.id}" ${scope?`data-order-origin="${scope}"`:''}>${esc(o.title)}</button><div class="hint">Заявка: ${esc(o.jobs?.clients?.name||jobName(o.job_id))} · ${esc(modes[o.work_mode])}</div><div class="hint">${esc(humanDate(o.date_from)||'Дата не задана')}${o.date_to?' — '+esc(humanDate(o.date_to)):''}</div><div class="workspace-card-progress">${esc(progress(o))}${planned?`<meter min="0" max="${planned}" value="${done}" aria-label="Завершённые позиции задания"></meter>`:''}</div><div class="hint">${esc((o.engineer_ids||[]).map(name).join(', ')||'Команда не назначена')} · выездов ${visibleTripCount(o)}</div>${blocker?`<p class="workspace-card-warning">${esc(blocker)}</p>`:''}${historicalClosedDraft(o)?`<p class="order-history-note" role="note">${historicalClosedNote}</p>`:''}<footer class="workspace-card-footer"><button class="btn sm" data-order-open="${o.id}" ${scope?`data-order-origin="${scope}"`:''}>Открыть задание →</button><details class="workspace-card-details"><summary aria-label="Действия с заданием">⋯</summary><label class="order-status-label">Изменить стадию<select data-order-status="${o.id}" aria-label="Статус задания №${o.number}"><option value="${o.status}">${esc(ORDER_STATUS[o.status])}</option>${nextOrderStates(o.status,manager(o)).map(s=>`<option value="${s}" ${orderTransitionBlocker(o,s)?'disabled':''}>${esc(ORDER_STATUS[s])}</option>`).join('')}</select></label></details></footer></article>`;}
-
- async function board(){const box=$('orderList');box.innerHTML='<p class="hint">Загрузка заданий…</p>';try{await ctx.ensureRefs();await load();
- const pool=orders.filter(o=>o.job_id&&(!scope||belongs(o,scope))&&(showHistorical||!historicalClosedDraft(o))&&(!crewFilter||o.engineer_ids.includes(crewFilter))&&(!query||(o.title+' '+o.number+' '+jobName(o.job_id)).toLowerCase().includes(query)));
- const states=Object.keys(ORDER_STATUS).filter(s=>visibleStates[s]);
- const chips=$('orderStatusChips');if(chips){chips.innerHTML=Object.keys(ORDER_STATUS).map(s=>`<button type="button" class="chip${visibleStates[s]?' on':''}" data-os="${s}" aria-pressed="${visibleStates[s]}">${ORDER_STATUS[s]}<b class="chip-n">${pool.filter(o=>o.status===s).length}</b></button>`).join('');chips.querySelectorAll('[data-os]').forEach(b=>b.onclick=()=>{visibleStates[b.dataset.os]=!visibleStates[b.dataset.os];showClosed=visibleStates.completed&&visibleStates.cancelled;$('orderClosed').checked=showClosed;return board();});}
- $('orderScope').hidden=!scope;$('orderScopeText').textContent=scope?'Задания выбранной заявки':'';if($('orderHistoricalNote')){const n=orders.filter(o=>o.job_id&&historicalClosedDraft(o)).length;$('orderHistoricalNote').textContent=n?'Исторических черновиков закрытых заявок: '+n+'. Это не подтверждённый факт выполнения.':'';}
- const ef=$('orderEngineer');if(!ef.dataset.ready){ef.innerHTML='<option value="">Вся команда</option>'+ctx.profiles().filter(p=>p.role==='engineer'&&p.active!==false).map(p=>`<option value="${p.id}">${esc(p.full_name)}</option>`).join('');ef.dataset.ready='1';}
- const listView=viewMode==='list';box.className=listView?'klist':'kanban';
- if($('orderBoardOptionsSummary'))$('orderBoardOptionsSummary').textContent='Фильтры';
- box.innerHTML=listView?pool.filter(o=>states.includes(o.status)).sort((a,b)=>(a.date_from||'9999').localeCompare(b.date_from||'9999')).map(card).join(''):states.map(s=>`<section class="kcol" data-kst="${s}"><div class="kcol-h"><span>${ORDER_STATUS[s]}</span><span class="cnt">${pool.filter(o=>o.status===s).length}</span></div><div class="kcol-b">${pool.filter(o=>o.status===s).map(card).join('')||'<div class="kempty">Заданий нет</div>'}</div></section>`).join('');
- if(!box.innerHTML)box.innerHTML='<p class="hint">По выбранным условиям заданий нет.</p>';
- wireChildren(box);box.querySelectorAll('[data-order-status]').forEach(el=>el.onchange=()=>transition(orders.find(o=>o.id===el.dataset.orderStatus),el.value,true));ctx.wireDrag(box,(id,status)=>{const o=orders.find(o=>o.id===id);if(o)return transition(o,status,true);},id=>manager(orders.find(o=>o.id===id)||null),id=>{const o=orders.find(o=>o.id===id);if(!o)return [];const next=new Set([o.status,...nextOrderStates(o.status,manager(o))]);return Object.keys(ORDER_STATUS).filter(s=>next.has(s)).map(s=>[s,ORDER_STATUS[s]]);});
- $('orderAdd').hidden=!manager();
- }catch(e){box.innerHTML=`<p class="err">${esc(e.message)}</p><button class="btn" id="orderRetry">Повторить загрузку</button>`;$('orderRetry').onclick=board;}}
+ // ---------- Доска заданий: список, канбан и «По статусам» по шаблону раздела (src/dispatcher) ----------
+ const ORDER_STATUSES=[
+  {key:'draft',label:'Черновик',empty:'Черновиков нет',emptyCol:'Черновиков нет'},
+  {key:'assigned',label:'Назначено',empty:'Назначенных заданий нет',emptyCol:'Назначенных нет'},
+  {key:'in_progress',label:'В работе',tone:'info',empty:'Заданий в работе нет',emptyCol:'Нет заданий'},
+  {key:'paused',label:'Приостановлено',tone:'warning',empty:'Приостановленных заданий нет',emptyCol:'Нет заданий',hidden:()=>!pausedCount},
+  {key:'review',label:'На проверке',tone:'warning',chipTone:'warning',empty:'Заданий на проверке нет',emptyCol:'Проверять нечего'},
+  {key:'completed',label:'Завершено',tone:'success',final:true,limit:2,empty:'Завершённых заданий нет',emptyCol:'Завершённых нет'},
+  {key:'cancelled',label:'Отменено',final:true,limit:0,empty:'Отменённых заданий нет',emptyCol:'Отменённых нет'}
+ ];
+ const ORDER_FORMS=['задание','задания','заданий'];
+ const team=o=>(o.engineer_ids||[]).length?counted(o.engineer_ids.length,['человек','человека','человек']):'команды нет';
+ const client=o=>o.jobs?.clients?.name||jobName(o.job_id);
+ function note(o){
+  if(ctx.reviewBadge?.('task',o.id))return ['на перепроверке','warning'];
+  if(historicalClosedDraft(o))return ['старая заявка закрыта, факт не перенесён','warning'];
+  if(o.status==='review')return ['ждёт приёмки факта',''];
+  if(o.status==='draft'||o.status==='assigned'){
+   const noDate=!o.date_from||!o.date_to,noCrew=!(o.engineer_ids||[]).length||!o.lead_engineer,works=o.fin_summary?.works_count??0;
+   if(noDate&&noCrew)return ['нет даты и команды','warning'];if(noCrew)return ['команда не назначена','warning'];if(noDate)return ['нет даты','warning'];
+   if(!works)return ['работы не добавлены','warning'];return ['',''];
+  }
+  if(o.status==='in_progress'||o.status==='paused'){const total=o.fin_summary?.works_count||0,done=o.fin_summary?.done_works_count||0;return total?[done+' из '+total+' работ выполнено','']:['',''];}
+  return ['',''];
+ }
+ function row(o){
+  const status=ORDER_STATUSES.find(s=>s.key===o.status)||{label:ORDER_STATUS[o.status]||o.status},[text,tone]=note(o),trips=visibleTripCount(o);
+  return {id:o.id,
+   cells:[recHTML({no:'№'+o.number,title:o.title||'Без названия',open:`data-order-open="${escape(o.id)}"`,sub:escape([client(o),(modes[o.work_mode]||'').toLowerCase()].filter(Boolean).join(' · '))}),stateHTML(status.label,status.tone,text,tone),
+    o.date_from||o.date_to?valueHTML(rangeText(o.date_from,o.date_to),spanText(o.date_from,o.date_to)):'—',valueHTML(team(o),trips?counted(trips,['выезд','выезда','выездов']):''),o.jobs?.number!=null?'№'+escape(o.jobs.number):'—'],
+   meta:[rangeText(o.date_from,o.date_to),client(o),(o.engineer_ids||[]).length?team(o):''].filter(Boolean).join(' · ')};
+ }
+ function card(o){
+  const [text,tone]=note(o),next=nextOrderStates(o.status,manager(o));
+  const items=next.length?`<label class="dp-field">Изменить стадию<select data-order-status="${o.id}" aria-label="Статус задания №${o.number}"><option value="${o.status}">${esc(ORDER_STATUS[o.status])}</option>${next.map(s=>`<option value="${s}" ${orderTransitionBlocker(o,s)?'disabled':''}>${esc(ORDER_STATUS[s])}</option>`).join('')}</select></label>`:'';
+  return cardHTML({id:o.id,no:'№'+o.number,title:o.title||'Без названия',open:`data-order-open="${escape(o.id)}"`,note:text,noteTone:tone,
+   lines:[[client(o),(modes[o.work_mode]||'').toLowerCase()].filter(Boolean).join(' · '),[rangeText(o.date_from,o.date_to),(o.engineer_ids||[]).length?team(o):''].filter(Boolean).join(' · ')],
+   menu:items?menuHTML({label:'Действия с заданием №'+o.number,items}):''});
+ }
+ const list=()=>boardList||=createStatusList({section:$('plOrders'),key:'orders',label:'Задания',statuses:ORDER_STATUSES,forms:ORDER_FORMS,filtersLabel:'Фильтры заданий',
+  columns:[{label:'Задание'},{label:'Статус',cls:'dp-c-state'},{label:'Даты',cls:'dp-c-nowrap'},{label:'Команда'},{label:'Заявка',cls:'dp-c-num'}],
+  status:o=>o.status,sortKey:o=>['completed','cancelled'].includes(o.status)?(o.date_to||o.date_from||o.created_at||''):(o.date_from||''),
+  row,card,open:id=>open(id,scope),
+  none:()=>({title:'Заданий пока нет',text:manager()?'Задания создаются на странице заявки или кнопкой «Создать задание».':'Назначенных вам заданий пока нет.'}),
+  reset:()=>{query='';crewFilter='';showHistorical=false;scope=null;$('orderSearch').value='';$('orderEngineer').value='';$('orderHistorical').checked=false;paint();},
+  after:(box,{board:kanban})=>{
+   box.querySelectorAll('[data-order-status]').forEach(el=>el.onchange=()=>transition(orders.find(o=>o.id===el.dataset.orderStatus),el.value,true));
+   if(kanban)ctx.wireDrag(box,(id,status)=>{const o=orders.find(o=>o.id===id);if(o)return transition(o,status,true);},id=>manager(orders.find(o=>o.id===id)||null),id=>{const o=orders.find(o=>o.id===id);if(!o)return [];const next=new Set([o.status,...nextOrderStates(o.status,manager(o))]);return Object.keys(ORDER_STATUS).filter(s=>next.has(s)).map(s=>[s,ORDER_STATUS[s]]);});
+  }});
+ function paint(){
+  if(!loaded)return;
+  const base=orders.filter(o=>o.job_id&&(showHistorical||!historicalClosedDraft(o)));
+  const records=base.filter(o=>(!scope||belongs(o,scope))&&(!crewFilter||o.engineer_ids.includes(crewFilter))&&(!query||('№'+o.number+' '+o.title+' '+client(o)).toLowerCase().includes(query)));
+  pausedCount=records.filter(o=>o.status==='paused').length;
+  const scopeNumber=scope?orders.find(o=>o.job_id===scope)?.jobs?.number:null;
+  $('orderScopeClear').hidden=!scope;$('orderScopeText').textContent=scope?'Заявка'+(scopeNumber!=null?' №'+scopeNumber:''):'';
+  if($('orderHistoricalNote')){const n=orders.filter(o=>o.job_id&&historicalClosedDraft(o)).length;$('orderHistoricalNote').textContent=n?'Исторических черновиков закрытых заявок: '+n+'. Это не подтверждённый факт выполнения.':'';}
+  const hidden=[...(crewFilter?['инженер «'+name(crewFilter)+'»']:[]),...(showHistorical?['исторические черновики']:[])];
+  const drafts=base.filter(o=>o.status==='draft').length,review=base.filter(o=>o.status==='review').length;
+  list().render({records,total:base.length,query:$('orderSearch').value.trim(),filters:[...(scope?['заявка'+(scopeNumber!=null?' №'+scopeNumber:'')]:[]),...hidden],hiddenCount:hidden.length,
+   summary:[counted(base.length,ORDER_FORMS),drafts?counted(drafts,['черновик','черновика','черновиков']):'',review?review+' на проверке':''].filter(Boolean).join(' · ')});
+  $('orderAdd').hidden=!manager();
+ }
+ async function board(){const l=list();if(!loaded)l.loading('Загрузка заданий…');try{await ctx.ensureRefs();await load();
+  const ef=$('orderEngineer');if(!ef.dataset.ready){ef.innerHTML='<option value="">Вся команда</option>'+ctx.profiles().filter(p=>p.role==='engineer'&&p.active!==false).map(p=>`<option value="${p.id}">${esc(p.full_name)}</option>`).join('');ef.dataset.ready='1';}
+  paint();
+ }catch(e){const box=$('orderList');box.innerHTML=`<div class="dp-card"><div class="dp-empty"><strong>Не удалось загрузить задания</strong><p>${esc(e.message)}</p><div class="dp-empty-acts"><button type="button" class="btn sm" id="orderRetry">Повторить загрузку</button></div></div></div>`;$('orderRetry').onclick=board;}}
+ function scopeTo(jobId){scope=jobId||null;ctx.showBoard();}
  // Корзина: задание без выездов и факта можно удалить, отменённое — тоже. Сервер проверяет связи.
  async function trashOrder(o){
   if(!await ctx.confirm('Переместить задание №'+o.number+' в корзину? Оно удалится автоматически через 7 дней. Вернуть его можно из корзины на вкладке «Задания».',{danger:true,okText:'В корзину'}))return;
@@ -641,9 +694,9 @@ export function createServiceOrders(ctx){
   return leaveFlight;
  }
  async function tripParent(t){const el=$('tripOrderParent');if(!el)return;el.innerHTML='';if(!t?.id)return;try{const {data,error}=await api().from('trip_service_orders').select('order_id,service_orders(id,number,title,job_id)').eq('trip_id',t.id);if(error)throw error;const linked=(data||[]).map(x=>x.service_orders).filter(o=>o?.job_id);if(!linked.length){el.innerHTML='<span class="hint">Задания пока не связаны</span>';return;}el.innerHTML='<span class="hint">Задания выезда:</span> '+linked.map(o=>`<button type="button" class="crumb" data-trip-order="${o.id}">№${o.number} · ${esc(o.title)}</button>`).join('');el.querySelectorAll('[data-trip-order]').forEach(b=>b.onclick=()=>open(b.dataset.tripOrder,null));}catch(e){el.innerHTML='<span class="hint">Не удалось загрузить задания выезда: '+esc(e.message)+'</span>';}}
- function init(){ if($('orderViewMode'))$('orderViewMode').onchange=e=>{viewMode=e.target.value;return board();};if($('orderHistorical'))$('orderHistorical').onchange=e=>{showHistorical=e.target.checked;return board();};$('orderSearch').oninput=e=>{query=e.target.value.trim().toLowerCase();board();};$('orderEngineer').onchange=e=>{crewFilter=e.target.value;board();};$('orderClosed').onchange=e=>{showClosed=e.target.checked;visibleStates.completed=showClosed;visibleStates.cancelled=showClosed;return board();};$('orderScopeClear').onclick=()=>{scope=null;board();};$('orderAdd').onclick=()=>open(null,scope);}
+ function init(){ $('orderHistorical').onchange=e=>{showHistorical=e.target.checked;paint();};$('orderSearch').oninput=e=>{query=e.target.value.trim().toLowerCase();paint();};$('orderEngineer').onchange=e=>{crewFilter=e.target.value;paint();};$('orderScopeClear').onclick=()=>{scope=null;paint();};$('orderAdd').onclick=()=>open(null,scope);}
  async function openFact(id){const ok=await open(id,null,{pane:'scope'});if(ok===false)return false;taskEstimate?.setMode('actual');return true;}
- return {init,board,open,openFact,openWork,openResult,invalidateCaches,eligibleOrdersForRequest,attachJobs,requestPanel,renderTaskTable,tripParent,leave,isDirty:hasDraft,currentId:()=>current?.id,
+ return {init,board,open,openFact,openWork,openResult,invalidateCaches,eligibleOrdersForRequest,reload,scopeTo,repaint:()=>boardList?.repaint(),requestPanel,renderTaskTable,tripParent,leave,isDirty:hasDraft,currentId:()=>current?.id,
   selectPane(pane='overview'){
    entityTabs?.select(({works:'scope',trips:'travel',history:'overview'})[pane]||pane);
   },

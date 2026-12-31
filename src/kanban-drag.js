@@ -19,8 +19,8 @@ function dropBar(doc){
 export function wireKanbanDrag(box,onDrop,mayDrag,targets=null){
  const doc=box.ownerDocument,bar=dropBar(doc);
  let dragged=null;
- const columns=id=>(typeof targets==='function'?targets(id):targets)||[...box.querySelectorAll('.kcol')].map(col=>[col.dataset.kst,col.querySelector('.kcol-h>span')?.textContent||col.dataset.kst]);
- const clear=()=>{box.querySelectorAll('.kcol.over').forEach(col=>col.classList.remove('over'));bar.querySelectorAll('.over').forEach(el=>el.classList.remove('over'));};
+ const columns=id=>(typeof targets==='function'?targets(id):targets)||[...box.querySelectorAll('.dp-col')].map(col=>[col.dataset.kst,col.querySelector('.dp-col-h>span')?.textContent||col.dataset.kst]);
+ const clear=()=>{box.querySelectorAll('.dp-col.over').forEach(col=>col.classList.remove('over'));bar.querySelectorAll('.over').forEach(el=>el.classList.remove('over'));};
  const finish=()=>{dragged?.classList.remove('dragging');dragged=null;clear();bar.hidden=true;bar.innerHTML='';doc.body.classList.remove('kanban-dragging');};
  const drop=async(e,status)=>{
   e.preventDefault();
@@ -30,13 +30,13 @@ export function wireKanbanDrag(box,onDrop,mayDrag,targets=null){
   if(id&&status&&mayDrag(id))await onDrop(id,status);
  };
  const accept=(e,el)=>{e.preventDefault();try{e.dataTransfer.dropEffect='move';}catch{/* read-only in some browsers */}el.classList.add('over');};
- box.querySelectorAll('.kcard').forEach(card=>{
+ box.querySelectorAll('.dp-kc[data-kid]').forEach(card=>{
   if(!mayDrag(card.dataset.kid)){card.removeAttribute('draggable');return;}
   card.setAttribute('draggable','true');
   card.addEventListener('dragstart',e=>{
    dragged=card;card.classList.add('dragging');
    try{e.dataTransfer.setData('text/plain',card.dataset.kid);e.dataTransfer.effectAllowed='move';}catch{/* ignore */}
-   const current=card.closest('.kcol')?.dataset.kst;
+   const current=card.closest('.dp-col')?.dataset.kst;
    bar.innerHTML=columns(card.dataset.kid).map(([status,label])=>`<div class="kanban-drop-target" data-drop-status="${escape(status)}"${status===current?' aria-current="true"':''}>${escape(label)}</div>`).join('');
    bar.querySelectorAll('[data-drop-status]').forEach(target=>{
     if(target.hasAttribute('aria-current'))return;
@@ -49,23 +49,9 @@ export function wireKanbanDrag(box,onDrop,mayDrag,targets=null){
   });
   card.addEventListener('dragend',finish);
  });
- box.querySelectorAll('.kcol').forEach(col=>{
+ box.querySelectorAll('.dp-col').forEach(col=>{
   col.addEventListener('dragover',e=>accept(e,col));
   col.addEventListener('dragleave',e=>{if(!col.contains(e.relatedTarget))col.classList.remove('over');});
   col.addEventListener('drop',e=>drop(e,col.dataset.kst));
  });
-}
-
-// The dispatcher header shrinks to its tabs while the board is scrolled.
-export function wireBoardCompact(section,board){
- if(!section||!board||board.dataset.compactWired)return;
- board.dataset.compactWired='';
- board.addEventListener('scroll',()=>{
-  const y=board.scrollTop;
-  if(section.classList.contains('is-compact')){if(y<4)section.classList.remove('is-compact');return;}
-  // Shrinking the header lengthens the board; compact only when the content still overflows
-  // after that, so the board never snaps back to the top.
-  const header=[...section.children].filter(node=>node!==board&&!node.contains(board)).reduce((n,node)=>n+node.offsetHeight,0);
-  if(y>48&&board.scrollHeight-board.clientHeight>header+48)section.classList.add('is-compact');
- },{passive:true});
 }

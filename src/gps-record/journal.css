@@ -1,99 +1,36 @@
-/* Журнал GPS: оболочка раздела и список записей. Единственный слой стилей журнала:
-   прежние unified-journal.css, unassigned-tracks.css и правила журнала в дизайн-системе,
-   v17 и review-workspaces удалены. Только токены дизайн-системы 0.7, без теней и без
-   повышения важности правил; кнопки, поля, чипы, меню и окна — компоненты дизайн-системы. */
+/* Журнал GPS: только то, что есть у одного журнала. Шапка, панель, таблица, метки, меню и
+   пустой результат — общий шаблон раздела диспетчера (src/dispatcher/section.css). Здесь —
+   переключение «список / открытая запись», выбор записей, трек под строкой и объединение.
+   Только токены дизайн-системы 0.7, без теней и без повышения важности правил. */
 
-/* ---------- Оболочка: вкладки диспетчера сверху, ниже — список или открытая запись ---------- */
-.view-planner.journal-open > .pane.scrollp { display: flex; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
-.view-planner.journal-open #plTrips { --workspace-gutter: 0; display: flex; flex: 1; flex-direction: column; min-height: 0; padding: 0; overflow: hidden; }
-.view-planner.journal-open #plTrips > :is(.stickyhead, .workspace-dispatcher-head) { display: none; }
-/* Пока открыт список, видна только строка вкладок диспетчера; у открытой записи — ничего. */
-.view-planner.journal-open #plTrips:has(#unassignedHost.gj:not(.gps-show-detail)) > .stickyhead { display: block; flex: none; position: static; }
-.view-planner.journal-open #plTrips > .stickyhead > :not(.workspace-dispatcher-head),
-.view-planner.journal-open #plTrips > .stickyhead > .workspace-dispatcher-head > .workspace-heading-row { display: none; }
-.view-planner.journal-open #plTrips > .stickyhead > .workspace-dispatcher-head { margin: 0; padding-top: 0; }
-.view-planner.journal-open #plTrips > .stickyhead .workspace-page-tabs { margin-top: 0; }
-.view-planner.journal-open #plUnassigned { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; padding: 4px; overflow: hidden; }
-@media (max-width: 760px) {
-  .view-planner.journal-open { height: calc(100dvh - var(--rail-h)); max-height: calc(100dvh - var(--rail-h)); overflow: hidden; }
-  .view-planner.journal-open > .pane.scrollp { height: 100%; }
-  .view-planner.journal-open #plUnassigned { padding: 0; }
-}
-
-/* Период журнала — общий выбор дат; в шапке списка он занимает свою колонку. */
-html#dlight-ui[data-ui-system] #tripJournalPeriod.summary-period-compact { display: block; min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; }
-html#dlight-ui[data-ui-system] #tripJournalPeriod .summary-period-range { width: 100%; box-sizing: border-box; }
-html#dlight-ui[data-ui-system] #tripJournalPeriod [data-summary-dates] { flex: 1; min-width: 0; }
-
-/* ---------- Список и запись — два вида одного места ---------- */
-#unassignedHost.gj { display: grid; flex: 1; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-width: 0; min-height: 0; overflow: hidden; color: var(--ink); font-size: 14px; line-height: 21px; }
+/* ---------- Раздел: список прокручивается сам; у открытой записи строка вкладок скрыта ---------- */
+.view-planner .dp.dp-journal { padding: 0; overflow: hidden; scrollbar-gutter: auto; }
+.view-planner.journal-open:has(#unassignedHost.gps-show-detail) .dp-tabs { display: none; }
+#unassignedHost.gj { display: grid; flex: 1; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-width: 0; min-height: 0; overflow: hidden; }
 #unassignedHost.gj > :is(.gj-list, .gj-detail) { grid-area: 1 / 1; min-width: 0; min-height: 0; }
 #unassignedHost.gj:not(.gps-show-detail) > .gj-detail,
 #unassignedHost.gj.gps-show-detail > .gj-list { display: none; }
-.gj :is(h1, h2, p) { margin: 0; }
-.gj small { display: block; color: var(--ink-dim); font-size: 12px; line-height: 18px; }
-
-/* Список прокручивается целиком: шапка уезжает, заголовок таблицы остаётся. */
-.gj .gj-list { display: flex; flex-direction: column; gap: 12px; padding: 20px 24px 32px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.gj .gj-list { display: flex; flex-direction: column; gap: 12px; padding: 20px 24px 28px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .gj .gj-list > * { flex-shrink: 0; }
+.gj .gj-list :is(h1, h2, p) { margin: 0; }
+#unassignedHost.gj.gps-show-detail > .gj-detail { padding: 4px; }
 
-/* ---------- Шапка ---------- */
-.gj .gj-head { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(240px, 320px) auto auto; align-items: center; gap: 12px; }
-.gj .gj-title { min-width: 0; }
-.gj .gj-title h1 { font-size: var(--fs-page); line-height: 1.25; font-weight: 600; letter-spacing: -.025em; }
-/* Заголовок — как у остальных разделов диспетчера. */
-.gj .gj-title p { color: var(--ink-dim); }
-.gj .gj-title p:empty { display: none; }
+/* Период журнала — общий выбор дат; в шапке он стоит слева от фильтров. */
 .gj .gj-period { min-width: 0; }
-.gj .gj-menu { position: relative; }
-.gj .gj-menu > summary { list-style: none; position: relative; }
-.gj .gj-menu > summary::-webkit-details-marker { display: none; }
-.gj .gj-menu-count { position: absolute; top: -4px; right: -4px; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: var(--ink); color: var(--panel); font-size: 11px; line-height: 1; font-weight: 600; }
-.gj .gj-menu-panel { display: grid; gap: 12px; width: 300px; max-width: calc(100vw - 32px); padding: 16px; }
-.gj .gj-field { display: grid; gap: 4px; color: var(--ink-dim); font-size: 12px; line-height: 18px; }
-.gj .gj-field select { width: 100%; }
-.gj .gj-check { display: flex; align-items: center; gap: 8px; min-height: 40px; }
-.gj .gj-check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+html#dlight-ui[data-ui-system] #tripJournalPeriod.summary-period-compact { display: block; min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; }
+html#dlight-ui[data-ui-system] #tripJournalPeriod .summary-period-range { width: 100%; box-sizing: border-box; }
+html#dlight-ui[data-ui-system] #tripJournalPeriod [data-summary-dates] { flex: 1; min-width: 0; }
+.gj .gj-status:empty, .gj [data-ut-selection]:empty { display: none; }
 
-/* ---------- Поиск и быстрые фильтры ---------- */
-.gj .gj-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
-.gj .gj-search { flex: 0 1 420px; min-width: 240px; }
-.gj .gj-search input { width: 100%; margin: 0; }
-.gj .gj-filters { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
-.gj .gj-status { color: var(--ink-dim); }
-.gj :is(.gj-status, [data-ut-selection]):empty { display: none; }
-
-/* ---------- Таблица ---------- */
-.gj .gj-card { border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: clip; }
-.gj .gj-table { width: 100%; border-collapse: collapse; }
-.gj .gj-table :is(th, td) { padding: 12px 16px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-weight: 400; }
-.gj .gj-table :is(th, td):first-child { padding-left: 24px; }
-.gj .gj-table thead th { position: sticky; top: -1px; z-index: 1; padding-block: 10px; background: var(--panel-2); color: var(--ink-dim); font-size: 12px; line-height: 18px; font-weight: 500; white-space: nowrap; }
-.gj .gj-table tbody tr:last-child > :is(th, td) { border-bottom: 0; }
-.gj .gj-table tbody tr.is-link { cursor: pointer; }
-.gj .gj-table tbody tr.is-link:hover > :is(th, td) { background: var(--panel-2); }
-.gj .gj-table tbody tr.is-active > :is(th, td) { background: var(--panel-2); }
-.gj .gj-table tbody tr:has(+ .gj-peek-row) > :is(th, td) { border-bottom: 0; }
-.gj .gj-c-name { min-width: 200px; }
+/* ---------- Строка записи: выбор для объединения, ссылка на выезд ---------- */
 .gj .gj-name { display: flex; gap: 12px; align-items: flex-start; min-width: 0; }
 .gj .gj-name > div { min-width: 0; }
-.gj .gj-c-state { width: 24%; }
-.gj .gj-c-when { width: 20%; white-space: nowrap; }
-.gj .gj-c-tech { width: 22%; }
-.gj .gj-table .gj-c-acts { white-space: nowrap; text-align: right; vertical-align: middle; }
-/* Колонка кнопок не меняет ширину, когда «Трек» становится «Скрыть трек». */
-.gj .gj-table thead th:last-child { width: 184px; }
-.gj .gj-c-acts > .btn + .btn { margin-left: 8px; }
-.gj .gj-c-state small { margin-top: 4px; }
-.gj .gj-open { display: block; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
-.gj button.gj-open:hover { text-decoration: underline; text-underline-offset: 3px; }
-.gj .gj-link { display: inline-block; padding: 0; border: 0; background: none; color: var(--ink-dim); font: inherit; font-size: 12px; line-height: 18px; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; cursor: pointer; }
-.gj .gj-link:hover { color: var(--ink); text-decoration-color: currentColor; }
 .gj .gj-pick input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); }
-.gj .gj-badge { display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border-radius: 999px; background: var(--panel-2); color: var(--ink); font-size: 12px; line-height: 18px; font-weight: 500; white-space: nowrap; }
-.gj .gj-badge.is-warn { background: var(--warning-bg); color: var(--warning); }
-.gj .gj-badge.is-ok { background: var(--success-bg); color: var(--green); }
-.gj .gj-go { font-size: 20px; line-height: 1; }
+.gj .dp-sublink { display: inline; padding: 0; border: 0; background: none; color: var(--ink-dim); font: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; cursor: pointer; }
+.gj .dp-sublink:hover { color: var(--ink); text-decoration-color: currentColor; }
+.gj .dp-table tbody tr:has(+ .gj-peek-row) > :is(th, td) { border-bottom: 0; }
+/* Колонка кнопок не меняет ширину, когда «Трек» становится «Скрыть трек». */
+.gj .dp-table thead th.dp-c-acts { width: 168px; }
 
 /* Трек под строкой */
 .gj .gj-peek-row > td { padding: 0 16px 16px 24px; }
@@ -102,12 +39,7 @@ html#dlight-ui[data-ui-system] #tripJournalPeriod [data-summary-dates] { flex: 1
 .gj .gj-peek-map > .unassigned-map { width: 100%; height: 100%; }
 .gj .gj-peek-map > svg.unassigned-preview { display: none; }
 .gj .gj-peek-open { position: absolute; right: 12px; bottom: 12px; z-index: 500; }
-
-/* Пустой список */
-.gj .gj-empty-row > td { padding: 16px; border: 0; }
-.gj .gj-empty { display: grid; justify-items: start; gap: 4px; padding: 20px; border: 1px dashed var(--line); border-radius: 8px; }
-.gj .gj-empty p { color: var(--ink-dim); }
-.gj .gj-more { align-self: flex-start; }
+.gj .gj-empty-row > td { padding: 0; border: 0; }
 
 /* Объединение треков */
 .gj .gj-merge { display: grid; gap: 12px; padding: 16px 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
@@ -127,44 +59,18 @@ html#dlight-ui[data-ui-system] #tripJournalPeriod [data-summary-dates] { flex: 1
 .unassigned-map { height: 240px; max-height: none; overflow: hidden; isolation: isolate; }
 .unassigned-map .leaflet-control-attribution { font-size: 10px; }
 
-/* ---------- Ширина ---------- */
-@media (max-width: 1100px) {
-  .gj .gj-list { padding: 16px 20px 24px; }
-  .gj .gj-head { grid-template-columns: auto minmax(0, 1fr) auto auto; }
-  .gj .gj-period { grid-column: 1 / -1; grid-row: 2; }
-  /* Уже таблицы: строка записи — название и статус, ниже период и техника, кнопки справа. */
-  .gj .gj-table, .gj .gj-table tbody { display: block; }
-  .gj .gj-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .gj .gj-table tbody tr[data-ut-card] { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 0; padding: 12px 8px 12px 20px; border-bottom: 1px solid var(--line); }
-  .gj .gj-table tbody tr[data-ut-card]:last-child,
-  .gj .gj-table tbody tr[data-ut-card]:has(+ .gj-peek-row) { border-bottom: 0; }
-  .gj .gj-table tbody tr[data-ut-card] > :is(th, td) { display: block; width: auto; min-width: 0; padding: 0; border: 0; background: none; }
-  .gj .gj-table tbody tr.is-link:hover, .gj .gj-table tbody tr.is-active { background: var(--panel-2); }
-  .gj .gj-c-name { grid-column: 1 / 3; grid-row: 1; }
-  .gj .gj-table tbody tr[data-ut-card] > .gj-c-state { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-  .gj .gj-c-state { grid-column: 1 / 3; grid-row: 2; }
-  .gj .gj-c-state small { margin: 0; }
-  .gj .gj-c-when { grid-column: 1; grid-row: 3; }
-  .gj .gj-c-tech { grid-column: 2; grid-row: 3; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .gj :is(.gj-c-when, .gj-c-tech) > * { display: inline; color: var(--ink-dim); font-size: 12px; line-height: 18px; }
-  .gj .gj-c-when small::before, .gj .gj-c-tech small::before { content: ' · '; }
-  .gj .gj-c-tech::before { content: '\00a0·\00a0'; color: var(--ink-dim); font-size: 12px; }
-  .gj .gj-table tbody tr[data-ut-card] > .gj-c-acts { display: flex; align-items: center; gap: 4px; padding-left: 12px; }
-  .gj .gj-c-acts { grid-column: 3; grid-row: 1 / 4; }
-  .gj .gj-c-acts > .btn + .btn { margin-left: 0; }
-  .gj .gj-table tbody tr.gj-peek-row { display: block; padding: 0 16px 12px 20px; border-bottom: 1px solid var(--line); }
-  .gj .gj-table tbody tr.gj-peek-row:last-child { border-bottom: 0; }
-  .gj .gj-table tbody tr.gj-peek-row > td { display: block; padding: 0; }
+/* Узкий список: трек под строкой — во всю ширину. */
+@container dp-list (max-width: 720px) {
+  .gj .dp-table tbody tr.gj-peek-row { display: block; padding: 0 16px 12px; border-bottom: 1px solid var(--line); }
+  .gj .dp-table tbody tr.gj-peek-row:last-child { border-bottom: 0; }
+  .gj .dp-table tbody tr.gj-peek-row > td { display: block; padding: 0; }
+  .gj .dp-table tbody tr.dp-row:has(+ .gj-peek-row) { border-bottom: 0; }
+  .gj .dp-table tbody tr.gj-empty-row { display: block; }
+  .gj .dp-table tbody tr.gj-empty-row > td { display: block; }
+  .gj .gj-peek-map { height: 200px; }
 }
 @media (max-width: 760px) {
   .gj .gj-list { padding: 12px 16px calc(24px + env(safe-area-inset-bottom)); scrollbar-gutter: auto; }
-  .gj .gj-title p { font-size: 12px; line-height: 18px; }
-  .gj .gj-search { flex-basis: 100%; min-width: 0; }
-  /* Быстрые фильтры — одна строка, листается вбок. */
-  .gj .gj-filters { flex-wrap: nowrap; width: calc(100% + 32px); margin: 0 -16px; padding: 0 16px 4px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
-  .gj .gj-filters::-webkit-scrollbar { display: none; }
-  .gj .gj-table tbody tr[data-ut-card] { padding: 12px 4px 12px 16px; }
-  .gj .gj-table tbody tr.gj-peek-row { padding: 0 16px 12px; }
-  .gj .gj-peek-map { height: 200px; }
+  .gj .gj-period { order: 10; flex: 1 0 100%; }
   .gj .gj-merge { padding: 16px; }
 }

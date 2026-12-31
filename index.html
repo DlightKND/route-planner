@@ -508,70 +508,91 @@
       </div>
     </div>
   </div>
-    <!-- JOBS -->
-  <div class="view view-planner"><div class="pane scrollp">
-    <!-- Переключатель подразделов стоит НА МЕСТЕ заголовка страницы,
-         в каждой из них своей копией. Отдельной строкой над заголовком он
-         повторял то же слово дважды: «ЗАЯВКИ / ВЫЕЗДЫ», а под ними ещё раз
-         «ЗАЯВКИ». Заголовок и есть переключатель — активный подраздел
-         подчёркнут жёлтым, как везде в приложении.
-         Копий две, но список один: plannerSub() красит все .subtab по
-         data-sub, а видна всегда только одна панель. -->
-    <div id="plJobs">
-      <div class="stickyhead">
-        <div class="subtabs"><button class="subtab" data-sub="jobs">Заявки</button><button class="subtab" data-sub="orders">Задания</button><button class="subtab" data-sub="trips">Выезды</button><button class="subtab" data-sub="tracking">Журнал GPS</button><button class="subtab" data-sub="service" data-disp-admin hidden>Пора на ТО <span class="tab-count" data-service-count hidden></span></button><button class="subtab" data-sub="queue" data-disp-admin hidden>Очередь</button></div>
-        <div class="pane-head planner-toolbar dispatcher-toolbar">
-          <div class="searchbox"><input type="search" id="jobSearch" aria-label="Поиск заявки" placeholder="поиск по клиенту…"></div>
-          <div class="dispatcher-actions"><details class="dispatcher-more"><summary class="btn sm ghost" aria-label="Дополнительные действия">⋯</summary><div class="dispatcher-menu"><details class="planner-filter-menu"><summary class="btn sm ghost" aria-label="Фильтры заявок">Фильтры</summary><div class="planner-filter-panel">
-            <label>Инженер<select id="jobEngFilter"><option value="">все инженеры</option></select></label>
-            <label>Представление<select id="jobLayout" aria-label="Представление заявок"><option value="kanban">Канбан</option><option value="list">Список</option></select></label>
-          </div></details><button class="btn sm ghost" id="jobTrash" title="Удалённые заявки">Корзина</button></div></details><button class="btn sm amber" id="jobAdd" aria-label="Создать заявку"><span aria-hidden="true">+</span><span class="dispatcher-add-label">Заявка</span></button></div>
+    <!-- DISPATCHER: шесть вкладок по одному шаблону раздела (src/dispatcher/section.css).
+         Сверху — строка вкладок, ниже — раздел: шапка (название, итог, вид, фильтры,
+         другие действия, одна главная кнопка), панель (поиск и быстрые фильтры) и список.
+         Шапка и панель здесь, в разметке: тело списка перерисовывается, а поле поиска — нет,
+         иначе набор текста терял бы фокус. -->
+  <div class="view view-planner"><div class="pane scrollp dp-pane">
+    <nav class="dp-tabs" aria-label="Разделы диспетчера">
+      <button type="button" class="dp-tab" data-sub="jobs">Заявки</button>
+      <button type="button" class="dp-tab" data-sub="orders">Задания</button>
+      <span class="dp-tab-group" role="group" aria-label="Выезды и их GPS-записи"><button type="button" class="dp-tab" data-sub="trips">Выезды</button><button type="button" class="dp-tab" data-sub="tracking">Журнал GPS</button></span>
+      <button type="button" class="dp-tab" data-sub="service" data-disp-admin hidden>Пора на ТО <b class="dp-tab-count" data-ui-tone="warning" data-service-count hidden></b></button>
+      <button type="button" class="dp-tab" data-sub="queue" data-disp-admin hidden>Перепроверка <b class="dp-tab-count" data-ui-tone="warning" data-queue-count hidden></b></button>
+    </nav>
+    <section class="dp" id="plJobs" aria-labelledby="dpJobsTitle">
+      <header class="dp-head">
+        <div class="dp-title"><h1 id="dpJobsTitle">Заявки</h1><p class="dp-summary" data-dp-summary></p></div>
+        <div class="dp-actions">
+          <div class="dp-view" role="group" aria-label="Вид заявок"><button type="button" data-dp-view="list" aria-pressed="true">Список</button><button type="button" data-dp-view="kanban" aria-pressed="false"><span class="dp-wide">Канбан</span><span class="dp-narrow">По статусам</span></button></div>
+          <span class="dp-filter"><details class="dp-menu is-sheet" data-dp-menu="filters"><summary class="dp-icon" aria-label="Фильтры заявок"><svg class="journal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg></summary><span class="dp-menu-scrim" aria-hidden="true"></span>
+            <div class="dp-menu-panel dp-sheet" role="group" aria-label="Фильтры заявок"><div class="dp-sheet-head"><h2>Фильтры</h2><button type="button" class="btn sm ghost" data-dp-reset>Сбросить</button></div>
+              <label class="dp-field">Инженер<select id="jobEngFilter"><option value="">Все инженеры</option></select></label>
+              <button type="button" class="btn" data-dp-apply>Показать</button></div></details><b class="dp-filter-count" data-dp-filter-count hidden></b></span>
+          <details class="dp-menu" data-dp-menu="actions"><summary class="dp-icon" aria-label="Другие действия">⋯</summary><span class="dp-menu-scrim" aria-hidden="true"></span><div class="dp-menu-panel" role="menu"><button type="button" class="dp-menu-item" role="menuitem" id="jobTrash">Корзина</button></div></details>
+          <button type="button" class="btn amber dp-add" id="jobAdd" data-ui-compact="true" aria-label="Создать заявку"><svg class="journal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="dp-add-label">Создать заявку</span></button>
         </div>
-        <div class="chips" id="jobStatusChips"></div>
-      </div>
-      <div id="jobList"></div>
-    </div>
-    <div id="plQueue" style="display:none">
-      <div class="stickyhead">
-        <div class="subtabs"><button class="subtab" data-sub="jobs">Заявки</button><button class="subtab" data-sub="orders">Задания</button><button class="subtab" data-sub="trips">Выезды</button><button class="subtab" data-sub="tracking">Журнал GPS</button><button class="subtab" data-sub="service" data-disp-admin hidden>Пора на ТО <span class="tab-count" data-service-count hidden></span></button><button class="subtab" data-sub="queue" data-disp-admin hidden>Очередь</button></div>
-        <div class="pane-head dispatcher-toolbar queue-toolbar"><h2 class="queue-title">Очередь перепроверки</h2></div>
-      </div>
-      <div id="queueHost"></div>
-    </div>
-    <div id="plService" style="display:none">
-      <div class="stickyhead">
-        <div class="subtabs"><button class="subtab" data-sub="jobs">Заявки</button><button class="subtab" data-sub="orders">Задания</button><button class="subtab" data-sub="trips">Выезды</button><button class="subtab" data-sub="tracking">Журнал GPS</button><button class="subtab" data-sub="service" data-disp-admin hidden>Пора на ТО <span class="tab-count" data-service-count hidden></span></button><button class="subtab" data-sub="queue" data-disp-admin hidden>Очередь</button></div>
-        <div class="pane-head dispatcher-toolbar queue-toolbar service-toolbar"><h2 class="queue-title">Пора на ТО</h2><div class="customer-quick" id="serviceQuick" role="group" aria-label="Фильтр очереди ТО"></div><p class="hint service-fleet-hint">Весь парк и пробелы в данных — <button type="button" class="ref-link inline" data-service-fleet>Клиенты → Парк техники</button></p></div>
-      </div>
-      <div id="serviceList"></div>
-    </div>
-    <div id="plOrders" style="display:none"><div class="stickyhead">
-      <div class="subtabs"><button class="subtab" data-sub="jobs">Заявки</button><button class="subtab" data-sub="orders">Задания</button><button class="subtab" data-sub="trips">Выезды</button><button class="subtab" data-sub="tracking">Журнал GPS</button><button class="subtab" data-sub="service" data-disp-admin hidden>Пора на ТО <span class="tab-count" data-service-count hidden></span></button><button class="subtab" data-sub="queue" data-disp-admin hidden>Очередь</button></div>
-      <div class="pane-head order-board-toolbar dispatcher-toolbar"><div class="searchbox"><input type="search" id="orderSearch" aria-label="Поиск заданий" placeholder="Название, номер или клиент…"></div><div class="dispatcher-actions"><details class="dispatcher-more"><summary class="btn sm ghost" aria-label="Дополнительные действия">⋯</summary><div class="dispatcher-menu"><details class="planner-filter-menu order-board-options"><summary class="btn sm ghost" id="orderBoardOptionsSummary" aria-label="Фильтры заданий">Фильтры</summary><div class="planner-filter-panel"><label>Представление заданий<select id="orderViewMode" aria-label="Представление заданий"><option value="kanban">Канбан</option><option value="list">Список</option></select></label><label>Инженер<select id="orderEngineer" aria-label="Фильтр по инженеру"></select></label><label><input type="checkbox" id="orderClosed" style="width:auto"> Показать завершённые и отменённые</label><label><input type="checkbox" id="orderHistorical" style="width:auto"> Исторические черновики закрытых заявок</label><p class="hint" id="orderHistoricalNote" role="status"></p></div></details><button class="btn sm ghost" id="orderTrash" title="Удалённые задания">Корзина</button></div></details><button class="btn sm amber" id="orderAdd" aria-label="Создать задание"><span aria-hidden="true">+</span><span class="dispatcher-add-label">Задание</span></button></div></div>
-      <div id="orderScope" hidden><span id="orderScopeText"></span><button class="btn sm ghost" id="orderScopeClear">Все задания</button></div>
-      <div class="chips" id="orderStatusChips" role="group" aria-label="Видимые статусы заданий"></div>
-    </div><div id="orderList"></div></div>
-    <div id="plTrips" style="display:none">
-      <div class="stickyhead">
-        <div class="subtabs"><button class="subtab" data-sub="jobs">Заявки</button><button class="subtab" data-sub="orders">Задания</button><span class="subtab-group" role="group" aria-label="Выезды и их GPS-записи"><button class="subtab" data-sub="trips" data-trip-section="board">Выезды</button><button class="subtab subtab-linked" data-sub="tracking">Журнал GPS</button></span><button class="subtab" data-sub="service" data-disp-admin hidden>Пора на ТО <span class="tab-count" data-service-count hidden></span></button><button class="subtab" data-sub="queue" data-disp-admin hidden>Очередь</button></div>
-        <div class="pane-head planner-toolbar trip-list-toolbar dispatcher-toolbar">
-          <div class="searchbox" data-trip-board-only><input type="search" id="tripSearch" aria-label="Поиск выезда" placeholder="поиск по авто/датам…"></div>
-          <div id="tripJournalPeriod" class="dispatcher-period" data-trip-journal-only style="display:none"></div>
-          <div class="trip-list-actions dispatcher-actions"><details class="dispatcher-more"><summary class="btn sm ghost" aria-label="Дополнительные действия">⋯</summary><div class="dispatcher-menu">
-            <details class="planner-filter-menu" data-trip-board-only><summary class="btn sm ghost" aria-label="Фильтры выездов">Фильтры</summary><div class="planner-filter-panel">
-              <label>Инженер<select id="tripEngFilter"><option value="">все инженеры</option></select></label>
-              <label>Представление<select id="tripLayout" aria-label="Представление выездов"><option value="kanban">Канбан</option><option value="list">Список</option></select></label>
-            </div></details>
-            <button class="btn sm ghost" id="tripTrash" title="Удалённые выезды">Корзина</button>
-            </div></details><button class="btn sm amber" id="tripAdd" data-trip-board-only aria-label="Создать выезд"><span aria-hidden="true">+</span><span class="dispatcher-add-label">Выезд</span></button>
-            <button type="button" class="btn sm ghost" id="tripJournalRefresh" data-trip-journal-only style="display:none">Обновить</button>
-          </div>
+      </header>
+      <div class="dp-tools"><label class="dp-search"><span class="sr-only">Поиск заявок</span><input type="search" id="jobSearch" placeholder="Номер, клиент или объект" aria-label="Поиск заявок: номер, клиент или объект"></label><div class="dp-chipbar"><div class="dp-chips" id="jobStatusChips" role="group" aria-label="Статус заявок"></div></div></div>
+      <div class="dp-body" id="jobList"></div>
+    </section>
+    <section class="dp" id="plOrders" aria-labelledby="dpOrdersTitle" hidden>
+      <header class="dp-head">
+        <div class="dp-title"><h1 id="dpOrdersTitle">Задания</h1><p class="dp-summary" data-dp-summary></p></div>
+        <div class="dp-actions">
+          <div class="dp-view" role="group" aria-label="Вид заданий"><button type="button" data-dp-view="list" aria-pressed="true">Список</button><button type="button" data-dp-view="kanban" aria-pressed="false"><span class="dp-wide">Канбан</span><span class="dp-narrow">По статусам</span></button></div>
+          <span class="dp-filter"><details class="dp-menu is-sheet" data-dp-menu="filters"><summary class="dp-icon" aria-label="Фильтры заданий"><svg class="journal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg></summary><span class="dp-menu-scrim" aria-hidden="true"></span>
+            <div class="dp-menu-panel dp-sheet" role="group" aria-label="Фильтры заданий"><div class="dp-sheet-head"><h2>Фильтры</h2><button type="button" class="btn sm ghost" data-dp-reset>Сбросить</button></div>
+              <label class="dp-field">Инженер<select id="orderEngineer" aria-label="Фильтр по инженеру"></select></label>
+              <label class="dp-check"><input type="checkbox" id="orderHistorical"> Исторические черновики закрытых заявок</label>
+              <p class="dp-hint" id="orderHistoricalNote" role="status"></p>
+              <button type="button" class="btn" data-dp-apply>Показать</button></div></details><b class="dp-filter-count" data-dp-filter-count hidden></b></span>
+          <details class="dp-menu" data-dp-menu="actions"><summary class="dp-icon" aria-label="Другие действия">⋯</summary><span class="dp-menu-scrim" aria-hidden="true"></span><div class="dp-menu-panel" role="menu"><button type="button" class="dp-menu-item" role="menuitem" id="orderTrash">Корзина</button></div></details>
+          <button type="button" class="btn amber dp-add" id="orderAdd" data-ui-compact="true" aria-label="Создать задание"><svg class="journal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="dp-add-label">Создать задание</span></button>
         </div>
-        <div id="tripBoardToolbar"><div class="chips" id="tripStatusChips"></div></div>
-      </div>
-      <div id="tripBoard"><div id="tripList"></div></div>
-      <div id="plUnassigned" style="display:none"><div id="unassignedHost"></div></div>
-    </div>
+      </header>
+      <div class="dp-tools"><label class="dp-search"><span class="sr-only">Поиск заданий</span><input type="search" id="orderSearch" placeholder="Номер, название или клиент" aria-label="Поиск заданий: номер, название или клиент"></label><div class="dp-chipbar"><div class="dp-chips" id="orderStatusChips" role="group" aria-label="Статус заданий"></div></div><button type="button" class="dp-scope" id="orderScopeClear" hidden aria-label="Показать задания всех заявок"><span id="orderScopeText"></span> ×</button></div>
+      <div class="dp-body" id="orderList"></div>
+    </section>
+    <section class="dp" id="plTrips" aria-labelledby="dpTripsTitle" hidden>
+      <header class="dp-head">
+        <div class="dp-title"><h1 id="dpTripsTitle">Выезды</h1><p class="dp-summary" data-dp-summary></p></div>
+        <div class="dp-actions">
+          <div class="dp-view" role="group" aria-label="Вид выездов"><button type="button" data-dp-view="list" aria-pressed="true">Список</button><button type="button" data-dp-view="kanban" aria-pressed="false"><span class="dp-wide">Канбан</span><span class="dp-narrow">По статусам</span></button></div>
+          <span class="dp-filter"><details class="dp-menu is-sheet" data-dp-menu="filters"><summary class="dp-icon" aria-label="Фильтры выездов"><svg class="journal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg></summary><span class="dp-menu-scrim" aria-hidden="true"></span>
+            <div class="dp-menu-panel dp-sheet" role="group" aria-label="Фильтры выездов"><div class="dp-sheet-head"><h2>Фильтры</h2><button type="button" class="btn sm ghost" data-dp-reset>Сбросить</button></div>
+              <label class="dp-field">Инженер<select id="tripEngFilter"><option value="">Все инженеры</option></select></label>
+              <button type="button" class="btn" data-dp-apply>Показать</button></div></details><b class="dp-filter-count" data-dp-filter-count hidden></b></span>
+          <details class="dp-menu" data-dp-menu="actions"><summary class="dp-icon" aria-label="Другие действия">⋯</summary><span class="dp-menu-scrim" aria-hidden="true"></span><div class="dp-menu-panel" role="menu"><button type="button" class="dp-menu-item" role="menuitem" id="tripTrash">Корзина</button></div></details>
+          <button type="button" class="btn amber dp-add" id="tripAdd" data-ui-compact="true" aria-label="Создать выезд"><svg class="journal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="dp-add-label">Создать выезд</span></button>
+        </div>
+      </header>
+      <div class="dp-tools"><label class="dp-search"><span class="sr-only">Поиск выездов</span><input type="search" id="tripSearch" placeholder="Номер, машина или объект" aria-label="Поиск выездов: номер, машина или объект"></label><div class="dp-chipbar"><div class="dp-chips" id="tripStatusChips" role="group" aria-label="Статус выездов"></div></div></div>
+      <div class="dp-body" id="tripList"></div>
+    </section>
+    <section class="dp dp-journal" id="plUnassigned" aria-label="Журнал GPS" hidden><div id="unassignedHost"></div><div id="tripJournalPeriod" hidden></div></section>
+    <section class="dp" id="plService" aria-labelledby="dpServiceTitle" hidden>
+      <header class="dp-head">
+        <div class="dp-title"><h1 id="dpServiceTitle">Пора на ТО</h1><p class="dp-summary" data-dp-summary></p></div>
+        <div class="dp-actions">
+          <details class="dp-menu" data-dp-menu="actions"><summary class="dp-icon" aria-label="Другие действия">⋯</summary><span class="dp-menu-scrim" aria-hidden="true"></span><div class="dp-menu-panel" role="menu"><button type="button" class="dp-menu-item" role="menuitem" data-service-refresh>Обновить список</button></div></details>
+        </div>
+      </header>
+      <div class="dp-tools"><label class="dp-search"><span class="sr-only">Поиск техники</span><input type="search" id="serviceSearch" placeholder="Техника, серийный номер или клиент" aria-label="Поиск техники: модель, серийный номер или клиент"></label><div class="dp-chipbar"><div class="dp-chips" id="serviceQuick" role="group" aria-label="Срок ТО"></div></div><button type="button" class="dp-link" data-service-fleet>Весь парк техники ↗</button></div>
+      <div class="dp-body" id="serviceList"></div>
+    </section>
+    <section class="dp" id="plQueue" aria-labelledby="dpQueueTitle" hidden>
+      <header class="dp-head">
+        <div class="dp-title"><h1 id="dpQueueTitle">Перепроверка</h1><p class="dp-summary" data-dp-summary></p></div>
+        <div class="dp-actions">
+          <details class="dp-menu" data-dp-menu="actions"><summary class="dp-icon" aria-label="Другие действия">⋯</summary><span class="dp-menu-scrim" aria-hidden="true"></span><div class="dp-menu-panel" role="menu"><button type="button" class="dp-menu-item" role="menuitem" data-queue-refresh>Обновить список</button></div></details>
+        </div>
+      </header>
+      <div class="dp-tools"><label class="dp-search"><span class="sr-only">Поиск записей перепроверки</span><input type="search" id="queueSearch" placeholder="Номер или название" aria-label="Поиск записей перепроверки: номер или название"></label><div class="dp-chipbar"><div class="dp-chips" id="queueChips" role="group" aria-label="Раздел перепроверки"></div></div></div>
+      <p class="dp-alert" data-queue-error role="alert" hidden></p>
+      <div class="dp-body" id="queueHost"></div>
+    </section>
   </div></div>
 
   <!-- SETTINGS -->

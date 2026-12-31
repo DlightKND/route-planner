@@ -36,23 +36,7 @@ button,input,select,textarea { font-family:var(--sans); }
 .view .subtabs { gap:8px;margin-bottom:20px;border-bottom:1px solid var(--line); }
 .view .subtab { font-size:14px;padding:12px 16px; }
 .view .subtab.on { color:var(--ink); }
-.view :is(.kcol,.kcol-h) { background:transparent; }
-.view .kcol { border:0;min-width:260px; }
-.view .kcol-h { padding:8px 4px 16px;font:600 14px/1.5 var(--sans);text-transform:none;letter-spacing:0;border:0; }
-.view .kcol-b { gap:12px;padding:0 4px 12px; }
-.view .kcard { padding:16px;border-radius:12px; }
-.view .kcard h4,.view .order-card-title { font-size:15px;line-height:1.45; }
-.view .kcard .ktags { margin-block:12px; }
-.view .kcard .acts { margin-top:16px; }
 .view .kempty { border:1px dashed var(--line);border-radius:12px;padding:20px;color:var(--ink-dim); }
-.dispatcher-actions { flex-wrap:wrap;align-items:center; }
-.dispatcher-view-mode { margin:0;min-width:0; }
-.dispatcher-view-mode select { width:auto;min-width:108px;max-width:160px;margin:0; }
-.dispatcher-actions>.planner-filter-menu { position:relative; }
-.dispatcher-actions>.planner-filter-menu>summary { list-style:none;white-space:nowrap; }
-.design-filter-chips { display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px; }
-.design-filter-chips[hidden] { display:none; }
-.design-filter-chips .btn { border-radius:999px;background:var(--panel-2); }
 .design-status { display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel-2);color:var(--ink);font-size:12px;line-height:1.4; }
 .design-status[data-state=review],.design-status[data-state=paused] { background:var(--warning-bg);border-color:transparent;color:var(--warning); }
 .design-status[data-state=completed] { background:var(--success-bg);border-color:transparent;color:var(--green); }
@@ -97,10 +81,6 @@ button,input,select,textarea { font-family:var(--sans); }
 .view-trip .trip-time-metrics { gap:12px; }
 .view-trip .trip-time-metrics>div { padding:16px;background:var(--panel-2);border-radius:8px; }
 .view-job #jobOrders { margin-top:24px; }
-.view-job #jobOrders .order-children { margin-top:0; }
-.view-job #jobOrders .order-children>summary { font-size:17px;font-weight:600;padding-bottom:12px; }
-.view .order-child { padding:16px;border:1px solid var(--line);background:var(--panel);border-radius:8px;margin-bottom:8px; }
-.view .order-child:hover { background:var(--panel-2); }
 .view .settings-layout { grid-template-columns:220px minmax(0,1fr);gap:32px;max-width:1280px; }
 .view .settings-nav { gap:8px; }
 .view .settings-nav .son { min-height:44px;padding:12px 16px;border:1px solid transparent;border-radius:8px;text-align:left;font:500 14px/1.5 var(--sans); }
@@ -233,7 +213,7 @@ dialog.overlay .modal-actions { padding-top:16px;margin-top:24px!important;borde
 .view :is(.err,.error),dialog .err { color:var(--red); }
 .view .err:not(:empty),dialog .err:not(:empty) { padding:12px 16px;background:var(--danger-bg);border-radius:8px; }
 .view .warn,dialog .warn { color:var(--warning);background:var(--warning-bg); }
-.view :is(.order-history-note,.entity-pending-note,.entity-pending) { background:var(--warning-bg);color:var(--warning); }
+.view :is(.entity-pending-note,.entity-pending) { background:var(--warning-bg);color:var(--warning); }
 /* The shared schedule keeps its computed positions and heights. */
 @media(max-width:1050px) {
   .view-order .order-grid { grid-template-columns:minmax(0,1fr); }
@@ -242,17 +222,6 @@ dialog.overlay .modal-actions { padding-top:16px;margin-top:24px!important;borde
 @media(max-width:760px) {
   html:root { --pad-card:16px;--gap-card:16px; }
   .view:not(.view-map)>.pane { padding:16px max(16px,env(safe-area-inset-right)) calc(24px + var(--rail-h)) max(16px,env(safe-area-inset-left)); }
-  .view-planner .dispatcher-toolbar,.view-planner .dispatcher-toolbar:has([data-trip-journal-only]:not([style*="none"])),.view-planner .dispatcher-toolbar:not(:has(:is(#jobAdd,#orderAdd,#tripAdd):not([hidden]):not([style*="none"]))) { grid-template-columns:minmax(0,1fr);gap:12px; }
-  .view-planner .dispatcher-toolbar>.searchbox { grid-column:1;grid-row:1; }
-  .view-planner .dispatcher-toolbar>.dispatcher-actions { position:relative;display:flex;grid-column:1;grid-row:2;flex-wrap:wrap;width:100%;justify-content:flex-start;gap:4px; }
-  .view-planner .dispatcher-actions>:is(#jobAdd,#orderAdd,#tripAdd) { width:94px;padding:8px 10px;font-size:14px;gap:6px; }
-  .view-planner .dispatcher-add-label { display:inline;white-space:nowrap;margin-left:0; }
-  .view-planner .dispatcher-more { margin-left:auto;position:static; }
-  .view-planner .dispatcher-more>.dispatcher-menu { top:calc(100% + 8px);width:min(280px,calc(100vw - 32px)); }
-  .view-planner .dispatcher-actions>.planner-filter-menu .planner-filter-panel { left:0;right:auto;max-width:calc(100vw - 32px); }
-  .view-planner .dispatcher-actions>.dispatcher-view-mode select { min-width:100px;width:100px;max-width:100px;padding:8px; }
-  .view-planner .dispatcher-actions>.planner-filter-menu>summary { padding:8px 10px; }
-  .view-planner .dispatcher-period { grid-column:1;grid-row:1; }
   .design-page-head { margin-bottom:20px; }
   .design-page-head h2,:is(.view-job,.view-order,.view-trip,.view-customer) .trip-head h2 { font-size:22px; }
   .view-order .order-result-summary { padding:16px; }

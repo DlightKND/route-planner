@@ -58,5 +58,5 @@ test('planner overview sums the maintenance plan in one row that opens the dispa
  if(await overview.getAttribute('aria-expanded')!=='true')await overview.click();
  const row=page.locator('.pw-context [data-queue=maintenance]');await expect(row).toContainText('Пора на ТО');await expect(row).toContainText('2 единицы');
  await expect(row.locator('.pw-count')).toHaveText('2');await expect(page.locator('.pw-context .pw-tp-row,.pw-context [data-pw=tp-job]')).toHaveCount(0);
- await row.click();await expect(page.locator('#plService .subtab[data-sub=service]')).toHaveAttribute('aria-pressed','true');
+ await row.click();await expect(page.locator('.dp-tab[data-sub=service]')).toHaveAttribute('aria-current','page');await expect(page.locator('#plService')).toBeVisible();
 });

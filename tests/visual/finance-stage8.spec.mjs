@@ -17,26 +17,24 @@ test('stage 8: review queue lists legacy items in order and resolves data checks
  await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,reviewQueueJourney:true,preserveRanges:true});
  await page.goto('/#/planner/queue');
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
- // Сводка «На перепроверке» была на старой «Сводке»; очередь — отдельная страница Диспетчера.
- await expect(page.locator('#plQueue .subtab[data-sub="queue"]')).toHaveAttribute('aria-pressed','true');
- await expect(page.locator('#plQueue [data-sub="service"]')).toBeVisible();
- const queue=page.locator('#queueHost [data-fin-review]');
- await expect(queue).toBeVisible();
- await expect(queue).toContainText('Осталось 3 из 3');
- await queue.locator('[data-review-filter="trip"]').click();
- await expect(queue.locator('[data-review-section]')).toHaveCount(1);
- await expect(queue.locator('[data-review-filter="trip"]')).toHaveAttribute('aria-pressed','true');
- await queue.locator('[data-review-filter="all"]').click();
- const sections=queue.locator('[data-review-section]');
- await expect(sections).toHaveCount(3);
- expect(await sections.evaluateAll(list=>list.map(s=>s.dataset.reviewSection))).toEqual(['trip','task','job']);
+ // Очередь — вкладка Диспетчера по шаблону раздела: шапка с итогом, быстрые фильтры, таблица.
+ await expect(page.locator('.dp-tab[data-sub="queue"]')).toHaveAttribute('aria-current','page');
+ await expect(page.locator('.dp-tab[data-sub="service"]')).toBeVisible();
+ const queue=page.locator('#plQueue'),rows=queue.locator('tr[data-review-kind]');
+ await expect(queue.locator('[data-dp-summary]')).toHaveText('3 записи закрыты по старым правилам');
+ await queue.locator('[data-dp-chip="trip"]').click();
+ await expect(rows).toHaveCount(1);await expect(rows.first()).toHaveAttribute('data-review-kind','trip');
+ await expect(queue.locator('[data-dp-chip="trip"]')).toHaveAttribute('aria-pressed','true');
+ await queue.locator('[data-dp-chip="all"]').click();
+ await expect(rows).toHaveCount(3);
+ expect(await rows.evaluateAll(list=>list.map(r=>r.dataset.reviewKind))).toEqual(['trip','task','job']);
 
- const trip=queue.locator('[data-review-kind="trip"]');
+ const trip=queue.locator('tr[data-review-kind="trip"]');
  await expect(trip).toContainText('Не решено стоянок: 1');
- await expect(trip.locator('.fin-review-diff.is-up').first()).toBeVisible();
+ await expect(trip).toContainText(/Выручка \+/);
  await expect(trip.locator('[data-review-resolve]')).toHaveCount(0);
- await expect(queue.locator('[data-review-kind="job"]')).toContainText('Закрыто заданий: 0 из 2');
- await expect(queue.locator('[data-review-kind="job"] [data-review-resolve]')).toHaveCount(0);
+ await expect(queue.locator('tr[data-review-kind="job"]')).toContainText('Закрыто заданий: 0 из 2');
+ await expect(queue.locator('tr[data-review-kind="job"] [data-review-resolve]')).toHaveCount(0);
  await auditApplicationDesign(page);
  // Capturing a node taller than the viewport can resize the page and
  // capture a transient loading layer. Verify that the action is unobstructed
@@ -47,15 +45,15 @@ test('stage 8: review queue lists legacy items in order and resolves data checks
  await expect(accept).toBeInViewport();
  await page.screenshot({path:info.outputPath('stage8-queue.png')});
 
- await queue.locator('[data-review-kind="task"] [data-review-resolve]').click();
- await expect(queue.locator('[data-review-kind="task"]')).toHaveCount(0);
- await expect(queue).toContainText('Осталось 2 из 3');
+ await queue.locator('tr[data-review-kind="task"] [data-review-resolve]').click();
+ await expect(queue.locator('tr[data-review-kind="task"]')).toHaveCount(0);
+ await expect(queue.locator('[data-dp-summary]')).toContainText('проверено 1 из 3');
 
- // Бейдж «На перепроверке» в списке выездов Диспетчера.
- await page.locator('#plQueue .subtab[data-sub="trips"]').click();
- await expect(page.locator('#plTrips .fin-review-badge').first()).toBeVisible();
- await page.locator('#plTrips .subtab[data-sub="queue"]').click();
- await trip.getByRole('link',{name:'Открыть'}).click();
+ // «На перепроверке» — под статусом выезда в списке Диспетчера.
+ await page.locator('.dp-tab[data-sub="trips"]').click();
+ await expect(page.locator('#plTrips .dp-note').filter({hasText:'на перепроверке'}).first()).toBeVisible();
+ await page.locator('.dp-tab[data-sub="queue"]').click();
+ await trip.locator('[data-review-open]').click();
  await expect(page.locator('#tripTitle')).toBeVisible();
  await expect(page.locator('#finReviewBadge-trip')).toHaveText('На перепроверке');
  expect(errors).toEqual([]);

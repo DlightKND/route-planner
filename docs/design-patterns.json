@@ -103,7 +103,7 @@
       "source": [
         {
           "file": "src/ui/application-design-system.js",
-          "marker": ".gj-filters button b"
+          "marker": ".dp-chips button b"
         }
       ],
       "catalogue": {
@@ -586,8 +586,8 @@
       "priority": "P1",
       "source": [
         {
-          "file": "src/service-orders.js",
-          "marker": "class=\"kcard\""
+          "file": "src/dispatcher/section.js",
+          "marker": "class=\"dp-kc\""
         }
       ],
       "catalogue": {

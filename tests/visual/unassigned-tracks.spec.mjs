@@ -20,8 +20,10 @@ test('GPS register and GPS preview remain usable at each width',async({page},inf
  await open(page,info);
  await expect(page.getByRole('table',{name:'Записи GPS'})).toBeVisible();
  await expect(page.locator('.gj-detail')).toBeHidden();
- const openButton=page.locator('[data-ut-details]').first(),button=await openButton.boundingBox();
- expect(button.x).toBeGreaterThanOrEqual(0);expect(button.x+button.width).toBeLessThanOrEqual(page.viewportSize().width);expect(button.height).toBeGreaterThanOrEqual(36);
+ // Строка открывается целиком; название — единственная ссылка.
+ const openButton=page.locator('[data-ut-open-link]').first(),row=await page.locator('[data-ut-card]').first().boundingBox();
+ expect(row.x).toBeGreaterThanOrEqual(0);expect(row.x+row.width).toBeLessThanOrEqual(page.viewportSize().width);expect(row.height).toBeGreaterThanOrEqual(44);
+ await expect(page.locator('[data-ut-details]')).toHaveCount(0);
  await openButton.click();
  await expect(page.getByRole('table',{name:'Записи GPS'})).toBeHidden();
  await page.locator('[data-gps-source] [data-gs-head]').waitFor();
@@ -36,7 +38,7 @@ test('GPS register and GPS preview remain usable at each width',async({page},inf
  await expect(page.locator('.gj-detail')).toContainText('120');
  const overflow=await page.locator('#unassignedHost').evaluate(el=>el.scrollWidth-el.clientWidth);expect(overflow).toBeLessThanOrEqual(1);
  await expect(page.locator('[data-ut-more]')).not.toBeVisible();
- for(const tab of await page.locator('#plUnassigned .subtab').all())expect(await tab.evaluate(el=>getComputedStyle(el).whiteSpace)).toBe('nowrap');
+ for(const tab of await page.locator('.view-planner .dp-tab').all())expect(await tab.evaluate(el=>getComputedStyle(el).whiteSpace)).toBe('nowrap');
  await page.screenshot({path:'test-results/unassigned-screenshots/'+info.project.name+'.png',fullPage:true});
  await clean(page);
 });
@@ -183,24 +185,24 @@ test('engineer sees own charge without manager resolution controls',async({page}
  await open(page,info,'engineer');await expect(page.locator('[data-ut-card]')).toContainText('Списание инженеру');
  await expect(page.getByRole('button',{name:'Связать с выездом',exact:true})).toHaveCount(0);await expect(page.getByRole('button',{name:'Посмотреть трек'})).toHaveCount(0);
  await expect(page.getByRole('button',{name:'Отменить списание'})).toHaveCount(0);
- await page.locator('[data-journal-exit]').click();await expect(page.locator('#tripAdd')).toBeHidden();await expect(page.locator('#tripTrash')).toBeHidden();
+ await page.locator('.dp-tab[data-sub=trips]').click();await expect(page.locator('#tripAdd')).toBeHidden();await expect(page.locator('#tripTrash')).toBeHidden();
  await clean(page);
 });
 
 test('GPS journal is a dispatcher section, uses the full register and scrolls to the last record',async({page},info)=>{
  await open(page,info,'admin',14);
- await expect(page.locator('#plTrips')).toBeVisible();await expect(page.locator('#plTrips .subtab[data-sub=tracking]')).toHaveAttribute('aria-pressed','true');
- await expect(page.locator('#plTrips .subtab[data-sub=tracking]')).toBeVisible();
- await expect(page.locator('#tripBoard')).toBeHidden();await expect(page.locator('[data-ut-card]')).toHaveCount(14);
+ await expect(page.locator('#plUnassigned')).toBeVisible();await expect(page.locator('.dp-tab[data-sub=tracking]')).toHaveAttribute('aria-current','page');
+ await expect(page.locator('.dp-tab[data-sub=tracking]')).toBeVisible();
+ await expect(page.locator('#plTrips')).toBeHidden();await expect(page.locator('[data-ut-card]')).toHaveCount(14);
  await expect(page.getByRole('table',{name:'Записи GPS'})).toBeVisible();
  await expect(page.locator('.gj-detail')).toBeHidden();
  const scroll=page.locator('.gj-list');
  expect(await scroll.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
  await scroll.evaluate(el=>el.scrollTop=el.scrollHeight);await expect(page.locator('[data-ut-card]').last()).toBeInViewport();
  await scroll.evaluate(el=>el.scrollTop=0);
- await page.locator('[data-journal-exit]').click();await expect(page.locator('#tripBoard')).toBeVisible();await expect(page.locator('#plUnassigned')).toBeHidden();
- await page.locator('.subtab[data-sub=tracking]:visible').first().click();await expect(page).toHaveURL(/#\/journal$/);await expect(page.locator('#plUnassigned')).toBeVisible();
- await page.reload();if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('#plTrips .subtab[data-sub=tracking]')).toHaveAttribute('aria-pressed','true');await expect(page.locator('[data-ut-card]')).toHaveCount(14);
+ await page.locator('.dp-tab[data-sub=trips]').click();await expect(page.locator('#plTrips')).toBeVisible();await expect(page.locator('#plUnassigned')).toBeHidden();
+ await page.locator('.dp-tab[data-sub=tracking]').click();await expect(page).toHaveURL(/#\/journal$/);await expect(page.locator('#plUnassigned')).toBeVisible();
+ await page.reload();if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(page.locator('.dp-tab[data-sub=tracking]')).toHaveAttribute('aria-current','page');await expect(page.locator('[data-ut-card]')).toHaveCount(14);
  await page.screenshot({path:'test-results/surface-fixes/'+info.project.name+'-journal.png'});await clean(page);
 });
 
@@ -222,13 +224,13 @@ test('manager orders selected tracks and reviews separate GPS pieces before merg
 
 // Журнал GPS открывается из верхних разделов (рядом с «Выездами»), а не кнопкой панели.
 test('trips actions keep aligned slots and a reachable journal switch',async({page},info)=>{
- await open(page,info);await page.locator('[data-journal-exit]').click();
+ await open(page,info);await page.locator('.dp-tab[data-sub=trips]').click();
  if(page.viewportSize().width<=760){await expect(page.locator('#tripTrash')).toBeHidden();await expect(page.locator('#tripAdd')).toBeVisible();}
  await revealDispatcherActions(page);
- for(const selector of ['.trip-list-actions .planner-filter-menu>summary','#tripTrash']){const box=await page.locator(selector).boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(page.viewportSize().width);expect(box.height).toBeGreaterThanOrEqual(36);}
- await clickDispatcherControl(page,'.trip-list-actions .planner-filter-menu>summary');await expect(page.locator('#tripLayout')).toBeVisible();await page.keyboard.press('Escape');
- await page.locator('.subtab[data-sub=tracking]:visible').first().click();await expect(page.locator('[data-ut-card]')).toBeVisible();await expect(page.locator('#tripAdd')).toBeHidden();
- await page.locator('[data-journal-exit]').click();await clickDispatcherControl(page,'#tripTrash');await expect(page.locator('#trashOverlay')).toBeVisible();await page.locator('#trashClose').click();
+ for(const selector of ['#plTrips .dp-menu.is-sheet>summary','#tripTrash']){const box=await page.locator(selector).boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(page.viewportSize().width);expect(box.height).toBeGreaterThanOrEqual(36);}
+ await page.keyboard.press('Escape');await clickDispatcherControl(page,'#plTrips .dp-menu.is-sheet>summary');await expect(page.locator('#tripEngFilter')).toBeVisible();await page.keyboard.press('Escape');
+ await page.locator('.dp-tab[data-sub=tracking]').click();await expect(page.locator('[data-ut-card]')).toBeVisible();await expect(page.locator('#tripAdd')).toBeHidden();
+ await page.locator('.dp-tab[data-sub=trips]').click();await clickDispatcherControl(page,'#tripTrash');await expect(page.locator('#trashOverlay')).toBeVisible();await page.locator('#trashClose').click();
  await expect(page.locator('#tripAdd')).toBeVisible();
  await page.screenshot({path:'test-results/gps-map-header/'+info.project.name+'-trips.png'});await clean(page);
 });
@@ -237,9 +239,9 @@ test('trips actions keep aligned slots and a reachable journal switch',async({pa
 test('journal period filters on the server, navigates months and persists after reload',async({page},info)=>{
  await open(page,info,'admin',3);const dates=page.locator('#tripJournalPeriod [data-summary-dates]');
  const pick=async(from,to)=>{await dates.click();await expect(page.locator('#promptOverlay')).toBeVisible();await page.locator('[data-pf=from]').fill(from);await page.locator('[data-pf=to]').fill(to);await page.locator('#promptYes').click();await expect(page.locator('#promptOverlay')).toBeHidden();};
- const toolbar=await page.locator('.gj-head').boundingBox(),actions=await page.locator('[data-gj-menu=actions]>summary').boundingBox();expect(actions.x).toBeGreaterThanOrEqual(toolbar.x);expect(actions.x+actions.width).toBeLessThanOrEqual(toolbar.x+toolbar.width+1);
+ const toolbar=await page.locator('.gj-list .dp-head').boundingBox(),actions=await page.locator('[data-gj-menu=actions]>summary').boundingBox();expect(actions.x).toBeGreaterThanOrEqual(toolbar.x);expect(actions.x+actions.width).toBeLessThanOrEqual(toolbar.x+toolbar.width+1);
  await page.locator('[data-gj-menu=actions]>summary').click();await page.locator('[data-ut-choose]').click();await page.locator('[data-ut-select]').first().check();await expect(page.locator('.gj-merge')).toBeVisible();
- await pick('2026-10-05','2026-10-05');await expect(page.locator('[data-ut-card]')).toHaveCount(1);await expect(page.locator('.gj-merge')).toHaveCount(0);await expect(page.locator('[data-ut-card] .gj-c-when')).toContainText('5 окт');
+ await pick('2026-10-05','2026-10-05');await expect(page.locator('[data-ut-card]')).toHaveCount(1);await expect(page.locator('.gj-merge')).toHaveCount(0);await expect(page.locator('[data-ut-card] .dp-c-nowrap')).toContainText('5 окт');
  await page.reload();if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(dates).toContainText('05.10 — 05.10.2026');await expect(page.locator('[data-ut-card]')).toHaveCount(1);
  await page.locator('[data-gj-menu=filters]>summary').click();await page.locator('[data-ut-mode=archive]').click();await expect(page.locator('[data-ut-card]')).toHaveCount(0);await expect(dates).toContainText('05.10 — 05.10.2026');
  await page.locator('[data-ut-mode=pending]').click();await expect(page.locator('[data-ut-card]')).toHaveCount(1);await pick('2026-10-01','2026-10-31');await expect(page.locator('[data-ut-card]')).toHaveCount(3);

@@ -17,6 +17,6 @@ test('audit 03: standalone GPS register keeps the list visible and retains filte
  await expect(page.getByRole('table',{name:'Записи GPS'})).toBeVisible();
  await expect(page.locator('.gj-detail')).toBeHidden();
  await expect(page.getByRole('searchbox',{name:'Поиск GPS-записей'})).toBeVisible();
- await capture(page,info,'01-compact-queue');await page.locator('[data-gj-menu=filters]>summary').click();await expect(page.locator('[data-ut-vehicle]')).toBeVisible();await page.locator('[data-gj-menu=filters]>summary').click();await page.locator('[data-gj-menu=actions]>summary').click();await page.locator('[data-ut-choose]').click();await expect(page.locator('[data-ut-select]').first()).toBeVisible();await clean(page,errors);
+ await capture(page,info,'01-compact-queue');await page.locator('[data-gj-menu=filters]>summary').click();await expect(page.locator('[data-ut-vehicle]')).toBeVisible();await page.keyboard.press('Escape');await expect(page.locator('[data-ut-vehicle]')).toBeHidden();await page.locator('[data-gj-menu=actions]>summary').click();await page.locator('[data-ut-choose]').click();await expect(page.locator('[data-ut-select]').first()).toBeVisible();await clean(page,errors);
 });
 
