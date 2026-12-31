@@ -1,7 +1,6 @@
 import {readFileSync} from 'node:fs';
 import {Window} from 'happy-dom';
 import {it,expect,vi} from 'vitest';
-import {installOperationsUI} from '../src/operations-ui.js';
 import {installWorkspaceStructure,presentRequestWorkspace,frameGpsResolutionPrompt,restoreGpsResolutionPrompt} from '../src/workspace-ui.js';
 
 it('retains live inputs, selected filters and create handlers when composing the workspace',async()=>{
@@ -9,9 +8,10 @@ it('retains live inputs, selected filters and create handlers when composing the
  try{
   doc.body.innerHTML=readFileSync('index.html','utf8').match(/<body[^>]*>([\s\S]*)<\/body>/)[1];
   const create=doc.getElementById('orderAdd'),click=vi.fn(),input=doc.getElementById('tpNotes');create.onclick=click;input.value='Несохранённый план';
-  const mode=doc.getElementById('orderViewMode');mode.value='list';
-  installOperationsUI(doc);installWorkspaceStructure(doc);create.click();
-  expect(click).toHaveBeenCalledOnce();expect(doc.getElementById('orderViewMode')).toBe(mode);expect(mode.value).toBe('list');
+  const search=doc.getElementById('orderSearch');search.value='№38';
+  installWorkspaceStructure(doc);create.click();
+  // Шапка и панель раздела диспетчера — в разметке: обработчики и введённый текст не теряются.
+  expect(click).toHaveBeenCalledOnce();expect(doc.getElementById('orderSearch')).toBe(search);expect(search.value).toBe('№38');
   expect(doc.getElementById('tpNotes')).toBe(input);expect(input.value).toBe('Несохранённый план');
   expect(create.closest('header')).not.toBeNull();expect(input.closest('.trip-planning-sidebar')).not.toBeNull();
   expect(doc.querySelectorAll('#tpNotes,#orderAdd')).toHaveLength(2);
@@ -33,7 +33,7 @@ it('keeps actual GPS fields and drafts while framing and unframing the shared pr
 it('renders actual request context as escaped text and keeps editing unavailable to readers',async()=>{
  const win=new Window(),doc=win.document;
  try{
-  doc.body.innerHTML=readFileSync('index.html','utf8').match(/<body[^>]*>([\s\S]*)<\/body>/)[1];installOperationsUI(doc);installWorkspaceStructure(doc);
+  doc.body.innerHTML=readFileSync('index.html','utf8').match(/<body[^>]*>([\s\S]*)<\/body>/)[1];installWorkspaceStructure(doc);
   const form=doc.getElementById('requestContextFields');
   presentRequestWorkspace({saved:true,editable:false,client:'<script>client</script>',equipment:'Насос',status:'В работе',notes:'Проверить уплотнение',engineers:'Анна',due:'18 октября'},doc);
   expect(doc.getElementById('requestContext').textContent).toContain('<script>client</script>');expect(doc.querySelector('#requestContext script')).toBeNull();

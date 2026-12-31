@@ -1,4 +1,3 @@
-import {wireBoardCompact} from './kanban-drag.js';
 import {journalIcon} from './journal-icons.js';
 import {metaDate,metaPeriod,metadataList,requestLabel} from './workflow-meta.js';
 import {openEntityPanel} from './entity-actions.js';
@@ -110,32 +109,6 @@ export function installWorkspaceStructure(root=document){
   frameRecordActions(trip);
   framePane(trip,[trip.querySelector('.crumbs'),trip.querySelector('.trip-head'),toolbar]);
  }
- for(const [id,title,description,prefix] of [
-  ['plJobs','Заявки','Потребности клиентов и задания на исполнение','job'],
-  ['plOrders','Задания','Назначение, выполнение и проверка заданий','order'],
-  ['plTrips','Выезды','Планы поездок, маршруты и журнал GPS','trip']
- ]){
-  const section=root.getElementById(id);if(!section)continue;
-  const sticky=section.querySelector('.stickyhead'),header=element(root,'header','workspace-dispatcher-head workspace-section-rail'),line=element(root,'div','workspace-heading-row');
-  line.innerHTML=`<div><h1>${escape(title)}</h1><p class="workspace-subtitle">${escape(description)}</p></div>`;
-  const add=root.getElementById(prefix+'Add');if(add){const label=add.querySelector('.dispatcher-add-label');if(label)label.textContent='Создать';line.append(add);}
-  const tabs=sticky.querySelector('.subtabs');tabs.classList.add('workspace-page-tabs');header.append(line,tabs);sticky.prepend(header);
-  const toolbar=sticky.querySelector('.dispatcher-toolbar');toolbar.classList.add('workspace-filterbar');
-  const chips=sticky.querySelector('.chips');if(chips)toolbar.after(chips);
-  const board=element(root,'div','workspace-board-heading');board.innerHTML='<h2>Рабочая очередь</h2><span class="hint" data-board-count></span>';sticky.after(board);
-  const list=root.getElementById(prefix+'List');
-  const update=()=>{board.querySelector('h2').textContent=list.classList.contains('klist')?'Список':'Канбан';board.querySelector('[data-board-count]').textContent='Записей: '+list.querySelectorAll('.kcard').length;};
-  const Observer=root.defaultView?.MutationObserver;if(Observer)new Observer(update).observe(list,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});update();
-  wireBoardCompact(section,list);
- }
- // «Пора на ТО» — та же шапка диспетчера, но вместо канбана таблица техники.
- const service=root.getElementById('plService');
- if(service){
-  const sticky=service.querySelector('.stickyhead'),header=element(root,'header','workspace-dispatcher-head workspace-section-rail'),line=element(root,'div','workspace-heading-row');
-  line.innerHTML='<div><h1>Пора на ТО</h1><p class="workspace-subtitle">ТО просрочено или наступит в ближайшие 30 дней</p></div>';
-  const tabs=sticky.querySelector('.subtabs');tabs.classList.add('workspace-page-tabs');header.append(line,tabs);sticky.prepend(header);
-  const toolbar=sticky.querySelector('.dispatcher-toolbar');toolbar.classList.add('workspace-filterbar');toolbar.querySelector('.queue-title')?.remove();
- }
  for(const selector of ['.view-catalog','.view-settings']){
   const view=root.querySelector(selector);if(view)framePane(view,[view.querySelector('.design-page-head')]);
  }
@@ -156,28 +129,6 @@ export function installWorkspaceStructure(root=document){
   fleet.addEventListener('click',e=>{if(e.target.closest('[data-vhedit]')){editor.open=true;root.defaultView.requestAnimationFrame(()=>editor.scrollIntoView({block:'nearest'}));}},true);
  }
  root.getElementById('appShell')?.classList.add('workspace-shell');
- const dismissCardMenus=event=>{for(const menu of root.querySelectorAll('.workspace-card-details[open]'))if(!menu.contains(event.target))menu.open=false;};
- root.addEventListener('click',dismissCardMenus);
- root.addEventListener('pointerdown',dismissCardMenus);
- root.addEventListener('wheel',dismissCardMenus,{passive:true});
- root.addEventListener('keydown',event=>{
-  if(event.key!=='Escape'||root.querySelector('dialog[open],:popover-open'))return;
-  const menu=[...root.querySelectorAll('.workspace-card-details[open]')].at(-1);if(menu){event.preventDefault();menu.open=false;menu.querySelector('summary').focus();}
- });
- root.addEventListener('toggle',event=>{
-  const menu=event.target;if(!menu.matches?.('.workspace-card-details')||!menu.open)return;
-  const place=()=>{
-   const panel=menu.querySelector('.acts,.order-status-label');if(!panel)return;
-   panel.style.top='100%';panel.style.bottom='auto';panel.style.right='';
-   const win=root.defaultView,rail=root.querySelector('.rail'),board=menu.closest('.kanban')?.getBoundingClientRect();
-   const viewportLimit=win.innerWidth<=760&&rail?rail.getBoundingClientRect().top-8:win.innerHeight-8;
-   if(panel.getBoundingClientRect().bottom>Math.min(viewportLimit,board?board.bottom-8:viewportLimit)){panel.style.top='auto';panel.style.bottom='100%';}
-   const bounds=panel.getBoundingClientRect(),left=Math.max(8,board?.left??8),right=Math.min(win.innerWidth-8,board?.right??win.innerWidth-8);
-   const offset=bounds.left<left?left-bounds.left:bounds.right>right?right-bounds.right:0;
-   if(offset)panel.style.right=((parseFloat(win.getComputedStyle(panel).right)||0)-offset)+'px';
-  };
-  root.defaultView.requestAnimationFrame(place);
- },true);
 }
 
 // Keep the map's actual controls and their handlers. Each tab is a workspace,
@@ -223,12 +174,6 @@ export function setSettingsWorkspace(name,root=document){
  const heading=root.querySelector('.view-settings .design-page-head h2');if(heading)heading.textContent='Настройки';
  const description=root.querySelector('.view-settings .design-description');if(description)description.hidden=true;
  root.querySelector('.view-settings')?.setAttribute('data-settings-current',name);
-}
-
-export function presentDispatcherSection(journal,root=document){
- const section=root.getElementById('plTrips'),title=section?.querySelector('.workspace-heading-row h1'),description=section?.querySelector('.workspace-subtitle');
- if(title)title.textContent=journal?'Журнал GPS':'Выезды';if(description)description.textContent=journal?'Поездки, проверка трека и оформление факта':'Планы поездок, маршруты и журнал GPS';
- const board=section?.querySelector('.workspace-board-heading');if(board)board.hidden=journal;
 }
 
 export function frameNotifications(host){

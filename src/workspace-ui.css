@@ -1,7 +1,7 @@
 /* Workspace composition: page header / task context / working surface. */
 html:root { --workspace-width:none; }
 .workspace-shell [hidden] { display:none!important; }
-.view:not(.view-map) :is(.card,.kcard,.notice-row,.wkrow,.emtree-manu,.eqitem,.staff-row,.stat) { box-shadow:none; }
+.view:not(.view-map) :is(.card,.notice-row,.wkrow,.emtree-manu,.eqitem,.staff-row,.stat) { box-shadow:none; }
 .view.workspace-page>.pane { display:block;max-width:none;width:100%;padding:0;margin:0; }
 .workspace-masthead { background:var(--panel);border-bottom:1px solid var(--line);padding:20px 32px 0; }
 .workspace-header-inner { max-width:var(--workspace-width);margin:auto; }
@@ -12,7 +12,7 @@ html:root { --workspace-width:none; }
 .workspace-masthead :is(.th-sub,.entity-meta) { font-size:13px;line-height:1.5; }
 .workspace-masthead .entity-meta { margin-top:8px; }
 .workspace-page .entity-toolbar { position:static;top:auto;padding:0;margin:0 0 20px;background:transparent;border:0;box-shadow:none; }
-.workspace-page .stickyhead::before,.workspace-page .stickyhead::after,.view-planner .stickyhead::before,.view-planner .stickyhead::after { content:none; }
+.workspace-page .stickyhead::before,.workspace-page .stickyhead::after { content:none; }
 .workspace-masthead .entity-toolbar { margin:0; }
 .workspace-page .entity-tabs { gap:24px;min-height:48px;align-items:stretch;border-bottom:1px solid var(--line); }
 .workspace-masthead .entity-tabs { border-bottom:0; }
@@ -32,9 +32,6 @@ html:root { --workspace-width:none; }
 .request-workspace-stage { margin-top:12px; }
 .view-job.request-saved #jobOverviewPane>.trip-grid { display:none; }
 .view-job #jobRefRead { display:none; }
-.workspace-record-id { font:500 11px/1.5 var(--mono);letter-spacing:.05em;color:var(--ink-dim); }
-.workspace-task-footer { display:flex;justify-content:space-between;gap:12px;margin-top:16px;color:var(--ink-dim);font-size:12px; }
-.workspace-task-footer b { font-weight:500;color:var(--ink); }
 
 /* Assignment briefing remains above the tabs; the result is the main table. */
 .order-team-card h3 { font-size:13px!important;color:var(--ink-dim);font-weight:400; }
@@ -82,50 +79,7 @@ html:root { --workspace-width:none; }
 .workspace-page .trip-toolbar .entity-savebar { margin:0; }
 
 /* Dispatcher: page-level creation, a filter surface, then the board. */
-.view.view-planner>.pane.scrollp { display:block;overflow-x:hidden;overflow-y:auto;padding:0; }
-.view-planner :is(#plJobs,#plOrders,#plTrips,#plService) { --workspace-gutter:32px;padding:24px var(--workspace-gutter) 32px;display:block;flex:none;overflow:visible; }
-.workspace-dispatcher-head { padding:24px var(--workspace-gutter) 0;margin:-24px calc(-1 * var(--workspace-gutter)) 24px;background:var(--panel);border-bottom:1px solid var(--line); }
-.workspace-dispatcher-head .subtabs { margin:20px 0 0;gap:28px;border:0; }
-.workspace-dispatcher-head .subtab { padding:12px 0;border-radius:0;border-bottom:3px solid transparent; }
-.workspace-dispatcher-head .subtab:is(.on,.active),.workspace-page .catalog-main-nav .subtab.active { border-bottom:3px solid var(--accent);background:transparent;box-shadow:none;color:var(--ink); }
-.view-planner .stickyhead { position:static;background:transparent;padding:0;border:0;box-shadow:none; }
-.workspace-dispatcher-head :is(#jobAdd,#orderAdd,#tripAdd) { min-width:126px;gap:8px;white-space:nowrap;flex:none; }
-.view-planner .dispatcher-toolbar.workspace-filterbar { display:grid;grid-template-columns:minmax(0,1fr) 400px;align-items:center;gap:16px;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:16px;margin-bottom:12px; }
-.view-planner .workspace-filterbar>.searchbox { grid-column:1;grid-row:1;max-width:none; }
-.view-planner .workspace-filterbar>.dispatcher-actions { grid-column:2;grid-row:1;width:auto;justify-content:flex-end;flex-wrap:nowrap; }
-.view-planner .workspace-filterbar>.dispatcher-period { grid-column:1;grid-row:1; }
-.view-planner .workspace-filterbar input[type=search] { background:var(--bg); }
-.workspace-board-heading { display:flex;justify-content:space-between;align-items:end;gap:16px;margin:28px 0 16px; }
-.workspace-board-heading h2 { font:600 20px/1.4 var(--sans);margin:0; }
-.view-planner .chips { gap:8px; }
-.view-planner .chips .chip { border:1px solid transparent;border-radius:999px;min-height:36px;padding:6px 12px;background:transparent;font:400 12px/1.5 var(--sans); }
-.view-planner .chips .chip.on { border-color:var(--line);background:var(--panel);box-shadow:none; }
-.view-planner .kanban { display:grid;grid-auto-flow:column;grid-auto-columns:minmax(min(260px,100%),1fr);grid-template-columns:none;gap:20px;align-items:start; }
-.view-planner :is(#jobList,#orderList,#tripList) { flex:none;overflow:visible; }
-.view-planner :is(#jobList,#orderList,#tripList).kanban { overflow:auto;scrollbar-gutter:auto;overscroll-behavior-x:contain;padding-bottom:16px; }
-.view-planner .kanban>.kcol { width:auto;min-width:0;max-width:none;background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:16px; }
-.view-planner .kcol-h { margin:0;padding:0 0 16px;align-items:center;font-size:14px; }
-.view-planner .kcol-h>span:first-child { display:flex;align-items:center;gap:8px; }
-.view-planner .kcol-h>span:first-child::before { content:'';width:7px;height:7px;border-radius:50%;background:var(--ink-dim); }
-.view-planner .kcol[data-kst=in_progress] .kcol-h>span:first-child::before { background:var(--accent);outline:1px solid var(--ink-dim); }
-.view-planner .kcol[data-kst=review] .kcol-h>span:first-child::before,.view-planner .kcol[data-kst=finished] .kcol-h>span:first-child::before { background:var(--warning); }
-.view-planner .kcol-b { padding:0;gap:12px; }
-.view-planner .kcard { padding:20px;background:var(--panel);border:1px solid var(--line);box-shadow:none;border-radius:var(--r-md); }
-.view-planner .kcard h4,.view-planner .kcard .order-card-title { font:500 16px/1.4 var(--sans);margin:8px 0; }
-.view-planner .kcard h4 .crumb { font:inherit;text-align:left; }
-.view-planner .kcard>.meta,.view-planner .kcard>.hint { margin-top:10px;font-size:12px;line-height:1.6; }
-.workspace-card-footer { display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:20px;border-top:1px solid var(--line);padding-top:12px; }
-.workspace-card-footer>:last-child:not(:first-child) { margin-left:auto; }
-.workspace-card-footer>.btn { padding:8px 0!important;border:0;background:transparent; }
-.workspace-card-details { position:relative; }
-.workspace-card-details>summary { min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;list-style:none;cursor:pointer;font-size:22px; }
-.workspace-card-details .acts,.workspace-card-details .order-status-label { position:absolute;z-index:20;right:-20px;top:100%;width:240px;max-width:calc(100vw - 64px);margin:0;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel); }
-.workspace-card-details:not([open])>:not(summary) { display:none; }
-.workspace-card-details .acts { display:flex;flex-wrap:wrap;gap:8px; }
-.workspace-card-details select { width:100%;flex-basis:100%; }
-.workspace-card-progress { margin:16px 0;font-size:12px;color:var(--ink-dim); }
-.workspace-card-progress meter { width:100%;height:5px;display:block;margin-top:8px;accent-color:var(--green); }
-.workspace-card-warning { background:var(--warning-bg);padding:12px;border-radius:8px;font-size:12px;line-height:1.5; }
+.workspace-page .catalog-main-nav .subtab.active { border-bottom:3px solid var(--accent);background:transparent;box-shadow:none;color:var(--ink); }
 .workspace-page .settings-layout { max-width:none;grid-template-columns:210px minmax(0,1fr);gap:32px; }
 .workspace-page .settings-navwrap { background:transparent;border:0; }
 .workspace-page .settings-nav .son { border-radius:8px; }
@@ -185,8 +139,6 @@ html:root { --workspace-width:none; }
 }
 /* Constrain the grid through its new wrapper so each column owns its scroll. */
 @media(min-width:761px) and (max-width:1100px){
- .view-planner .dispatcher-toolbar.workspace-filterbar { grid-template-columns:minmax(0,1fr); }
- .view-planner .workspace-filterbar>.dispatcher-actions { grid-column:1;grid-row:2;width:100%; }
  .view-trip.workspace-page #tpPlanPane .trip-grid { grid-template-columns:minmax(0,1fr); }
  .workspace-page .trip-review-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
  .workspace-masthead .trip-head { flex-wrap:wrap; }
@@ -217,26 +169,9 @@ html:root { --workspace-width:none; }
  .workspace-page .trip-review-grid { grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
  .workspace-page button.trip-review-item { min-height:112px;padding:12px; }
  .workspace-page .trip-review-item>strong { font-size:14px; }
- .view-planner :is(#plJobs,#plOrders,#plTrips,#plService) { --workspace-gutter:16px;padding-top:16px;padding-bottom:calc(24px + var(--rail-h)); }
- .workspace-dispatcher-head { margin-top:-16px;padding-top:20px; }
  .workspace-heading-row { gap:12px;align-items:flex-start; }
  .workspace-heading-row .workspace-subtitle { font-size:12px; }
  .workspace-heading-row .design-eyebrow { font-size:10px; }
- .workspace-dispatcher-head :is(#jobAdd,#orderAdd,#tripAdd) { min-width:94px;padding:10px 12px;min-height:44px;font-size:13px; }
- .workspace-dispatcher-head .dispatcher-add-label { display:inline;white-space:nowrap;margin:0; }
- .workspace-dispatcher-head .subtabs { margin-top:20px;gap:24px; }
- .view-planner .dispatcher-toolbar.workspace-filterbar { grid-template-columns:minmax(0,1fr);gap:12px;padding:12px; }
- .view-planner .workspace-filterbar>.dispatcher-actions { grid-column:1;grid-row:2;width:100%;justify-content:flex-start;gap:8px; }
- .view-planner .workspace-filterbar>.searchbox,.view-planner .workspace-filterbar>.dispatcher-period { grid-column:1;grid-row:1; }
- .view-planner .workspace-filterbar .dispatcher-view-mode select { min-width:110px;max-width:130px;width:auto; }
- .view-planner .workspace-filterbar .dispatcher-more { margin-left:auto; }
- .view-planner .workspace-filterbar .planner-filter-panel { max-width:calc(100vw - 56px); }
- .workspace-board-heading { margin-top:24px; }
- .view-planner .kanban { gap:16px; }
- .view-planner .kanban>.kcol { padding:16px;min-height:0; }
- .view-planner .kcol:has(.kempty) .kcol-b { display:none; }
- .view-planner .kcol:has(.kempty) .kcol-h { padding-bottom:0; }
- .view-planner .kcard { padding:18px; }
  .workspace-page .settings-layout { grid-template-columns:minmax(0,1fr);gap:20px; }
  .workspace-page .settings-navwrap { margin:0;padding:0;position:static; }
  .workspace-page .settings-nav { padding:0; }
@@ -513,8 +448,6 @@ body *,body *::before,body *::after { box-shadow:none!important;text-shadow:none
 
 .veh-ico,.veh-dir { filter:none!important; }
 
-@media(max-width:760px){ .workspace-card-details .acts,.workspace-card-details .order-status-label { right:-18px; } }
-
 /* Track parameters are docked to the map on desktop and share the map's
    existing workspace on narrow screens. One DOM instance keeps layer state. */
 #trackBlock { display:none;min-height:0; }
@@ -661,7 +594,6 @@ html#dlight-ui[data-ui-system] .map-workspace #sideTabs>button { flex:1 1 0!impo
 .view .workspace-section-rail .workspace-heading-row{display:contents}
 .view .workspace-section-rail .workspace-heading-row>:is(div:not(.catalog-page-actions),.design-page-head){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .view .workspace-section-rail .workspace-header-inner{display:flex;align-items:stretch;gap:24px;max-width:none;padding:0}
-.view .workspace-dispatcher-head{display:flex;align-items:stretch;gap:24px}
 .view .workspace-section-rail .workspace-page-tabs{order:0;flex:1;min-width:0;min-height:64px;margin:0 0 -1px;padding:0}
 .view .workspace-section-rail .workspace-page-tabs .subtab{min-height:64px}
 .view .workspace-section-rail .workspace-page-tabs{box-sizing:border-box;height:64px;max-height:64px}
@@ -688,7 +620,7 @@ html#dlight-ui[data-ui-system] .map-workspace #sideTabs>button { flex:1 1 0!impo
 .view-settings .settings-savebar>.btn{flex:none}
 @media(max-width:760px){
  .view .workspace-section-rail{padding:0 16px}
- .view .workspace-section-rail .workspace-header-inner,.view .workspace-dispatcher-head{gap:12px;flex-wrap:wrap}
+ .view .workspace-section-rail .workspace-header-inner{gap:12px;flex-wrap:wrap}
  .view .workspace-section-rail .workspace-page-tabs{flex-basis:100%;order:1;gap:8px}
  .view .workspace-section-rail .workspace-page-tabs{height:48px;min-height:48px;max-height:48px}
  .view .workspace-section-rail .workspace-page-tabs .subtab{min-height:48px;padding:12px 8px}
@@ -1514,40 +1446,11 @@ html#dlight-ui[data-ui-system] .view-trip .wb-route-actions>.btn:not(#_) { width
 /* Dispatcher boards (desktop): the board scrolls on its own under a header that shrinks to the
    tabs, column headings stay on top, and every column runs to the bottom of the board, so a card
    can be dropped into any status without scrolling back up. */
-@media(min-width:761px){
- .view.view-planner>.pane.scrollp:has(>:is(#plJobs,#plOrders,#plTrips,#plService):not([style*="none"])) { display:flex;flex-direction:column;overflow:hidden;min-height:0; }
- .view-planner :is(#plJobs,#plOrders,#plTrips,#plService):not([style*="none"]) { display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;padding-bottom:0; }
- .view-planner :is(#plJobs,#plOrders,#plTrips,#plService)>.stickyhead { flex:none; }
- .view-planner :is(#plJobs,#plOrders,#plTrips,#plService)>.workspace-board-heading { flex:none; }
- .view-planner #tripBoard:not([style*="none"]) { display:flex;flex-direction:column;flex:1;min-height:0;min-width:0; }
- .view-planner :is(#jobList,#orderList,#tripList) { flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding-bottom:24px; }
- .view-planner :is(#jobList,#orderList,#tripList).kanban { align-items:stretch;align-content:stretch;padding-bottom:24px; }
- .view-planner .kanban .kcol-h { position:sticky;top:0;z-index:2;margin:-16px -16px 0;padding:16px;background:var(--panel-2);border-radius:12px 12px 0 0; }
- .view-planner .is-compact .workspace-dispatcher-head { display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:8px;margin-bottom:12px; }
- .view-planner .is-compact .workspace-dispatcher-head>.subtabs { order:1; }
- .view-planner .is-compact .workspace-heading-row,.view-planner .is-compact .workspace-heading-row>:is(#jobAdd,#orderAdd,#tripAdd) { order:2;flex:none;margin-left:auto; }
- .view-planner .is-compact .workspace-heading-row>div:first-child,
- .view-planner .is-compact :is(.workspace-filterbar,.chips),
- .view-planner .is-compact>.workspace-board-heading { display:none!important; }
- .view-planner .is-compact .workspace-dispatcher-head .subtabs { margin:0; }
- .view-planner .is-compact .workspace-dispatcher-head .subtab { padding:8px 0; }
-}
 /* While a card is dragged, every status is a drop target at the bottom of the screen. */
-.kanban-drop-bar { position:fixed;left:var(--rail-w,64px);right:0;bottom:0;z-index:60;display:flex;gap:2px;padding:0;background:var(--line); }
-.kanban-drop-bar[hidden] { display:none; }
-.kanban-drop-target { flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;min-height:64px;padding:8px 12px;background:var(--panel);color:var(--ink);font:500 14px/1.3 var(--sans);text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:background .12s; }
-.kanban-drop-target[aria-current] { color:var(--ink-dim);background:var(--panel-2); }
-.kanban-drop-target.over { background:var(--accent);color:var(--on-accent,#1b1b1b); }
-@media(max-width:760px){ .kanban-drop-bar { left:0; } }
 
 /* «Пора на ТО»: фильтры слева, ссылка на весь парк справа. */
-.view-planner #plService .service-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.view-planner #plService .service-fleet-hint{margin:0}
-.view-planner #plService #serviceList{margin-top:16px}
 
 /* Общие правила, которые жили в стилях старого журнала GPS. */
 .journal-icon { width:22px;height:22px;display:inline-block;flex:none;vertical-align:middle;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round; }
-.view-planner .subtabs { overflow-x:auto;flex-wrap:nowrap; }
-.view-planner .subtabs .subtab { flex:0 0 auto;white-space:nowrap;overflow-wrap:normal;word-break:normal; }
 .view .btn.amber:disabled,dialog .btn.amber:disabled { background:var(--panel-2);color:var(--ink-dim);border-color:var(--line);opacity:1;filter:none;box-shadow:none;cursor:not-allowed; }
 

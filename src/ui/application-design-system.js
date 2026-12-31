@@ -2,15 +2,15 @@ import {journalIcon} from '../journal-icons.js';
 // A single visual adapter for static, asynchronously mounted and top-layer UI.
 // Existing IDs, native form state, handlers and permission checks stay owned by screens.
 export const UI_SELECTORS = {
-  segment: '.seg:not(.chipseg),.lf-switch,.fin-segmented,.summary-view-switch,.summary-period-presets,.notice-tabs,.rquick,.presence-kind',
-  filters: '.chipseg,.chips,.echips,.activity-filters,.design-filter-chips,#rVariants',
-  count: '.chip-n,.cnt,.rchip .n,.gj-filters button b,.gj-menu-panel [data-ut-mode] b,[data-activity-count],.engineer-picker-count,.ui-count,.notice-badge,[data-decision-count]',
-  card: '.card,.kcard,.record-card,.notice-row,.staff-row,.stock-row,.emrow,.eqitem,.pt,.order-child,.trip-choice-card,.order-result-summary,.summary-quick-actions,.planwarn',
-  popover: '#moreSheet,.pop,.gr-menu-list,.map-pop,.gpop,.ctxmenu,.entity-actions-menu,.engineer-options,.planner-filter-panel,.dispatcher-menu,.info-hint-popover,.anchored-context-panel',
-  badge: '.pill,.abadge,.design-status,.journal-result-badge,.activity-type',
-  geometry: '.leaflet-marker-icon,.leaflet-interactive,.pw-plan,.pw-plan-hit,.pw-fact-hit,.pw-absence,.pw-week-absence,.pw-cut-line,.pw-crew,.pw-tray-chip,.pw-tray-head,.pw-tray-more,.pw-myday-title,.pw-title-row h1>button,.pw-company-day,.pw-closed-day,[data-swatch],.tv-block,.tv-handle,.ref-link,.pw-entity-fact-link,.pg-chrono-day,.pg-b-seg,.gr-stay,.gr-work,.gr-road,.gr-chip,.gr-strip-day,.gj-open,.gj-link',
+  segment: '.seg:not(.chipseg),.dp-view,.lf-switch,.fin-segmented,.summary-view-switch,.summary-period-presets,.notice-tabs,.rquick,.presence-kind',
+  filters: '.chipseg,.chips,.dp-chips,.echips,.activity-filters,.design-filter-chips,#rVariants',
+  count: '.chip-n,.cnt,.rchip .n,.dp-count,.dp-chips button b,.dp-menu-panel [data-ut-mode] b,.dp-tab-count,[data-activity-count],.engineer-picker-count,.ui-count,.notice-badge,[data-decision-count]',
+  card: '.card,.record-card,.notice-row,.staff-row,.stock-row,.emrow,.eqitem,.pt,.trip-choice-card,.order-result-summary,.summary-quick-actions,.planwarn',
+  popover: '#moreSheet,.pop,.gr-menu-list,.map-pop,.gpop,.ctxmenu,.entity-actions-menu,.engineer-options,.dp-menu-panel,.info-hint-popover,.anchored-context-panel',
+  badge: '.pill,.abadge,.design-status,.journal-result-badge,.activity-type,.dp-badge',
+  geometry: '.leaflet-marker-icon,.leaflet-interactive,.pw-plan,.pw-plan-hit,.pw-fact-hit,.pw-absence,.pw-week-absence,.pw-cut-line,.pw-crew,.pw-tray-chip,.pw-tray-head,.pw-tray-more,.pw-myday-title,.pw-title-row h1>button,.pw-company-day,.pw-closed-day,[data-swatch],.tv-block,.tv-handle,.ref-link,.pw-entity-fact-link,.pg-chrono-day,.pg-b-seg,.gr-stay,.gr-work,.gr-road,.gr-chip,.gr-strip-day,.dp-open,.dp-link,.dp-sublink',
 };
-const isIcon = el => el.matches('.qm,.gr-icon,.ph-close,.ph-del,.avx,.foldx-btn,.depot-toggle,.gp-close,.mleg-close,.modal-close,.entity-actions-trigger,.leaflet-control-zoom a') ||
+const isIcon = el => el.matches('.dp-icon,.qm,.gr-icon,.ph-close,.ph-del,.avx,.foldx-btn,.depot-toggle,.gp-close,.mleg-close,.modal-close,.entity-actions-trigger,.leaflet-control-zoom a') ||
   (!el.querySelector('input,select,textarea') && (/^[←→↗↻↺×✕✖⋯…+−–?☰⌕]$/.test(el.textContent.trim()) || (!el.textContent.trim() && !!el.querySelector('svg'))));
 export function controlKind(el) {
   if(el.matches('.anchored-context-panel>button,#moreList>.sheet-row'))return 'menu';
@@ -21,13 +21,13 @@ export function controlKind(el) {
   if(el.matches('select,textarea'))return 'field';
   if(el.matches('[role=switch]'))return 'switch';
   if(el.matches('.fab-add,#pointToolsFab'))return 'fab';
-  if(el.matches('[role=tab],.subtab,.entity-tabs>button,.side-tabs2>button,.pw-tabs>button'))return 'tab';
+  if(el.matches('[role=tab],.dp-tab,.subtab,.entity-tabs>button,.side-tabs2>button,.pw-tabs>button'))return 'tab';
   if(el.matches('.nav-i,.rail button,.rail a'))return 'navigation';
   if(el.matches('#layersBtn'))return 'button';
-  if(el.matches('.chip,.echip,.rchip,.veh-btn,.son,#rVariants>button,[data-ut-mode],[data-activity-filter],.design-filter-chips>button') || el.parentElement?.matches(UI_SELECTORS.filters))return 'chip';
+  if(el.matches('.chip,.dp-scope,.echip,.rchip,.veh-btn,.son,#rVariants>button,[data-ut-mode],[data-activity-filter],.design-filter-chips>button') || el.parentElement?.matches(UI_SELECTORS.filters))return 'chip';
   if(el.parentElement?.matches(UI_SELECTORS.segment))return 'segment';
-  if(el.matches('.entity-menu-item,.gr-menu-item,.ctxmenu button,.gp-secondary>button,.anchored-context-panel>button,.anchored-context-panel>.q>.qm'))return 'menu';
-  if(el.matches('.gr-day-head,.gre-option,.gr-row-link,.gs-stop-main,.kcard h4>.crumb,.lf-row,.lf-record,.order-child,.order-card-title,.trip-job-open,.trip-review-item,.workflow-route-point,.wf-row,.wk-h,.depot-car,.notice-read,.pw-entity-link,.pw-queue-row,.pw-queue-item,.pw-tile'))return 'row';
+  if(el.matches('.dp-menu-item,.entity-menu-item,.gr-menu-item,.ctxmenu button,.gp-secondary>button,.anchored-context-panel>button,.anchored-context-panel>.q>.qm'))return 'menu';
+  if(el.matches('.gr-day-head,.gre-option,.gr-row-link,.gs-stop-main,.lf-row,.lf-record,.trip-job-open,.trip-review-item,.workflow-route-point,.wf-row,.wk-h,.depot-car,.notice-read,.pw-entity-link,.pw-queue-row,.pw-queue-item,.pw-tile'))return 'row';
   if(isIcon(el))return 'icon';
   if(el.matches('a:not(.btn):not(.crumb),.lf-link,.pw-link,.pw-filter-clear'))return 'link';
   if(el.matches('summary,[role=button]:not(button)'))return 'disclosure';
@@ -44,7 +44,7 @@ export function controlVariant(el){
   if(/^(Отмена(?: правки)?|Назад|Закрыть|Позже)$/.test(el.textContent.trim()))return 'secondary';
   if(el.matches('.ghost'))return 'tertiary';
   if(el.id==='emShowAdd'){const editor=el.ownerDocument.getElementById('emForm');if(editor&&editor.style.display!=='none')return 'secondary';}
-  const repeated=el.closest('.kcard,.record-card,.notice-row,.notice-decision-card,.pt,.eqitem,.emrow,.staff-row,.leaflet-popup,table');
+  const repeated=el.closest('.dp-kc,.record-card,.notice-row,.notice-decision-card,.pt,.eqitem,.emrow,.staff-row,.leaflet-popup,table');
   const rowAction=el.matches('#tpStayMap,#profCreate,[data-decision-open],[data-jst],[data-tstart],[data-tfin],[data-tconf],[data-tstaymap],[data-pok],[data-fok],[data-rok],[data-rt],[data-mhs],[data-stay-select],[data-stay-job],a[href^="tel:"]');
   return el.matches('.amber')&&!repeated&&!rowAction?'primary':'secondary';
 }
@@ -66,9 +66,6 @@ export function installApplicationDesignSystem(root=document) {
       if(el.matches('[data-journal-exit],.gps-back')){
         if(!el.classList.contains('journal-back'))el.classList.add('journal-back');
         if(!el.querySelector('[data-ui-back-icon]')){const label=el.textContent.trim().replace(/^←\s*/,'')||el.getAttribute('aria-label')||'Назад';el.setAttribute('aria-label',label==='Выезды'?'К выездам':label);el.title=el.getAttribute('aria-label');el.innerHTML=journalIcon('back');el.querySelector('svg').dataset.uiBackIcon='';}
-      }
-      if(el.matches('.planner-filter-menu>summary')&&!el.querySelector('[data-ui-compact-label]')){
-        const text=el.textContent.trim();if(text){el.setAttribute('aria-label',text);const icon=root.createElement('span'),label=root.createElement('span');icon.className='ui-compact-icon';icon.setAttribute('aria-hidden','true');icon.innerHTML=journalIcon(el.matches('.planner-filter-menu>summary')?'filters':el.matches('[data-journal-refresh]')?'clock':el.matches('[data-journal-exit]')?'chevron':'tasks');label.dataset.uiCompactLabel='';label.textContent=text;el.replaceChildren(icon,label);el.dataset.uiCompact='true';}
       }
       const kind=controlKind(el);assign(el,'ui',kind);
       if(['button','icon','menu'].includes(kind))assign(el,'uiVariant',controlVariant(el));
@@ -108,13 +105,13 @@ export function installApplicationDesignSystem(root=document) {
     each(scope,UI_SELECTORS.count,el=>{
       if(isExempt(el))return;
       assign(el,'ui','count');
-      const parent=el.closest('button'),key=parent?.dataset.js||parent?.dataset.ts||parent?.dataset.os||parent?.dataset.utMode||parent?.dataset.reviewMode||'';
+      const parent=el.closest('button'),key=parent?.dataset.utMode||parent?.dataset.reviewMode||'';
       const tone=el.dataset.uiTone||(el.matches('.notice-badge')?'warning':el.matches('[data-decision-count]')?'danger':['pending','review'].includes(key)?'danger':['completed','approved','accepted'].includes(key)?'success':['paused','recovery','gps'].includes(key)?'warning':'neutral');
       assign(el,'uiTone',tone);assign(el,'uiEmpty',String(/^0$/.test(el.textContent.trim())));
     });
     each(scope,UI_SELECTORS.badge,el=>{if(isExempt(el))return;assign(el,'ui','badge');if(el.matches('.pill,.abadge'))assign(el,'uiTone',el.matches('.warn,.amber')?'warning':el.matches('.good,.green')?'success':el.matches('.red')?'danger':el.matches('.noeng')?'info':'neutral');});
     each(scope,'table',table=>{
-      if(isExempt(table)||table.parentElement.matches('[data-ui-table-frame],[class*=scroll]'))return;
+      if(isExempt(table)||table.matches('.dp-table')||table.parentElement.matches('[data-ui-table-frame],[class*=scroll]'))return;
       const frame=root.createElement('div');frame.dataset.uiTableFrame='';frame.tabIndex=0;frame.setAttribute('role','region');frame.setAttribute('aria-label',table.getAttribute('aria-label')||'Таблица с горизонтальной прокруткой');table.before(frame);frame.append(table);
     });
     each(scope,'label',el=>{if(!isExempt(el)&&el.querySelector(':scope>input[type=checkbox],:scope>input[type=radio]'))assign(el,'ui','option');});

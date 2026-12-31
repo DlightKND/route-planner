@@ -77,7 +77,7 @@
       "recommendation": "Сохранить внутреннюю мини-пилюлю журнала, семантический цвет, различие 0/—/….",
       "source": {
         "file": "src/ui/application-design-system.js",
-        "marker": ".gj-filters button b"
+        "marker": ".dp-chips button b"
       },
       "base_example_v04": true,
       "behavior_checks": [
@@ -421,8 +421,8 @@
       ],
       "recommendation": "Различать открытие карточки и вложенные команды, без конкурирующих primary в списке.",
       "source": {
-        "file": "src/service-orders.js",
-        "marker": "class=\"kcard\""
+        "file": "src/dispatcher/section.js",
+        "marker": "class=\"dp-kc\""
       },
       "base_example_v04": false
     },

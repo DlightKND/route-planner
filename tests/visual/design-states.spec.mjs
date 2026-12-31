@@ -1,6 +1,5 @@
 import {openOrphanOverview,openJournalRecord,openJournalStay} from './journal-actions.mjs';
 import {test,expect} from '@playwright/test';
-import {clickDispatcherControl} from './dispatcher-controls.mjs';
 import {mkdirSync} from 'node:fs';
 import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
 async function start(page,info,route,options={}){
@@ -116,14 +115,14 @@ test('layout: desktop rail stays left and page bottoms remain reachable in short
   expect((await page.locator('#appRoot').boundingBox()).x).toBe(64);
  }
  for(const [route,list] of [['orders','orderList'],['jobs','jobList'],['trips','tripList']]){
-  await page.goto('/#/planner/'+route);await expect(page.locator('#'+list+' .kcard').first()).toBeVisible();
-  await expect(page.locator('.workspace-heading-row .design-eyebrow')).toHaveCount(0);
-  const pane=page.locator('.view-planner>.pane');await pane.evaluate(el=>el.scrollTop=el.scrollHeight);
-  // On desktop the board scrolls under the dispatcher header.
-  await page.locator('#'+list).evaluate(el=>el.scrollTop=el.scrollHeight);
+  await page.goto('/#/planner/'+route);await expect(page.locator('#'+list+' .dp-row').first()).toBeVisible();
+  await expect(page.locator('.dp-head .design-eyebrow')).toHaveCount(0);
+  const pane=page.locator('.view-planner>.pane');
+  // Раздел прокручивается сам под строкой вкладок.
+  await page.locator('section.dp:not([hidden])').evaluate(el=>el.scrollTop=el.scrollHeight);
   const bounds=await pane.boundingBox(),limit=mobile?(await page.locator('.rail').boundingBox()).y:600;
   expect(bounds.y+bounds.height).toBeLessThanOrEqual(601);
-  const bottom=await page.locator('#'+list+' .kcard:visible').evaluateAll(nodes=>Math.max(...nodes.map(el=>el.getBoundingClientRect().bottom)));
+  const bottom=await page.locator('#'+list+' .dp-row:visible').evaluateAll(nodes=>Math.max(...nodes.map(el=>el.getBoundingClientRect().bottom)));
   expect(bottom,route+' last card clears the viewport and navigation').toBeLessThanOrEqual(limit-8);
   await capture(page,info,'bottom-'+route,errors);
  }
@@ -144,7 +143,7 @@ test('layout: map tabs use one straight indicator without an inset shadow',async
 test('polish: wide workspaces use the available width and the rail indicator sits at the edge',async({page},info)=>{
  test.skip(page.viewportSize().width<1440,'Wide desktop composition');await page.setViewportSize({width:1920,height:1000});
  const errors=await start(page,info,'planner/orders');
- const header=page.locator('#plOrders .workspace-dispatcher-head');await expect(header).toBeVisible();const heading=await header.evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {left:r.left+parseFloat(s.paddingLeft),right:r.right-parseFloat(s.paddingRight)};});expect(heading).toEqual({left:96,right:1888});
+ const header=page.locator('#plOrders .dp-head');await expect(header).toBeVisible();const heading=await header.evaluate(el=>{const r=el.getBoundingClientRect(),s=el.closest('section').getBoundingClientRect();return {left:r.left,right:r.right,section:s.right};});expect(heading.left).toBe(88);expect(heading.section-heading.right).toBeLessThanOrEqual(24+16);expect(heading.section-heading.right).toBeGreaterThanOrEqual(24);
  const marker=await page.locator('.rail .nav-i.active').evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el,'::before');return {edge:r.left+parseFloat(s.left),width:parseFloat(s.width)};});expect(marker.edge).toBe(0);expect(marker.width).toBe(4);
  await capture(page,info,'wide-dispatcher',errors);
  for(const route of ['catalog','job/'+fixtureIDs.job,'order/'+fixtureIDs.activeOrder,'trip/'+fixtureIDs.trip]){
@@ -174,25 +173,24 @@ test('polish: native launch metadata uses the sampled yellow and valid padded ic
 
 
 test('kanban: status columns stay in one adaptive row and the last column remains reachable',async({page},info)=>{
+ test.skip(page.viewportSize().width<=760,'На телефоне вместо канбана — список по статусам');
  const errors=await start(page,info,'planner/orders');
- for(const [route,prefix,mode] of [['jobs','job','jobLayout'],['orders','order','orderViewMode'],['trips','trip','tripLayout']]){
-  await page.goto('/#/planner/'+route);const board=page.locator('#'+prefix+'List');await expect(board).toHaveClass('kanban');
-  const chips=page.locator('#'+prefix+'StatusChips button');await expect(chips.first()).toBeVisible();
-  const count=await chips.count();for(let i=0;i<count;i++)if(await chips.nth(i).getAttribute('aria-pressed')==='false')await chips.nth(i).click();
-  const columns=board.locator(':scope>.kcol');await expect(columns).toHaveCount(count);
+ for(const [route,prefix] of [['jobs','job'],['orders','order'],['trips','trip']]){
+  await page.goto('/#/planner/'+route);const section=page.locator('section.dp:not([hidden])');await section.locator('[data-dp-view=kanban]').click();
+  const board=page.locator('#'+prefix+'List .dp-board');await expect(board).toBeVisible();
+  const chips=page.locator('#'+prefix+'StatusChips [data-dp-chip]');await expect(chips.first()).toHaveAttribute('aria-pressed','true');
+  const columns=board.locator(':scope>.dp-col'),count=await columns.count();expect(count).toBe(await chips.count()-1);
   const rects=await columns.evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {top:r.top,width:r.width};}));
   expect(Math.max(...rects.map(r=>r.top))-Math.min(...rects.map(r=>r.top)),route+' has a single row').toBeLessThanOrEqual(1);
   expect(Math.max(...rects.map(r=>r.width))-Math.min(...rects.map(r=>r.width))).toBeLessThanOrEqual(1);
-  expect(await board.evaluate(el=>el.scrollWidth>el.clientWidth),route+' scrolls horizontally instead of wrapping').toBe(true);
-  await board.evaluate(el=>el.scrollLeft=el.scrollWidth);await expect(columns.last().locator('.kcol-h')).toBeInViewport();
+  await board.evaluate(el=>el.scrollLeft=el.scrollWidth);await expect(columns.last().locator('.dp-col-h')).toBeInViewport();
   const right=await columns.last().boundingBox(),frame=await board.boundingBox();expect(right.x+right.width).toBeLessThanOrEqual(frame.x+frame.width+1);
   await capture(page,info,'kanban-'+route+'-last-column',errors);
-  for(let i=2;i<count;i++)await chips.nth(i).click();await expect(columns).toHaveCount(2);
-  if(await board.evaluate(el=>el.clientWidth>=540)){
-   expect((await columns.first().boundingBox()).width).toBeGreaterThan(rects[0].width);
-   expect(await board.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
-  }
-  await clickDispatcherControl(page,'.view.active .planner-filter-menu:visible>summary');await page.locator('#'+mode).selectOption('list');await page.keyboard.press('Escape');await expect(board).toHaveClass('klist');
+  const busy=(await chips.allTextContents()).findIndex((text,i)=>i>0&&!/\s0$/.test(text.trim()));expect(busy).toBeGreaterThan(0);
+  await chips.nth(busy).click();await expect(columns).toHaveCount(1);
+  expect((await columns.first().boundingBox()).width).toBeGreaterThan(rects[0].width);
+  expect(await board.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  await chips.first().click();await section.locator('[data-dp-view=list]').click();await expect(page.locator('#'+prefix+'List table.dp-table')).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width+1);
  }
 });

@@ -1,5 +1,7 @@
 import { finDate, finEsc, finMoneyTable } from './format.js';
 import { finOperationId, parseFinError } from './errors.js';
+import { counted, plural, recHTML, stateHTML, valueHTML } from '../dispatcher/section.js';
+import { createStatusList } from '../dispatcher/lists.js';
 
 // Этап 8: очередь перепроверки. Всё, что закрыто по старым правилам,
 // проходит заново в порядке «выезд → его задания → заявка». Старые итоги
@@ -29,6 +31,11 @@ export async function refreshReviewIds(db) {
   return openIds;
 }
 
+// Сколько записей ждёт перепроверки — число у вкладки «Перепроверка».
+export function reviewOpenCount() {
+  return openIds.trip.size + openIds.task.size + openIds.job.size;
+}
+
 export function isUnderReview(kind, id) {
   return !!id && !!openIds[kind]?.has(String(id));
 }
@@ -53,25 +60,6 @@ export function placeReviewBadge(anchor, kind, id) {
     badge.textContent = 'На перепроверке';
   }
   if (anchor.nextSibling !== badge) anchor.after(badge);
-}
-
-function label(item) {
-  const head = item.number != null ? `${KIND_LABEL[item.kind]} №${item.number}` : KIND_LABEL[item.kind];
-  return item.title ? `${head} · ${item.title}` : head;
-}
-
-function diffChip(value, currency, costLike = false) {
-  const n = Number(value);
-  if (value == null || !Number.isFinite(n)) return '';
-  if (Math.abs(n) < 0.005) return '<span class="fin-review-diff">без изменений</span>';
-  const cls = (n > 0) !== costLike ? 'is-up' : 'is-down';
-  return `<span class="fin-review-diff ${cls}">${finEsc((n > 0 ? '+' : '') + finMoneyTable(n, currency))}</span>`;
-}
-
-function moneyRow(title, before, after, diff, currency, costLike = false) {
-  return `<div class="fin-review-money-row"><dt>${finEsc(title)}</dt><dd>
-      <span>${finEsc(finMoneyTable(before, currency))}</span><span aria-hidden="true">→</span><span class="sr-only">стало</span>
-      <strong>${finEsc(finMoneyTable(after, currency))}</strong>${diffChip(diff, currency, costLike)}</dd></div>`;
 }
 
 export function reviewItemNotes(item) {
@@ -105,95 +93,84 @@ function canResolve(item) {
   return false;
 }
 
-function itemHTML(item, currency) {
-  const legacy = item.legacy || {};
-  const fresh = item.new || {};
-  const diff = item.diff || {};
-  const notes = reviewItemNotes(item);
-  const actions = [];
-  if (item.kind === 'trip') {
-    actions.push(`<button type="button" class="fin-btn fin-btn-xs" data-review-accept="${finEsc(item.entity_id)}">Принять выезд</button>`);
-    actions.push(`<a class="fin-link-btn" href="#/trip/${encodeURIComponent(item.entity_id)}/economy">Открыть</a>`);
-  } else if (item.kind === 'task') {
-    actions.push(`<button type="button" class="fin-btn fin-btn-xs" data-review-task="${finEsc(item.entity_id)}">${item.rereview ? 'Приёмка факта' : 'Открыть задание'}</button>`);
-  } else {
-    actions.push(`<a class="fin-link-btn" href="#/job/${encodeURIComponent(item.entity_id)}">Открыть заявку</a>`);
-  }
-  if (canResolve(item)) {
-    actions.push(`<button type="button" class="fin-btn fin-btn-ghost fin-btn-xs" data-review-resolve="${finEsc(item.flag_id)}">Проверено</button>`);
-  }
-  const money = item.legacy || item.new ? `<dl class="fin-review-money" aria-label="Было → стало">
-      ${moneyRow('Выручка', legacy.revenue, fresh.revenue, diff.revenue, currency)}
-      ${moneyRow('Себестоимость', legacy.cost, fresh.cost, diff.cost, currency, true)}
-    </dl>` : '';
-  return `<li class="fin-review-item" data-review-flag="${finEsc(item.flag_id)}" data-review-kind="${finEsc(item.kind)}">
-    <div class="fin-review-head">
-      <div><strong>${finEsc(label(item))}</strong>${item.date ? ` <span class="fin-muted">${finEsc(finDate(item.date))}</span>` : ''}
-        <p class="fin-review-reason">${finEsc(item.reason)}</p></div>
-    </div>
-    ${money}
-    ${notes.length ? `<ul class="fin-review-notes">${notes.map(n => `<li>${finEsc(n)}</li>`).join('')}</ul>` : ''}
-    <div class="fin-review-actions">${actions.join('')}</div>
-  </li>`;
-}
-
 export const REVIEW_FILTERS = [['all', 'Все'], ['job', 'Заявки'], ['task', 'Задания'], ['trip', 'Выезды']];
+const KIND_STATUSES = [
+  { key: 'job', label: 'Заявки', empty: 'Заявок на перепроверке нет' },
+  { key: 'task', label: 'Задания', empty: 'Заданий на перепроверке нет' },
+  { key: 'trip', label: 'Выезды', empty: 'Выездов на перепроверке нет' }
+];
+const RECORD_FORMS = ['запись', 'записи', 'записей'];
+const HINT = Object.fromEntries(SECTIONS.map(([kind, , hint]) => [kind, hint]));
 
-function filtersHTML(items, filter) {
-  return `<div class="fin-review-filters" role="group" aria-label="Раздел очереди">${REVIEW_FILTERS.map(([key, title]) => {
-    const count = key === 'all' ? items.length : items.filter(i => i.kind === key).length;
-    return `<button type="button" class="chip" data-review-filter="${key}" aria-pressed="${key === filter}">${finEsc(title)} <span class="fin-muted">${count}</span></button>`;
-  }).join('')}</div>`;
+function moneyText(title, diff, currency, legacy, fresh) {
+  const n = Number(diff);
+  if (legacy == null && fresh == null) return '';
+  if (diff == null || !Number.isFinite(n)) return title + ' ' + finMoneyTable(fresh ?? legacy, currency);
+  if (Math.abs(n) < 0.005) return title + ' без изменений';
+  return title + ' ' + (n > 0 ? '+' : '') + finMoneyTable(n, currency);
 }
 
-export function reviewQueueHTML(view, { currency = 'грн', error = '', filter = null } = {}) {
-  const all = view?.items || [];
-  const items = filter && filter !== 'all' ? all.filter(i => i.kind === filter) : all;
-  const open = Number(view?.open ?? items.length);
-  const total = Number(view?.total ?? items.length);
-  const head = `<div class="fin-card-head"><div>
-      <h3 class="fin-card-title">Перепроверка</h3>
-      <p class="fin-card-sub">${open ? `Осталось ${open} из ${total}. Порядок: выезд → его задания → заявка.` : 'Всё, что было закрыто по старым правилам, перепроверено.'}</p>
-    </div></div>`;
-  const err = error ? `<p class="fin-field-error" role="alert">${finEsc(error)}</p>` : '';
-  const chips = filter && all.length ? filtersHTML(all, filter) : '';
-  if (!items.length) {
-    const empty = all.length ? '<p class="fin-muted fin-review-empty">В этом разделе нет записей на перепроверке.</p>' : '';
-    return `<div class="fin-card fin-review" data-fin-surface data-fin-review>${head}${chips}${err}${empty}</div>`;
-  }
-  const sections = SECTIONS.map(([kind, title, hint]) => {
-    const list = items.filter(i => i.kind === kind);
-    if (!list.length) return '';
-    return `<section class="fin-review-section" data-review-section="${kind}">
-      <h4>${finEsc(title)} <span class="fin-muted">${list.length}</span></h4>
-      <p class="fin-muted">${finEsc(hint)}</p>
-      <ul class="fin-review-list">${list.map(i => itemHTML(i, currency)).join('')}</ul>
-    </section>`;
-  }).join('');
-  return `<div class="fin-card fin-review" data-fin-surface data-fin-review>${head}${chips}${err}${sections}</div>`;
+// Строка перепроверки (шаблон раздела диспетчера): запись, что сделать, было → стало и действия.
+export function reviewRow(item, currency = 'грн') {
+  const legacy = item.legacy || {}, fresh = item.new || {}, diff = item.diff || {}, notes = reviewItemNotes(item);
+  const head = item.number != null ? `${KIND_LABEL[item.kind]} №${item.number}` : KIND_LABEL[item.kind];
+  const sub = [item.title, item.date ? 'закрыто ' + finDate(item.date) + ' по старым правилам' : 'закрыто по старым правилам'].filter(Boolean).join(' · ');
+  const actions = [];
+  if (item.kind === 'trip') actions.push(`<button type="button" class="btn sm" data-review-accept="${finEsc(item.entity_id)}">Принять выезд</button>`);
+  else if (item.kind === 'task') actions.push(`<button type="button" class="btn sm" data-review-task="${finEsc(item.entity_id)}">${item.rereview ? 'Приёмка факта' : 'Открыть задание'}</button>`);
+  if (canResolve(item)) actions.push(`<button type="button" class="btn sm ghost" data-review-resolve="${finEsc(item.flag_id)}">Проверено</button>`);
+  const revenue = moneyText('Выручка', diff.revenue, currency, legacy.revenue, fresh.revenue), cost = moneyText('себестоимость', diff.cost, currency, legacy.cost, fresh.cost);
+  return {
+    id: item.flag_id,
+    attrs: ` data-review-flag="${finEsc(item.flag_id)}" data-review-kind="${finEsc(item.kind)}"`,
+    cells: [recHTML({ title: head, open: `data-review-open="${finEsc(item.flag_id)}"`, sub: finEsc(sub) }),
+      stateHTML(KIND_LABEL[item.kind], 'info', notes.length ? notes.join(' · ') : (item.reason || HINT[item.kind] || ''), notes.length ? 'warning' : ''),
+      revenue || cost ? valueHTML(revenue || '—', cost) : '—'],
+    meta: [KIND_LABEL[item.kind], item.date ? finDate(item.date) : '', notes[0] || ''].filter(Boolean).join(' · '),
+    action: actions.join('')
+  };
 }
 
-export function mountReviewQueue({ root, db, currency = 'грн', onAcceptTrip = null, onOpenTask = null, onChanged = null, filter: initialFilter = null, onFilter = null } = {}) {
-  let filter = initialFilter;
+export function mountReviewQueue({ section, db, currency = 'грн', onAcceptTrip = null, onOpenTask = null, onOpen = null, onChanged = null, filter: initialFilter = null, onFilter = null } = {}) {
   let view = null;
-  let error = '';
   let busy = false;
   let destroyed = false;
+  const search = section.querySelector('input[type=search]'), alert = section.querySelector('[data-queue-error]');
+  const find = id => (view?.items || []).find(item => item.flag_id === id);
+  const list = createStatusList({ section, key: 'queue', label: 'Перепроверка', statuses: KIND_STATUSES, forms: RECORD_FORMS,
+    columns: [{ label: 'Запись' }, { label: 'Что сделать', cls: 'dp-c-state' }, { label: 'Было → стало' }],
+    status: item => item.kind, sortKey: item => String(item._order).padStart(6, '0'), row: item => reviewRow(item, currency), card: item => reviewRow(item, currency),
+    open: id => { const item = find(id); if (item) onOpen?.(item); },
+    onChip: key => onFilter?.(key),
+    none: { title: 'Перепроверять нечего', text: 'Всё, что было закрыто по старым правилам, перепроверено.' },
+    reset: () => { if (search) search.value = ''; paint(); },
+    after: box => {
+      box.querySelectorAll('[data-review-accept]').forEach(b => { b.onclick = () => run(async () => { await onAcceptTrip?.(b.dataset.reviewAccept); }); });
+      box.querySelectorAll('[data-review-task]').forEach(b => { b.onclick = () => onOpenTask?.(b.dataset.reviewTask); });
+      box.querySelectorAll('[data-review-resolve]').forEach(b => { b.onclick = () => run(() => resolve(b.dataset.reviewResolve)); });
+    } });
+  if (initialFilter && initialFilter !== 'all') list.setChip(initialFilter);
+  const onSearch = () => paint();
+  search?.addEventListener('input', onSearch);
 
-  function render() {
-    if (destroyed || !root) return;
-    root.innerHTML = view ? reviewQueueHTML(view, { currency, error, filter }) : '<div class="shim" role="status" aria-label="Загрузка очереди перепроверки"></div>';
-    root.querySelectorAll('[data-review-filter]').forEach(b => { b.onclick = () => { filter = b.dataset.reviewFilter; onFilter?.(filter); render(); }; });
-    root.querySelectorAll('[data-review-accept]').forEach(b => { b.onclick = () => run(async () => { await onAcceptTrip?.(b.dataset.reviewAccept); }); });
-    root.querySelectorAll('[data-review-task]').forEach(b => { b.onclick = () => onOpenTask?.(b.dataset.reviewTask); });
-    root.querySelectorAll('[data-review-resolve]').forEach(b => { b.onclick = () => run(() => resolve(b.dataset.reviewResolve)); });
+  function setError(text) { if (!alert) return; alert.hidden = !text; alert.textContent = text || ''; }
+
+  function paint() {
+    if (destroyed) return;
+    if (!view) { list.loading('Загрузка очереди перепроверки…'); return; }
+    const items = (view.items || []).map((item, i) => ({ ...item, _order: i }));
+    const query = (search?.value || '').trim(), q = query.toLowerCase();
+    const records = items.filter(item => !q || [KIND_LABEL[item.kind] + ' №' + item.number, item.title, item.reason].filter(Boolean).join(' ').toLowerCase().includes(q));
+    const open = Number(view.open ?? items.length), total = Number(view.total ?? items.length);
+    list.render({ records, total: items.length, query,
+      summary: open ? counted(open, RECORD_FORMS) + ' ' + plural(open, ['закрыта', 'закрыты', 'закрыты']) + ' по старым правилам' + (total > open ? ' · проверено ' + (total - open) + ' из ' + total : '') : 'Всё перепроверено' });
   }
 
   async function run(fn) {
     if (busy) return;
     busy = true;
-    error = '';
-    try { await fn(); await load(); onChanged?.(); } catch (e) { error = parseFinError(e).message; render(); } finally { busy = false; }
+    setError('');
+    try { await fn(); await load(); onChanged?.(); } catch (e) { setError(parseFinError(e).message); } finally { busy = false; }
   }
 
   async function resolve(flagId) {
@@ -206,14 +183,15 @@ export function mountReviewQueue({ root, db, currency = 'грн', onAcceptTrip =
       const { data, error: e } = await db.rpc('fin_review_queue');
       if (e) throw e;
       view = data || { items: [], open: 0, total: 0 };
+      setError('');
     } catch (e) {
       view = view || { items: [], open: 0, total: 0 };
-      error = parseFinError(e).message;
+      setError(parseFinError(e).message);
     }
-    render();
+    paint();
     return view;
   }
 
-  render();
-  return { load, destroy() { destroyed = true; } };
+  paint();
+  return { load, destroy() { destroyed = true; search?.removeEventListener('input', onSearch); } };
 }

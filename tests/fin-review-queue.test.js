@@ -1,5 +1,9 @@
 import {describe,it,expect} from 'vitest';
-import {reviewQueueHTML,reviewItemNotes,reviewNextStep} from '../src/fin/review-queue.js';
+import {reviewRow,reviewItemNotes,reviewNextStep} from '../src/fin/review-queue.js';
+import {rowHTML} from '../src/dispatcher/section.js';
+
+const COLUMNS=[{label:'Запись'},{label:'Что сделать',cls:'dp-c-state'},{label:'Было → стало'}];
+const html=item=>rowHTML(reviewRow(item,'грн'),COLUMNS);
 
 const items=[
  {flag_id:'f3',kind:'job',entity_id:'j1',number:4,title:'',reason:'Выполнена по старым правилам — итоги пересчитаются после закрытия заданий',rereview:true,legacy:{revenue:9583,cost:5989.38},new:{revenue:0,cost:0},diff:{revenue:-9583,cost:-5989.38},extra:{tasks_total:2,tasks_closed:0}},
@@ -16,22 +20,18 @@ describe('review queue',()=>{
   expect(reviewItemNotes(items[2])).toEqual(['Не решено стоянок: 2']);
   expect(reviewItemNotes(items[0])).toEqual(['Закрыто заданий: 0 из 2']);
  });
- it('renders sections in order with old, new and difference',()=>{
-  const html=reviewQueueHTML({items,open:3,total:30});
-  expect(html.indexOf('data-review-section="trip"')).toBeLessThan(html.indexOf('data-review-section="task"'));
-  expect(html.indexOf('data-review-section="task"')).toBeLessThan(html.indexOf('data-review-section="job"'));
-  expect(html).toContain('Осталось 3 из 30');
-  expect(html).toContain('data-review-accept="t1"');
-  expect(html).toContain('is-up');
-  expect(html).toContain('is-down');
+ it('renders a row with what to do, old to new difference and the row action',()=>{
+  const trip=html(items[2]);
+  expect(trip).toContain('Выезд №11');
+  expect(trip).toContain('data-review-accept="t1"');
+  expect(trip).toContain('Не решено стоянок: 2');
+  expect(trip).toMatch(/Выручка [+−-]/);
+  expect(html(items[0])).toContain('Закрыто заданий: 0 из 2');
  });
  it('offers manual resolve only for data checks and requests with all tasks closed',()=>{
-  const html=reviewQueueHTML({items,open:3,total:3});
-  expect(html).toContain('data-review-resolve="f2"');
-  expect(html).not.toContain('data-review-resolve="f1"');
-  expect(html).not.toContain('data-review-resolve="f3"');
+  expect(html(items[1])).toContain('data-review-resolve="f2"');
+  expect(html(items[2])).not.toContain('data-review-resolve="f1"');
+  expect(html(items[0])).not.toContain('data-review-resolve="f3"');
  });
- it('reports an empty queue',()=>{
-  expect(reviewQueueHTML({items:[],open:0,total:30})).toContain('перепроверено');
- });
+
 });

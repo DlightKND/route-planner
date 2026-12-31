@@ -18,12 +18,6 @@
 @media(max-width:700px){.wb-table-scroll{max-height:380px;max-height:50dvh}}
 /* The board itself owns both scroll axes, so its horizontal bar remains at
    the viewport bottom even when a column contains hundreds of cards. */
-@media(min-width:761px){
- .view-planner>.pane.scrollp{display:flex;flex-direction:column;overflow:hidden;min-height:0}
- #plJobs,#plTrips{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
- .view-planner .stickyhead{flex:none;position:relative}
- #jobList.kanban,#tripList.kanban{flex:1;min-height:0;min-width:0;overflow:auto;scrollbar-gutter:stable;padding-bottom:4px}
-}
 
 /* Multi-person fields stay one line; options are fixed/top-layer overlays. */
 select[data-crew-native]{display:none!important}

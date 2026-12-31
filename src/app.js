@@ -64,14 +64,15 @@ import { mountEntityResponsibility } from './entity-responsibility.js';
 import { loadEntityPeople } from './entity-people.js';
 import { configureTripPlanStatus } from './trip-plan-status.js';
 import { createEntityTabs } from './entity-tabs.js';
-import { installOperationsUI } from './operations-ui.js';
 import {renderCatalogTable} from './catalog-table.js';
 import {installApplicationDesignSystem} from './ui/application-design-system.js';
-import {metaDate,metaPeriod,crewLabel,metadataList,rememberNumbers,requestLabel,tripLabel} from './workflow-meta.js';
-import {frameGpsResolutionPrompt,restoreGpsResolutionPrompt,installWorkspaceStructure,presentRequestWorkspace,setCatalogWorkspace,setSettingsWorkspace,presentDispatcherSection} from './workspace-ui.js';
+import {metaDate,metaPeriod,crewLabel,metadataList,rememberNumbers,recordNumber,requestLabel,tripLabel} from './workflow-meta.js';
+import {frameGpsResolutionPrompt,restoreGpsResolutionPrompt,installWorkspaceStructure,presentRequestWorkspace,setCatalogWorkspace,setSettingsWorkspace} from './workspace-ui.js';
 import { installInfoHints } from './info-hints.js';
 import {wireKanbanDrag as wireKanban} from './kanban-drag.js';
-import { mountReviewQueue, refreshReviewIds, placeReviewBadge, reviewBadgeHTML } from './fin/review-queue.js';
+import { mountReviewQueue, refreshReviewIds, placeReviewBadge, reviewBadgeHTML, isUnderReview, reviewOpenCount } from './fin/review-queue.js';
+import { cardHTML, counted, dateText, daysBetween, dueText, installDispatcherMenus, menuHTML, menuItem, rangeText, recHTML, spanText, stateHTML, valueHTML } from './dispatcher/section.js';
+import { createStatusList } from './dispatcher/lists.js';
 import { createNotifications, loadNotificationDecisions } from './notifications.js';
 import { installEngineerPickers } from './engineer-picker.js';
 import { createCircleRouter, parseCircleOrsGeojson } from './fin/circle-router.js';
@@ -134,7 +135,7 @@ const journalTrips=createJournalTrips({
 const unassignedTracks=createUnassignedTracks({tripReviews:journalTrips,showRecordMap:(id,meta)=>showRecordOnMap(id,{...meta,back:location.hash}),showTripMap:id=>showTripOnMap(id,{back:location.hash}),tripPoints:id=>tripPreviewPoints(id),db:()=>sb,userId:()=>session?.user?.id,role:()=>role,vehicles:()=>vehicles,people:()=>profilesList,
  onSource:(id,pane)=>routeSet('journal/record/'+id+(pane==='settlement'?'':'/'+pane)),onExit:()=>plannerSub('trips'),onList:()=>routeSet('journal'),onRecord:(id,state)=>routeSet(journalRecordRoute(id,state)),period:()=>dashRanges.journal,leaflet:()=>L,makeTrackBase:()=>makeBase(baseKey())||makeBase('map-'+mapMode),
  ensureRefs:async()=>{await ensureRefs();await loadVehicles();},currency:()=>appSettings.currency||'грн',trackMaxSpeed:()=>appSettings.track_max_kmh,prompt:promptDialog,confirm:confirmDialog,notify,openTrip,applySupplement:applyGpsSupplement,
- reload:async()=>{await serviceOrders.attachJobs(document.createElement("div"));await renderFeedAgain();}});
+ reload:async()=>{await serviceOrders.reload();await renderFeedAgain();}});
 
 const plannerWorkspace=createPlannerWorkspace({host:()=>document.getElementById('canonicalPlannerHost'),db:()=>sb,
  actor:()=>({...profile,id:session?.user?.id,role}),project:()=>sb?.supabaseUrl||SB_URL_BUILTIN,
@@ -1123,7 +1124,7 @@ const serviceQueue=createEquipmentFleet({esc,$,renderCatalogTable,listLoadError,
   points:()=>clients, eqByPoint:()=>eqByClient, customers:()=>refDir.customers(), ensureCustomers:()=>refDir.ensureCustomers(),
   forecast:e=>eqService(e), warrantyUntil:e=>refDir.warrantyUntil(e), openJob:e=>openJobForEquipment(e),
   canWrite:()=>canWrite(), openEquipmentCard:id=>refDir.openEquipmentCard(id), openCustomerPage:id=>customerPage.open(id),
-  newMaintenanceJob:(pointId,eqId)=>newMaintenanceJob(pointId,eqId), openRequest:id=>openJob(id)},{queue:true,list:'serviceList',quick:'serviceQuick',search:null});
+  newMaintenanceJob:(pointId,eqId)=>newMaintenanceJob(pointId,eqId), openRequest:id=>openJob(id)},{queue:true,list:'serviceList',quick:'serviceQuick',search:'serviceSearch'});
 // Открытая заявка по технике — из живых заявок (jobsLite).
 function openJobForEquipment(e){ return (jobsLite||[]).find(j=>machineIds(j).includes(e.id))||null; }
 let catCur='customers';
@@ -1158,27 +1159,28 @@ async function plannerSub(name){ if((name==='queue'||name==='service')&&role!=='
   if(name==='jobs'||name==='trips'||name==='orders'||name==='tracking'||name==='queue'||name==='service') dispCur=name;
   document.querySelectorAll('.nav-i[data-sub]').forEach(t=>
     t.classList.toggle('active', t.dataset.tab==='planner' && t.dataset.sub===navSub(name)));
-  document.querySelectorAll('.view-planner .subtab').forEach(t=>{t.classList.toggle('active',t.dataset.sub===name);t.setAttribute('aria-pressed',String(t.dataset.sub===name));});
-  $('plJobs').style.display=name==='jobs'?'':'none'; $('plTrips').style.display=plannerCur==='trips'?'':'none';$('tripBoard').style.display=journal?'none':'';$('tripBoardToolbar').style.display=journal?'none':''; $('plOrders').style.display=name==='orders'?'':'none'; $('plUnassigned').style.display=name==='tracking'?'':'none';if($('plQueue'))$('plQueue').style.display=name==='queue'?'':'none';if($('plService'))$('plService').style.display=name==='service'?'':'none';
-  presentDispatcherSection(journal);document.querySelectorAll('[data-trip-journal-only]').forEach(el=>el.style.display=journal?'':'none');if(journal)renderJournalPeriod();
-  document.querySelectorAll('[data-trip-board-only]').forEach(el=>el.style.display=journal||(el.id==='tripAdd'&&!canWrite())?'none':'');
-  document.querySelectorAll('[data-trip-section]').forEach(b=>{if(b.classList.contains('subtab'))return;if(b.dataset.tripSection==='tracking'){b.textContent=journal?'← Выезды':'Журнал GPS';b.setAttribute('aria-label',journal?'Вернуться к выездам':'Открыть журнал GPS');}const on=journal?b.dataset.tripSection==='tracking':b.dataset.tripSection==='board';b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+  document.querySelectorAll('.view-planner .dp-tab').forEach(t=>{const on=t.dataset.sub===name;t.classList.toggle('active',on);if(on)t.setAttribute('aria-current','page');else t.removeAttribute('aria-current');});
+  // Один раздел на экране; у каждого своя прокрутка под строкой вкладок.
+  for(const [id,sub] of [['plJobs','jobs'],['plOrders','orders'],['plTrips','trips'],['plUnassigned','tracking'],['plService','service'],['plQueue','queue']])$(id).hidden=name!==sub;
+  if(journal)renderJournalPeriod();
+  $('tripAdd').hidden=!canWrite();
+  // «Другие действия» без команд для этой роли не показываются.
+  document.querySelectorAll('.view-planner [data-dp-menu=actions]').forEach(menu=>{menu.hidden=![...menu.querySelectorAll('.dp-menu-item')].some(item=>!item.hidden&&item.style.display!=='none');});
   document.querySelector('.view-planner').classList.toggle('journal-open',journal);
-  // На узком экране лента вкладок прокручивается вбок: выбранная («Журнал» — последняя) не должна торчать обрезанной.
-  requestAnimationFrame(()=>document.querySelectorAll('.view-planner .workspace-page-tabs').forEach(strip=>{const on=strip.querySelector('.subtab.active');if(on&&strip.offsetParent&&strip.scrollWidth>strip.clientWidth)strip.scrollLeft=Math.max(0,Math.min(on.offsetLeft-strip.offsetLeft-16,strip.scrollWidth-strip.clientWidth));}));
+  // На узком экране строка вкладок прокручивается вбок: выбранная не должна торчать обрезанной.
+  requestAnimationFrame(()=>{const strip=document.querySelector('.view-planner .dp-tabs'),on=strip?.querySelector('.dp-tab.active');if(on&&strip.offsetParent&&strip.scrollWidth>strip.clientWidth){const a=on.getBoundingClientRect(),b=strip.getBoundingClientRect();if(a.left<b.left+16||a.right>b.right-16)strip.scrollLeft+=a.left-b.left-16;}});
   routeSet(journal?'journal':'planner/'+name);
   updateServiceCount();
   if(name==='queue')renderQueue();else if(name==='service')serviceQueue.render();else if(name==='jobs')renderJobs();else if(name==='orders')serviceOrders.board();else if(journal)await unassignedTracks.open();else renderTripsView(); }
-document.querySelectorAll('[data-trip-section]').forEach(b=>b.onclick=()=>plannerSub(b.dataset.tripSection==='tracking'&&dispCur!=='tracking'?'tracking':'trips'));
 // Поворот телефона и открытие на планшете меняют раскладку списков —
 // перерисовываем, когда пересекли границу, а не на каждый пиксель.
 try{
   const mqPhone=window.matchMedia('(max-width:760px)');
   const onPhoneChange=()=>{
     if(!document.querySelector('.view-planner.active')) return;
-    if(plannerCur==='jobs') renderJobs();
-    else if(plannerCur==='trips'&&dispCur!=='tracking') renderTripsView();
-    else if(plannerCur==='orders') serviceOrders.board();
+    if(plannerCur==='jobs') jobList?.repaint();
+    else if(plannerCur==='trips'&&dispCur!=='tracking') tripList?.repaint();
+    else if(plannerCur==='orders') serviceOrders.repaint();
   };
   if(mqPhone.addEventListener) mqPhone.addEventListener('change',onPhoneChange);
 }catch(e){}
@@ -1205,18 +1207,28 @@ document.addEventListener('click',event=>{
   const sync=pane=>pane.querySelectorAll('.stickyhead').forEach(h=>h.classList.toggle('stuck',pane.scrollTop>2));
   panes.forEach(pane=>pane.addEventListener('scroll',()=>sync(pane),{passive:true}));
 })();
-document.querySelectorAll('.view-planner .subtab').forEach(t=>t.onclick=()=>plannerSub(t.dataset.sub));
+document.querySelectorAll('.view-planner .dp-tab').forEach(t=>t.onclick=()=>plannerSub(t.dataset.sub));
+installDispatcherMenus(document);
 // «Пора на ТО» в диспетчере: та же техника, что в «Парке техники», но только то, чему пора.
 document.querySelectorAll('[data-service-fleet]').forEach(b=>b.onclick=async()=>{ if(await switchTab('catalog','clients')){ fleet.setQuick('due'); catSub('fleet'); } });
-function updateServiceCount(){ const n=role==='admin'?serviceQueue.dueCount():0; document.querySelectorAll('[data-service-count]').forEach(el=>{el.hidden=!n;el.textContent=n?String(n):'';}); }
+document.querySelector('[data-service-refresh]').onclick=()=>serviceQueue.render();
+document.querySelector('[data-queue-refresh]').onclick=()=>reviewQueue?.load();
+// Числа у вкладок «Пора на ТО» и «Перепроверка»: сколько ждёт решения.
+function updateServiceCount(){
+  const count=(selector,n)=>document.querySelectorAll(selector).forEach(el=>{el.hidden=!n;el.textContent=n?String(n):'';});
+  count('[data-service-count]',role==='admin'?serviceQueue.dueCount():0);count('[data-queue-count]',role==='admin'?reviewOpenCount():0);
+}
 // Очередь перепроверки — отдельная страница Диспетчера с фильтром по разделу.
 function renderQueue(){
-  if(role!=='admin'||!$('queueHost'))return;
-  let filter='all';try{filter=localStorage.getItem('dlight.fin.queueFilter')||'all';}catch{filter='all';}
-  reviewQueue?.destroy();
-  reviewQueue=mountReviewQueue({root:$('queueHost'),db:sb,currency:appSettings.currency||'грн',filter,
-    onFilter:value=>{try{localStorage.setItem('dlight.fin.queueFilter',value);}catch{/* без памяти фильтра */}},
-    onAcceptTrip:id=>acceptTripFin(id),onOpenTask:id=>serviceOrders.openFact(id),onChanged:()=>refreshReviewIds(sb)});
+  if(role!=='admin')return;
+  if(!reviewQueue){
+    let filter='all';try{filter=localStorage.getItem('dlight.fin.queueFilter')||'all';}catch{filter='all';}
+    reviewQueue=mountReviewQueue({section:$('plQueue'),db:sb,currency:appSettings.currency||'грн',filter,
+      onFilter:value=>{try{localStorage.setItem('dlight.fin.queueFilter',value);}catch{/* без памяти фильтра */}},
+      onAcceptTrip:id=>acceptTripFin(id),onOpenTask:id=>serviceOrders.openFact(id),
+      onOpen:item=>item.kind==='task'?serviceOrders.open(item.entity_id):item.kind==='trip'?openTrip(item.entity_id,{pane:'economy'}):openJob(item.entity_id),
+      onChanged:()=>refreshReviewIds(sb).then(updateServiceCount)});
+  }
   void reviewQueue.load();
 }
 
@@ -1347,7 +1359,7 @@ async function loadAll(){ $('dataStatus').textContent='Загрузка…';
     $('dataStatus').innerHTML='<span class="err">'+esc(cRes.error.message)+'</span>'; return; }
   clients=cRes.data||[]; eqByClient={}; (eRes.data||[]).forEach(e=>{ (eqByClient[e.client_id]=eqByClient[e.client_id]||[]).push(e); });
   snapSet('refs',{clients,eqByClient});
-  if(role==='admin') void refreshReviewIds(sb).then(()=>{if(!document.querySelector('.view-planner.active'))return;if(plannerCur==='jobs')renderJobs();else if(plannerCur==='orders')serviceOrders.board();else if(plannerCur==='trips'&&dispCur!=='tracking')renderTripsView();});
+  if(role==='admin') void refreshReviewIds(sb).then(()=>{updateServiceCount();if(!document.querySelector('.view-planner.active'))return;if(plannerCur==='jobs')renderJobs();else if(plannerCur==='orders')serviceOrders.board();else if(plannerCur==='trips'&&dispCur!=='tracking')renderTripsView();});
   $('dataStatus').innerHTML='<span class="ok">На карте: '+clients.length+'</span>';
   await loadReadings(); await loadClientStats();
   // Парк техники и очередь «Пора на ТО» считаются из этих же данных.
@@ -2209,67 +2221,83 @@ function setEngineerSelect(id,ids){ const chosen=new Set(ids||[]); const el=$(id
 function engineerNames(ids){ return (ids||[]).map(id=>profilesList.find(p=>p.id===id)).filter(Boolean).map(p=>p.full_name||'инженер'); }
 const ST={open:'открыта',planned:'запланирована',in_progress:'в работе',done:'закрыта',cancelled:'отменена'};
 const JOB_STATUS_ORDER=['open','planned','in_progress','done','cancelled'];
-let jobLayout='kanban';
-let jobVisible={open:true,planned:true,in_progress:true,done:false,cancelled:false};
-// ---------- канбан против списка ----------
-//
-// Доска работает потому, что колонки видны ОДНОВРЕМЕННО: взгляд сравнивает
-// высоту стопок и переносит карточку между ними. На телефоне колонки
-// складываются в столбик — сравнивать нечего, а цена доски остаётся:
-// заголовки, счётчики и пустая колонка на пол-экрана («Назначен · 0 —
-// назначенных нет»). Поэтому на узком экране показываем ОДИН список,
-// отсортированный по сроку: ближайшее сверху.
-//
-// Счётчики при этом переезжают внутрь чипов — без заголовков колонок это
-// единственное место, где видно, сколько чего.
-function isPhone(){ try{ return window.matchMedia('(max-width:760px)').matches; }catch(e){ return false; } }
-function chipCounts(box,attr,pool){
-  if(!box) return;
-  const cnt={}; pool.forEach(x=>{ cnt[x.status]=(cnt[x.status]||0)+1; });
-  box.querySelectorAll('[data-'+attr+']').forEach(c=>{
-    const k=c.dataset[attr];
-    let b=c.querySelector('.chip-n');
-    if(!b){ b=document.createElement('b'); b.className='chip-n'; c.appendChild(b); }
-    b.textContent=cnt[k]||0; });
-}
-// Сортировка по сроку, а не по статусу: у списка нет колонок, и порядок —
-// единственное, что осталось от приоритета. Без срока — в конец.
-function flatList(pool,visible,dateOf,card,empty){
-  const key=x=>dateOf(x)||'9999-99-99';
-  const arr=pool.filter(x=>visible[x.status]).sort((a,b)=>key(a)<key(b)?-1:(key(a)>key(b)?1:0));
-  return arr.length?arr.map(card).join(''):'<div class="hint">'+esc(empty)+'</div>';
-}
 const capLabel=t=>t?String(t).charAt(0).toUpperCase()+String(t).slice(1):t;
-function renderJobChips(){ const box=$('jobStatusChips'); if(!box) return; box.innerHTML=JOB_STATUS_ORDER.map(s=>'<button type="button" aria-pressed="'+jobVisible[s]+'" class="chip'+(jobVisible[s]?' on':'')+'" data-js="'+s+'">'+esc(capLabel(ST[s]))+'</button>').join('');
-  box.querySelectorAll('[data-js]').forEach(c=>c.onclick=()=>{ jobVisible[c.dataset.js]=!jobVisible[c.dataset.js]; renderJobChips(); renderJobs(); }); }
-function jobCard(j){ const mayManage=canWriteJob(j); const w=j.job_works||[]; const hours=w.reduce((a,x)=>a+(+x.hours||0),0);
-  const warr=w.some(x=>!x.billable), paid=w.some(x=>x.billable); const engs=engineerNames(jobEngineerIds(j));
-  const head='<h4><button class="crumb" data-jedit="'+j.id+'">'+esc(j.clients?j.clients.name:'—')+'</button>'+(role==='admin'?reviewBadgeHTML('job',j.id):'')+'</h4>'+(j.equipment?'<div class="meta">'+esc(j.equipment.model||'')+'</div>':'');
-  const subject=(j.title||'').trim()||[...new Set(w.map(x=>x.title||x.name).filter(Boolean))].join(' · ');
-  const tags=(warr?'<span class="pill warn">гар.</span>':'')+(paid?'<span class="pill good">платно</span>':'');
-  // Срок пишем так, как его читают: «до 11 сентября · 14 дн», а не
-  // «SLA 2026-09-11». Остаток дней важнее самой даты — по нему принимают
-  // решение, и он же красится по остроте.
-  let dueTxt='';
-  if(j.due_date){
-    const u=jobUrgency({due_date:j.due_date,created_at:j.created_at||null},new Date());
-    dueTxt='<span style="color:'+urgHue(u)+'">до '+esc(tripPeriod(j.due_date,null))
-      +(u.left<0?(' · просрочено '+(-u.left)+' дн'):(' · '+u.left+' дн'))+'</span> · ';
-  }
-  const meta='<div class="meta">'+(j.scheduled_date?'визит '+esc(tripPeriod(j.scheduled_date,null))+' · ':'')+dueTxt+w.length+' раб · '+hours.toFixed(2)+' ч'+(j.pending_local?' · ждёт отправки':'')+(engs.length?' · '+esc(engs.join(', ')):'')+'</div>';
-  const mv=mayManage?('<select class="kmove" data-jstat="'+j.id+'" title="Сменить статус">'+JOB_STATUS_ORDER.map(s=>'<option value="'+s+'"'+(s===j.status?' selected':'')+'>'+esc(ST[s])+'</option>').join('')+'</select>'):'';
-  const eb=(assignedTo(j,session.user.id,'assigned_engineer')&&(j.status==='open'||j.status==='planned'))?'<button class="btn sm amber" data-jst="'+j.id+'|in_progress">В работу</button>':'';
-  const eb2=(assignedTo(j,session.user.id,'assigned_engineer')&&j.status==='in_progress')?'<button class="btn sm amber" data-jst="'+j.id+'|done">Завершить</button>':'';
-  const acts='<footer class="workspace-card-footer"><button class="btn sm" data-jedit="'+j.id+'">Открыть заявку →</button><details class="workspace-card-details"><summary aria-label="Действия с заявкой">⋯</summary><div class="acts">'+mv+eb+eb2+(mayManage?'<button class="btn sm ghost" data-jdel="'+j.id+'" title="Удалить заявку">Удалить</button>':'')+'</div></details></footer>';
-  return '<div class="kcard" data-kid="'+j.id+'"><div class="workspace-record-id">ЗАЯВКА · '+esc(ST[j.status]||j.status)+'</div>'+head+(subject?'<div class="meta">'+esc(subject)+'</div>':'')+(tags?'<div class="ktags">'+tags+'</div>':'')+meta+acts+'</div>'; }
+// ---------- Заявки: список, канбан и «По статусам» по шаблону раздела (src/dispatcher) ----------
+// Шапка и панель — в index.html; здесь записи, строка таблицы и карточка канбана.
+const JOB_STATUSES=[
+  {key:'open',label:'Открыта',empty:'Открытых заявок нет',emptyCol:'Новые заявки появятся здесь'},
+  {key:'planned',label:'Запланирована',empty:'Запланированных заявок нет',emptyCol:'Нет заявок'},
+  {key:'in_progress',label:'В работе',tone:'info',empty:'Заявок в работе нет',emptyCol:'Нет заявок'},
+  {key:'done',label:'Закрыта',tone:'success',final:true,limit:2,empty:'Закрытых заявок нет',emptyCol:'Нет заявок'},
+  {key:'cancelled',label:'Отменена',final:true,limit:0,empty:'Отменённых заявок нет',emptyCol:'Нет заявок'}
+];
+const JOB_FORMS=['заявка','заявки','заявок'],TASK_FORMS=['задание','задания','заданий'],PEOPLE_FORMS=['человек','человека','человек'];
+const teamText=ids=>ids.length?counted(ids.length,PEOPLE_FORMS):'команды нет';
+const jobTasks=j=>(j.service_orders||[]).filter(o=>o&&o.status!=='cancelled');
+const jobTitle=j=>(j.title||'').trim()||j.clients?.name||'Без названия';
+const jobSub=j=>(j.title||'').trim()?(j.clients?.name||'Без клиента'):'Без названия';
+const jobIsClosed=j=>j.status==='done'||j.status==='cancelled';
+function isPhone(){ try{ return window.matchMedia('(max-width:760px)').matches; }catch(e){ return false; } }
+// «Что дальше» под статусом: одно, самое важное.
+function jobNote(j){
+  if(j.pending_local)return ['ждёт отправки','warning'];
+  if(role==='admin'&&isUnderReview('job',j.id))return ['на перепроверке','warning'];
+  if(jobIsClosed(j))return ['',''];
+  const tasks=jobTasks(j),review=tasks.filter(o=>o.status==='review').length,active=tasks.filter(o=>o.status==='in_progress').length;
+  if(review)return [counted(review,TASK_FORMS)+' на проверке','warning'];
+  if(j.due_date&&daysBetween(todayISO(),j.due_date)<0)return ['срок прошёл','warning'];
+  if(!tasks.length)return ['заданий нет','warning'];
+  if(!jobEngineerIds(j).length)return ['команда не назначена','warning'];
+  if(active)return [counted(active,TASK_FORMS)+' в работе',''];
+  return ['',''];
+}
+function jobAction(j){
+  if(!assignedTo(j,session.user.id,'assigned_engineer'))return '';
+  if(j.status==='open'||j.status==='planned')return '<button type="button" class="btn sm" data-jst="'+j.id+'|in_progress">В работу</button>';
+  return j.status==='in_progress'?'<button type="button" class="btn sm" data-jst="'+j.id+'|done">Завершить</button>':'';
+}
+function jobRow(j){
+  const status=JOB_STATUSES.find(s=>s.key===j.status)||{label:capLabel(ST[j.status]||j.status)},[note,tone]=jobNote(j),engs=jobEngineerIds(j);
+  return {id:j.id,action:jobAction(j),
+    cells:[recHTML({no:'№'+recordNumber(j),title:jobTitle(j),open:'data-jedit="'+j.id+'"',sub:esc(jobSub(j))}),stateHTML(status.label,status.tone,note,tone),
+      j.due_date?valueHTML(dateText(j.due_date),jobIsClosed(j)?'':dueText(j.due_date,todayISO())):'—',valueHTML(j.equipment?.model||j.equipment?.kind||'—',teamText(engs)),String(jobTasks(j).length)],
+    meta:[j.due_date?'срок '+dateText(j.due_date):'',jobSub(j),engs.length?teamText(engs):''].filter(Boolean).join(' · ')};
+}
+function jobCard(j){
+  const [note,tone]=jobNote(j),engs=jobEngineerIds(j),tasks=jobTasks(j).length,mayManage=canWriteJob(j),mine=assignedTo(j,session.user.id,'assigned_engineer');
+  const items=(mayManage?'<label class="dp-field">Статус<select data-jstat="'+j.id+'" aria-label="Статус заявки №'+esc(recordNumber(j))+'">'+JOB_STATUS_ORDER.map(s=>'<option value="'+s+'"'+(s===j.status?' selected':'')+'>'+esc(capLabel(ST[s]))+'</option>').join('')+'</select></label>':'')
+    +(mine&&(j.status==='open'||j.status==='planned')?menuItem('В работу','data-jst="'+j.id+'|in_progress"'):'')+(mine&&j.status==='in_progress'?menuItem('Завершить','data-jst="'+j.id+'|done"'):'')
+    +menuItem('Задания заявки','data-order-scope="'+j.id+'"')+(mayManage?menuItem('Удалить','data-jdel="'+j.id+'"'):'');
+  return cardHTML({id:j.id,no:'№'+recordNumber(j),title:jobTitle(j),open:'data-jedit="'+j.id+'"',note,noteTone:tone,
+    lines:[[jobSub(j),j.equipment?.model].filter(Boolean).join(' · '),[j.due_date?'срок '+dateText(j.due_date):'',engs.length?teamText(engs):'',tasks?counted(tasks,TASK_FORMS):''].filter(Boolean).join(' · ')],
+    menu:menuHTML({label:'Действия с заявкой №'+recordNumber(j),items})});
+}
 function wireJobCards(box){
-  box.querySelectorAll('[data-jedit]').forEach(b=>b.onclick=()=>openJob(b.dataset.jedit));
   box.querySelectorAll('[data-jst]').forEach(b=>b.onclick=()=>{ const a=b.dataset.jst.split('|'); jobSetStatus(a[0],a[1]); });
   box.querySelectorAll('[data-jdel]').forEach(b=>b.onclick=()=>delJob(b.dataset.jdel));
+  box.querySelectorAll('[data-order-scope]').forEach(b=>b.onclick=()=>serviceOrders.scopeTo(b.dataset.orderScope));
   box.querySelectorAll('[data-jstat]').forEach(sel=>sel.onchange=()=>jobSetStatus(sel.dataset.jstat, sel.value)); }
-async function renderJobs(){ await ensureRefs(); renderJobChips();
+let jobList=null;
+const jobsList=()=>jobList||=createStatusList({section:$('plJobs'),key:'jobs',label:'Заявки',statuses:JOB_STATUSES,forms:JOB_FORMS,filtersLabel:'Фильтры заявок',
+  columns:[{label:'Заявка'},{label:'Статус',cls:'dp-c-state'},{label:'Срок',cls:'dp-c-nowrap'},{label:'Техника и команда'},{label:'Задания',cls:'dp-c-num'}],
+  status:j=>j.status,sortKey:j=>jobIsClosed(j)?(j.updated_at||j.created_at||''):(j.due_date||j.scheduled_date||''),
+  row:jobRow,card:jobCard,open:id=>openJob(id),
+  none:()=>({title:'Заявок пока нет',text:canWrite()?'Создайте первую заявку кнопкой «Создать заявку».':'Назначенных вам заявок пока нет.'}),
+  reset:()=>{$('jobSearch').value='';$('jobEngFilter').value='';paintJobs();},
+  after:(box,{board})=>{wireJobCards(box);if(board)wireKanbanDrag(box,dropJob,id=>{const j=jobs.find(j=>j.id===id);return !!j&&canWriteJob(j);},JOB_STATUS_ORDER.map(s=>[s,ST[s]]));}});
+function paintJobs(){
+  const list=jobsList();
+  const filter=$('jobEngFilter'),ef=filter?.value||'',query=$('jobSearch').value.trim(),q=query.toLowerCase();
+  const baseJobs=(role==='engineer')?jobs.filter(j=>assignedTo(j,session.user.id,'assigned_engineer')||canWriteJob(j)):jobs;
+  const text=j=>['№'+recordNumber(j),j.title,j.clients?.name,j.equipment?.model].filter(Boolean).join(' ').toLowerCase();
+  const records=baseJobs.filter(j=>(!ef||assignedTo(j,ef,'assigned_engineer'))&&(!q||text(j).includes(q)));
+  const open=baseJobs.filter(j=>j.status==='open').length,work=baseJobs.filter(j=>j.status==='in_progress').length;
+  list.render({records,total:baseJobs.length,query,filters:ef?['инженер «'+(filter.selectedOptions[0]?.textContent||'')+'»']:[],
+    summary:[counted(baseJobs.length,JOB_FORMS),open?counted(open,['открыта','открыты','открыто']):'',work?work+' в работе':''].filter(Boolean).join(' · ')});
+}
+async function renderJobs(){ await ensureRefs(); const list=jobsList();
   const { data, error }=await sb.from('jobs').select('*, clients(name), equipment(model,kind),'+JOB_FINANCE_SELECT).is('deleted_at',null).order('created_at',{ascending:false});
-  const box=$('jobList'); if(error){listLoadError(box,error,renderJobs);return;}rememberNumbers(data);
+  if(error){listLoadError($('jobList'),error,renderJobs);return;}rememberNumbers(data);
   const queued=await qAll();
   jobs=(await attachJobOrderSummaries(data||[])).map(j=>{
     const pending=pendingJobState(queued,j.id,j.job_parts,j.job_works);
@@ -2277,28 +2305,10 @@ async function renderJobs(){ await ensureRefs(); renderJobChips();
       ? {...j,job_works:pending.works,pending_local:true}
       : j;
   });
-  const q=$('jobSearch').value.trim().toLowerCase();
-  if($('jobEngFilter') && $('jobEngFilter').dataset.filled!=='1'){ $('jobEngFilter').innerHTML='<option value="">все инженеры</option>'+profilesList.filter(p=>p.role==='engineer').map(p=>'<option value="'+p.id+'">'+esc(p.full_name||'инженер')+'</option>').join(''); $('jobEngFilter').dataset.filled='1'; }
-  const ef=$('jobEngFilter')?$('jobEngFilter').value:'';
-  const baseJobs=(role==='engineer')?jobs.filter(j=>assignedTo(j,session.user.id,'assigned_engineer')||canWriteJob(j)):jobs;
-  const match=j=>(!ef||assignedTo(j,ef,'assigned_engineer'))&&(!q||((j.clients&&j.clients.name)||'').toLowerCase().includes(q));
-  const cols=JOB_STATUS_ORDER.filter(s=>jobVisible[s]);
-  if(!cols.length){ box.className=''; box.innerHTML='<div class="hint">Выберите хотя бы один статус выше.</div>'; return; }
-  const pool=baseJobs.filter(match);
-  if(!pool.length){ box.className=''; box.innerHTML='<div class="hint">Заявок нет. Создай первую.</div>'; return; }
-  chipCounts($('jobStatusChips'),'js',pool);
-  if(jobLayout==='list'){ box.className='klist'; box.innerHTML=flatList(pool,jobVisible,j=>j.due_date,jobCard,'По выбранным статусам заявок нет.'); wireJobCards(box); await serviceOrders.attachJobs(box); return; }
-  box.className='kanban';
-  box.innerHTML=cols.map(s=>{ const items=pool.filter(j=>j.status===s);
-    // Тире — это не пустое состояние, это отсутствие ответа. Строка о том,
-    // что здесь появится, полезнее: она объясняет колонку, а не молчит.
-    const EMPTY={open:'Новые заявки появятся здесь',planned:'Ничего не запланировано',
-      in_progress:'Никто не в работе',done:'Закрытых пока нет',cancelled:'Отменённых нет'};
-    const cards=items.map(j=>jobCard(j)).join('')
-      ||'<div class="kempty">'+esc(EMPTY[s]||'Пусто')+'</div>';
-    return '<div class="kcol" data-kst="'+s+'"><div class="kcol-h"><span>'+esc(capLabel(ST[s]))+'</span><span class="cnt">'+items.length+'</span></div><div class="kcol-b">'+cards+'</div></div>'; }).join('');
-  wireJobCards(box); wireKanbanDrag(box,dropJob,id=>{const j=jobs.find(j=>j.id===id);return !!j&&canWriteJob(j);},JOB_STATUS_ORDER.map(s=>[s,ST[s]])); await serviceOrders.attachJobs(box); }
-$('jobSearch').oninput=renderJobs; if($('jobEngFilter')) $('jobEngFilter').onchange=renderJobs; $('jobAdd').onclick=()=>{ if(canWrite()) openJob(null); };
+  if($('jobEngFilter') && $('jobEngFilter').dataset.filled!=='1'){ $('jobEngFilter').innerHTML='<option value="">Все инженеры</option>'+profilesList.filter(p=>p.role==='engineer').map(p=>'<option value="'+p.id+'">'+esc(p.full_name||'инженер')+'</option>').join(''); $('jobEngFilter').dataset.filled='1'; }
+  if(!list)return;
+  paintJobs(); }
+$('jobSearch').oninput=()=>paintJobs(); if($('jobEngFilter')) $('jobEngFilter').onchange=()=>paintJobs(); $('jobAdd').onclick=()=>{ if(canWrite()) openJob(null); };
 
 // ── Корзина заявок и выездов (delegated to ./app/trash-modal.js) ───────
 const trashModal=createTrashModal({
@@ -2420,16 +2430,6 @@ function renderPeriodSelector(bar,kind,{compact=false}={}){
 }
 async function setRange(kind,from,to){if(!from||!to)return;if(kind==='journal'&&!await unassignedTracks.leave())return;if(from>to){const x=from;from=to;to=x;}dashRanges[kind]={from,to};saveRange(kind);if(kind==='journal'){renderJournalPeriod();unassignedTracks.refresh();}}
 function renderJournalPeriod(){const box=$('tripJournalPeriod');box.className='summary-period summary-period-compact';box.setAttribute('role','group');box.setAttribute('aria-label','Период журнала GPS');renderPeriodSelector(box,'journal',{compact:true});box.title='Поездки, пересекающие выбранный период · время Киева';}
-// Keep one set of controls mounted across desktop and phone layouts.
-function closeDispatcherMenu(menu){menu.open=false;menu.querySelectorAll('.planner-filter-menu').forEach(filter=>{filter.open=false;});}
-const dispatcherPhone=window.matchMedia('(max-width:760px)');
-const syncDispatcherMenus=()=>document.querySelectorAll('.dispatcher-more').forEach(menu=>{menu.open=!dispatcherPhone.matches;});
-syncDispatcherMenus();dispatcherPhone.addEventListener('change',syncDispatcherMenus);
-document.addEventListener('click',e=>{
-  if(dispatcherPhone.matches&&e.target.closest('.dispatcher-menu button'))closeDispatcherMenu(e.target.closest('.dispatcher-more'));
-  document.querySelectorAll('.planner-filter-menu[open],.dispatcher-more[open]').forEach(panel=>{if(panel.matches('.dispatcher-more')&&!dispatcherPhone.matches)return;if(!panel.contains(e.target)){if(panel.matches('.dispatcher-more'))closeDispatcherMenu(panel);else panel.open=false;}});
-});
-document.addEventListener('keydown',e=>{if(e.key!=='Escape'||document.querySelector('dialog[open],:popover-open'))return;const menu=dispatcherPhone.matches&&document.querySelector('.view.active .dispatcher-more[open]');if(menu){closeDispatcherMenu(menu);menu.querySelector('summary').focus();return;}const panel=document.querySelector('.planner-filter-menu[open]');if(panel){panel.open=false;panel.querySelector('summary').focus();}});
 
 let dashEngineers=new Set();
 try{const v=JSON.parse(localStorage.getItem('dl_dash_engineers')||'[]');if(Array.isArray(v))dashEngineers=new Set(v);}catch(e){}
@@ -3921,45 +3921,48 @@ async function dropTrip(id,st){ const t=trips.find(x=>x.id==id); if(!t||t.status
   if(TRIP_KIND[old]){ showToast('Выезд → «'+(ST_TRIP[st]||st)+'»'); return; }
   undoToast('Выезд → «'+(ST_TRIP[st]||st)+'»', async ()=>{ try{if(!await changeEntityStatus('trip',t,old))return;}catch(e){notify(e.message,'err');return;} await renderTrips(); showToast('Статус возвращён'); }); }
 const TRIP_STATUS_ORDER=['planned','assigned','in_progress','finished','done','cancelled'];
-let tripLayout='kanban';
-let tripVisible={planned:true,assigned:true,in_progress:true,finished:true,done:false,cancelled:false};
-function renderTripChips(){ const box=$('tripStatusChips'); if(!box) return; box.innerHTML=TRIP_STATUS_ORDER.map(s=>'<button type="button" aria-pressed="'+tripVisible[s]+'" class="chip'+(tripVisible[s]?' on':'')+'" data-ts="'+s+'">'+esc(capLabel(ST_TRIP[s]))+'</button>').join('');
-  box.querySelectorAll('[data-ts]').forEach(c=>c.onclick=()=>{ tripVisible[c.dataset.ts]=!tripVisible[c.dataset.ts]; renderTripChips(); renderTrips(); }); }
-// Имя выезда — это КУДА он едет, а не КОГДА. Человек опознаёт выезд по
-// клиенту; диапазон дат в ISO не опознаётся вообще, а на телефоне он ещё
-// и занимает всю строку заголовка. Даты уходят в подпись.
-// Порядок источников: заявки выезда → именованные остановки маршрута →
-// период (когда ехать известно, а к кому — ещё нет).
-function tripTitle(t,jobs){
-  const names=[];
-  (jobs||[]).forEach(j=>{ const n=j.clients&&j.clients.name; if(n&&names.indexOf(n)<0) names.push(n); });
-  if(!names.length){
-    (t.route_stops||[]).filter(s=>s&&s.name&&s.type!=='start'&&s.type!=='place'&&s.type!=='wp'&&!/^точка\s*\d+$/i.test(String(s.name).trim()))
-      .forEach(s=>{ const n=String(s.name).split(' · ')[0].trim(); if(n&&names.indexOf(n)<0) names.push(n); });
-  }
-  if(!names.length) return tripPeriod(t.date_from,t.date_to);
-  return names.slice(0,2).join(', ')+(names.length>2?(' +'+(names.length-2)):'');
+// ---------- Выезды: список, канбан и «По статусам» по шаблону раздела (src/dispatcher) ----------
+const TRIP_STATUSES=[
+  {key:'planned',label:'План',empty:'Запланированных выездов нет',emptyCol:'Запланированных выездов нет'},
+  {key:'assigned',label:'Назначен',empty:'Назначенных выездов нет',emptyCol:'Назначенных нет'},
+  {key:'in_progress',label:'В работе',tone:'info',empty:'Выездов в пути нет',emptyCol:'Никто не в пути'},
+  {key:'finished',label:'На проверке',tone:'warning',chipTone:'warning',empty:'Выездов на проверке нет',emptyCol:'Проверять нечего'},
+  {key:'done',label:'Завершён',tone:'success',final:true,limit:2,empty:'Завершённых выездов нет',emptyCol:'Завершённых нет'},
+  {key:'cancelled',label:'Отменён',final:true,limit:0,empty:'Отменённых выездов нет',emptyCol:'Отменённых нет'}
+];
+const TRIP_FORMS=['выезд','выезда','выездов'];
+// Имя выезда — КУДА он едет: названные остановки маршрута, иначе заметка, иначе даты.
+const tripStopNames=t=>[...new Set((t.route_stops||[]).filter(s=>s&&s.name&&s.type!=='start'&&s.type!=='place'&&s.type!=='wp'&&!/^точка\s*\d+$/i.test(String(s.name).trim())).map(s=>String(s.name).split(' · ')[0].trim()).filter(Boolean))];
+function tripName(t){
+  const stops=tripStopNames(t);if(stops.length)return stops.slice(0,2).join(' · ')+(stops.length>2?' +'+(stops.length-2):'');
+  const note=String(t.notes||'').split('\n')[0].trim();return note?note.slice(0,80):rangeText(t.date_from,t.date_to)||'Выезд без маршрута';
 }
-function tripCard(t){ const mayManage=canWriteTrip(t); const rp=t.route_plan||{}; const engs=engineerNames(tripEngineerIds(t));
-  const pts=(t.route_stops||[]).filter(s=>s&&s.name&&s.type!=='start'&&s.type!=='place'&&s.type!=='wp'&&!/^точка\s*\d+$/i.test(String(s.name).trim())).map(s=>String(s.name).split(' · ')[0].trim()).filter(Boolean);
-  // Даты по-человечески: «10 августа–11 сентября», а не «2026-08-10 → 2026-09-11».
-  // ISO нужен базе, а не тому, кто смотрит на карточку.
-  const uniq=[...new Set(pts)]; const dates=tripPeriod(t.date_from,t.date_to);
-  const title=uniq.length?(uniq.slice(0,2).join(', ')+(uniq.length>2?(' +'+(uniq.length-2)):'')):dates;
-  const mb=[]; if(uniq.length) mb.push(dates); if(t.vehicle_label) mb.push(t.vehicle_label);
-  const head='<h4>'+esc(title)+(role==='admin'?reviewBadgeHTML('trip',t.id):'')+'</h4>'+(mb.length?'<div class="meta">'+esc(mb.join(' · '))+'</div>':'');
-  const km=rp.km!=null?(+rp.km).toFixed(0)+' км':'';
-  const h=rp.drive_h!=null?(+rp.drive_h).toFixed(1)+' ч':'';
-  const meta='<div class="meta">'+((t.trip_jobs||[]).length)+' заявок'+(km?' · '+km:'')+(h?' · '+h:'')+(engs.length?' · '+esc(engs.join(', ')):'')+'</div>';
-  const mv=mayManage?('<select class="kmove" data-tstat="'+t.id+'" title="Сменить статус">'+TRIP_STATUS_ORDER.map(s=>'<option value="'+s+'"'+(s===t.status?' selected':'')+'>'+esc(ST_TRIP[s])+'</option>').join('')+'</select>'):'';
-  const acts=mayManage
-    ? '<div class="acts">'+mv+'<button class="btn sm" data-tedit="'+t.id+'">открыть</button><button class="btn sm" data-tmap="'+t.id+'" title="На карте">карта</button>'
-      +((t.status==='finished'||t.status==='done')?('<button class="btn sm" data-tkm="'+t.id+'" title="Пересчитать факт-пробег по треку">↻ км</button>'):'')
-      +'<button class="btn sm" data-tgm="'+t.id+'" title="Google Maps">⌖</button><button class="btn sm ghost" data-tdel="'+t.id+'" title="Удалить выезд">×</button></div>'
-    : '<div class="acts"><button class="btn sm" data-tedit="'+t.id+'">Открыть выезд</button><button class="btn sm" data-tmap="'+t.id+'">карта</button><button class="btn sm" data-tgm="'+t.id+'">⌖ Google Maps</button></div>';
-  return '<div class="kcard" data-kid="'+t.id+'"><div class="workspace-record-id">ВЫЕЗД · '+esc(ST_TRIP[t.status]||t.status)+'</div>'+head+meta+'<footer class="workspace-card-footer"><button class="btn sm" data-tedit="'+t.id+'">Открыть выезд →</button><details class="workspace-card-details"><summary aria-label="Действия с выездом">⋯</summary>'+acts+'</details></footer></div>'; }
+function tripSpan(t){const days=spanText(t.date_from,t.date_to),n=daysBetween(t.date_from,t.date_to||t.date_from);return n>0?days+', '+counted(n,['ночь','ночи','ночей']):days;}
+const tripKm=t=>t.fact_km!=null?[Math.round(+t.fact_km).toLocaleString('ru-RU')+' км','']:t.route_plan?.km!=null?[Math.round(+t.route_plan.km).toLocaleString('ru-RU')+' км','план']:['—',''];
+function tripNote(t){
+  if(role==='admin'&&isUnderReview('trip',t.id))return ['на перепроверке','warning'];
+  if(t.status==='finished')return [t.fact_km==null?'пробег не записан':'ждёт приёмки','warning'];
+  if((t.status==='planned'||t.status==='assigned')&&!tripEngineerIds(t).length)return ['команда не назначена','warning'];
+  if(t.status==='assigned'&&!t.vehicle_id&&!t.vehicle_label)return ['машина не выбрана','warning'];
+  return ['',''];
+}
+function tripRow(t){
+  const status=TRIP_STATUSES.find(s=>s.key===t.status)||{label:capLabel(ST_TRIP[t.status]||t.status)},[note,tone]=tripNote(t),[km,kmSub]=tripKm(t);
+  return {id:t.id,
+    cells:[recHTML({no:'№'+recordNumber(t),title:tripName(t),open:'data-tedit="'+t.id+'"'}),stateHTML(status.label,status.tone,note,tone),
+      t.date_from?valueHTML(rangeText(t.date_from,t.date_to),tripSpan(t)):'—',valueHTML(t.vehicle_label||'Машина не выбрана',teamText(tripEngineerIds(t))),valueHTML(km,kmSub)],
+    meta:[rangeText(t.date_from,t.date_to),km!=='—'?km:'',t.vehicle_label].filter(Boolean).join(' · ')};
+}
+function tripCard(t){
+  const mayManage=canWriteTrip(t),[note,tone]=tripNote(t),[km]=tripKm(t);
+  const items=(mayManage?'<label class="dp-field">Статус<select data-tstat="'+t.id+'" aria-label="Статус выезда №'+esc(recordNumber(t))+'">'+TRIP_STATUS_ORDER.map(s=>'<option value="'+s+'"'+(s===t.status?' selected':'')+'>'+esc(capLabel(ST_TRIP[s]))+'</option>').join('')+'</select></label>':'')
+    +menuItem('На карте','data-tmap="'+t.id+'"')+menuItem('Маршрут в Google Maps','data-tgm="'+t.id+'"')
+    +(mayManage&&(t.status==='finished'||t.status==='done')?menuItem('Пересчитать пробег по треку','data-tkm="'+t.id+'"'):'')+(mayManage?menuItem('Удалить','data-tdel="'+t.id+'"'):'');
+  return cardHTML({id:t.id,no:'№'+recordNumber(t),title:tripName(t),open:'data-tedit="'+t.id+'"',note,noteTone:tone,
+    lines:[[rangeText(t.date_from,t.date_to),km!=='—'?km:''].filter(Boolean).join(' · '),[t.vehicle_label,tripEngineerIds(t).length?teamText(tripEngineerIds(t)):''].filter(Boolean).join(' · ')],
+    menu:menuHTML({label:'Действия с выездом №'+recordNumber(t),items})});
+}
 function wireTripCards(box){
-  box.querySelectorAll('[data-tedit]').forEach(b=>b.onclick=()=>openTrip(b.dataset.tedit));
   box.querySelectorAll('[data-tmap]').forEach(b=>b.onclick=()=>showTripOnMap(b.dataset.tmap));
   box.querySelectorAll('[data-tgm]').forEach(b=>b.onclick=()=>tripGmaps(b.dataset.tgm));
   box.querySelectorAll('[data-tkm]').forEach(b=>b.onclick=()=>remeasureTrip(b.dataset.tkm));
@@ -3968,35 +3971,36 @@ function wireTripCards(box){
     const kind=TRIP_KIND[st];
     if(kind){ await tripAction(id,kind); renderTrips(); return; }
     try{if(!await changeEntityStatus('trip',trips.find(x=>x.id==id),st)){renderTrips();return;}}catch(e){notify(e.message,'err');renderTrips();return;} const t=trips.find(x=>x.id==id); if(t) t.status=st; showToast('Статус: '+(ST_TRIP[st]||st)); renderTrips(); }); }
-async function renderTrips(){ await ensureRefs(); renderTripChips();
+let tripList=null;
+const tripsList=()=>tripList||=createStatusList({section:$('plTrips'),key:'trips',label:'Выезды',statuses:TRIP_STATUSES,forms:TRIP_FORMS,filtersLabel:'Фильтры выездов',
+  columns:[{label:'Выезд'},{label:'Статус',cls:'dp-c-state'},{label:'Даты',cls:'dp-c-nowrap'},{label:'Машина и команда'},{label:'Пробег',cls:'dp-c-num'}],
+  status:t=>t.status,sortKey:t=>t.status==='done'||t.status==='cancelled'?(t.date_from||t.created_at||''):(t.date_from||''),
+  row:tripRow,card:tripCard,open:id=>openTrip(id),
+  none:()=>({title:'Выездов пока нет',text:canWrite()?'Соберите первый выезд из заявок на карте или кнопкой «Создать выезд».':'На вас пока не назначены выезды.'}),
+  reset:()=>{$('tripSearch').value='';$('tripEngFilter').value='';paintTrips();},
+  after:(box,{board})=>{wireTripCards(box);if(board)wireKanbanDrag(box,dropTrip,id=>canWriteTrip(getTrip(id)||tripCache[id]||null),TRIP_STATUS_ORDER.map(s=>[s,ST_TRIP[s]]));}});
+function paintTrips(){
+  const list=tripsList(),filter=$('tripEngFilter'),ef=filter?.value||'',query=$('tripSearch').value.trim(),q=query.toLowerCase();
+  const own=trips.filter(t=>role!=='engineer'||assignedTo(t,session.user.id,'lead_engineer')||canWriteTrip(t));
+  const text=t=>['№'+recordNumber(t),t.vehicle_label,t.date_from,t.date_to,rangeText(t.date_from,t.date_to),t.notes,...(t.route_stops||[]).map(s=>s.name)].filter(Boolean).join(' ').toLowerCase();
+  const records=own.filter(t=>(!ef||assignedTo(t,ef,'lead_engineer'))&&(!q||text(t).includes(q)));
+  const review=own.filter(t=>t.status==='finished').length,moving=own.filter(t=>t.status==='in_progress').length;
+  list.render({records,total:own.length,query,filters:ef?['инженер «'+(filter.selectedOptions[0]?.textContent||'')+'»']:[],
+    summary:[counted(own.length,TRIP_FORMS),moving?moving+' в пути':'',review?counted(review,['ждёт приёмки','ждут приёмки','ждут приёмки']):''].filter(Boolean).join(' · ')});
+}
+async function renderTrips(){ await ensureRefs(); const list=tripsList();
   const {data,error}=await sb.from('trips').select('*, trip_jobs(job_id)').is('deleted_at',null).order('created_at',{ascending:false});
-  const box=$('tripList'); if(error){listLoadError(box,error,renderTrips);return;}
-  trips=data||[];rememberNumbers(trips); const q=$('tripSearch').value.trim().toLowerCase();
+  if(error){listLoadError($('tripList'),error,renderTrips);return;}
+  trips=data||[];rememberNumbers(trips);
   const filter=$('tripEngFilter');
   if(filter&&filter.dataset.filled!=='1'){
-    filter.innerHTML='<option value="">все инженеры</option>'+profilesList.filter(p=>p.role==='engineer'&&p.active!==false).map(p=>'<option value="'+p.id+'">'+esc(p.full_name||'инженер')+'</option>').join('');
+    filter.innerHTML='<option value="">Все инженеры</option>'+profilesList.filter(p=>p.role==='engineer'&&p.active!==false).map(p=>'<option value="'+p.id+'">'+esc(p.full_name||'инженер')+'</option>').join('');
     filter.dataset.filled='1';
   }
-  const ef=filter?filter.value:'';
-  const match=t=>(role!=='engineer'||assignedTo(t,session.user.id,'lead_engineer')||canWriteTrip(t))&&(!ef||assignedTo(t,ef,'lead_engineer'))&&(!q||((t.vehicle_label||'')+' '+(t.date_from||'')+' '+(t.date_to||'')+' '+(t.notes||'')+' '+(t.route_stops||[]).map(s=>s.name||'').join(' ')).toLowerCase().includes(q));
-  const cols=TRIP_STATUS_ORDER.filter(s=>tripVisible[s]);
-  if(!cols.length){ box.className=''; box.innerHTML='<div class="hint">Выберите хотя бы один статус выше.</div>'; return; }
-  if(!trips.length){ box.className=''; box.innerHTML='<div class="hint">'+(canWrite()?'Выездов нет. Собери первый из заявок на карте.':'На тебя пока не назначены выезды.')+'</div>'; return; }
-  const tpool=trips.filter(match);
-  chipCounts($('tripStatusChips'),'ts',tpool);
-  if(tripLayout==='list'){ box.className='klist'; box.innerHTML=flatList(tpool,tripVisible,t=>t.date_from,tripCard,'По выбранным статусам выездов нет.'); wireTripCards(box); return; }
-  box.className='kanban';
-  box.innerHTML=cols.map(s=>{ const items=trips.filter(t=>t.status===s&&match(t));
-    const TEMPTY={planned:'Запланированных выездов нет',assigned:'Назначенных нет',
-      in_progress:'Никто не в пути',finished:'Завершённых нет',done:'Подтверждённых нет',
-      cancelled:'Отменённых нет'};
-    const cards=items.map(t=>tripCard(t)).join('')
-      ||'<div class="kempty">'+esc(TEMPTY[s]||'Пусто')+'</div>';
-    return '<div class="kcol" data-kst="'+s+'"><div class="kcol-h"><span>'+esc(capLabel(ST_TRIP[s]))+'</span><span class="cnt">'+items.length+'</span></div><div class="kcol-b">'+cards+'</div></div>'; }).join('');
-  wireTripCards(box); wireKanbanDrag(box,dropTrip,id=>canWriteTrip(getTrip(id)||tripCache[id]||null),TRIP_STATUS_ORDER.map(s=>[s,ST_TRIP[s]])); }
-$('jobLayout').onchange=e=>{jobLayout=e.target.value;renderJobs();};$('tripLayout').onchange=e=>{tripLayout=e.target.value;renderTrips();};
-$('tripSearch').oninput=renderTrips; $('tripAdd').onclick=()=>{ if(canWrite()) openTrip(null); };
-if($('tripEngFilter')) $('tripEngFilter').onchange=renderTrips;
+  if(!list)return;
+  paintTrips(); }
+$('tripSearch').oninput=()=>paintTrips(); $('tripAdd').onclick=()=>{ if(canWrite()) openTrip(null); };
+if($('tripEngFilter')) $('tripEngFilter').onchange=()=>paintTrips();
 function canWriteTrip(t=getTrip(tripEditId)){return canWrite()||!!(t?.id&&[t.owner_id,t.curator_id].includes(session?.user?.id));}
 let tripBack={name:'planner',sub:'trips',id:null};
 async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderIds=[],seedOrder=null,gpsSource=null,newPlan=false,pane:requestedPane,resultRequest=null,returning=false,focus=null}={}){ if(!await leaveSettingsEditor())return;if(!await leaveJobEditor())return;if(!await leaveTripEditor())return;if(serviceOrders.isDirty()&&!await serviceOrders.leave())return;
@@ -6635,6 +6639,5 @@ const renderVersionLine=()=>buildVersionUI.renderLine();
   const { data:{ session:s } }=await sb.auth.getSession(); if(s){ await onSignedIn(); } else { $('authOverlay').classList.add('on'); } })();
 
 // Expose everyday controls after the existing screen handlers have been installed.
-installOperationsUI();
 installWorkspaceStructure();
 installApplicationDesignSystem();

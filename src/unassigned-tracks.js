@@ -3,7 +3,6 @@ import {journalEntries,tripAttention,tripReviewIssues} from './core/gps-journal.
 import {calendarPeriodBounds} from './core/calendar-period.js';
 import {gpsSegments,mountGpsTrackMap} from './gps-track-map.js';
 import {TRACK_STYLE} from './core/track-style.js';
-import {wireDetailsPopover} from './details-popover.js';
 import {mountGpsSource} from './gps-record/source.js';
 import {shellHTML,rowHTML,emptyHTML,MODE_LABELS} from './gps-record/journal-view.js';
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -31,26 +30,27 @@ export function trackPreview(points){
 export function createUnassignedTracks(ctx){
  let sourceView=null,pendingTrip=null;let listScroll=0;let activeId=null,choosing=false,search='',vehicleFilter='',gapsOnly=false;const previews=new Map();
  let rows=[],tripRows=[],mode='all',offset=0,more=false,owner=null,version=0,selected=[],mergePreview=null;
- const maps=new Set(),resolutionDrafts=new Map(),peekPoints=new Map();let peekId=null,peekToken=0;let headerMenus=[];
- function clearHeaderMenus(){headerMenus.forEach(menu=>menu.destroy());headerMenus=[];}
+ const maps=new Set(),resolutionDrafts=new Map(),peekPoints=new Map();let peekId=null,peekToken=0;
+ // Период журнала живёт в разделе и на время списка переезжает в его шапку.
+ function parkPeriod(){const period=document.getElementById('tripJournalPeriod'),section=document.getElementById('plUnassigned');if(period&&section&&host()?.contains(period)){period.hidden=true;section.append(period);}}
  function clearMaps(scope){for(const entry of maps)if(!scope||scope.contains(entry.container)){entry.destroy();maps.delete(entry);}}
  function drawMap(box,points,mini=false){const entry=mountGpsTrackMap(box.querySelector('svg.unassigned-preview'),points,{leaflet:ctx.leaflet?.(),makeBase:ctx.makeTrackBase,mini,color:getComputedStyle(box).getPropertyValue('--accent').trim()||'#25845a'});if(entry)maps.add(entry);}
  const manager=()=>ctx.role()==='admin';
  const host=()=>document.getElementById('unassignedHost');
  const mergeEligible=r=>r&&!r._trip&&(r.state==='review'||r.state==='recording'&&new Date(r.last_ts)<=Date.now()-300000);
- function reset(){sourceView=null;peekId=null;clearHeaderMenus();pendingTrip=null;ctx.tripReviews?.destroy();previews.clear();peekPoints.clear();activeId=null;choosing=false;clearMaps();resolutionDrafts.clear();rows=[];tripRows=[];selected=[];mergePreview=null;owner=null;version++;if(host()){const period=document.getElementById('tripJournalPeriod');if(period&&host().contains(period))document.getElementById('plUnassigned').before(period);host().replaceChildren();}}
+ function reset(){sourceView=null;peekId=null;pendingTrip=null;ctx.tripReviews?.destroy();previews.clear();peekPoints.clear();activeId=null;choosing=false;clearMaps();resolutionDrafts.clear();rows=[];tripRows=[];selected=[];mergePreview=null;owner=null;version++;if(host()){parkPeriod();host().replaceChildren();}}
  const vehicle=id=>ctx.vehicles().find(v=>v.id===id);
  const vehicleName=id=>{const v=vehicle(id);return [v?.name||v?.model||'Машина',v?.plate].filter(Boolean).join(' · ');};
  const person=id=>{const p=ctx.people().find(v=>v.id===id);return p?.full_name||p?.name||p?.email||'Инженер';};
  const list=()=>host()?.querySelector('.gj-list');
- function scaffold(){clearHeaderMenus();clearMaps();const box=host();if(!box)return;const periodNode=document.getElementById('tripJournalPeriod');if(periodNode&&box.contains(periodNode))document.getElementById('plUnassigned').before(periodNode);
+ function scaffold(){clearMaps();const box=host();if(!box)return;parkPeriod();
   box.classList.add('gj');
   box.innerHTML=shellHTML({manager:manager(),vehicles:ctx.vehicles().map(v=>({id:v.id,label:vehicleName(v.id)}))});
   const filters=box.querySelector('[data-gj-menu=filters]'),actions=box.querySelector('[data-gj-menu=actions]');
   const help=actions.querySelector('.qm');if(help){help.textContent=help.getAttribute('aria-label');help.classList.add('ghost');}
-  headerMenus=[wireDetailsPopover(filters),wireDetailsPopover(actions)];
-  const period=document.getElementById('tripJournalPeriod');if(period){box.querySelector('[data-journal-period]').append(period);period.style.display='';}
-  box.querySelector('[data-journal-exit]').onclick=()=>{actions.open=false;ctx.onExit?.();};
+  const period=document.getElementById('tripJournalPeriod');if(period){box.querySelector('[data-journal-period]').append(period);period.hidden=false;}
+  box.querySelector('[data-dp-apply]').onclick=()=>{filters.open=false;};
+  box.querySelector('[data-gj-reset]').onclick=async()=>{filters.open=false;if(!await leave())return;search='';vehicleFilter='';gapsOnly=false;mode='all';scaffold();load();};
   box.querySelector('[data-journal-refresh]').onclick=async()=>{actions.open=false;if(!await leave())return;previews.clear();peekPoints.clear();load();};
   box.querySelector('[data-ut-search]').value=search;box.querySelector('[data-ut-vehicle]').value=vehicleFilter;
   const gaps=box.querySelector('[data-ut-gaps]');if(gaps)gaps.checked=gapsOnly;
@@ -58,10 +58,10 @@ export function createUnassignedTracks(ctx){
   box.querySelector('[data-ut-vehicle]').onchange=async e=>{if(!await leave()){e.target.value=vehicleFilter;return;}vehicleFilter=e.target.value;load();};
   if(gaps)gaps.onchange=e=>{gapsOnly=e.target.checked;if(gapsOnly){Promise.allSettled(rows.filter(r=>!r._trip).map(r=>previewFor(r.id))).then(()=>{if(box.isConnected)paintList();});}paintList();};
   box.querySelector('[data-ut-choose]')?.addEventListener('click',()=>{choosing=!choosing;selected=[];mergePreview=null;actions.open=false;paintList();});
-  const refresh=document.getElementById('tripJournalRefresh');if(refresh)refresh.onclick=async()=>{if(!await leave())return;previews.clear();peekPoints.clear();load();};box.querySelector('[data-ut-more]').onclick=()=>{offset=(offset||50)+50;paintList();};
+  box.querySelector('[data-ut-more]').onclick=()=>{offset=(offset||50)+50;paintList();};
   box.querySelectorAll('[data-ut-mode]').forEach(b=>{b.classList.toggle('on',b.dataset.utMode===mode);b.setAttribute('aria-pressed',String(b.dataset.utMode===mode));b.onclick=async()=>{if(mode===b.dataset.utMode)return;if(!await leave())return;mode=b.dataset.utMode;selected=[];mergePreview=null;scaffold();load();};});
   // Строка таблицы открывает запись целиком: щелчок мимо кнопок и полей равен «›».
-  box.querySelector('.gj-table tbody').addEventListener('click',e=>{const row=e.target.closest('tr[data-ut-card].is-link');if(!row||e.target.closest('button,a,input,label,select'))return;row.querySelector('[data-ut-details]')?.click();});
+  box.querySelector('.dp-table tbody').addEventListener('click',e=>{const row=e.target.closest('tr[data-ut-card].is-link');if(!row||e.target.closest('button,a,input,label,select'))return;row.querySelector('[data-ut-open-link]')?.click();});
  }
  function inMode(r,key){if(key==='all')return true;if(r._supplement)return key==='linked';if(r._trip)return key==='linked'?true:key==='pending'?tripAttention(r._trip):key==='archive'?r._trip.review?.total>0&&!tripAttention(r._trip):false;return key==='pending'||key==='unlinked'?['recording','review'].includes(r.state):key==='charged'?r.state==='charged':['charged','merged'].includes(r.state);}
  const recordNumber=r=>String(r._supplement?r.id:r._sources?.[0]?.id||r.trip_id||r.id).replace(/^trip:/,'').slice(0,8);
@@ -111,12 +111,12 @@ export function createUnassignedTracks(ctx){
  }
  function paintList(){
   const box=host();if(!box)return;
-  const list=box.querySelector('.gj-table tbody'),visible=visibleRows(),displayed=visible.slice(0,offset||50);clearMaps(list);if(peekId&&!displayed.some(r=>r.id===peekId))peekId=null;
+  const list=box.querySelector('.dp-table tbody'),visible=visibleRows(),displayed=visible.slice(0,offset||50);clearMaps(list);if(peekId&&!displayed.some(r=>r.id===peekId))peekId=null;
   more=visible.length>displayed.length;
   list.innerHTML=displayed.map(r=>rowHTML(rowModel(r))).join('');
   box.querySelectorAll('[data-ut-mode]').forEach(button=>{
    const label=!manager()&&button.dataset.utMode==='charged'?'Списания':MODE_LABELS[button.dataset.utMode];
-   button.innerHTML='<span>'+label+'</span> <b>'+rows.filter(r=>inMode(r,button.dataset.utMode)).length+'</b>';
+   button.innerHTML='<span>'+label+'</span> <b'+(button.dataset.utMode==='pending'?' data-ui-tone="warning"':'')+'>'+rows.filter(r=>inMode(r,button.dataset.utMode)).length+'</b>';
   });
   const hasFilters=Boolean(search.trim()||vehicleFilter||gapsOnly||mode!=='all');
   // Число на «Фильтрах» — условия, которых не видно в быстрых фильтрах.
@@ -124,12 +124,15 @@ export function createUnassignedTracks(ctx){
   if(count){count.hidden=!hidden;count.textContent=hidden||'';}
   const pending=rows.filter(r=>inMode(r,'pending')).length;
   box.querySelector('[data-gj-summary]').textContent=rows.length?[rows.length+' '+plural(rows.length,'запись','записи','записей'),manager()&&pending?pending+' '+plural(pending,'ждёт','ждут','ждут')+' сверки':''].filter(Boolean).join(' · '):'';
-  box.querySelector('.gj-status').textContent=visible.length&&visible.length!==rows.length?'Показано '+displayed.length+' из '+visible.length:visible.length>displayed.length?'Показано '+displayed.length+' из '+visible.length:'';
+  box.querySelector('.gj-status').textContent='';
+  const records=n=>n+' '+plural(n,'запись','записи','записей');
+  box.querySelector('[data-gj-shown]').textContent=more?'Показано '+displayed.length+' из '+visible.length:visible.length?records(visible.length):'';
+  const apply=box.querySelector('[data-dp-apply]');if(apply)apply.textContent='Показать '+records(visible.length);
   if(!visible.length)list.innerHTML=emptyHTML(hasFilters);
   list.querySelector('[data-ut-reset]')?.addEventListener('click',async()=>{if(!await leave())return;search='';vehicleFilter='';gapsOnly=false;mode='all';scaffold();load();});
   box.querySelector('[data-ut-more]').hidden=!more;
   box.querySelector('[data-ut-choose]')?.setAttribute('aria-pressed',String(choosing));
-  list.querySelectorAll('[data-ut-details],[data-ut-open-link]').forEach(button=>button.onclick=()=>perform(button,()=>details(button.dataset.utDetails||button.dataset.utOpenLink)));
+  list.querySelectorAll('[data-ut-open-link]').forEach(button=>button.onclick=()=>perform(button,()=>details(button.dataset.utOpenLink)));
   list.querySelectorAll('[data-ut-open-trip]').forEach(button=>button.onclick=()=>ctx.openTrip?.(button.dataset.utOpenTrip));
   list.querySelectorAll('[data-ut-peek]').forEach(button=>button.onclick=()=>{const id=button.dataset.utPeek;peekId=peekId===id?null:id;paintList();[...list.querySelectorAll('[data-ut-peek]')].find(x=>x.dataset.utPeek===id)?.focus({preventScroll:true});});
   list.querySelectorAll('[data-ut-peek-map]').forEach(button=>button.onclick=()=>openPeekMap(button.dataset.utPeekMap));
@@ -156,7 +159,7 @@ export function createUnassignedTracks(ctx){
    if(!manager())query=query.eq('state','charged');if(vehicleFilter)query=query.eq('vehicle_id',vehicleFilter);
    const allSources=[],allTrips=[];for(let start=0;;start+=500){const [response,page]=await Promise.all([query.range(start,start+499),ctx.tripReviews?.list(start,vehicleFilter)||Promise.resolve([])]);if(response.error)throw response.error;if(token!==version||uid!==ctx.userId())return;allSources.push(...response.data||[]);allTrips.push(...page);if((response.data||[]).length<500&&page.length<500)break;}
    if(!append){selected=[];mergePreview=null;}tripRows=allTrips;rows=journalEntries(allSources,tripRows);offset=50;await paint();
-  }catch(e){if(token===version&&uid===ctx.userId()){if(!append){rows=[];box.querySelector('.gj-table tbody').replaceChildren();}box.querySelector('.gj-status').textContent='Не удалось загрузить поездки. Нажмите «Обновить»: '+(e.message||'нет связи');}}
+  }catch(e){if(token===version&&uid===ctx.userId()){if(!append){rows=[];box.querySelector('.dp-table tbody').replaceChildren();}box.querySelector('.gj-status').textContent='Не удалось загрузить поездки. Нажмите «Обновить»: '+(e.message||'нет связи');}}
   finally{if(token===version&&uid===ctx.userId())box.querySelector('[data-ut-more]').disabled=false;}
  }
  async function rpc(name,args){const {data,error}=await ctx.db().rpc(name,args);if(error)throw error;return data;}
@@ -184,12 +187,12 @@ export function createUnassignedTracks(ctx){
  }
  function detailFailure(box,id,error,state){box.innerHTML='<p class="err" role="alert">'+escape(error.message||'Не удалось загрузить запись')+'</p><button class="btn" data-ut-retry>Повторить загрузку</button><button class="btn ghost gps-back" data-ut-back>← К журналу</button>';box.querySelector('[data-ut-retry]').onclick=()=>details(id,true,state);box.querySelector('[data-ut-back]').onclick=()=>{host().classList.remove('gps-show-detail');ctx.onList?.();list().scrollTop=listScroll;};}
  async function details(id,open=true,state={},reload=false){if(!manager()&&!rows.find(r=>r.id===id)?._direct)return;if((id!==activeId||reload)&&!await leave())return;const mobile=window.innerWidth<=1100,pane=host()?.closest('.pane');if(open&&!host()?.classList.contains('gps-show-detail'))listScroll=list()?.scrollTop||0;const uid=ctx.userId(),r=rows.find(x=>x.id===id),box=host()?.querySelector('.gj-detail');if(!r||!box)return;if(!reload&&id===activeId&&r._trip&&pendingTrip?.id===id){host().classList.toggle('gps-show-detail',open);await pendingTrip.promise.catch(()=>{});if(uid===ctx.userId()&&activeId===id&&box.querySelector('.grt'))return details(id,open,state);return;}if(!reload&&id===activeId&&r._trip&&box.querySelector('.grt')){host().classList.toggle('gps-show-detail',open);ctx.tripReviews.navigate(state);paintList();return;}sourceView=null;activeId=id;host().classList.toggle('gps-show-detail',open);paintList();clearMaps(box);clearMaps(host().querySelector('[data-journal-shared-timeline]'));box.innerHTML='<p role="status">Загружаем трек…</p>';
-  if(r._trip){sourceView=null;clearMaps(box);let mounting;try{mounting=ctx.tripReviews.mount(box,{...r._trip,recordNumber:recordNumber(r)},{...state,queue:{ids:()=>tripRows.filter(t=>t.status==='finished').map(t=>t.id),open:tripId=>openRecord(tripId)},back:async()=>{if(!await leave())return;host().classList.remove('gps-show-detail');ctx.onList?.();list().scrollTop=listScroll;host().querySelector('[data-ut-details="'+id+'"]')?.focus({preventScroll:true});},changed:(tripId,stay)=>{const t=tripRows.find(t=>t.id===tripId);if(t){if(stay.__status)t.status=stay.__status;if(stay.__period){t.period=stay.__period;t.finished_at=r.ended_at=r.last_ts=t.period.returned_at;}if(t.review){if(stay.__review)t.review=stay.__review;else if(!stay.__period&&!['approved','rejected'].includes(stay.__previousStatus))t.review.done=Math.min(t.review.total,t.review.done+1);}}paintList();}});pendingTrip={id,promise:mounting};await mounting;if(uid!==ctx.userId()||activeId!==id||!box.isConnected)return;if(open)ctx.onRecord?.(r._trip.id,state);if(mobile&&open&&box.isConnected){if(pane)pane.scrollTop=0;box.querySelector('[data-ut-back]')?.focus({preventScroll:true});}}catch(e){if(uid===ctx.userId()&&activeId===id&&box.isConnected)detailFailure(box,id,e,state);}finally{if(pendingTrip?.promise===mounting)pendingTrip=null;}return;}ctx.tripReviews?.destroy();
+  if(r._trip){sourceView=null;clearMaps(box);let mounting;try{mounting=ctx.tripReviews.mount(box,{...r._trip,recordNumber:recordNumber(r)},{...state,queue:{ids:()=>tripRows.filter(t=>t.status==='finished').map(t=>t.id),open:tripId=>openRecord(tripId)},back:async()=>{if(!await leave())return;host().classList.remove('gps-show-detail');ctx.onList?.();list().scrollTop=listScroll;host().querySelector('[data-ut-open-link="'+id+'"]')?.focus({preventScroll:true});},changed:(tripId,stay)=>{const t=tripRows.find(t=>t.id===tripId);if(t){if(stay.__status)t.status=stay.__status;if(stay.__period){t.period=stay.__period;t.finished_at=r.ended_at=r.last_ts=t.period.returned_at;}if(t.review){if(stay.__review)t.review=stay.__review;else if(!stay.__period&&!['approved','rejected'].includes(stay.__previousStatus))t.review.done=Math.min(t.review.total,t.review.done+1);}}paintList();}});pendingTrip={id,promise:mounting};await mounting;if(uid!==ctx.userId()||activeId!==id||!box.isConnected)return;if(open)ctx.onRecord?.(r._trip.id,state);if(mobile&&open&&box.isConnected){if(pane)pane.scrollTop=0;box.querySelector('[data-ut-back]')?.focus({preventScroll:true});}}catch(e){if(uid===ctx.userId()&&activeId===id&&box.isConnected)detailFailure(box,id,e,state);}finally{if(pendingTrip?.promise===mounting)pendingTrip=null;}return;}ctx.tripReviews?.destroy();
   try{const {quote,points}=await previewFor(id);if(uid!==ctx.userId()||activeId!==id||!box.isConnected)return;
   const {data:events,error}=await ctx.db().from('unassigned_track_events').select('action,reason,created_at').eq('track_id',id).order('id',{ascending:false});if(error)throw error;if(uid!==ctx.userId()||activeId!==id||!box.isConnected)return;
   const canResolve=manager()&&['recording','review'].includes(r.state)&&!(r.state==='recording'&&new Date(r.last_ts)>Date.now()-300000);
   clearMaps(box);ctx.tripReviews?.destroy();
-  const back=async()=>{if(!await leave())return;delete box.dataset.orphanSection;host().classList.remove('gps-show-detail');ctx.onList?.();window.requestAnimationFrame(()=>{list().scrollTop=listScroll;host().querySelector('[data-ut-details="'+id+'"]')?.focus({preventScroll:true});});};
+  const back=async()=>{if(!await leave())return;delete box.dataset.orphanSection;host().classList.remove('gps-show-detail');ctx.onList?.();window.requestAnimationFrame(()=>{list().scrollTop=listScroll;host().querySelector('[data-ut-open-link="'+id+'"]')?.focus({preventScroll:true});});};
   let merging=false;
   const view=mountGpsSource(box,{ctx,record:r,quote,points,events:events||[],number:recordNumber(r),vehicle:vehicleName(r.vehicle_id),person,manager:manager(),canResolve,back,rpc,perform,
    resolve:action=>resolve(id,action),cancel:()=>cancel(id),openTrip:r.trip_id?()=>ctx.openTrip(r.trip_id):null,openRecord:tripId=>openRecord(tripId),
@@ -247,7 +250,7 @@ export function createUnassignedTracks(ctx){
   if(uid!==ctx.userId())return;resolutionDrafts.delete(draftKey);await load();ctx.notify(action==='charge'?'Списание сохранено в журнале':'Трек привязан к выезду','ok');if(result.trip_id){await ctx.reload();if(result.link_mode==='supplement')await openSource(id);else await openRecord(result.trip_id);}
  }
  async function cancel(id){const uid=ctx.userId(),r=rows.find(x=>x.id===id);if(!r)return;const v=await ctx.prompt('Отменить списание',[{key:'reason',label:'Причина отмены',type:'textarea',required:true}],{okText:'Отменить списание'});if(!v||uid!==ctx.userId())return;await rpc('unassigned_track_charge_cancel',{p_track:id,p_expected:r.revision,p_reason:v.reason});if(uid===ctx.userId())await load();}
- async function open(){const uid=ctx.userId();if(owner===uid&&host()?.querySelector('.gj-head'))return;if(owner!==uid){reset();owner=uid;mode=manager()?'all':'charged';}scaffold();try{await ctx.ensureRefs();if(uid===ctx.userId())return load();}catch(e){if(uid===ctx.userId()&&host())host().querySelector('.gj-status').textContent='Не удалось загрузить справочники: '+(e.message||'нет связи');}}
+ async function open(){const uid=ctx.userId();if(owner===uid&&host()?.querySelector('.gj-list'))return;if(owner!==uid){reset();owner=uid;mode=manager()?'all':'charged';}scaffold();try{await ctx.ensureRefs();if(uid===ctx.userId())return load();}catch(e){if(uid===ctx.userId()&&host())host().querySelector('.gj-status').textContent='Не удалось загрузить справочники: '+(e.message||'нет связи');}}
  async function leave(){
   if(sourceView?.isSaving())return false;
   if(sourceView?.isDirty()){

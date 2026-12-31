@@ -7,9 +7,9 @@ import {auditApplicationDesign} from './application-design-audit.mjs';
 
 const scenes = [
   {name:'notifications',route:'notifications',view:'notifications',ready:'.notice-row',allRoles:true},
-  {name:'dispatcher',route:'planner/orders',view:'planner',ready:'#orderList .kcard'},
-  {name:'dispatcher-requests',route:'planner/jobs',view:'planner',ready:'#jobList .kcard'},
-  {name:'dispatcher-trips',route:'planner/trips',view:'planner',ready:'#tripList .kcard'},
+  {name:'dispatcher',route:'planner/orders',view:'planner',ready:'#orderList .dp-row'},
+  {name:'dispatcher-requests',route:'planner/jobs',view:'planner',ready:'#jobList .dp-row'},
+  {name:'dispatcher-trips',route:'planner/trips',view:'planner',ready:'#tripList .dp-row'},
   {name:'request',route:'job/'+fixtureIDs.job,view:'job',ready:'#jobTitle'},
   {name:'task',route:'order/'+fixtureIDs.order,view:'order',ready:'#orderOverviewState h2'},
   {name:'task-active',route:'order/'+fixtureIDs.activeOrder,view:'order',ready:'#orderOverviewState h2'},
@@ -81,10 +81,10 @@ async function integrity(page,active,audit,testInfo) {
     const failures=[],style=getComputedStyle(document.documentElement),token=style.getPropertyValue('--shadow-sm').trim();
     // Resolve CSS token serialization through the browser, then compare computed values.
     const sample=document.createElement('div');sample.style.boxShadow=token;document.body.append(sample);const low=getComputedStyle(sample).boxShadow;sample.remove();
-    for(const el of root.querySelectorAll('.card,.kcard,.notice-row,.wkrow,.emtree-manu,.eqitem,.staff-row,.stat')){
+    for(const el of root.querySelectorAll('.card,.dp-kc,.dp-card,.notice-row,.wkrow,.emtree-manu,.eqitem,.staff-row,.stat')){
       const r=el.getBoundingClientRect();if(!r.width||!r.height)continue;
       const nested=el.parentElement.closest('.card,.wkrow,.emtree-manu,.eqitem');
-      const flat=(nested&&el.matches('.card,.kcard,.eqitem,.stat,.staff-row'))||el.matches('#jobActivitySection,#tripActivitySection');
+      const flat=(nested&&el.matches('.card,.eqitem,.stat,.staff-row'))||el.matches('.dp-kc,.dp-card,#jobActivitySection,#tripActivitySection');
       const expected=flat||!root.matches('.view-map')?'none':low,actual=getComputedStyle(el).boxShadow;
       if(actual!==expected)failures.push({surface:el.id||el.className,expected,actual});
     }
@@ -124,7 +124,7 @@ async function integrity(page,active,audit,testInfo) {
   }
   const labelOverflow=await active.evaluate(root=>{
     const failures=[];
-    const buttons=root.querySelectorAll('button.btn,.seg>button,.summary-view-switch>button,.notice-tabs>button,.rquick>button,.subtab,.son');
+    const buttons=root.querySelectorAll('button.btn,.seg>button,.dp-view>button,.summary-view-switch>button,.notice-tabs>button,.rquick>button,.subtab,.dp-tab,.son');
     for(const button of buttons){
       if(!button.getClientRects().length)continue;
       const r=button.getBoundingClientRect(),walker=document.createTreeWalker(button,NodeFilter.SHOW_TEXT);
@@ -285,8 +285,9 @@ for(const role of ['admin','engineer'])for(const source of scenes.filter(scene=>
       await active.locator('#tpTabOverview').click();
     }
     if(testInfo.project.use.viewport.width<=390&&scene.name.startsWith('dispatcher')){
-      expect(await active.locator('.stickyhead:visible').evaluate(el=>el.getBoundingClientRect().height),'Page heading, tabs and filters leave a usable working viewport').toBeLessThanOrEqual(testInfo.project.use.viewport.height*.58);
-      const filter=active.locator('.dispatcher-actions>.planner-filter-menu:visible');
+      const top=await active.locator('section.dp:not([hidden]) .dp-card').first().evaluate(el=>el.getBoundingClientRect().top);
+      expect(top,'Page heading, tabs and filters leave a usable working viewport').toBeLessThanOrEqual(testInfo.project.use.viewport.height*.58);
+      const filter=active.locator('section.dp:not([hidden]) .dp-menu.is-sheet');
       if(await filter.count()){
         await filter.locator('summary').click();await expect(filter.locator('select').first()).toBeVisible();
         await visibleTarget(filter.locator('select').first());

@@ -14,91 +14,98 @@ test('notifications align with the common pane edges',async({page},info)=>{
  expect(edges.left).toBeGreaterThanOrEqual(-1);expect(edges.right).toBeGreaterThanOrEqual(-1);expect(Math.abs(edges.left-edges.right)).toBeLessThanOrEqual(1);expect((await page.locator('#noticeHost .workspace-main').boundingBox()).width).toBeLessThanOrEqual(page.viewportSize().width);
  await page.screenshot({path:'test-results/layout-fixes/'+info.project.name+'-notifications.png'});
 });
-test('dispatcher filters preserve kanban and explicitly selected list',async({page},info)=>{
- await open(page,info,'planner/jobs');await expect(page.locator('#jobList .kcard').first()).toBeVisible();
- await expect(page.locator('#jobList')).toHaveClass('kanban');
- await page.locator('[data-js=done]').click();await expect(page.locator('#jobList')).toHaveClass('kanban');
- await clickDispatcherControl(page,'.planner-filter-menu:visible summary');await page.locator('#jobLayout').selectOption('list');await expect(page.locator('#jobList')).toHaveClass('klist');
- await page.keyboard.press('Escape');await page.locator('[data-js=cancelled]').click();await expect(page.locator('#jobList')).toHaveClass('klist');
- await page.goto('/#/planner/trips');await expect(page.locator('#tripList .kcard').first()).toBeVisible();await expect(page.locator('#tripList')).toHaveClass('kanban');
- await page.locator('[data-ts=done]').click();await expect(page.locator('#tripList')).toHaveClass('kanban');
- await page.goto('/#/planner/orders');await expect(page.locator('#orderList .kcard').first()).toBeVisible();await expect(page.locator('#orderList')).toHaveClass('kanban');
- await clickDispatcherControl(page,'.order-board-options summary');await page.locator('#orderClosed').check();await expect(page.locator('#orderList')).toHaveClass('kanban');
- await page.locator('#orderViewMode').selectOption('list');await expect(page.locator('#orderList')).toHaveClass('klist');
- await page.locator('#orderClosed').uncheck();await expect(page.locator('#orderList')).toHaveClass('klist');
+const SECTIONS=[['planner/jobs','#plJobs'],['planner/orders','#plOrders'],['planner/trips','#plTrips'],['journal','#plUnassigned'],['planner/service','#plService'],['planner/queue','#plQueue']];
+const section=page=>page.locator('section.dp:not([hidden])');
+
+test('dispatcher sections keep the chosen view and quick filters drive both views',async({page},info)=>{
+ await open(page,info,'planner/orders');
+ const list=page.locator('#orderList');
+ await expect(list.locator('table.dp-table')).toBeVisible();await expect(page.locator('#plOrders [data-dp-view=list]')).toHaveAttribute('aria-pressed','true');
+ await page.locator('#orderStatusChips [data-dp-chip=assigned]').click();await expect(page.locator('#orderStatusChips [data-dp-chip=assigned]')).toHaveAttribute('aria-pressed','true');
+ const assigned=await list.locator('tr.dp-row').count();expect(assigned).toBeGreaterThan(0);await expect(list.locator('tr.dp-row .dp-c-state')).toContainText(Array(assigned).fill('Назначено'));
+ if(page.viewportSize().width>760){
+  await page.locator('#plOrders [data-dp-view=kanban]').click();await expect(list.locator('.dp-board')).toBeVisible();
+  await expect(list.locator('.dp-col')).toHaveCount(1);await expect(list.locator('.dp-col[data-kst=assigned] .dp-kc')).toHaveCount(assigned);
+  await page.locator('#orderStatusChips [data-dp-chip=all]').click();await expect(list.locator('.dp-col[data-kst=draft]')).toBeVisible();
+  expect(await page.evaluate(()=>localStorage.getItem('dlight.dispatcher.orders.view'))).toBe('kanban');
+  await page.locator('#plOrders [data-dp-view=list]').click();await expect(page.locator('#orderList table.dp-table')).toBeVisible();
+ }else{
+  await page.locator('#plOrders [data-dp-view=kanban]').click();await expect(list.locator('tr.dp-group')).toHaveCount(1);await expect(page.locator('#plOrders [data-dp-view=kanban]')).toHaveText('По статусам',{useInnerText:true});
+ }
+ // Пустой результат называет фильтр и сбрасывает его.
+ await page.locator('#orderStatusChips [data-dp-chip=review]').click();await expect(list.locator('.dp-empty')).toContainText('Заданий на проверке нет');await expect(list.locator('.dp-empty')).toContainText('«На проверке»');
+ await list.locator('[data-dp-reset]').click();await expect(page.locator('#orderStatusChips [data-dp-chip=all]')).toHaveAttribute('aria-pressed','true');await expect(list.locator('tr.dp-row').first()).toBeVisible();
+ expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
 });
 
 test('list spacing matches the journal and dispatcher trash controls are reachable',async({page},info)=>{
  await open(page,info,'planner/jobs',true);
  await clickDispatcherControl(page,'#jobTrash');await expect(page.locator('#trashOverlay')).toBeVisible();await expect(page.locator('#trashTitle')).toHaveText('Корзина заявок');await page.locator('#trashClose').click();
- await clickDispatcherControl(page,'.planner-filter-menu:visible summary');await page.locator('#jobLayout').selectOption('list');
- const listGap=await page.locator('#jobList').evaluate(el=>parseFloat(getComputedStyle(el).gap));expect(listGap).toBe(12);
- await page.goto('/#/planner/orders');await clickDispatcherControl(page,'.order-board-options summary');await expect(page.locator('#orderViewMode')).toBeVisible();await page.locator('#orderViewMode').selectOption('list');await expect(page.locator('#orderList')).toHaveClass('klist');
+ const listGap=await page.locator('#plJobs').evaluate(el=>parseFloat(getComputedStyle(el).gap));expect(listGap).toBe(12);
+ await page.goto('/#/planner/orders');
  await clickDispatcherControl(page,'#orderTrash');await expect(page.locator('#trashOverlay')).toBeVisible();await expect(page.locator('#trashKinds')).toContainText('Выезды');await expect(page.locator('#trashKinds [data-trash-kind=orders]')).toHaveAttribute('aria-pressed','true');await expect(page.locator('#trashKinds [data-trash-kind=jobs]')).toHaveAttribute('aria-pressed','false');await page.locator('#trashClose').click();
- await page.goto('/#/planner/trips/tracking');await expect(page.locator('.gj-list')).toBeVisible();
+ await page.goto('/#/journal');await expect(page.locator('.gj-list')).toBeVisible();
  expect(await page.locator('.gj-list').evaluate(el=>parseFloat(getComputedStyle(el).gap))).toBe(listGap);
- await page.locator('[data-journal-exit]').click();await clickDispatcherControl(page,'#tripTrash');await expect(page.locator('#trashTitle')).toHaveText('Корзина выездов');await page.locator('#trashClose').click();
+ await page.locator('.dp-tab[data-sub=trips]').click();await clickDispatcherControl(page,'#tripTrash');await expect(page.locator('#trashTitle')).toHaveText('Корзина выездов');await page.locator('#trashClose').click();
  expect(await page.locator('.view-planner .pane').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
  await page.screenshot({path:'test-results/list-consistency/'+info.project.name+'.png'});
 });
 
-
-test('dispatcher search geometry matches across requests, tasks and trips',async({page},info)=>{
- await open(page,info,'planner/jobs');
- const dimensions=[];
- for(const [route,id] of [['jobs','jobSearch'],['orders','orderSearch'],['trips','tripSearch']]){
-  await page.goto('/#/planner/'+route);await expect(page.locator('#'+id)).toBeVisible();
-  const toolbar=page.locator('#'+id).locator('xpath=ancestor::*[contains(@class,"dispatcher-toolbar")]');
-  const box=await page.locator('#'+id).boundingBox();
-  const parent=await toolbar.boundingBox();dimensions.push({...box,y:box.y-parent.y});expect(box.x-parent.x).toBeGreaterThanOrEqual(12);expect(box.x+box.width).toBeLessThanOrEqual(parent.x+parent.width-12);
-  const controls=await toolbar.locator(page.viewportSize().width<=760?'.dispatcher-more>summary':'.dispatcher-actions').boundingBox();expect(controls.x).toBeGreaterThanOrEqual(box.x);
-  expect(await toolbar.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
-  await page.screenshot({path:'test-results/search-alignment/'+info.project.name+'-'+route+'.png'});
+test('all six dispatcher sections share the header, search and table geometry',async({page},info)=>{
+ await open(page,info,'planner/jobs',true);
+ const shapes=[];
+ for(const [route,id] of SECTIONS){
+  await page.goto('/#/'+route);const root=page.locator(id);await expect(root).toBeVisible();
+  const head=root.locator('.dp-head').first(),title=head.locator('h1'),search=root.locator('.dp-search input').first();
+  await expect(title).toBeVisible();await expect(search).toBeVisible();
+  const [t,s]=await Promise.all([title.boundingBox(),search.boundingBox()]);
+  const font=await title.evaluate(el=>getComputedStyle(el).fontSize);
+  shapes.push({route,tx:t.x,ty:t.y,font,sx:s.x,sw:s.width,sh:s.height});
+  // Одна точка открытия у строки, одна главная кнопка в разделе.
+  expect(await root.locator('[data-ui-variant=primary]:visible').count()).toBeLessThanOrEqual(1);
+  expect(await page.locator('.view-planner .dp-tab.active').count()).toBe(1);
+  expect(await root.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.screenshot({path:'test-results/dispatcher-template/'+info.project.name+'-'+route.replace('/','-')+'.png'});
  }
- for(const box of dimensions.slice(1)){expect(Math.abs(box.x-dimensions[0].x)).toBeLessThanOrEqual(1);expect(Math.abs(box.y-dimensions[0].y)).toBeLessThanOrEqual(1);expect(Math.abs(box.width-dimensions[0].width)).toBeLessThanOrEqual(1);expect(Math.abs(box.height-dimensions[0].height)).toBeLessThanOrEqual(1);}
- expect(dimensions[0].width).toBeGreaterThanOrEqual(250);
+ for(const shape of shapes.slice(1)){
+  expect(Math.abs(shape.tx-shapes[0].tx),shape.route).toBeLessThanOrEqual(1);expect(shape.font,shape.route).toBe(shapes[0].font);
+  expect(Math.abs(shape.sx-shapes[0].sx),shape.route).toBeLessThanOrEqual(1);expect(Math.abs(shape.sw-shapes[0].sw),shape.route).toBeLessThanOrEqual(1);expect(Math.abs(shape.sh-shapes[0].sh),shape.route).toBeLessThanOrEqual(1);
+ }
+ expect(shapes[0].sw).toBeGreaterThanOrEqual(240);
 });
 
-
-test('dispatcher actions keep stable mobile slots and task status chips control both views',async({page},info)=>{
+test('dispatcher header keeps commands in one row and filters open as a sheet on the phone',async({page},info)=>{
  await open(page,info,'planner/jobs',true);
- const layouts=[];
  for(const [route,prefix] of [['jobs','job'],['orders','order'],['trips','trip']]){
-  await page.goto('/#/planner/'+route);
-  const actions=page.locator('#'+prefix+'Search').locator('xpath=ancestor::*[contains(@class,"dispatcher-toolbar")]').locator('.dispatcher-actions');
-  await expect(actions).toBeVisible();
-  if(page.viewportSize().width<=760){const empty=page.locator('#'+prefix+'List .kcol').filter({has:page.locator('.kempty')}).first();if(await empty.count())expect((await empty.boundingBox()).height).toBeLessThan(150);}
-  if(page.viewportSize().width<=760){
-   const menu=actions.locator('.dispatcher-more'),trigger=menu.locator(':scope>summary'),search=page.locator('#'+prefix+'Search');
-   await expect(trigger).toBeVisible();await expect(page.locator('#'+prefix+'Trash')).toBeHidden();await expect(page.locator('#'+prefix+'Add')).toBeVisible();
-   const [input,create,dots]=await Promise.all([search.boundingBox(),page.locator('#'+prefix+'Add').boundingBox(),trigger.boundingBox()]);expect(create.y+create.height).toBeLessThanOrEqual(input.y);await expect(page.locator('#'+prefix+'Add').locator('xpath=ancestor::header')).toHaveClass(/workspace-dispatcher-head/);expect(create.height).toBeGreaterThanOrEqual(page.viewportSize().width<=768?48:40);expect(dots.height).toBeGreaterThanOrEqual(44);await expect(page.locator('#'+prefix+'Add .dispatcher-add-label')).toBeVisible();expect(await page.locator('#'+prefix+'Add .dispatcher-add-label').evaluate(el=>el.getBoundingClientRect().height<=parseFloat(getComputedStyle(el).fontSize)*1.5+1),'Create labels remain on one line').toBe(true);await expect(page.locator('#'+prefix+'Add')).toHaveAttribute('aria-label',/^Создать/);await expect(actions.locator('.planner-filter-menu>summary')).toBeVisible();await expect(actions.locator('.dispatcher-view-mode')).toBeVisible();layouts.push({x:dots.x,y:dots.y-input.y});
-   await revealDispatcherActions(page);await expect(page.locator('#'+prefix+'Trash')).toBeVisible();
-  }
-  await actions.locator('.planner-filter-menu>summary').click();await expect(actions.locator('.planner-filter-panel')).toBeVisible();
-  const panel=await actions.locator('.planner-filter-panel').boundingBox();expect(panel.x).toBeGreaterThanOrEqual(0);expect(panel.x+panel.width).toBeLessThanOrEqual(page.viewportSize().width);
-  await page.keyboard.press('Escape');await expect(actions.locator('.planner-filter-menu>summary')).toBeFocused();
+  await page.goto('/#/planner/'+route);const root=page.locator('#pl'+prefix[0].toUpperCase()+prefix.slice(1)+'s'),add=page.locator('#'+prefix+'Add');
+  await expect(add).toBeVisible();await expect(add).toHaveAttribute('aria-label',/^Создать/);
+  const filter=root.locator('.dp-menu.is-sheet>summary'),more=root.locator('[data-dp-menu=actions]>summary'),title=root.locator('h1');
+  const [a,f,m,t]=await Promise.all([add.boundingBox(),filter.boundingBox(),more.boundingBox(),title.boundingBox()]);
+  const phone=page.viewportSize().width<=760;
+  expect(f.height).toBeGreaterThanOrEqual(phone?48:44);expect(m.height).toBeGreaterThanOrEqual(phone?48:44);expect(a.height).toBeGreaterThanOrEqual(phone?48:40);
+  expect(Math.abs((a.y+a.height/2)-(m.y+m.height/2))).toBeLessThanOrEqual(2);expect(Math.abs((f.y+f.height/2)-(m.y+m.height/2))).toBeLessThanOrEqual(2);
+  if(phone){expect(a.width).toBeLessThanOrEqual(48);expect(Math.abs((t.y+t.height/2)-(m.y+m.height/2))).toBeLessThanOrEqual(24);}
+  await filter.click();const panel=root.locator('.dp-menu.is-sheet>.dp-menu-panel');await expect(panel).toBeVisible();
+  const box=await panel.boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(page.viewportSize().width+1);
+  if(phone)expect(Math.abs(box.y+box.height-page.viewportSize().height)).toBeLessThanOrEqual(1);
+  await expect(panel.locator('[data-dp-apply]')).toHaveText(/^Показать /);
+  await page.keyboard.press('Escape');await expect(panel).toBeHidden();await expect(filter).toBeFocused();
   await page.screenshot({path:'test-results/mobile-dispatcher/'+info.project.name+'-'+route+'.png'});
  }
- for(const dots of layouts.slice(1)){expect(dots.x).toBeCloseTo(layouts[0].x,0);expect(dots.y).toBeCloseTo(layouts[0].y,0);}
- await page.locator('.subtab[data-sub=tracking]:visible').first().click();await expect(page.locator('.gj-list')).toBeVisible();
- await page.locator('[data-gj-menu=actions]>summary').click();await expect(page.locator('[data-journal-refresh]')).toBeVisible();await page.locator('[data-journal-refresh]').click();await expect(page.locator('[data-ut-card]')).toBeVisible();
+ await page.locator('.dp-tab[data-sub=tracking]').click();await expect(page.locator('.gj-list')).toBeVisible();
+ await page.locator('[data-gj-menu=actions]>summary').click();await expect(page.locator('[data-journal-refresh]')).toBeVisible();await page.locator('[data-journal-refresh]').click();await expect(page.locator('[data-ut-card]').first()).toBeVisible();
  await page.screenshot({path:'test-results/mobile-dispatcher/'+info.project.name+'-journal.png'});
- await page.goto('/#/planner/orders');await expect(page.locator('#orderStatusChips [data-os]')).toHaveCount(7);
- await page.locator('[data-os=assigned]').click();await expect(page.locator('#orderList [data-kst=assigned]')).toHaveCount(0);await expect(page.locator('[data-os=assigned]')).toHaveAttribute('aria-pressed','false');
- await page.locator('[data-os=completed]').click();await expect(page.locator('#orderList [data-kst=completed]')).toHaveCount(1);
- await clickDispatcherControl(page,'.order-board-options summary');await page.locator('#orderViewMode').selectOption('list');await page.keyboard.press('Escape');
- await expect(page.locator('#orderList')).toHaveClass('klist');
- for(const status of ['draft','in_progress','paused','review','completed'])await page.locator('[data-os='+status+']').click();
- await expect(page.locator('#orderList .kcard')).toHaveCount(0);await expect(page.locator('#orderList')).toContainText('По выбранным условиям');
  expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
 });
 
-test('dispatcher actions menus fit the viewport and restore keyboard focus',async({page},info)=>{
- await open(page,info,'planner/orders');const menu=page.locator('#orderList .workspace-card-details').first(),trigger=menu.locator(':scope>summary');
+test('kanban card menus fit the board and restore keyboard focus',async({page},info)=>{
+ test.skip((info.project.use?.viewport?.width??1440)<=760,'На телефоне вместо канбана — список по статусам');
+ await open(page,info,'planner/orders');await page.locator('#plOrders [data-dp-view=kanban]').click();
+ const menu=page.locator('#orderList .dp-kc .dp-menu').first(),trigger=menu.locator(':scope>summary');
  await trigger.scrollIntoViewIfNeeded();await trigger.click();await expect(menu.locator('select')).toBeVisible();
- await expect.poll(()=>menu.locator('.order-status-label').evaluate(el=>{const r=el.getBoundingClientRect(),rail=document.querySelector('.rail').getBoundingClientRect(),bottom=innerWidth<=760?rail.top:innerHeight;return r.left>=8&&r.right<=innerWidth-8&&r.top>=8&&r.bottom<=bottom-4;})).toBe(true);
- await expect.poll(()=>menu.locator('.order-status-label').evaluate(el=>{const r=el.getBoundingClientRect(),board=el.closest('.kanban').getBoundingClientRect();return r.left>=board.left&&r.right<=board.right&&r.top>=board.top&&r.bottom<=board.bottom;})).toBe(true);
+ await expect.poll(()=>menu.locator('.dp-menu-panel').evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=8&&r.right<=innerWidth-8&&r.top>=8&&r.bottom<=innerHeight-4;})).toBe(true);
  await page.keyboard.press('Escape');await expect(menu).not.toHaveAttribute('open','');await expect(trigger).toBeFocused();
  await trigger.click();await expect(menu).toHaveAttribute('open','');await page.locator('#orderSearch').click();await expect(menu).not.toHaveAttribute('open','');
+ await page.locator('#plOrders [data-dp-view=list]').click();
  expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
 });

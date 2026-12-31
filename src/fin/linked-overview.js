@@ -261,17 +261,18 @@ async function reviewLinks(db,button,open,notify,root){
 }
 export async function checkFlowAlerts(db,root,open,notify){
  if(!root)return;
- const menu=root.querySelector('.dispatcher-menu');
+ const menu=root.querySelector('[data-dp-menu=actions]>.dp-menu-panel');
  if(menu&&!menu.querySelector('[data-flow-review]')){
   const b=document.createElement('button');
-  b.type='button';b.className='btn sm ghost';b.dataset.flowReview='';b.textContent='Проверить связи';
+  b.type='button';b.className='dp-menu-item';b.setAttribute('role','menuitem');b.dataset.flowReview='';b.textContent='Проверить связи';
   b.onclick=()=>reviewLinks(db,b,open,notify,root);
   menu.querySelector('#tripTrash')?.before(b);
+  const details=menu.closest('details');if(details)details.hidden=false;
  }
  const {data}=await Promise.resolve(db.rpc('fin_flow_alerts')).catch(()=>({}));
  if(!data||!root.isConnected)return;
  let host=root.querySelector('.lf-issues');
- if(!host){host=document.createElement('div');host.className='lf-issues';(root.querySelector('#tripBoard')||root).prepend(host);}
+ if(!host){host=document.createElement('div');host.className='lf-issues';const list=root.querySelector('#tripList');if(list)list.before(host);else root.prepend(host);}
  const fingerprint=JSON.stringify(data);
  if(rendered.get(host)===fingerprint)return;
  rendered.set(host,fingerprint);

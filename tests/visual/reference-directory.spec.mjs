@@ -175,11 +175,12 @@ test('Парк техники: вся техника клиентов, филь�
 
 test('Диспетчер → «Пора на ТО»: очередь со счётчиком и заявкой на ТО',async({page},info)=>{
   const errors=await boot(page,info,'planner/service');
-  const tab=page.locator('#plService .subtab[data-sub=service]');await expect(tab).toHaveAttribute('aria-pressed','true');
+  const tab=page.locator('.dp-tab[data-sub=service]');await expect(tab).toHaveAttribute('aria-current','page');
   const count=tab.locator('[data-service-count]');await expect(count).toHaveText(/^\d+$/);
-  const rows=page.locator('#serviceList tbody .catalog-record');await expect(rows).toHaveCount(Number(await count.textContent()));
-  for(const row of await rows.all())await expect(row.locator('.customer-service')).toHaveAttribute('data-state',/overdue|soon/);
-  await expect(page.locator('#serviceList')).toContainText('Заявка №101 открыта');
+  const rows=page.locator('#serviceList tr.dp-row');await expect(rows).toHaveCount(Number(await count.textContent()));
+  for(const row of await rows.all())await expect(row.locator('.dp-c-state .dp-badge')).toHaveText(/^(Просрочено|Через|Сегодня)/);
+  await expect(page.locator('#serviceList')).toContainText('№101');await expect(page.locator('#serviceList [data-fl-request]').first()).toHaveText('Открыть заявку');
+  await expect(page.locator('#plService [data-dp-summary]')).toHaveText(new RegExp('^'+await count.textContent()+' единиц'));
   await expect(page.locator('#serviceList [data-fl-job]').first()).toHaveText('Создать заявку на ТО');
   // Ссылка на весь парк открывает «Клиенты → Парк техники» с тем же фильтром.
   await page.locator('#plService [data-service-fleet]').click();
