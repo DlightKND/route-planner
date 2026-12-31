@@ -24,7 +24,7 @@
 .gr > * { flex-shrink: 0; }
 .gr :is(h1, h2, h3, h4, p) { margin: 0; }
 /* В оболочке журнала запись прокручивается внутри своей колонки. */
-.unified-gps-journal .gps-journal-detail.gr { padding: 24px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+#unassignedHost.gj > .gj-detail.gr { padding: 24px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 :is(.gr, .gra) :is(.gr-mono, .gr-num) { font-family: var(--gr-mono); font-variant-numeric: tabular-nums; }
 :is(.gr, .gra) .gr-dim { color: var(--ink-dim); }
 :is(.gr, .gra) .gr-grow { flex: 1 1 auto; }
@@ -922,7 +922,7 @@
   }
   .gr .gr-foot .btn { width: 100%; }
   /* Колонка журнала на телефоне ограничена по высоте экрана: прокручивается сама запись. */
-  .unified-gps-journal .gps-journal-detail.gr { padding: 16px 16px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: auto; }
+  #unassignedHost.gj > .gj-detail.gr { padding: 16px 16px 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: auto; }
   .gr .gr-toast { bottom: calc(var(--rail-h, 0px) + 16px); }
   .gr .gr-check { width: 100%; min-height: 48px; }
   .gr .gr-recs-bar .btn { width: 100%; }

@@ -2,13 +2,13 @@ import {journalIcon} from '../journal-icons.js';
 // A single visual adapter for static, asynchronously mounted and top-layer UI.
 // Existing IDs, native form state, handlers and permission checks stay owned by screens.
 export const UI_SELECTORS = {
-  segment: '.seg:not(.chipseg):not(.unassigned-filter),.lf-switch,.fin-segmented,.summary-view-switch,.summary-period-presets,.notice-tabs,.rquick,.presence-kind',
-  filters: '.chipseg,.chips,.echips,.activity-filters,.unassigned-filter,.design-filter-chips,#rVariants',
-  count: '.chip-n,.cnt,.rchip .n,.unassigned-filter button b,[data-activity-count],.engineer-picker-count,.ui-count,.notice-badge,[data-decision-count]',
+  segment: '.seg:not(.chipseg),.lf-switch,.fin-segmented,.summary-view-switch,.summary-period-presets,.notice-tabs,.rquick,.presence-kind',
+  filters: '.chipseg,.chips,.echips,.activity-filters,.design-filter-chips,#rVariants',
+  count: '.chip-n,.cnt,.rchip .n,.gj-filters button b,.gj-menu-panel [data-ut-mode] b,[data-activity-count],.engineer-picker-count,.ui-count,.notice-badge,[data-decision-count]',
   card: '.card,.kcard,.record-card,.notice-row,.staff-row,.stock-row,.emrow,.eqitem,.pt,.order-child,.trip-choice-card,.order-result-summary,.summary-quick-actions,.planwarn',
   popover: '#moreSheet,.pop,.gr-menu-list,.map-pop,.gpop,.ctxmenu,.entity-actions-menu,.engineer-options,.planner-filter-panel,.dispatcher-menu,.info-hint-popover,.anchored-context-panel',
   badge: '.pill,.abadge,.design-status,.journal-result-badge,.activity-type',
-  geometry: '.leaflet-marker-icon,.leaflet-interactive,.pw-plan,.pw-plan-hit,.pw-fact-hit,.pw-absence,.pw-week-absence,.pw-cut-line,.pw-crew,.pw-tray-chip,.pw-tray-head,.pw-tray-more,.pw-myday-title,.pw-title-row h1>button,.pw-company-day,.pw-closed-day,[data-swatch],.tv-block,.tv-handle,.ref-link,.pw-entity-fact-link,.pg-chrono-day,.pg-b-seg,.gr-stay,.gr-work,.gr-road,.gr-chip,.gr-strip-day',
+  geometry: '.leaflet-marker-icon,.leaflet-interactive,.pw-plan,.pw-plan-hit,.pw-fact-hit,.pw-absence,.pw-week-absence,.pw-cut-line,.pw-crew,.pw-tray-chip,.pw-tray-head,.pw-tray-more,.pw-myday-title,.pw-title-row h1>button,.pw-company-day,.pw-closed-day,[data-swatch],.tv-block,.tv-handle,.ref-link,.pw-entity-fact-link,.pg-chrono-day,.pg-b-seg,.gr-stay,.gr-work,.gr-road,.gr-chip,.gr-strip-day,.gj-open,.gj-link',
 };
 const isIcon = el => el.matches('.qm,.gr-icon,.ph-close,.ph-del,.avx,.foldx-btn,.depot-toggle,.gp-close,.mleg-close,.modal-close,.entity-actions-trigger,.leaflet-control-zoom a') ||
   (!el.querySelector('input,select,textarea') && (/^[←→↗↻↺×✕✖⋯…+−–?☰⌕]$/.test(el.textContent.trim()) || (!el.textContent.trim() && !!el.querySelector('svg'))));
@@ -67,7 +67,7 @@ export function installApplicationDesignSystem(root=document) {
         if(!el.classList.contains('journal-back'))el.classList.add('journal-back');
         if(!el.querySelector('[data-ui-back-icon]')){const label=el.textContent.trim().replace(/^←\s*/,'')||el.getAttribute('aria-label')||'Назад';el.setAttribute('aria-label',label==='Выезды'?'К выездам':label);el.title=el.getAttribute('aria-label');el.innerHTML=journalIcon('back');el.querySelector('svg').dataset.uiBackIcon='';}
       }
-      if(el.matches('.journal-page-head>[data-journal-list-toggle],.journal-page-head>[data-journal-refresh],.planner-filter-menu>summary')&&!el.querySelector('[data-ui-compact-label]')){
+      if(el.matches('.planner-filter-menu>summary')&&!el.querySelector('[data-ui-compact-label]')){
         const text=el.textContent.trim();if(text){el.setAttribute('aria-label',text);const icon=root.createElement('span'),label=root.createElement('span');icon.className='ui-compact-icon';icon.setAttribute('aria-hidden','true');icon.innerHTML=journalIcon(el.matches('.planner-filter-menu>summary')?'filters':el.matches('[data-journal-refresh]')?'clock':el.matches('[data-journal-exit]')?'chevron':'tasks');label.dataset.uiCompactLabel='';label.textContent=text;el.replaceChildren(icon,label);el.dataset.uiCompact='true';}
       }
       const kind=controlKind(el);assign(el,'ui',kind);

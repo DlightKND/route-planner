@@ -15,7 +15,6 @@
 @import './base-legacy.css';
 
 /* Tier 2 — Feature & entity styles */
-@import './unassigned-tracks.css';
 @import './trip-workbench.css';
 @import './service-orders.css';
 @import './visual-system.css';
@@ -29,7 +28,6 @@
 @import './maintenance-plan.css';
 @import './catalog-table.css';
 @import './review-workspaces.css';
-@import './unified-journal.css';
 @import './ui/application-design-system.css';
 @import './workflow-related-table.css';
 @import './fin/fin.css';
@@ -43,5 +41,6 @@
 @import './fin/linked.css';
 @import './dispatcher-gps-v17.css';
 @import './gps-record/record.css';
+@import './gps-record/journal.css';
 @import './fin/plan-fact-tree.css';
 @import './fin/plan-fact-grid.css';

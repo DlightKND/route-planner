@@ -76,8 +76,8 @@
       ],
       "recommendation": "Сохранить внутреннюю мини-пилюлю журнала, семантический цвет, различие 0/—/….",
       "source": {
-        "file": "src/unified-journal.css",
-        "marker": ".unassigned-filter>button b"
+        "file": "src/ui/application-design-system.js",
+        "marker": ".gj-filters button b"
       },
       "base_example_v04": true,
       "behavior_checks": [

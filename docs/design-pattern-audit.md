@@ -8,7 +8,7 @@
 
 ## Как проверено
 
-Просканированы 160 файлов: index.html и production-модули src/**/*.js, кроме демонстрационных модулей каталога (design-system-preview.js, design-system-controls.js, design-system-guidance.js и design-system-comparison.js). Новые компоненты src/ui в сканирование включаются. Собраны явные input types и значения DOM .type (включая button), роли в HTML/JS и роли через setAttribute; затем вручную сопоставлены маршруты, обработчики pointer/keyboard, сохранение, медиа, карта, график, уведомления и offline-очередь с пользовательскими задачами. Для каждой строки проверено существование конкретного маркера в исходном файле. Указатели строк рассчитаны автоматически.
+Просканированы 161 файлов: index.html и production-модули src/**/*.js, кроме демонстрационных модулей каталога (design-system-preview.js, design-system-controls.js, design-system-guidance.js и design-system-comparison.js). Новые компоненты src/ui в сканирование включаются. Собраны явные input types и значения DOM .type (включая button), роли в HTML/JS и роли через setAttribute; затем вручную сопоставлены маршруты, обработчики pointer/keyboard, сохранение, медиа, карта, график, уведомления и offline-очередь с пользовательскими задачами. Для каждой строки проверено существование конкретного маркера в исходном файле. Указатели строк рассчитаны автоматически.
 
 Сканирование не исполняет интерфейс и не понимает произвольную генерацию HTML/ARIA через переменные. Оно не может автоматически обнаружить новый пользовательский сценарий из того же button. Новые режимы, права, сторонние Leaflet-контролы и touch/assistive-tech требуют ручного просмотра. Скриншоты каталога 0.2 и его 60 Chromium-проверок не являются проверкой всех этих семейств на рабочих экранах. В 0.7 отдельные production-проверки измеряют реальные элементы в разделах и окнах; статический реестр дополняет эти проверки.
 
@@ -28,8 +28,8 @@
 | icon-button | Кнопка с иконкой и доступным именем | Описан | Есть | P1 | [src/gps-record/map.js:21](../src/gps-record/map.js#L21) | [Контракт](design-system.md#button--iconbutton--link) |
 | navigation-link | Ссылка, переход и browser back | Описан | Есть | P1 | [src/app.js:928](../src/app.js#L928) | [Контракт](design-system.md#button--iconbutton--link) |
 | status-badge | Неинтерактивный статус | Описан | Есть | P1 | [src/gps-record/view.js:77](../src/gps-record/view.js#L77) | [Контракт](design-system.md#badge--filterchip--selectionchip) |
-| count-badge | Вложенный счётчик: смысл / 0 / неизвестно | Описан | Есть | P1 | [src/unified-journal.css:88](../src/unified-journal.css#L88) | [Контракт](design-system.md#countbadge-вложенная-мини-пилюля-из-журнала) |
-| filter-chip | Фильтры: один или несколько, сброс | Описан | Есть | P1 | [src/unassigned-tracks.js:47](../src/unassigned-tracks.js#L47) | [Контракт](design-system.md#badge--filterchip--selectionchip) |
+| count-badge | Вложенный счётчик: смысл / 0 / неизвестно | Описан | Есть | P1 | [src/ui/application-design-system.js:7](../src/ui/application-design-system.js#L7) | [Контракт](design-system.md#countbadge-вложенная-мини-пилюля-из-журнала) |
+| filter-chip | Фильтры: один или несколько, сброс | Описан | Есть | P1 | [src/unassigned-tracks.js:62](../src/unassigned-tracks.js#L62) | [Контракт](design-system.md#badge--filterchip--selectionchip) |
 | view-segment | Сегментированный выбор представления | Описан | Есть | P1 | [src/planner-view.js:415](../src/planner-view.js#L415) | [Контракт](design-system.md#segmentedcontrol-переключатели-со-сводки) |
 | decision-radio | Radio / взаимоисключающий выбор в черновике | Описан | Есть | P1 | [src/app.js:4294](../src/app.js#L4294) | [Контракт](design-system.md#select--combobox--checkbox--radio--switch--tabs) |
 | checkbox-group | Один checkbox и множественный выбор | Описан | Есть | P1 | [src/engineer-picker.js:33](../src/engineer-picker.js#L33) | [Контракт](design-system.md#select--combobox--checkbox--radio--switch--tabs) |
@@ -59,7 +59,7 @@
 | bottom-sheet | Шторка карты и положения раскрытия | Пропуск | Есть | P0 | [src/app.js:699](../src/app.js#L699) | [Контракт](design-system.md#pattern-layers) |
 | action-menu | Другие действия: disclosure / menu / dialog | Описан | Есть | P1 | [src/entity-actions.js:5](../src/entity-actions.js#L5) | [Контракт](design-system.md#menu--dialog--feedback) |
 | editable-items | Повторяемые строки работ / материалов | Пропуск | Есть | P0 | [src/service-orders.js:605](../src/service-orders.js#L605) | [Контракт](design-system.md#pattern-workflows) |
-| bulk-selection | Массовый выбор и preview объединения | Пропуск | Есть | P0 | [src/unassigned-tracks.js:148](../src/unassigned-tracks.js#L148) | [Контракт](design-system.md#pattern-workflows) |
+| bulk-selection | Массовый выбор и preview объединения | Пропуск | Есть | P0 | [src/unassigned-tracks.js:165](../src/unassigned-tracks.js#L165) | [Контракт](design-system.md#pattern-workflows) |
 | reorder | Перестановка маршрута / карточек / панелей | Пропуск | Есть | P0 | [src/app.js:6369](../src/app.js#L6369) | [Контракт](design-system.md#pattern-workflows) |
 | schedule-manipulation | Перенос / изменение / разделение графика | Пропуск | Есть | P0 | [src/planner-workspace.js:917](../src/planner-workspace.js#L917) | [Контракт](design-system.md#pattern-workflows) |
 | map-explorer | Карта / миникарта / маркеры / список | Частично | Есть | P1 | [src/gps-track-map.js:12](../src/gps-track-map.js#L12) | [Контракт](design-system.md#pattern-data) |
@@ -124,7 +124,7 @@
 - `button` → `action-button` (2 файла)
 - `combobox` → `search-result-picker` (1 файл)
 - `dialog` → `modal-editor`, `context-panel`, `multi-select-popover` (6 файлов)
-- `group` → `view-segment`, `checkbox-group`, `filter-chip` (25 файлов)
+- `group` → `view-segment`, `checkbox-group`, `filter-chip` (26 файлов)
 - `img` → `map-explorer`, `charts-tables` (4 файла)
 - `listbox` → `search-result-picker` (1 файл)
 - `menu` → `action-menu` (2 файла)
@@ -135,7 +135,7 @@
 - `radiogroup` → `view-segment`, `color-picker` (1 файл)
 - `region` → `map-explorer`, `record-card` (7 файлов)
 - `slider` → `range-slider` (3 файла)
-- `status` → `feedback` (32 файла)
+- `status` → `feedback` (33 файла)
 - `switch` → `boolean-switch` (2 файла)
 - `tab` → `entity-tabs` (4 файла)
 - `tablist` → `entity-tabs` (5 файлов)
@@ -143,4 +143,4 @@
 
 Связь type/role с ID классифицирует сигнал, а не автоматически распознаёт смысл каждого его вхождения.
 
-Хеш проверенных production-исходников: `6815b72c89ac8e8984c31f9eb0372c93f71e16079112dc2c433d69668a8e012a`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.
+Хеш проверенных production-исходников: `b965300ecfc2f15724a4c09e2f408516934344f0c6d37bb6984ec96668a00254`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.

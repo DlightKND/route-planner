@@ -69,29 +69,6 @@ html#dlight-ui[data-ui-system] .view-planner .kcard .order-children>summary {
   html#dlight-ui[data-ui-system] .view-planner .dispatcher-actions>.dispatcher-view-mode select { width: auto; min-width: 140px; }
 }
 
-/* ---------- Журнал GPS · список записей ---------- */
-/* Шапка таблицы — затенённая полоса, строки разделены линиями (макет v17). */
-@media (min-width: 761px) {
-  html#dlight-ui[data-ui-system] .journal-register-surface .journal-register thead th {
-    padding: 12px 16px;
-    background: var(--panel-2, var(--surface, rgba(0,0,0,.04)));
-    color: var(--ink-dim, var(--muted));
-    font: 500 12px/18px var(--sans);
-    border-bottom: 1px solid var(--line);
-  }
-  html#dlight-ui[data-ui-system] .journal-register-surface .journal-register tbody :is(th, td) {
-    padding: 12px 16px;
-    border-bottom: 1px solid var(--line);
-    vertical-align: middle;
-  }
-  html#dlight-ui[data-ui-system] .journal-register-surface .journal-register tbody tr:last-child :is(th, td) { border-bottom: 0; }
-  html#dlight-ui[data-ui-system] .journal-register-surface .journal-table-scroll {
-    border: 1px solid var(--line);
-    border-radius: var(--r-md, 12px);
-    overflow: hidden;
-  }
-}
-
 /* ---------- Диспетчер · «Выезды» и «Журнал GPS» — связанные разделы ---------- */
 /* Журнал GPS открывается только из верхних разделов; пара стоит общей группой
    с мягкой подложкой и тонким разделителем, чтобы было видно, что это одно целое. */

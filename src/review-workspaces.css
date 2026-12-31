@@ -1,14 +1,14 @@
 /* Review surfaces override legacy table/card rules in one scoped layer. */
-.view :is(.presence-review-filter.seg,.presence-kind.seg,.gps-journal-workspace .unassigned-filter.seg) {
+.view :is(.presence-review-filter.seg,.presence-kind.seg) {
   display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:100%;gap:0;
   padding:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;
 }
-.view :is(.presence-review-filter.seg,.presence-kind.seg,.gps-journal-workspace .unassigned-filter.seg)>button {
+.view :is(.presence-review-filter.seg,.presence-kind.seg)>button {
   min-width:0;min-height:48px;margin:0;padding:10px 4px;font-size:12px;line-height:1.35;
   border:0;border-bottom:3px solid transparent;border-radius:0;background:transparent;
   color:var(--ink-dim);box-shadow:none;overflow-wrap:normal;
 }
-.view :is(.presence-review-filter.seg,.presence-kind.seg,.gps-journal-workspace .unassigned-filter.seg)>button.on {
+.view :is(.presence-review-filter.seg,.presence-kind.seg)>button.on {
   border-bottom-color:var(--accent);background:transparent;color:var(--ink);box-shadow:none;
 }
 #promptOverlay.gps-inline-overlay .gps-resolution-choices { grid-template-columns:repeat(3,minmax(0,1fr)); }
@@ -21,7 +21,6 @@
   .view-trip #tpPresenceTitle { font-size:16px;line-height:1.4; }
   .view-planner #plTrips:has(.gps-show-detail)>.stickyhead { display:none; }
   .view-planner #plTrips:has(.gps-show-detail) { padding-top:16px; }
-  .gps-journal-detail .unassigned-map { height:180px; }
   .gps-resolution-entry { padding:16px 0; }
   .gps-resolution-entry h3 { margin:0 0 8px; }
   .gps-resolution-entry .gps-resolution-choices { gap:8px; }
