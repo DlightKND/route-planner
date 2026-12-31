@@ -35,8 +35,8 @@ test('list spacing matches the journal and dispatcher trash controls are reachab
  const listGap=await page.locator('#jobList').evaluate(el=>parseFloat(getComputedStyle(el).gap));expect(listGap).toBe(12);
  await page.goto('/#/planner/orders');await clickDispatcherControl(page,'.order-board-options summary');await expect(page.locator('#orderViewMode')).toBeVisible();await page.locator('#orderViewMode').selectOption('list');await expect(page.locator('#orderList')).toHaveClass('klist');
  await clickDispatcherControl(page,'#orderTrash');await expect(page.locator('#trashOverlay')).toBeVisible();await expect(page.locator('#trashKinds')).toContainText('Выезды');await expect(page.locator('#trashKinds [data-trash-kind=orders]')).toHaveAttribute('aria-pressed','true');await expect(page.locator('#trashKinds [data-trash-kind=jobs]')).toHaveAttribute('aria-pressed','false');await page.locator('#trashClose').click();
- await page.goto('/#/planner/trips/tracking');await expect(page.locator('.unassigned-list')).toBeVisible();
- expect(await page.locator('.unassigned-list').evaluate(el=>parseFloat(getComputedStyle(el).gap))).toBe(listGap);
+ await page.goto('/#/planner/trips/tracking');await expect(page.locator('.gj-list')).toBeVisible();
+ expect(await page.locator('.gj-list').evaluate(el=>parseFloat(getComputedStyle(el).gap))).toBe(listGap);
  await page.locator('[data-journal-exit]').click();await clickDispatcherControl(page,'#tripTrash');await expect(page.locator('#trashTitle')).toHaveText('Корзина выездов');await page.locator('#trashClose').click();
  expect(await page.locator('.view-planner .pane').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
  await page.screenshot({path:'test-results/list-consistency/'+info.project.name+'.png'});
@@ -80,8 +80,8 @@ test('dispatcher actions keep stable mobile slots and task status chips control 
   await page.screenshot({path:'test-results/mobile-dispatcher/'+info.project.name+'-'+route+'.png'});
  }
  for(const dots of layouts.slice(1)){expect(dots.x).toBeCloseTo(layouts[0].x,0);expect(dots.y).toBeCloseTo(layouts[0].y,0);}
- await page.locator('.subtab[data-sub=tracking]:visible').first().click();await expect(page.locator('.unassigned-list')).toBeVisible();
- await page.locator('.journal-actions>summary').click();await expect(page.locator('[data-journal-refresh]')).toBeVisible();await page.locator('[data-journal-refresh]').click();await expect(page.locator('[data-ut-card]')).toBeVisible();
+ await page.locator('.subtab[data-sub=tracking]:visible').first().click();await expect(page.locator('.gj-list')).toBeVisible();
+ await page.locator('[data-gj-menu=actions]>summary').click();await expect(page.locator('[data-journal-refresh]')).toBeVisible();await page.locator('[data-journal-refresh]').click();await expect(page.locator('[data-ut-card]')).toBeVisible();
  await page.screenshot({path:'test-results/mobile-dispatcher/'+info.project.name+'-journal.png'});
  await page.goto('/#/planner/orders');await expect(page.locator('#orderStatusChips [data-os]')).toHaveCount(7);
  await page.locator('[data-os=assigned]').click();await expect(page.locator('#orderList [data-kst=assigned]')).toHaveCount(0);await expect(page.locator('[data-os=assigned]')).toHaveAttribute('aria-pressed','false');
