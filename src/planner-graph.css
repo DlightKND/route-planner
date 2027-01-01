@@ -390,6 +390,8 @@ html#dlight-ui[data-ui-system] #canonicalPlannerHost .mode-switch button[aria-pr
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .toolbar{display:flex;align-items:center;gap:8px!important;min-width:0!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .toolbar .grow{flex:1;min-width:0!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .btn{border:1px solid var(--line)!important;background:var(--panel)!important;border-radius:8px!important;min-height:40px!important;padding:8px 12px!important;display:inline-flex;align-items:center;justify-content:center;gap:7px!important;white-space:nowrap;text-decoration:none;line-height:1.25!important}
+/* Строки-ссылки ИИ-разбора на записи: номер длинный, строка переносится и не раздвигает панель. */
+html#dlight-ui[data-ui-system] #canonicalPlannerHost .stats-ai .ai-source{white-space:normal;overflow-wrap:anywhere;height:auto;text-align:left;justify-content:flex-start}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .btn:hover{background:var(--raised)!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .btn.ghost{background:transparent!important;border-color:transparent!important}
 html#dlight-ui[data-ui-system] #canonicalPlannerHost .btn.primary{background:var(--accent)!important;border-color:var(--pw-accent-line)!important;color:var(--pw-on-accent)!important;font-weight:600!important}

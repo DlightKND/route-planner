@@ -61,7 +61,7 @@ test('planner conflicts: one engineer in two blocks is reported on both blocks a
   await expect(rows).toHaveCount(2);await expect(rows.first()).toContainText('Двойная занятость · Анна Смирнова');await expect(rows.first()).toBeHidden();
   await expect(panel.locator('[data-conflict=route]')).toHaveCount(1);
   await group.locator('summary').click();await expect(group).toHaveAttribute('open','');await rows.first().click();
-  await expect(page.locator('.pw-conflict[data-conflict=busy]').first()).toContainText('05.10 11:00–13:00 у Анна Смирнова уже стоит задание С-Д-011026-101.');
+  await expect(page.locator('.pw-conflict[data-conflict=busy]').first()).toContainText('05.10 11:00–13:00 у Анна Смирнова уже стоит задание DLS-TSK-01/10/26-101.');
   await shot(page,info,'busy');
   // Карточка выезда по-прежнему объясняет устаревший маршрут и ведёт к пересчёту.
   await page.locator('.pw-context .context-head [data-pw=overview]').click();await panel.locator('.pw-tile[data-kind=trip]').click();
@@ -79,6 +79,6 @@ test('planner conflicts: overdue plans of past dates are listed in the overview 
   await page.locator('.pw-calendar').evaluate(()=>{});
   await panel.locator('[data-queue=overdue] summary').click();
   await panel.locator('[data-overdue=late]').click();
-  await expect(page.locator('.pw-context')).toContainText('Выезд С-В-');
+  await expect(page.locator('.pw-context')).toContainText('Выезд DLS-TRP-');
   expect(errors).toEqual([]);
 });

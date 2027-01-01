@@ -29,7 +29,7 @@ const TONE_ORDER={danger:0,warning:1,neutral:2};
 const order=(data,id)=>data.orders.find(o=>o.id===id);
 const trip=(data,id)=>data.trips.find(t=>t.id===id);
 const entityOf=group=>group.kind==='event'?{kind:'event',id:group.event_id,title:group.event?.title}:group.kind==='road'||!group.order_id?{kind:'trip',id:group.trip_id}:{kind:'order',id:group.order_id};
-// Коротко, где случилось: «С-Д-101126-01» или «Выезд С-В-101126-01». Полное имя — только в развёрнутом списке.
+// Коротко, где случилось: «DLS-TSK-10/11/26-01» или «Выезд DLS-TRP-10/11/26-01». Полное имя — только в развёрнутом списке.
 function subject(data,{kind,id,title},full=false){
  if(kind==='event')return `«${title||'Событие'}»`;
  if(kind==='trip')return plannerTripTitle(trip(data,id));

@@ -1329,7 +1329,7 @@ async function onSignedIn(){ const { data:{ session:s } }=await sb.auth.getSessi
     if(tb) tb.classList.remove('solo');
     if(!canWrite()) sideTab('points'); }
   if($('jobAdd')) $('jobAdd').style.display=canWrite()?'':'none'; if($('jobTrash')) $('jobTrash').style.display=canWrite()?'':'none'; if($('orderTrash')) $('orderTrash').style.display=canWrite()?'':'none'; if($('jobEngFilter')) $('jobEngFilter').style.display=canWrite()?'':'none'; if($('tripAdd')) $('tripAdd').style.display=canWrite()?'':'none'; if($('tripTrash')) $('tripTrash').style.display=canWrite()?'':'none'; applyTabs(); if(role==='engineer'){ plannerCur='mine'; switchTab('schedule'); }
-  // Номера записей («С-З-101126-01») нужны всем спискам и расчётам — грузим справочник сразу.
+  // Номера записей («DLS-REQ-10/11/26-01») нужны всем спискам и расчётам — грузим справочник сразу.
   const codesReady=loadEntityCodes(sb,{cache:{get:async()=>(await snapGet('entityCodes'))?.val,set:rows=>snapSet('entityCodes',rows)}});
   // Show durable pending edits before any network-dependent screen loads.
   await qRefresh();

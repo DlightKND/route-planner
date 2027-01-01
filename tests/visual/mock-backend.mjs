@@ -220,9 +220,14 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
   };
   if(roadSliverJourney)Object.assign(settings,{day_start:7.5,day_end:17,tolerance_h:2});
   // Единая нумерация: база выдаёт code при создании записи. В макете номер выводится из прежнего:
-  // «С-Д-011026-101» — задание №101 (отдел «С», условная дата 01.10.26).
-  const CODE_LETTER = { jobs: 'З', service_orders: 'Д', trips: 'В' };
-  const mockCode = (letter, number) => `С-${letter}-011026-${String(number).padStart(2, '0')}`;
+  // «DLS-TSK-01/10/26-101» — задание №101 (отдел DLS, условная дата 01.10.26). GPS-записи: у выезда —
+  // «DLS-GPS-01/10/26-<номер выезда>», у записи без выезда — «DLS-GPS-02/10/26-<порядок в таблице>».
+  const CODE_LETTER = { jobs: 'REQ', service_orders: 'TSK', trips: 'TRP' };
+  const mockCode = (letter, number) => `DLS-${letter}-01/10/26-${String(number).padStart(2, '0')}`;
+  const gpsCodes = () => {
+    (tables.unassigned_tracks || []).forEach((row, i) => { if (row && row.code == null) row.code = `DLS-GPS-02/10/26-${String(i + 1).padStart(2, '0')}`; });
+    for (const trip of tables.trips || []) if (trip?.started_at && trip.number != null && trip.gps_code == null) trip.gps_code = mockCode('GPS', trip.number);
+  };
   // Встроенные строки ссылаются друг на друга (задание → заявка → задания): обход помнит пройденное.
   const withCodes = (value, letter = null, seen = new WeakSet()) => {
     if (!value || typeof value !== 'object') return value;
@@ -567,7 +572,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
       inhWarranty = !!parent.warranty;
       inhPayer = finProfiles.find(p => p.id === parent.payer_profile_id) || null;
       inhSpecial = parent.special_rate ?? null;
-      originLabel = 'Из заявки ' + (jobRow.number != null ? mockCode('З', jobRow.number) : taskRow.number != null ? mockCode('Д', taskRow.number) : '—');
+      originLabel = 'Из заявки ' + (jobRow.number != null ? mockCode('REQ', jobRow.number) : taskRow.number != null ? mockCode('TSK', taskRow.number) : '—');
     } else if (scopeKind === 'work') {
       workRow = finTaskWorks.find(w => w.id === scopeId);
       if (!workRow) return null;
@@ -580,7 +585,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
       inhWarranty = !!parent.warranty;
       inhPayer = finProfiles.find(p => p.id === parent.payer_profile_id) || null;
       inhSpecial = parent.special_rate ?? null;
-      originLabel = 'Из задания ' + (taskRow.number != null ? mockCode('Д', taskRow.number) : '—');
+      originLabel = 'Из задания ' + (taskRow.number != null ? mockCode('TSK', taskRow.number) : '—');
     } else if (scopeKind === 'circle') {
       circleRow = finTripCircles.find(c => c.id === scopeId);
       if (!circleRow) return null;
@@ -601,7 +606,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
         inhWarranty = !!parent.warranty;
         inhPayer = finProfiles.find(p => p.id === parent.payer_profile_id) || null;
         inhSpecial = null;
-        originLabel = 'Из задания ' + (taskRow.number != null ? mockCode('Д', taskRow.number) : '—');
+        originLabel = 'Из задания ' + (taskRow.number != null ? mockCode('TSK', taskRow.number) : '—');
       }
     } else {
       return null;
@@ -699,7 +704,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
           exceptions.push({
             scope_kind: 'task',
             scope_id: ord.id,
-            label: 'Задание ' + mockCode('Д', ord.number),
+            label: 'Задание ' + mockCode('TSK', ord.number),
             warranty: child.warranty,
             payer_name: child.payer_name,
           });
@@ -2449,6 +2454,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
     };}},
     from(table) {
       audit.reads.push(table);
+      if (table === 'unassigned_tracks' || table === 'trips') gpsCodes();
       let rows = structuredClone(tables[table] || []), queryError = null,
         single = false,
         head = false;
@@ -2618,7 +2624,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
     },
     async rpc(name,args={}) {
       audit.reads.push("rpc:" + name);
-      if(name==='entity_code_directory')return {data:Object.entries(CODE_LETTER).flatMap(([table,letter])=>(tables[table]||[]).filter(r=>r.number!=null).map(r=>({id:r.id,kind:{jobs:'job',service_orders:'order',trips:'trip'}[table],number:r.number,code:r.code??mockCode(letter,r.number)}))),error:null};
+      if(name==='entity_code_directory'){gpsCodes();return {data:[...Object.entries(CODE_LETTER).flatMap(([table,letter])=>(tables[table]||[]).filter(r=>r.number!=null).map(r=>({id:r.id,kind:{jobs:'job',service_orders:'order',trips:'trip'}[table],number:r.number,code:r.code??mockCode(letter,r.number)}))),...(tables.trips||[]).filter(t=>t.gps_code).map(t=>({id:'trip:'+t.id,kind:'gps',number:null,code:t.gps_code})),...(tables.unassigned_tracks||[]).map(u=>({id:u.id,kind:'gps',number:null,code:u.code}))],error:null};}
       if(canonicalPlanner==='finishing'&&name==='trip_finish'){const row=tables.trips.find(t=>t.id===args.p_trip);if(row)row.status='finished';audit.tripFinish.push(structuredClone(args));return {data:'finished',error:null};}
       const admin=['fin_request_view','fin_task_economics_view','fin_period_finance','fin_event_costs'];
       const staff=['fin_task_summaries','fin_task_view','fin_task_fact_view','fin_terms_read','fin_catalog_list','fin_trip_view','fin_trip_fact_view'];
@@ -3305,7 +3311,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
           if(d.issues.length)return finError('stays_unsplit',`Стоянок без распределения по заданиям: ${d.issues.length}.`,'stays','55000');
           const zero=new Set(args.p_zero_tasks_confirmed||[]);
           const missing=d.tasks.find(t=>!t.hours&&!zero.has(t.task_id));
-          if(missing)return finError('zero_task_unconfirmed',`Задание ${mockCode('Д',missing.number)} без часов: подтвердите, что работ по нему не было.`,'zero_tasks_confirmed','55000');
+          if(missing)return finError('zero_task_unconfirmed',`Задание ${mockCode('TSK',missing.number)} без часов: подтвердите, что работ по нему не было.`,'zero_tasks_confirmed','55000');
           for(const s of tables.trip_stays.filter(x=>x.trip_id===args.p_trip_id)){
             const picked=split(s);
             if(!picked.automatic)continue;

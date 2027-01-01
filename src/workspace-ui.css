@@ -993,8 +993,9 @@ html#dlight-ui[data-ui-system] .view-settings .settings-body>.card>h3::after{con
 .client-popup-head .client-popup-customer { font-size:13px;color:var(--ink); }
 .client-popup-work { display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line); }
 .client-popup-label { font-size:11px;color:var(--ink-dim);margin-top:2px; }
-.client-popup-task { display:flex;align-items:center;gap:8px;font-size:13px;line-height:1.35; }
-.client-popup-task>span { flex:1;min-width:0; }
+.client-popup-task { display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;line-height:1.35; }
+/* Номер и название — не уже 12em: кнопка выезда с длинным номером уходит строкой ниже, а не сжимает название. */
+.client-popup-task>span { flex:1 1 12em;min-width:0; }
 .client-popup-task input { width:18px;height:18px;margin:0;accent-color:var(--accent);flex:none; }
 .client-popup-task b { flex:none;font:500 12px/1.3 var(--mono);color:var(--ink-dim); }
 .client-popup-task b.urg-overdue { color:var(--red); }

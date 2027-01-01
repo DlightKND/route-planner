@@ -1,7 +1,7 @@
 import {finEsc as esc,finMoneySummary} from '../fin/format.js';
 import {finOperationId} from '../fin/errors.js';
 import {editorMap} from './editor-map.js';
-import {tripCode} from '../entity-codes.js';
+import {gpsCode,tripCode} from '../entity-codes.js';
 import {taskNo} from './model.js';
 import {kyivClock,kyivDate,fromKyiv,parseDuration,durationClock,legWarnings,reverseOption,
  retimedLeg,original,sameGap,segmentKey} from '../core/gps-edit.js';
@@ -82,7 +82,7 @@ export function openGpsEditor({root,host=null,mapDock=null,trip,track,stay,legs,
    <p id="gx-time-note" class="gre-note" hidden></p>`;
  dialog.innerHTML=`
   <header class="gre-head"><div><h3 id="gx-title" tabindex="-1" title="${esc(title)}">${esc(title)}</h3>
-   <p>Запись ${esc(tripCode(trip))} · ${s?'без GPS':'стоянка'} ${sub} · Киев</p></div>
+   <p>Запись ${esc(gpsCode(trip,'trip:'+trip.id)!=='—'?gpsCode(trip,'trip:'+trip.id):tripCode(trip))} · ${s?'без GPS':'стоянка'} ${sub} · Киев</p></div>
    <button type="button" class="btn gr-icon" data-gx="close" aria-label="Закрыть">×</button></header>
   <div class="gre-tabbar"><nav class="seg gre-tabs" aria-label="Что изменить">${btn('road','Дорога <span id="gx-km-tab"></span>','ghost sm')}${btn('stop','Время <span id="gx-stop-tab"></span>','ghost sm')}</nav></div>
   <div id="gx-work" class="gre-work">

@@ -60,7 +60,7 @@ export function createPlannerAbsence(api){
    :`<p class="pw-event-note">${plannerIcon('inbox')}Запрос уйдёт администратору. До подтверждения график не меняется.</p>`;
   return html;
  }
- // Дорога — часть выезда: в списке один «выезд С-В-061126-01», а не каждая дорога отдельно.
+ // Дорога — часть выезда: в списке один «выезд DLS-TRP-06/11/26-01», а не каждая дорога отдельно.
  function workItems(overlaps){
   const out=new Map();
   for(const o of overlaps){

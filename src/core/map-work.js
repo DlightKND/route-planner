@@ -95,7 +95,7 @@ const byUrgency = (a, b) => {
 };
 
 // Незапланированные задания по группам срочности, в каждой — от острого.
-// query ищет по клиенту, номеру задания и номеру заявки (новому «С-Д-…» и прежнему).
+// query ищет по клиенту, номеру задания и номеру заявки (новому «DLS-TSK-…» и прежнему).
 export function matchesTask(row, query) {
   const q = String(query || '').trim().toLowerCase();
   if (!q) return true;

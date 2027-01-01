@@ -23,7 +23,7 @@ test('V16: chooses an existing assignment from the trip menu and writes only whe
  await expect(picker.getByText('Заданий по этому запросу нет.')).toBeVisible();
  await expect(picker.getByRole('radio')).toHaveCount(0);
  await search.fill('102');
- await picker.getByRole('radio',{name:/С-Д-011026-102/}).check();
+ await picker.getByRole('radio',{name:/DLS-TSK-01\/10\/26-102/}).check();
  await picker.getByRole('button',{name:'Добавить в план'}).click();
  await expect(picker).toHaveCount(0);
  await expect(page).toHaveURL(/\/plan$/);
@@ -84,7 +84,7 @@ test('M7: related record tables keep search, work details and trip actions in th
  await page.locator('#jobTabTasks').click();
  const taskTable=page.locator('#jobOrders').getByRole('table',{name:'Задания',exact:true});
  await expect(taskTable.locator('thead th').first()).toHaveText('Задание');
- const disclosure=taskTable.getByRole('button',{name:/Раскрыть задание С-Д-/}).first();
+ const disclosure=taskTable.getByRole('button',{name:/Раскрыть задание DLS-TSK-/}).first();
  await disclosure.click();
  // Раскрытие — строки дерева работ под заданием; поиск появляется только в длинных списках.
  const works=taskTable.locator('tr[data-related-child]:not([hidden])');
@@ -109,7 +109,7 @@ test('M7: related record tables keep search, work details and trip actions in th
  // Макет v17: у выезда с планом кругов — «Задания и круги», привязка заданий — в меню ⋯.
  await expect(page.locator('#tpLinkedOrders').getByRole('table',{name:'Задания и круги',exact:true})).toBeVisible();
  await expect(page.locator('#tpLinkedOrders')).toContainText('Км к выставлению');
- await expect(page.locator('#tpLinkedOrders').getByRole('button',{name:/^Задание С-Д-/}).first()).toBeVisible();
+ await expect(page.locator('#tpLinkedOrders').getByRole('button',{name:/^Задание DLS-TSK-/}).first()).toBeVisible();
  await expect(page.locator('#tpTaskPicker')).toBeHidden();
  await shot(page,info,'trip-task-table');
  await clean(page,errors);

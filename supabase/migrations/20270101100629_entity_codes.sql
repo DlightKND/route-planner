@@ -4,9 +4,7 @@
 -- у каждого отдела, вида записи и дня; дата — день создания по Киеву. Отдел записи — отдел
 -- сотрудника, который её создал. Прежний сквозной номер (public.*.number) остаётся внутренним
 -- и для поиска; на экране показывается code.
-begin;
 
--- ---------- Отделы ----------
 create table if not exists public.departments (
   code text primary key check (code ~ '^[А-ЯЁA-Z]{1,3}$'),
   name text not null check (length(btrim(name)) between 1 and 80),
@@ -23,7 +21,6 @@ create policy departments_admin_write on public.departments for all to authentic
 grant select on public.departments to authenticated;
 grant insert, update, delete on public.departments to authenticated;
 
--- Отдел сотрудника. Меняет только администратор.
 alter table public.profiles add column if not exists department_code text not null default 'С'
   references public.departments(code) on update cascade;
 comment on column public.profiles.department_code is 'Отдел сотрудника: из него берётся отдел новых заявок, заданий и выездов.';
@@ -40,7 +37,6 @@ drop trigger if exists profiles_department_guard on public.profiles;
 create trigger profiles_department_guard before update of department_code on public.profiles
   for each row execute function dlight_private.guard_profile_department();
 
--- ---------- Номера ----------
 create table if not exists public.entity_code_counters (
   department_code text not null references public.departments(code) on update cascade,
   kind text not null check (kind in ('З','Д','В')),
@@ -64,7 +60,6 @@ language sql immutable set search_path='' as $$
   select p_department||'-'||p_kind||'-'||to_char(p_day,'DDMMYY')||'-'||lpad(p_seq::text,2,'0')
 $$;
 
--- Новая запись получает номер при создании; номер не меняется.
 create or replace function dlight_private.assign_entity_code() returns trigger
 language plpgsql security definer set search_path='' as $$
 declare
@@ -89,7 +84,6 @@ begin
   return new;
 end $$;
 
--- ---------- Перенумерация созданных записей: по дате создания, без срабатывания строковых триггеров ----------
 alter table public.jobs disable trigger user;
 alter table public.service_orders disable trigger user;
 alter table public.trips disable trigger user;
@@ -132,7 +126,6 @@ create unique index if not exists jobs_code_key on public.jobs(code);
 create unique index if not exists service_orders_code_key on public.service_orders(code);
 create unique index if not exists trips_code_key on public.trips(code);
 
--- Триггер номера ставится после перенумерации; имя с «0» — раньше остальных BEFORE-триггеров.
 drop trigger if exists "0_entity_code" on public.jobs;
 create trigger "0_entity_code" before insert or update of code,department_code on public.jobs
   for each row execute function dlight_private.assign_entity_code();
@@ -149,5 +142,3 @@ comment on column public.trips.code is 'Номер выезда: отдел-В-�
 comment on column public.jobs.number is 'Прежний сквозной номер заявки: внутренний порядок и поиск; на экране — code.';
 comment on column public.service_orders.number is 'Прежний сквозной номер задания: внутренний порядок и поиск; на экране — code.';
 comment on column public.trips.number is 'Прежний сквозной номер выезда: внутренний порядок и поиск; на экране — code.';
-
-commit;

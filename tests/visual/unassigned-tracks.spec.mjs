@@ -143,7 +143,7 @@ test('links extra GPS evidence to a completed trip as a separate journal record'
  await page.getByRole('button',{name:'К журналу GPS выезда'}).click();
  await openJournalRecord(page);
  await openJournalData(page);
- const supplement=page.locator('[data-journal-trip] [data-gr-data-fold]').getByRole('link',{name:/Запись №/});
+ const supplement=page.locator('[data-journal-trip] [data-gr-data-fold]').getByRole('link',{name:/^Запись DLS-GPS-/});
  await expect(supplement).toBeVisible();await supplement.click();
  await expect(page.locator('[data-gps-source] [data-gr-banner]')).toContainText('Дополнительная запись выезда');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width+1);
@@ -169,7 +169,7 @@ test('previews and confirms supplemental GPS accounting while keeping an odomete
  await openJournalRecord(page);
  expect(await page.evaluate(()=>window.__visualQA.supplementWrites.length)).toBe(1);
  await openJournalData(page);
- await page.locator('[data-journal-trip] [data-gr-data-fold]').getByRole('link',{name:/Запись №/}).click();
+ await page.locator('[data-journal-trip] [data-gr-data-fold]').getByRole('link',{name:/^Запись DLS-GPS-/}).click();
  await expect(page.locator('[data-gps-source] [data-gr-banner]')).toContainText('Запись учтена в основном треке');
  await expect(apply).toHaveCount(0);
  await clean(page);

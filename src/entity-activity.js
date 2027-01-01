@@ -45,7 +45,7 @@ export async function loadEntityActivityRows(db,entity,id){
  photos.forEach(r=>add({...r,label:'Фото · '+({before:'До работ',after:'После работ',defect:'Дефект',signature:'Подпись заказчика'}[r.kind]||r.kind)},'photo','job_photos'));
  return attachFiles(db,entity,[...map.values()].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||b.key.localeCompare(a.key)));
 }
-// Комментарии связанных записей (макет v17: «Все связанные / Заявка С-З-… / Ещё»):
+// Комментарии связанных записей (макет v17: «Все связанные / Заявка DLS-REQ-… / Ещё»):
 // только комментарии, без событий — события остаются в ленте своей записи.
 export async function loadRelatedComments(db,related=[]){
  const lists=await Promise.all(related.filter(r=>CONFIG[r.entity]?.comments&&r.id).map(async r=>{

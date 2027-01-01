@@ -26,11 +26,11 @@ async function finish(page){
 test('planner trip finish: tasks without a result are listed, the started one takes its result at once',async({page},info)=>{
   const errors=await boot(page,info);
   const dialog=await finish(page);
-  await expect(dialog.locator('h3')).toHaveText('Завершить выезд С-В-011026-58?');
+  await expect(dialog.locator('h3')).toHaveText('Завершить выезд DLS-TRP-01/10/26-58?');
   await expect(dialog.locator('.trip-finish-head')).toHaveText('Без результата — 2 задания');
   const rows=dialog.locator('.trip-finish-task');await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toContainText('С-Д-011026-101 · Диагностика насоса и замена уплотнений');await expect(rows.nth(0)).toContainText('В работе');
-  await expect(rows.nth(1)).toContainText('С-Д-011026-114 · Поверка счётчика воды');await expect(rows.nth(1)).toContainText('Назначено · работа не начата');
+  await expect(rows.nth(0)).toContainText('DLS-TSK-01/10/26-101 · Диагностика насоса и замена уплотнений');await expect(rows.nth(0)).toContainText('В работе');
+  await expect(rows.nth(1)).toContainText('DLS-TSK-01/10/26-114 · Поверка счётчика воды');await expect(rows.nth(1)).toContainText('Назначено · работа не начата');
   await expect(rows.nth(1).locator('[data-finish-result]')).toHaveCount(0);
   await expect(dialog.locator('[data-finish-result]')).toBeFocused();
   await shot(page,info,'dialog');
