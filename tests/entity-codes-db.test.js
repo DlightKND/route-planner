@@ -1,7 +1,7 @@
 import {it,expect} from 'vitest';
 import {PGlite} from '@electric-sql/pglite';
 import {readFileSync} from 'node:fs';
-const migration=readFileSync(new URL('../supabase/migrations/20270101020000_entity_codes.sql',import.meta.url),'utf8');
+const migration=readFileSync(new URL('../supabase/migrations/20270101100629_entity_codes.sql',import.meta.url),'utf8');
 const latin=readFileSync(new URL('../supabase/migrations/20270101040000_entity_codes_latin.sql',import.meta.url),'utf8');
 
 // Схема — только то, что трогает миграция: три таблицы с создателем и датой, профили, роль.
@@ -68,8 +68,8 @@ it('numbers new records by the creator department, keeps numbers immutable and g
 },20000);
 
 // Справочник номеров из второй миграции: отдаёт id, вид, прежний и новый номер — только сотрудникам.
-const texts=readFileSync(new URL('../supabase/migrations/20270101030000_entity_code_texts.sql',import.meta.url),'utf8');
-const directory=texts.slice(texts.indexOf('create or replace function public.entity_code_directory()'),texts.indexOf('-- dlight_private.accept_trip_period'));
+const texts=readFileSync(new URL('../supabase/migrations/20270101170435_entity_code_texts.sql',import.meta.url),'utf8');
+const directory=texts.slice(texts.indexOf('create or replace function public.entity_code_directory()'),texts.indexOf('-- Тексты функций'));
 it('gives staff the whole directory of numbers as one array and nothing to others',async()=>{
  const db=await setup();try{
   await db.exec(migration);
