@@ -11,7 +11,7 @@ import {menuHTML,topHTML,headHTML,calcHTML,daysHTML,listHTML,stayPanelHTML,stayF
 import {mountRecordMap} from './map.js';
 import {openGpsEditor} from './editor.js';
 
-import {jobCode,requestLabel,tripCode,tripLabel} from '../entity-codes.js';
+import {gpsCode,jobCode,requestLabel,tripCode,tripLabel} from '../entity-codes.js';
 // GPS-запись выезда целиком: шапка, решение, «Что попадёт в расчёт», разбор по дням,
 // карта, панели стоянки, дороги и выезда, приёмка и отчёт. Одна страница вместо
 // прежних «Сверки», «Разбора трека» (стоянки и дорога) и окна приёмки.
@@ -59,8 +59,10 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
  const currency=(typeof ctx.currency==='function'?ctx.currency():ctx.currency)||'грн';
  const canEditTrip=()=>!state.reader&&ctx.canEdit(state.trip);
  const vehicle=ctx.vehicles().find(v=>v.id===state.trip.vehicle_id);
- // Запись GPS выезда называется номером выезда; запись без выезда — коротким идентификатором.
- const number=state.trip.code||state.trip.number!=null?tripCode(state.trip,id):'№'+String(entry.recordNumber||id).slice(0,8);
+ // У GPS-записи выезда свой номер (DLS-GPS-…), у выезда — свой (DLS-TRP-…). Пока база не выдала номер
+ // записи, она называется номером выезда; без обоих — коротким идентификатором.
+ const tripNumber=tripCode(state.trip,id),recordCode=gpsCode(state.trip,'trip:'+id);
+ const number=recordCode!=='—'?recordCode:tripNumber!=='—'?tripNumber:'№'+String(entry.recordNumber||id).slice(0,8);
 
  // ---- состояние страницы ----
  let review=null,reviewError='',reviewBlock='',reviewNotice=notice||'',reviewLoad=0,plan=null,preview=null,extrasLoad=0,restoreDraft=draft,activity=null;
@@ -413,7 +415,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
  }
  function openAcceptDialog({calc,changes,next}){
   const dialog=doc.createElement('dialog');dialog.className='gra';dialog.setAttribute('aria-labelledby','graTitle');
-  const paint=(error='',busy=false)=>{dialog.innerHTML=acceptDialogHTML({number,changes,total:calc.total.minutes,personHours:calc.total.personHours,
+  const paint=(error='',busy=false)=>{dialog.innerHTML=acceptDialogHTML({number:tripNumber,changes,total:calc.total.minutes,personHours:calc.total.personHours,
    kmValue:preview.fact_km??review.trip.fact_km,cost:preview.fact_cost?.total,currency:currency,next:next||!!queueNext(),error,busy});};
   paint();doc.body.append(dialog);dialog.showModal?.();
   const close=()=>{dialog.close?.();dialog.remove();};
@@ -539,7 +541,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
  }
  function openFullMap(){
   const dialog=doc.createElement('dialog');dialog.className='gra grm-dialog';dialog.setAttribute('aria-label','Карта выезда');
-  dialog.innerHTML=`<header class="gra-head"><h2>Карта выезда · ${esc(number)}</h2><button type="button" class="btn gr-icon" data-grm-close aria-label="Закрыть карту">×</button></header><div class="grm-full" data-grm-full></div>`;
+  dialog.innerHTML=`<header class="gra-head"><h2>Карта выезда · ${esc(tripNumber)}</h2><button type="button" class="btn gr-icon" data-grm-close aria-label="Закрыть карту">×</button></header><div class="grm-full" data-grm-full></div>`;
   doc.body.append(dialog);dialog.showModal?.();
   const calc=review?recordCalc({review,stays:state.stays,plan,preview,zeroConfirmed:zero}):null;
   const full=mountRecordMap(dialog.querySelector('[data-grm-full]'),{track,stays:state.stays,numbers:calc?.numbers||stayNumbers(state.stays),states:calc?.states||new Map(),
@@ -823,7 +825,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
  await loadReview();
  void loadSide();
  if(!afterBuild&&state.trip.status==='finished'&&!trackResponse.data&&!trackResponse.error)void followBuild();
- if(toast==='accepted'&&admin&&ctx.reopenTrip)showToast('Выезд '+number+' принят',{label:'Вернуть на проверку',run:()=>void action('reopen')});
+ if(toast==='accepted'&&admin&&ctx.reopenTrip)showToast('Выезд '+tripNumber+' принят',{label:'Вернуть на проверку',run:()=>void action('reopen')});
  if(sel.kind==='road'&&review)selectRoad(sel.id);
  else if(sel.kind==='stay'&&review){const stay=state.stays.find(s=>s.id===sel.id);if(stay){openDay(stay.stay_from);sheet=false;render();map?.select(sel.id);}}
  return {

@@ -5,7 +5,7 @@ import {gpsSegments,mountGpsTrackMap} from './gps-track-map.js';
 import {TRACK_STYLE} from './core/track-style.js';
 import {mountGpsSource} from './gps-record/source.js';
 import {shellHTML,rowHTML,emptyHTML,MODE_LABELS} from './gps-record/journal-view.js';
-import {codeSearchText,tripCode} from './entity-codes.js';
+import {codeSearchText,gpsCode,tripCode} from './entity-codes.js';
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number=value=>Number(value||0).toLocaleString('ru',{maximumFractionDigits:2});
 const date=value=>!value||!Number.isFinite(Date.parse(value))?'Нет даты':new Date(value).toLocaleString('ru',{timeZone:'Europe/Kyiv',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -65,29 +65,31 @@ export function createUnassignedTracks(ctx){
   box.querySelector('.dp-table tbody').addEventListener('click',e=>{const row=e.target.closest('tr[data-ut-card].is-link');if(!row||e.target.closest('button,a,input,label,select'))return;row.querySelector('[data-ut-open-link]')?.click();});
  }
  function inMode(r,key){if(key==='all')return true;if(r._supplement)return key==='linked';if(r._trip)return key==='linked'?true:key==='pending'?tripAttention(r._trip):key==='archive'?r._trip.review?.total>0&&!tripAttention(r._trip):false;return key==='pending'||key==='unlinked'?['recording','review'].includes(r.state):key==='charged'?r.state==='charged':['charged','merged'].includes(r.state);}
-// Номер выезда («С-В-…») или пусто, если выезд неизвестен.
+// Номер выезда («DLS-TRP-…») или пусто, если выезд неизвестен.
  const tripNo=(trip,id)=>{const code=tripCode(trip,id);return code==='—'?'':code;};
+ // Номер GPS-записи: у записи выезда — номер записи выезда, у остальных — свой; без номера — короткий идентификатор.
+ const recordRef=r=>{const code=r._trip?gpsCode(r._trip,'trip:'+r._trip.id):gpsCode(r,r.id);return code!=='—'?code:'№'+recordNumber(r);};
  const recordNumber=r=>String(r._supplement?r.id:r._sources?.[0]?.id||r.trip_id||r.id).replace(/^trip:/,'').slice(0,8);
  function visibleRows(){
   const term=search.trim().toLocaleLowerCase(),from=ctx.period&&Date.parse(calendarPeriodBounds(ctx.period()).from);
   // Filter after fetching all pages so shortening a trip never skips the next page.
-  return rows.filter(r=>(!r._trip?.period||!from||Date.parse(r.ended_at)>=from)&&(!vehicleFilter||r.vehicle_id===vehicleFilter)&&inMode(r,mode)&&(!term||[recordNumber(r),vehicleName(r.vehicle_id),r.trip_id,r._trip?'выезд '+codeSearchText('trip',r._trip):'',r.review_note].join(' ').toLocaleLowerCase().includes(term))&&(!gapsOnly||(r._trip?(r._trip.review?.recovery||r._trip.review?.gaps):Number(previews.get(r.id)?.quote?.gaps)>0)));}
+  return rows.filter(r=>(!r._trip?.period||!from||Date.parse(r.ended_at)>=from)&&(!vehicleFilter||r.vehicle_id===vehicleFilter)&&inMode(r,mode)&&(!term||[recordRef(r),recordRef(r).replace(/[-/]/g,''),recordNumber(r),vehicleName(r.vehicle_id),r.trip_id,r._trip?'выезд '+codeSearchText('trip',r._trip):'',r.review_note].join(' ').toLocaleLowerCase().includes(term))&&(!gapsOnly||(r._trip?(r._trip.review?.recovery||r._trip.review?.gaps):Number(previews.get(r.id)?.quote?.gaps)>0)));}
 
  // Быстрый взгляд на трек прямо в списке: карта под строкой, точки грузятся один раз.
  function peekLoad(r){const key=r._trip?'trip:'+r._trip.id:r.id;if(!peekPoints.has(key)){const loading=(r._trip?Promise.resolve(ctx.tripPoints?.(r._trip.id)||[]):readPoints(r.id)).catch(e=>{peekPoints.delete(key);throw e;});peekPoints.set(key,loading);}return peekPoints.get(key);}
  async function mountPeek(list,id){const r=rows.find(x=>x.id===id),row=[...list.querySelectorAll('[data-ut-peek-row]')].find(x=>x.dataset.utPeekRow===id);if(!r||!row)return;const token=++peekToken,status=row.querySelector('[role=status]');
   try{const points=(await peekLoad(r)).filter(p=>p.lat!=null&&p.lng!=null);if(token!==peekToken||!row.isConnected)return;
    if(!points.length){status.textContent='В записи нет GPS-точек.';return;}
-   const entry=mountGpsTrackMap(row.querySelector('svg.unassigned-preview'),points,{leaflet:ctx.leaflet?.(),makeBase:ctx.makeTrackBase,mini:true,label:'Трек записи №'+recordNumber(r),color:TRACK_STYLE.measured});
+   const entry=mountGpsTrackMap(row.querySelector('svg.unassigned-preview'),points,{leaflet:ctx.leaflet?.(),makeBase:ctx.makeTrackBase,mini:true,label:'Трек записи '+recordRef(r),color:TRACK_STYLE.measured});
    if(entry){maps.add(entry);status.remove();}else status.textContent='Карта недоступна.';
   }catch(e){if(token===peekToken&&row.isConnected)status.textContent='Трек не загрузился: '+(e.message||'нет связи');}}
- function openPeekMap(id){const r=rows.find(x=>x.id===id);if(!r)return;if(r._trip){ctx.showTripMap?.(r._trip.id);return;}ctx.showRecordMap?.(r.id,{title:'GPS-запись №'+recordNumber(r),sub:vehicleName(r.vehicle_id)+' · '+intervalText(r.started_at,r.ended_at||r.last_ts)});}
+ function openPeekMap(id){const r=rows.find(x=>x.id===id);if(!r)return;if(r._trip){ctx.showTripMap?.(r._trip.id);return;}ctx.showRecordMap?.(r.id,{title:'GPS-запись '+recordRef(r),sub:vehicleName(r.vehicle_id)+' · '+intervalText(r.started_at,r.ended_at||r.last_ts)});}
 
  const TRIP_STATE={planned:'Запланирован',assigned:'Назначен',in_progress:'Выезд идёт',finished:'Ждёт приёмки',done:'Принят'};
  const minutesText=(from,to)=>{const m=Math.round((Date.parse(to)-Date.parse(from))/60000);if(!Number.isFinite(m)||m<=0)return '';const h=Math.floor(m/60),r=m%60;return h?h+' ч'+(r?' '+r+' мин':''):r+' мин';};
  // Что показать в строке: название, статус и его пояснение, период, техника.
  function rowModel(r){
-  const reference='№'+recordNumber(r);
+  const reference=recordRef(r);
   const needsCheck=r._trip?tripAttention(r._trip):['recording','review'].includes(r.state);
   const live=r.state==='recording'&&new Date(r.last_ts)>Date.now()-300000;
   let title,sub='',tripId=null,tripLabel='',status,tone,note='';

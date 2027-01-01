@@ -2,6 +2,7 @@ import {kyivDate} from '../core/gps-edit.js';
 import {durationText,stayParts,acceptedMinutes} from '../fin/gps-review.js';
 import {finEsc as esc,finMoneySummary,finDecimal} from '../fin/format.js';
 import {plural,taskName,taskNo} from './model.js';
+import {gpsCode} from '../entity-codes.js';
 
 // Разметка GPS-записи: шапка страницы и решения, «Что попадёт в расчёт», «Разбор
 // по дням» (график и список), панели стоянки, участка дороги и выезда, окна
@@ -385,7 +386,7 @@ export function moreHTML({history=[],historyState='idle',summary=[],raw=[],draft
   <details class="gr-card gr-fold" data-gr-history-fold><summary><span>История</span></summary><div class="gr-card-body" data-gr-history>${hist}</div></details>
   <details class="gr-card gr-fold" data-gr-data-fold><summary><span>Данные GPS</span></summary><div class="gr-card-body">
    <dl class="gr-kv">${summary.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
-   ${supplements.length?`<h3 class="gr-sub-title">Дополнительные GPS-записи</h3><ul class="gr-drafts">${supplements.map(r=>`<li><span>${esc(stamp(r.started_at))} – ${esc(clock(r.ended_at))}</span><a class="btn ghost sm" href="#/journal/record/${encodeURIComponent(r.id)}">Запись №${esc(String(r.id).slice(0,8))}</a></li>`).join('')}</ul>`:''}
+   ${supplements.length?`<h3 class="gr-sub-title">Дополнительные GPS-записи</h3><ul class="gr-drafts">${supplements.map(r=>`<li><span>${esc(stamp(r.started_at))} – ${esc(clock(r.ended_at))}</span><a class="btn ghost sm" href="#/journal/record/${encodeURIComponent(r.id)}">${esc(gpsCode(r,r.id)==='—'?'Запись №'+String(r.id).slice(0,8):'Запись '+gpsCode(r,r.id))}</a></li>`).join('')}</ul>`:''}
    ${raw.length?`<h3 class="gr-sub-title">Интервалы трека · ${raw.length}</h3><div class="gr-table-wrap"><table class="gr-table"><thead><tr><th scope="col">Тип</th><th scope="col">Интервал</th><th scope="col" class="gr-num">Пробег</th></tr></thead><tbody>${raw.map(r=>`<tr><td>${esc(r.kind)}</td><td class="gr-mono">${esc(r.when)}</td><td class="gr-num">${esc(r.km)}</td></tr>`).join('')}</tbody></table></div>`:''}
   </div></details>`;
 }

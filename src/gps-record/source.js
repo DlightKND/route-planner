@@ -7,6 +7,7 @@ import {observedSourceStops,plural} from './model.js';
 import {menuHTML} from './view.js';
 import {mountRecordMap} from './map.js';
 
+import {gpsCode} from '../entity-codes.js';
 // GPS-запись без выезда (а также дополнительная и списанная): та же страница, что
 // и у записи выезда, — шапка с решением, факты, стоянки рядом с картой, ниже
 // история, данные GPS и комментарии. Отдельных «Сверки» и «Разбора трека» нет.
@@ -30,6 +31,8 @@ export function mountGpsSource(root,{ctx,record:r,quote,points,events=[],number,
  back,resolve,cancel,openTrip,openRecord,applySupplement,rpc,perform,navigate}){
  const doc=root.ownerDocument;
  root.classList.add('gr');root.dataset.gpsSource=r.id;
+ // Номер записи (DLS-GPS-…); запись, которой база ещё не выдала номер, — короткий идентификатор.
+ const code=gpsCode(r,r.id),name=code!=='—'?code:'№'+number;
  const {parts,track}=sourceTrack(points);
  track.trackKm=Number(quote.km)||0;
  const stays=observedSourceStops(parts);
@@ -167,7 +170,7 @@ export function mountGpsSource(root,{ctx,record:r,quote,points,events=[],number,
  root.innerHTML=`<header class="grt">
    <div class="grt-row"><button type="button" class="btn gr-icon" data-ut-back aria-label="К журналу">←</button>
     <nav class="grt-crumbs" aria-label="Навигация"><a href="#/journal">Журнал GPS</a><span aria-hidden="true">·</span><span>${esc(r.trip_id?'Связана с выездом':'Без выезда')}</span></nav></div>
-   <div class="grt-title"><h1>GPS-запись №${esc(number)}</h1><span class="gr-badge is-${tone}">${esc(label)}</span>
+   <div class="grt-title"><h1>GPS-запись ${esc(name)}</h1><span class="gr-badge is-${tone}">${esc(label)}</span>
     <p>${esc([vehicle,stamp(r.started_at)+' – '+(r.state==='recording'?'…':stamp(r.ended_at||r.last_ts))].join(' · '))}</p><span class="gr-grow"></span>
     ${r.trip_id?`<a class="btn" href="#/trip/${encodeURIComponent(r.trip_id)}" data-gs-trip>Выезд ↗</a>`:''}${menuHTML(menu)}</div></header>
   <section class="gr-head" aria-label="Решение по записи" data-gs-head></section>
@@ -236,7 +239,7 @@ export function mountGpsSource(root,{ctx,record:r,quote,points,events=[],number,
  }
  function openFullMap(){
   const dialog=doc.createElement('dialog');dialog.className='gra grm-dialog';dialog.setAttribute('aria-label','Карта GPS-записи');
-  dialog.innerHTML=`<header class="gra-head"><h2>Карта · GPS-запись №${esc(number)}</h2><button type="button" class="btn gr-icon" data-grm-close aria-label="Закрыть карту">×</button></header><div class="grm-full" data-grm-full></div>`;
+  dialog.innerHTML=`<header class="gra-head"><h2>Карта · GPS-запись ${esc(name)}</h2><button type="button" class="btn gr-icon" data-grm-close aria-label="Закрыть карту">×</button></header><div class="grm-full" data-grm-full></div>`;
   doc.body.append(dialog);dialog.showModal?.();
   const full=mountRecordMap(dialog.querySelector('[data-grm-full]'),{track,stays,numbers:numbers(),states:states(),leaflet:ctx.leaflet?.(),makeBase:ctx.makeTrackBase,
    onStay:id=>{close();select(id);},onRoad:()=>{}});
@@ -246,7 +249,7 @@ export function mountGpsSource(root,{ctx,record:r,quote,points,events=[],number,
  }
 
  paint();mountMap();
- activity=mountEntityActivity({root:$('[data-gs-activity]'),db:ctx.db(),entity:'gpsTrack',id:r.id,userId:ctx.userId,people:ctx.people,label:'GPS-запись №'+number});
+ activity=mountEntityActivity({root:$('[data-gs-activity]'),db:ctx.db(),entity:'gpsTrack',id:r.id,userId:ctx.userId,people:ctx.people,label:'GPS-запись '+name});
  void loadManual();
  const ready=(async()=>{
   if(!writable)return;

@@ -39,14 +39,14 @@ test('work overview: one queue by urgency, period tiles and actions pinned at th
  const badge=page.locator('.mobile-top-actions [data-pw=overview] .badge');await expect(badge).toHaveText(String(total));await expect(badge).toHaveAttribute('data-tone','danger');
  await expect(page.locator('#pw-overview-count')).toHaveText('Требует решения: '+total);
  await expect(panel.locator('[data-queue=conflict-busy]')).toContainText('Анна Смирнова · 05.10, 09:00–10:00');
- await expect(panel.locator('[data-queue=overdue]')).toContainText('С-Д-011026-102 · план закончился 04.10');
+ await expect(panel.locator('[data-queue=overdue]')).toContainText('DLS-TSK-01/10/26-102 · план закончился 04.10');
  await expect(panel.locator('[data-queue=recalc] [data-pw=recalc-stale]')).toHaveText('Пересчитать');
  const geometry=await queueGeometry(panel);expect(geometry.every(r=>r.inside&&r.line)).toBe(true);expect(geometry.every(r=>r.width===3)).toBe(true);
  const stripes=Object.fromEntries(geometry.map(r=>[r.tone,r.stripe]));expect(new Set(Object.values(stripes)).size).toBe(3);
  // Действия закреплены внизу панели.
  const pinned=await panel.evaluate(p=>{const body=p.querySelector('.pw-context-body'),quick=body.querySelector('.pw-quick');return Math.abs(quick.getBoundingClientRect().bottom-body.getBoundingClientRect().bottom);});expect(pinned).toBeLessThanOrEqual(1);
  await capture(page,info,'overview-graph');
- await panel.locator('[data-queue=results]').click();await expect(panel.locator('.pw-entity-link[data-kind=order]')).toHaveCount(1);await expect(panel.locator('.pw-entity-link[data-kind=order]')).toContainText('С-Д-011026-107');
+ await panel.locator('[data-queue=results]').click();await expect(panel.locator('.pw-entity-link[data-kind=order]')).toHaveCount(1);await expect(panel.locator('.pw-entity-link[data-kind=order]')).toContainText('DLS-TSK-01/10/26-107');
  expect(errors).toEqual([]);
 });
 
