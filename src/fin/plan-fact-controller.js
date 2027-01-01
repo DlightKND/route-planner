@@ -8,6 +8,7 @@ import {mountStatCharts} from './stat-charts.js';
 import {branchState,isOpen,setBranch} from '../ui/branch-state.js';
 import {trackMotion} from '../core/dashboard-metrics.js';
 
+import {orderCode,tripCode} from '../entity-codes.js';
 // Cache only navigation, never snapshots or prices. Limit it to this browser
 // session, database client and signed-in user.
 const visits=new WeakMap();
@@ -57,7 +58,7 @@ function choose(root,gps,rows,select){
  dialog.className='pf-dialog pf-choice';
  dialog.setAttribute('aria-labelledby','pf-choice-title');
  dialog.innerHTML=`<header><h2 id="pf-choice-title">${gps?'Выберите выезд':'Выберите задание'}</h2></header>
-   <div class="pf-options">${rows.map((r,i)=>`<button type="button" data-choice="${i}"><b>${gps?'Выезд':'Задание'} №${esc(r.number)}</b><span>${esc(gps?r.vehicle||r.date_from:r.title)}</span></button>`).join('')}</div>
+   <div class="pf-options">${rows.map((r,i)=>`<button type="button" data-choice="${i}"><b>${gps?'Выезд':'Задание'} ${esc(gps?tripCode(r):orderCode(r))}</b><span>${esc(gps?r.vehicle||r.date_from:r.title)}</span></button>`).join('')}</div>
    <footer><button type="button" class="btn ghost">Отмена</button></footer>`;
  dialog.onclick=e=>{
   const b=e.target.closest('button');

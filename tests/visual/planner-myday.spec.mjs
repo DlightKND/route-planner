@@ -23,10 +23,10 @@ test('planner my day: an engineer sees the day as a list next to the own lane, t
  const errors=await boot(page,info);
  test.skip(await page.locator('.pw-root.pw-mobile').count()>0,'на телефоне «Мой день» не нужен: дорожка там во всю ширину');
  const panel=page.locator('.pw-myday');await expect(panel).toBeVisible();
- await expect(panel.locator('h2')).toHaveText('Мой день');await expect(panel.locator('.pw-myday-head p')).toHaveText(/^Пн, 5 октября · 3 пункта · выезд №\d+$/);
+ await expect(panel.locator('h2')).toHaveText('Мой день');await expect(panel.locator('.pw-myday-head p')).toHaveText(/^Пн, 5 октября · 3 пункта · выезд С-В-\d{6}-\d+$/);
  const items=panel.locator('.pw-myday-item');await expect(items).toHaveCount(3);
  expect(await items.evaluateAll(list=>list.map(i=>[i.querySelector('.pw-myday-time').textContent,i.dataset.kind,i.dataset.phase,!!i.dataset.focus]))).toEqual([['07:00–09:00','road','done',false],['09:00–15:00','work','current',true],['15:00–17:00','road','next',false]]);
- await expect(items.nth(1).locator('.pw-myday-title')).toHaveText(/^№101 · /);await expect(items.nth(1).locator('.pw-myday-sub')).toContainText('на объекте с 10:30');
+ await expect(items.nth(1).locator('.pw-myday-title')).toHaveText(/^С-Д-011026-101 · /);await expect(items.nth(1).locator('.pw-myday-sub')).toContainText('на объекте с 10:30');
  await expect(items.nth(2).locator('.pw-myday-title')).toHaveText('Дорога обратно');
  await expect(items.nth(1).getByRole('button',{name:'Начать работу'})).toBeVisible();await expect(panel.getByRole('button',{name:'Начать работу'})).toHaveCount(1);
  // Своя дорожка не шире 560 px, список справа от неё и не наезжает.

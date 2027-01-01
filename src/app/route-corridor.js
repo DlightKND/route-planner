@@ -1,5 +1,6 @@
 // Route corridor (distance buffer / time isochrone) and nearby-work discovery panel.
 // Extracted from src/app.js during Phase 5 Wave 3 modularization.
+import {orderCode} from '../entity-codes.js';
 
 export function createRouteCorridor(ctx) {
   const $ = ctx.$;
@@ -207,7 +208,7 @@ export function createRouteCorridor(ctx) {
     }
     box.innerHTML = rows.slice(0, 30).map(({ c, d, open, requests, due }) => {
       const what = open.length
-        ? open.slice(0, 2).map(r => '№' + r.number + ' · ' + (r.urgency.level === 'cold' ? 'без срока' : ctx.urgBadge(r.urgency)) + (r.hours ? (' · ' + ctx.hoursText(r.hours)) : '')).join('; ') + (open.length > 2 ? (' · ещё ' + (open.length - 2)) : '')
+        ? open.slice(0, 2).map(r => orderCode(r) + ' · ' + (r.urgency.level === 'cold' ? 'без срока' : ctx.urgBadge(r.urgency)) + (r.hours ? (' · ' + ctx.hoursText(r.hours)) : '')).join('; ') + (open.length > 2 ? (' · ещё ' + (open.length - 2)) : '')
         : requests.length
           ? (ctx.requestLabel(requests[0], requests[0].id) + ' без задания')
           : ('подходит ТО: ' + due + ' ' + ctx.plural(due, 'единица', 'единицы', 'единиц'));

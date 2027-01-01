@@ -4,6 +4,7 @@ import {plannerEscape as esc,plannerIcon,plannerPersonName,PLANNER_EVENT_ICONS} 
 import {plannerEventDayLabel} from './planner-events-ui.js';
 import {dayWindow} from './core/schedule.js';
 
+import {orderCode} from './entity-codes.js';
 // Меню правой кнопкой (п. 23): по пустому месту дорожки — новое событие здесь, отсутствие с этого часа,
 // разместить задание на этот день, рабочие часы дня; по событию — изменить, дублировать, повторять,
 // передать, удалить; по бруску задания — его меню; по отсутствию — его действия.
@@ -53,7 +54,7 @@ export function createPlannerContextMenu(api){
    from!=null&&item('menu-absence','away',(admin?'Отсутствие с ':'Запросить отсутствие с ')+plannerClock(from)+'…',{attrs:`data-person="${esc(t.person)}" data-date="${t.date}" data-from="${from}"`}),
    item('menu-absence','away',admin?'Отсутствие на день…':'Запросить отсутствие на день…',{attrs:`data-person="${esc(t.person)}" data-date="${t.date}"`})]:[];
   const waiting=api.canPlace()?unplanned(t):[],more=waiting.length>3?waiting.length-3:0;
-  const tasks=waiting.slice(0,3).map(o=>{const late=o.date_to&&o.date_to<t.date;return item('menu-place','tasks',`№${o.number??'—'} · ${o.title||'Задание'}`,{hint:late?'срок до '+plannerEventDayLabel(o.date_to)+' — раньше этого дня':o.date_to?'срок до '+plannerEventDayLabel(o.date_to):'без срока',attrs:`data-id="${esc(o.id)}" data-person="${esc(t.person)}" data-date="${t.date}"`,disabled:!!late});}).concat(more?[item('menu-unplanned','inbox',`Ещё ${more} — в «Без размещения»`)]:[]);
+  const tasks=waiting.slice(0,3).map(o=>{const late=o.date_to&&o.date_to<t.date;return item('menu-place','tasks',`${orderCode(o)} · ${o.title||'Задание'}`,{hint:late?'срок до '+plannerEventDayLabel(o.date_to)+' — раньше этого дня':o.date_to?'срок до '+plannerEventDayLabel(o.date_to):'без срока',attrs:`data-id="${esc(o.id)}" data-person="${esc(t.person)}" data-date="${t.date}"`,disabled:!!late});}).concat(more?[item('menu-unplanned','inbox',`Ещё ${more} — в «Без размещения»`)]:[]);
   const hours=admin||t.person===me.id?[item('menu-workday','calendar',admin?'Рабочие часы дня…':'Запросить изменение дня…',{attrs:`data-person="${esc(t.person)}" data-date="${t.date}"`})]:[];
   return {head:`${plannerEventDayLabel(t.date)}${at} · ${name(t.person)}`,html:group('Новое событие',events)+group('Отсутствие',away)+group('Разместить задание на этот день',tasks)+group('День',hours)};
  }

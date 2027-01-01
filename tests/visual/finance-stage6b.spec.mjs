@@ -54,7 +54,7 @@ test('stage 6b: GPS record is one review page with per-stay decisions',async({pa
  await expect(record.locator('[data-gr-calc]')).toContainText('Что попадёт в расчёт');
  // Нет вкладок «Сверка / Разбор трека» и отдельного окна «Данные».
  await expect(page.locator('[data-journal-pane],.journal-trip-tabs,.settlement-view,.presence-review-workspace')).toHaveCount(0);
- await expect(record.locator('.grt')).toContainText('Выезд №');
+ await expect(record.locator('.grt')).toContainText('Выезд С-В-');
  await showRoads(record);
  await expect(roadRows(record).first()).toBeVisible();
  await expect(record.locator('[data-gr-form]')).toHaveCount(0);
@@ -405,7 +405,7 @@ for(const origin of ['journal','trip card'])test(`automatic GPS review accepts t
  const dialog=page.locator('dialog.fin-accept-dialog');
  // Отмена возврата ничего не меняет.
  await toast.locator('[data-gr-toast-action]').click();
- await expect(dialog.locator('[data-reopen-links]')).toContainText('Отменённая заявка №99');
+ await expect(dialog.locator('[data-reopen-links]')).toContainText('Отменённая заявка С-З-011026-101');
  await dialog.locator('[data-reopen-cancel]').click();
  await expect(journal.locator('[data-gr-banner] h2')).toHaveText('Выезд принят');
  if(origin==='trip card'){

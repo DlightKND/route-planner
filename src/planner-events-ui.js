@@ -7,6 +7,7 @@ import {plannerAbsenceLabel} from './core/planner-absence.js';
 import {plannerHoursLabel} from './core/planner-conflicts.js';
 import {entityHeadHTML,entityFactsHTML} from './planner-entity-view.js';
 
+import {jobCode,orderCode,tripCode} from './entity-codes.js';
 // События в графике (п. 19–22, 25, 26, 30): создать протягиванием или долгим нажатием,
 // карточка рядом с выделением, перенос и края как у бруска, копия с Alt и Ctrl + D, Del, Ctrl + Z.
 // Сохранение, отмена и работа без связи — общим хранилищем графика (planner-store.js).
@@ -45,8 +46,8 @@ export function createPlannerEvents(api){
  function busyText(row){
   const group=row.group;
   if(group.kind==='event')return `«${plannerEventTitle(group)}»`;
-  if(group.kind==='road')return 'дорога выезда №'+(data().trips.find(t=>t.id===group.trip_id)?.number||'—');
-  return '№'+(data().orders.find(o=>o.id===group.order_id)?.number||'—');
+  if(group.kind==='road')return 'дорога выезда '+tripCode(data().trips.find(t=>t.id===group.trip_id),group.trip_id);
+  return orderCode(data().orders.find(o=>o.id===group.order_id),group.order_id);
  }
 
  // ------------------------------------------------------------ призраки и подсказка под курсором
@@ -188,7 +189,7 @@ export function createPlannerEvents(api){
  // ------------------------------------------------------------ карточка события
  function jobOptions(selected){
   const used=new Set(data().orders.map(o=>o.job_id)),list=(data().requests||[]).filter(r=>r.id===selected||!['done','cancelled'].includes(r.status)).sort((a,b)=>Number(used.has(b.id))-Number(used.has(a.id))||Number(b.number||0)-Number(a.number||0)).slice(0,300);
-  return '<option value="">Без заявки</option>'+list.map(r=>`<option value="${esc(r.id)}"${r.id===selected?' selected':''}>№${esc(r.number||'—')} · ${esc(r.title||r.clients?.name||'Без объекта')}</option>`).join('');
+  return '<option value="">Без заявки</option>'+list.map(r=>`<option value="${esc(r.id)}"${r.id===selected?' selected':''}>${esc(jobCode(r))} · ${esc(r.title||r.clients?.name||'Без объекта')}</option>`).join('');
  }
  function peopleHTML(people){
   const admin=actor().role==='admin',rest=admin?data().profiles.filter(p=>p.active!==false&&p.role==='engineer'&&!people.includes(p.id)):[];
@@ -405,7 +406,7 @@ export function createPlannerEvents(api){
   // Та же шапка, что у задания и дороги (26.12): вид события, название, время, участники; ниже — сведения строками.
   return entityHeadHTML({kind:`<span class="pw-entity-kind pw-event-chip" data-event-kind="${esc(kind)}">${kindIcon(kind)}${esc(kindLabel(kind))}</span>`,kicker:kindLabel(kind),status:series?`<span class="pw-entity-badge pw-entity-series">${plannerIcon('repeat')}${esc('Повторяется '+(PLANNER_SERIES_SHORT[series.freq]||''))}</span>`:'',title:plannerEventTitle(group),when:`${plannerEventDayLabel(part.date)} · ${span(part.start,part.end)} · ${plannerDurationMinutes((part.end-part.start)*60)}`,who:group.people.map(id=>name(id)).join(', '),badges:[group.pending&&{text:'Ожидает отправки',tone:'warning'}]})
    +api.conflictsHTML(group,[group])
-   +entityFactsHTML([job&&{label:'Заявка',value:`№${job.number??'—'}${job.clients?.name?' · '+job.clients.name:''}`,target:{pw:'entity',kind:'request',id:job.id}},author&&{label:'Создал(а)',value:name(author)}])
+   +entityFactsHTML([job&&{label:'Заявка',value:`${jobCode(job)}${job.clients?.name?' · '+job.clients.name:''}`,target:{pw:'entity',kind:'request',id:job.id}},author&&{label:'Создал(а)',value:name(author)}])
    +(group.event?.note?`<h3 class="entity-section-title">Заметка</h3><p class="pw-event-note-text">${esc(group.event.note)}</p>`:'')
    +(can?'':`<p class="pw-caption">${esc(api.editIssue(group)||'Изменять это событие может администратор или автор.')}</p>`)+actions;
  }

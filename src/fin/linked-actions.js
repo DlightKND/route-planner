@@ -1,6 +1,7 @@
 import {esc} from './plan-fact-ui.js';
 import {finOperationId} from './errors.js';
 
+import {jobCode,orderCode,tripCode} from '../entity-codes.js';
 export const amount = n => n == null ? '—' : Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2});
 export const when = v => v ? new Date(v).toLocaleString('ru-RU',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Kyiv'}) : '—';
 const statuses={open:'Открыта',planned:'Запланирована',draft:'Черновик',assigned:'Назначено',in_progress:'В работе',paused:'Приостановлено',review:'На приёмке',completed:'Закрыто',done:'Закрыта',cancelled:'Отменено'};
@@ -36,17 +37,17 @@ export async function planLaunch(db,id,expected=null){
  if(!v?.token)throw Error('Не удалось проверить состав выезда');
  if(expected!=null&&v.revision!=null&&expected!==v.revision)throw Error('План изменён. Обновите карточку выезда');
  if(!v.tasks.length&&!v.departed)return {unlinked:true};
- const rows=v.jobs.map(j=>`<section><div class="linked-line"><b>Заявка №${esc(j.number)}</b><span>${statuses[j.status]}${j.status==='in_progress'?'':' → В работе'}</span></div>
- ${v.tasks.filter(t=>t.job_id===j.id).map(t=>`<div class="linked-line"><div><b>№${esc(t.number)} · ${esc(t.title)}</b>
- ${t.lead?`<small>${esc(t.person)}</small>`:`<select aria-label="Ответственный за задание №${esc(t.number)}" required data-lead="${esc(t.id)}"><option value="">Выберите ответственного</option>${v.crew.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>`}</div>
+ const rows=v.jobs.map(j=>`<section><div class="linked-line"><b>Заявка ${esc(jobCode(j))}</b><span>${statuses[j.status]}${j.status==='in_progress'?'':' → В работе'}</span></div>
+ ${v.tasks.filter(t=>t.job_id===j.id).map(t=>`<div class="linked-line"><div><b>${esc(orderCode(t))} · ${esc(t.title)}</b>
+ ${t.lead?`<small>${esc(t.person)}</small>`:`<select aria-label="Ответственный за задание ${esc(orderCode(t))}" required data-lead="${esc(t.id)}"><option value="">Выберите ответственного</option>${v.crew.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('')}</select>`}</div>
  <span>${statuses[t.status]}${t.status==='draft'?' → Назначено':''}${t.status==='in_progress'?'':' → В работе'}</span></div>`).join('')}
- ${j.other?.length?`<small>Без изменений · ${j.other.map(n=>'№'+esc(n)).join(', ')}</small>`:''}</section>`).join('');
+ ${j.other?.length?`<small>Без изменений · ${j.other.map(n=>esc(orderCode(n))).join(', ')}</small>`:''}</section>`).join('');
  const body=`<p>${v.departed?'GPS · выезд с базы '+when(v.departed)+'. Согласуйте фактическое время старта.':'При запуске зафиксируем план работ и стоимость дороги.'} Часы инженерам не начисляются.</p>
  ${rows}${v.problems.map(p=>`<p class="linked-warning">${esc(p)}</p>`).join('')}
  ${v.needs_reason?'<label>Причина вмешательства<input name="reason" minlength="5" maxlength="1000" required></label>':''}
  <label class="linked-check"><input type="checkbox" required>Подтверждаю автомобиль · ${esc(v.vehicle||'не выбран')}${v.departed?' и время старта':''}</label>`;
  const label='Запустить выезд'+(v.count?' и '+v.count+' '+(v.count===1?'задание':v.count>=2&&v.count<=4?'задания':'заданий'):'');
- return workflowDialog('Состав выезда №'+v.number,body,label,(d,go)=>{go.disabled=v.problems.length>0;},d=>({
+ return workflowDialog('Состав выезда '+tripCode({id,number:v.number}),body,label,(d,go)=>{go.disabled=v.problems.length>0;},d=>({
    p_trip:id,p_token:v.token,p_reason:d.querySelector('[name=reason]')?.value.trim()||'',
    p_assignments:Object.fromEntries([...d.querySelectorAll('[data-lead]')].map(e=>[e.dataset.lead,e.value])),
    p_operation_id:finOperationId('launch-group')

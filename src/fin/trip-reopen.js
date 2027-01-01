@@ -1,6 +1,7 @@
 import { finEsc } from './format.js';
 import { finOperationId, parseFinError } from './errors.js';
 
+import {entityCode} from '../entity-codes.js';
 // Read the dependency list on demand. A stale dialog cannot reopen any
 // additional documents, and opening or dismissing it makes no changes.
 export async function openTripReopen({db,tripId,doc=document,current=()=>true}) {
@@ -10,20 +11,20 @@ export async function openTripReopen({db,tripId,doc=document,current=()=>true}) 
   if(preview?.trip_id!==tripId||!preview.review_version||!Array.isArray(preview.tasks)||!Array.isArray(preview.jobs))
     throw Error('Не удалось проверить связанные документы. Обновите выезд.');
   const {jobs,tasks}=preview;
-  const number=entry=>'№'+finEsc(entry.number??entry.id);
+  const number=(kind,entry)=>finEsc(entityCode(kind,{id:entry.id??entry.trip_id,number:entry.number}));
   const blocked=tasks.find(t=>!t.closed||t.status==='cancelled');
   const dialog=doc.createElement('dialog');
   dialog.className='fin-accept-dialog';
   dialog.setAttribute('data-fin-surface','');
   dialog.setAttribute('aria-labelledby','finReopenTitle');
-  dialog.innerHTML=`<div class="modal-head"><h3 id="finReopenTitle">Вернуть выезд ${number(preview)} на проверку?</h3></div>
+  dialog.innerHTML=`<div class="modal-head"><h3 id="finReopenTitle">Вернуть выезд ${number('trip',preview)} на проверку?</h3></div>
     <p>Трек, пробег и решения по стоянкам сохранятся. Часы присутствия и расходы пересчитаются при повторной приёмке.</p>
     ${preview.has_work?'<p>Часы, внесённые по работам, сохранятся. После приёмки сверьте их с новым временем присутствия.</p>':''}
-    ${blocked?`<p class="fin-alert" role="alert">Сначала проверьте статус задания ${number(blocked)} в его карточке.</p>`:`
+    ${blocked?`<p class="fin-alert" role="alert">Сначала проверьте статус задания ${number('order',blocked)} в его карточке.</p>`:`
     ${tasks.length?`<section class="fin-card" data-reopen-links>
       <strong>Связанные документы тоже откроются</strong>
-      <ul>${tasks.map(t=>`<li>Задание ${number(t)} вернётся на проверку.</li>`).join('')}
-        ${jobs.map(j=>`<li>${j.status==='cancelled'?'<strong>Отменённая заявка</strong>':'Закрытая заявка'} ${number(j)} вернётся в работу.</li>`).join('')}</ul>
+      <ul>${tasks.map(t=>`<li>Задание ${number('order',t)} вернётся на проверку.</li>`).join('')}
+        ${jobs.map(j=>`<li>${j.status==='cancelled'?'<strong>Отменённая заявка</strong>':'Закрытая заявка'} ${number('job',j)} вернётся в работу.</li>`).join('')}</ul>
       <label class="fin-accept-zero"><input type="checkbox" required data-reopen-links-ok> Подтверждаю возврат перечисленных документов</label>
     </section>`:''}
     <label class="fin-field"><span>Причина возврата</span>

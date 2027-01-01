@@ -25,7 +25,7 @@ async function assertClean(page, errors) {
 test('Trip #58 golden circles lifecycle: draft KPIs, confirm vehicle, launch, add running, cancel circle, replan, and Task #202 read-only circles', async ({ page }, info) => {
   const errors = await boot(page, info, 'trip/' + fixtureIDs.trip58, { role: 'admin', finGolden: true });
 
-  // Вкладка «Задания» выезда №58
+  // Вкладка «Задания» выезда С-В-011026-58
   await page.locator('#tpTabPlan').click();
   // План кругов и маршрут живёт во вкладке «Задания» и свёрнут — раскрываем его.
   await expect(page.locator('#tpEconomyPane [data-fin-trip-planner]')).toHaveCount(0);
@@ -58,8 +58,8 @@ test('Trip #58 golden circles lifecycle: draft KPIs, confirm vehicle, launch, ad
   await expect(host.locator('[data-fin-action="launch-trip"]')).toBeEnabled();
   await host.locator('[data-fin-action="launch-trip"]').click();
   const composition=page.locator('dialog.linked-modal[open]');
-  await expect(composition).toContainText('Состав выезда №58');
-  for(const number of [202,204,205,206])await expect(composition).toContainText('№'+number);
+  await expect(composition).toContainText('Состав выезда С-В-011026-58');
+  for(const number of [202,204,205,206])await expect(composition).toContainText('С-Д-011026-'+number);
   await expect(host).toContainText('Готов к запуску');
   await composition.locator('input[type=checkbox]').check();
   await composition.locator('button[type=submit]').click();
@@ -76,7 +76,7 @@ test('Trip #58 golden circles lifecycle: draft KPIs, confirm vehicle, launch, ad
   await addPanel.locator('[name="reason"]').fill('Попутная заявка на обратном пути');
   await addPanel.locator('[data-fin-action="submit-add-running"]').click();
 
-  const addedRow = host.locator('tr', { hasText: 'Задание №207' });
+  const addedRow = host.locator('tr', { hasText: 'Задание С-Д-011026-207' });
   await expect(addedRow).toBeVisible();
   await expect(host).toContainText('Добавление задания на ходу');
 
@@ -161,7 +161,7 @@ test('v17: edit a billed circle from its task row and reopen the saved value', a
   await page.locator('#tpTabPlan').click();
   const table=page.locator('#tpLinkedOrders');
   await expect(table.getByRole('table',{name:'Задания и круги'})).toBeVisible();
-  const toggle=table.locator('[data-related-toggle="задание №202"]');
+  const toggle=table.locator('[data-related-toggle="задание С-Д-011026-202"]');
   await toggle.click();
   const editor=table.locator('[data-fin-circle-detail="circle-58-202"]');
   await expect(editor).toContainText('Работы в круге');

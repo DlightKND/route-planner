@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {installMockBackend} from './mock-backend.mjs';
 import {mkdirSync} from 'node:fs';
 // Этап 2b: меню правой кнопкой (п. 23) и повтор событий (п. 20, 27). Сценарий мок-бэкенда «menu»:
-// пятиминутка по вторникам 8:30–9:00 (серия до 3.11) и задание №108 без размещения.
+// пятиминутка по вторникам 8:30–9:00 (серия до 3.11) и задание С-Д-011026-108 без размещения.
 async function boot(page,info,role='admin'){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
  await page.clock.install({time:new Date('2026-10-05T10:00Z')});await page.addInitScript(installMockBackend,{role,theme:info.project.metadata.theme,canonicalPlanner:'menu'});
@@ -27,7 +27,7 @@ test('planner menu: right click on an empty place offers events from that hour, 
  await expect(menu(page).locator('.pw-context-menu-head')).toHaveText('Вт 6.10 · 14:00 · Анна Смирнова');
  await expect(menu(page).locator('[data-pw=menu-event]')).toHaveText(['Офисная работа','Совещание','Обучение','Работа на складе']);
  await expect(menu(page).locator('[data-pw=menu-absence]').first()).toHaveText('Отсутствие с 14:00…');
- await expect(menu(page).locator('[data-pw=menu-place]').filter({hasText:'№108'})).toContainText('Профилактика насосной станции');
+ await expect(menu(page).locator('[data-pw=menu-place]').filter({hasText:'С-Д-011026-108'})).toContainText('Профилактика насосной станции');
  await expect(menu(page).locator('[data-pw=menu-workday]')).toHaveText('Рабочие часы дня…');
  const box=await menu(page).boundingBox(),view=page.viewportSize();expect(box.y).toBeGreaterThanOrEqual(0);expect(box.y+box.height).toBeLessThanOrEqual(view.height+1);
  await capture(page,info,'place-menu');
@@ -65,11 +65,11 @@ test('planner menu: a series event is deleted with the following ones and Ctrl +
 test('planner menu: places a task without placement on the chosen day; the automation finds the time',async({page},info)=>{
  const errors=await boot(page,info);
  await rightClick(page,1,1,13);
- await menu(page).locator('[data-pw=menu-place]').filter({hasText:'№108'}).click();
+ await menu(page).locator('[data-pw=menu-place]').filter({hasText:'С-Д-011026-108'}).click();
  const ok=page.getByRole('button',{name:'Разместить',exact:true});await expect(ok).toBeVisible();
- await expect(page.getByText('Задание №108 начнётся 06.10, исполнитель — Иван Коваленко.',{exact:false})).toBeVisible();
+ await expect(page.getByText('Задание С-Д-011026-108 начнётся 06.10, исполнитель — Иван Коваленко.',{exact:false})).toBeVisible();
  await ok.click();
- await expect(page.locator('.pw-plan').filter({hasText:'№108'}).first()).toBeVisible();
+ await expect(page.locator('.pw-plan').filter({hasText:'С-Д-011026-108'}).first()).toBeVisible();
  expect(await page.evaluate(()=>window.__visualQA.placeWrites.at(-1))).toMatchObject({p_id:'20000000-0000-4000-8000-000000000008',p_date_from:'2026-10-06',p_date_to:'2026-10-16',p_engineer_ids:['00000000-0000-4000-8000-000000000003'],p_lead_engineer:'00000000-0000-4000-8000-000000000003'});
  await capture(page,info,'placed');
  expect(errors).toEqual([]);

@@ -69,7 +69,7 @@ test('planner week scale: a click selects in the week; a bar moves to another da
  test.skip(!!info.project.use.hasTouch,'перенос мышью');
  const errors=await boot(page,info);
  const bar=page.locator('.pw-week-col[data-date="2026-10-05"] .pw-plan:not(.pw-road)').first();
- await bar.click();await expect(page.locator('.pw-week-col')).toHaveCount(7);await expect(page.locator('.pw-context')).toContainText('Задание №101');
+ await bar.click();await expect(page.locator('.pw-week-col')).toHaveCount(7);await expect(page.locator('.pw-context')).toContainText('Задание С-Д-011026-101');
  const before=(await page.evaluate(()=>window.__visualQA.plannerWrites)).length,box=await bar.boundingBox(),target=await at(page,'2026-10-07',0,10);
  await page.mouse.move(box.x+box.width/2,box.y+20);await page.mouse.down();await page.mouse.move(target.x,target.y+18,{steps:12});
  await expect(page.locator('.pw-ghost').first()).toBeVisible();await capture(page,info,'move');await page.mouse.up();

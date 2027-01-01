@@ -7,6 +7,7 @@ import {plannerClock as clock,plannerUnplanned,plannerResultMissing,uniquePeople
 import {plannerGroupConflicts} from './core/planner-conflicts.js';
 import {plannerAbsences,plannerAbsenceLabel,plannerAbsenceRange,plannerWorkDays} from './core/planner-absence.js';
 
+import {orderCode} from './entity-codes.js';
 const form=(n,[one,few,many])=>{const a=n%10,b=n%100;return a===1&&b!==11?one:a>=2&&a<=4&&(b<12||b>14)?few:many;};
 export const plural=(n,variants)=>n+' '+form(n,variants);
 
@@ -28,12 +29,12 @@ const TONE_ORDER={danger:0,warning:1,neutral:2};
 const order=(data,id)=>data.orders.find(o=>o.id===id);
 const trip=(data,id)=>data.trips.find(t=>t.id===id);
 const entityOf=group=>group.kind==='event'?{kind:'event',id:group.event_id,title:group.event?.title}:group.kind==='road'||!group.order_id?{kind:'trip',id:group.trip_id}:{kind:'order',id:group.order_id};
-// Коротко, где случилось: «№101» или «Выезд №12». Полное имя — только в развёрнутом списке.
+// Коротко, где случилось: «С-Д-101126-01» или «Выезд С-В-101126-01». Полное имя — только в развёрнутом списке.
 function subject(data,{kind,id,title},full=false){
  if(kind==='event')return `«${title||'Событие'}»`;
  if(kind==='trip')return plannerTripTitle(trip(data,id));
  const task=order(data,id);if(!task)return 'Задание';
- return `№${task.number??'—'}`+(full&&task.title?' · '+task.title:'');
+ return orderCode(task)+(full&&task.title?' · '+task.title:'');
 }
 function conflictDetail(data,group,conflict){
  const where=subject(data,entityOf(group));
@@ -98,7 +99,7 @@ export function overviewQueue(data,{from,to},{admin=false,stale={trips:[],orders
  if(finished.length)rows.push({id:'gps',tone:'warning',icon:'route',title:'GPS и присутствие',count:finished.length,detail:'завершённые выезды · все даты',target:{pw:'review-index',kind:'trip'}});
  // Задание на проверке уже не размещают: оно в строке «Результаты заданий». Размещённое в другом периоде — не «без размещения».
  rows.push(row('unplanned','warning','inbox','Без размещения',plannerUnplanned(data,from,to).map(({order:o,blocker})=>({
-  title:subject(data,{kind:'order',id:o.id},true),detail:`№${o.number??'—'} · ${o.date_to?'срок '+short(o.date_to):'без срока'}${blocker==='trip'?' · в выезде':blocker==='hours'?' · нет плановых часов':''}`,target:{pw:'entity',kind:'order',id:o.id,...(blocker?{}:{placeable:'true'})}}))));
+  title:subject(data,{kind:'order',id:o.id},true),detail:`${orderCode(o)} · ${o.date_to?'срок '+short(o.date_to):'без срока'}${blocker==='trip'?' · в выезде':blocker==='hours'?' · нет плановых часов':''}`,target:{pw:'entity',kind:'order',id:o.id,...(blocker?{}:{placeable:'true'})}}))));
  const byEntity=groups=>[...new Map(groups.map(g=>[entityOf(g).kind+':'+entityOf(g).id,g])).values()];
  const entry=group=>{const entity=entityOf(group);return {title:subject(data,entity,true),detail:subject(data,entity,true),target:{pw:'entity',...entity}};};
  // Выезд без ведущего и инженеров (С3), все даты: сервер ставит его по команде заданий, а без неё — не ставит вовсе.

@@ -9,6 +9,7 @@ import { metaDate } from './workflow-meta.js';
 import { counted, dateText, recHTML, stateHTML, valueHTML } from './dispatcher/section.js';
 import { createStatusList } from './dispatcher/lists.js';
 
+import {jobCode} from './entity-codes.js';
 export const FLEET_QUICK = [
   ['due', 'Пора на ТО'],
   ['overdue', 'Просрочено'],
@@ -94,7 +95,7 @@ export function createEquipmentFleet(ctx, opts = {}) {
       : write && r.hasPlan ? `<button type="button" class="btn sm dp-act-wide" data-fl-job="${esc(r.id)}">Создать заявку на ТО</button>` : '';
     return { id: r.id, action,
       cells: [recHTML({ title: r.model || 'Техника', open: `data-fl-open="${esc(r.id)}"`, sub: esc([r.serial ? '№ ' + r.serial : 'без серийного №', r.kind].filter(Boolean).join(' · ')) }), state,
-        valueHTML(dateText(r.next) || '—', r.last_service ? 'последнее ' + dateText(r.last_service) : 'ТО не было'), valueHTML(r.customer || 'Без клиента', r.point), r.job ? '№' + esc(r.job.number ?? '') : '—'],
+        valueHTML(dateText(r.next) || '—', r.last_service ? 'последнее ' + dateText(r.last_service) : 'ТО не было'), valueHTML(r.customer || 'Без клиента', r.point), r.job ? esc(jobCode(r.job)) : '—'],
       meta: [r.customer || r.point, r.next ? 'ТО ' + dateText(r.next) : ''].filter(Boolean).join(' · ') };
   }
   const queueList = () => serviceList ||= createStatusList({ section: $('plService'), key: 'service', label: 'Пора на ТО', statuses: QUEUE_STATUSES, forms: UNIT_FORMS,
@@ -130,7 +131,7 @@ export function createEquipmentFleet(ctx, opts = {}) {
       + `<small class="ref-sub">${esc([r.serial ? '№ ' + r.serial : 'без серийного №', r.kind].filter(Boolean).join(' · '))}</small>`
       + (r.noModel ? '<small class="ref-sub fleet-gap">нет модели в каталоге — ТО не посчитать</small>' : '');
     const customerCell = r => r.customerId ? `<button type="button" class="ref-link inline" data-fl-customer="${esc(r.customerId)}">${esc(r.customer)}</button>` : '<span class="hint">без клиента</span>';
-    const nextCell = r => `<span class="customer-service" data-state="${r.nextState}">${esc(r.nextText)}</span>` + (r.job ? `<small class="ref-sub">заявка №${esc(r.job.number ?? '')} открыта</small>` : '');
+    const nextCell = r => `<span class="customer-service" data-state="${r.nextState}">${esc(r.nextText)}</span>` + (r.job ? `<small class="ref-sub">заявка ${esc(jobCode(r.job))} открыта</small>` : '');
     const columns = [
       { key: 'model', label: 'Техника', value: r => r.model || null, render: equipmentCell },
       { key: 'customer', label: 'Клиент', value: r => r.customer || null, render: customerCell },

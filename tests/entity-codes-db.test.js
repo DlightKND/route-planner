@@ -62,3 +62,22 @@ it('numbers new records by the creator department, keeps numbers immutable and g
   await expect(db.exec(`insert into public.departments values('Сервис','x')`)).rejects.toThrow();
  }finally{await db.close();}
 },20000);
+
+// Справочник номеров из второй миграции: отдаёт id, вид, прежний и новый номер — только сотрудникам.
+const texts=readFileSync(new URL('../supabase/migrations/20270101030000_entity_code_texts.sql',import.meta.url),'utf8');
+const directory=texts.slice(texts.indexOf('create or replace function public.entity_code_directory()'),texts.indexOf('-- dlight_private.accept_trip_period'));
+it('gives staff the whole directory of numbers as one array and nothing to others',async()=>{
+ const db=await setup();try{
+  await db.exec(migration);
+  await db.exec(`alter table public.profiles add column active boolean default true;
+   create function public.is_staff() returns boolean language sql stable as $$ select exists(select 1 from public.profiles where id=auth.uid() and active) $$;`);
+  await db.exec(directory);
+  await db.exec(`insert into auth.session values('00000000-0000-0000-0000-00000000000e','engineer')`);
+  const list=(await rows(db,'select public.entity_code_directory() d'))[0].d;
+  expect(list).toHaveLength(7);
+  expect(list).toContainEqual({id:expect.any(String),kind:'trip',number:1,code:'С-В-311226-01'});
+  expect(Object.keys(list[0]).sort()).toEqual(['code','id','kind','number']);
+  await db.exec(`update public.profiles set active=false where role='engineer'`);
+  expect((await rows(db,'select public.entity_code_directory() d'))[0].d).toEqual([]);
+ }finally{await db.close();}
+},20000);

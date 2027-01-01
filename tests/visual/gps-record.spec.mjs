@@ -37,7 +37,7 @@ test('GPS record is one page with the decision, calculation, days, map and panel
  test.setTimeout(90000);
  const errors=await open(page,info);
  const r=record(page);
- await expect(r.locator('.grt h1')).toContainText('GPS-запись №');
+ await expect(r.locator('.grt h1')).toContainText('GPS-запись С-В-');
  await expect(r.locator('[data-gr-banner] h2')).toHaveText('Решите 3 стоянки');
  await expect(r.locator('[data-gr-calc]')).toContainText('Что попадёт в расчёт');
  await expect(r.locator('[data-gr-map] .leaflet-tile-loaded').first()).toBeVisible();

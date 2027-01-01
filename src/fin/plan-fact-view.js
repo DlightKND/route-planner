@@ -9,6 +9,10 @@ import {gridTable,hotKeys,calcCard,routeLine,volumeTable,kop,chip} from './plan-
 import {metricBulletCard} from './stat-bullets.js';
 import {tripFieldWork} from './field-work.js';
 
+import {entityCode,jobCode,orderCode,tripCode} from '../entity-codes.js';
+// Номер записи в дереве: по id, а для строк расчёта без id — по прежнему номеру.
+const taskNo=(id,n)=>orderCode({id,number:n});
+const tripNo=(id,n)=>tripCode({id,number:n});
 const decimal=x=>x==null?'—':String(Math.round(x*100)/100).replace('.',',').replace('-','−');
 const km=n=>n==null?'—':decimal(n)+' км';
 const share=n=>n==null?'—':decimal(Math.round(n*10)/10)+'%';
@@ -33,8 +37,8 @@ const icons={
 const ico=n=>`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${icons[n]}"/></svg>`;
 const command=(key,icon,label,primary=false,extra='')=>`<button type="button" class="command${primary?' primary':''}" data-tree="${esc(key)}" ${extra}>${ico(icon)}${esc(label)}</button>`;
 
-const taskLink=(id,n,text)=>`<a class="pg-link" data-fin-open-task="${esc(id)}" href="#/order/${encodeURIComponent(id)}/plan-fact">${esc(text||'Задание №'+(n??'—'))} →</a>`;
-const tripLink=(id,n,tid,text)=>`<a class="pg-link" data-fin-open-trip="${esc(id)}" data-source-task="${esc(tid||'')}" href="#/trip/${encodeURIComponent(id)}/economy">${esc(text||'Выезд №'+(n??'—'))} →</a>`;
+const taskLink=(id,n,text)=>`<a class="pg-link" data-fin-open-task="${esc(id)}" href="#/order/${encodeURIComponent(id)}/plan-fact">${esc(text||'Задание '+taskNo(id,n))} →</a>`;
+const tripLink=(id,n,tid,text)=>`<a class="pg-link" data-fin-open-trip="${esc(id)}" data-source-task="${esc(tid||'')}" href="#/trip/${encodeURIComponent(id)}/economy">${esc(text||'Выезд '+tripNo(id,n))} →</a>`;
 const tripChip=t=>t.accepted?'ok':canReview(t)?'wait':'none';
 const add=(...xs)=>xs.every(x=>num(x)==null)?null:xs.reduce((s,x)=>s+(num(x)??0),0);
 const equals=(qty,r,amount)=>qty==null||r==null||amount==null||Math.abs(Math.round(qty*r)-amount)<=1?'=':'≈';
@@ -66,7 +70,7 @@ function machineCard(trip,i,part,focus){
  };
  const plan=[line(0,r,people)].filter(Boolean);
  const fact=trip.accepted?[line(1,Object.keys(fr).length?fr:r,fp)].filter(Boolean):[];
- const route=i===0?routeLine([{name:trip.base},...trip.links.map(l=>({name:'Объект · №'+(l.number??'—'),obj:true,mark:focus&&l.tid===focus})),{name:trip.base}]):'';
+ const route=i===0?routeLine([{name:trip.base},...trip.links.map(l=>({name:'Объект · '+taskNo(l.tid,l.number),obj:true,mark:focus&&l.tid===focus})),{name:trip.base}]):'';
  return calcCard({title:['Маршрут машины','Выезд целиком','Ночёвки выезда'][i],tag:'реальный путь · на нас',route,
   plan:plan.concat(parted(0,plan[0])),fact:trip.accepted?fact.concat(parted(1,fact[0])):['Появится после приёмки выезда.']});
 }
@@ -80,8 +84,8 @@ function circleCard(trip,l,i,foot){
  else if(a[1]!==a[0])fact=[`${kop(a[0])} ${a[1]>a[0]?'+':'−'} поправка ${kop(Math.abs(a[1]-a[0]))} = <b>${kop(a[1])}</b>`].concat(trip.incomeDeltaReason?['Причина · '+esc(trip.incomeDeltaReason)]:[]);
  else fact=[i===0?`круг не зависит от GPS = <b>${kop(a[1])}</b>`:`= <b>${kop(a[1])}</b>`];
  const half=num(c.route_km)==null?'':km(num(c.route_km)/2);
- const route=i===0?routeLine([{name:trip.base},{name:c.client_name||'Объект · №'+(l.number??'—'),obj:true,leg:half},{name:trip.base,leg:half}],{virt:true}):'';
- return calcCard({title:`Круг ${c.ordinal??''} · Задание №${l.number??'—'}`,tag:'виртуальный маршрут для счёта клиенту',virt:true,route,plan:[plan],fact,foot});
+ const route=i===0?routeLine([{name:trip.base},{name:c.client_name||'Объект · '+taskNo(l.tid,l.number),obj:true,leg:half},{name:trip.base,leg:half}],{virt:true}):'';
+ return calcCard({title:`Круг ${c.ordinal??''} · Задание ${taskNo(l.tid,l.number)}`,tag:'виртуальный маршрут для счёта клиенту',virt:true,route,plan:[plan],fact,foot});
 }
 function workCard(x,r){
  const a=r.values,q=r.q;
@@ -115,7 +119,7 @@ function goodCard(x,g){
 function workKids(x,catalog='#/catalog/works'){
  const jobs=x.jobs.map(r=>({key:`entry:${x.id}:jobs:${r.key}`,label:esc(r.title),attrs:'data-fin-work-details',
   sub:join(['норма '+decimal(r.norm)+' н/ч','план '+decimal(r.q[0])+' / факт '+decimal(r.q[1])+' чел·ч',
-   r.carryFrom!=null?'остаток из задания №'+esc(r.carryFrom):'']),
+   r.carryFrom!=null?'остаток из задания '+esc(orderCode(r.carryFrom)):'']),
   chips:r.q[1]==null?['none']:[],v:r.values,card:()=>workCard(x,r)}));
  const goods=x.goods.map(g=>({key:`entry:${x.id}:mat:${g.key}`,label:esc(g.title),
   sub:'план '+decimal(g.q[0])+' / факт '+decimal(g.q[1])+' '+esc(g.unit),chips:g.q[1]==null?['none']:[],v:g.values,card:()=>goodCard(x,g)}));
@@ -128,7 +132,7 @@ function workKids(x,catalog='#/catalog/works'){
  return out;
 }
 function transfers(x){
- return (x.related||[]).map(t=>taskLink(t.id,t.number,(t.from?'Остаток из задания №':'Остаток передан в задание №')+t.number)).join('');
+ return (x.related||[]).map(t=>taskLink(t.id,t.number,(t.from?'Остаток из задания ':'Остаток передан в задание ')+taskNo(t.id,t.number))).join('');
 }
 
 // Статья транспорта одного задания: своя доля машины и свой круг.
@@ -146,7 +150,7 @@ function ownArticles(l,trip){
     {key:`side:${l.id}:${l.tid}:${i}:cost`,label:'Себестоимость',tag:'cost',show:'cost',v:[null,null,a[2],a[3]],partial:!l.accepted,
      sub:mine?(i?'доля '+share(mine.timeShare)+' времени выезда':'доля '+share(mine.share)+' пробега машины'):'',card:card(()=>machineCard(ready,i,mine,l.tid))},
     {key:`side:${l.id}:${l.tid}:${i}:inc`,label:'Приход',tag:'inc',show:'inc',v:[a[0],a[1],null,null],partial:!l.accepted,sub:'свой круг',
-     card:card(()=>circleCard(ready,{...mine,accepted:l.accepted,articles:l.articles},i,tripLink(l.id,l.number,l.tid,'Открыть выезд №'+(l.number??'—'))))}]};
+     card:card(()=>circleCard(ready,{...mine,accepted:l.accepted,articles:l.articles},i,tripLink(l.id,l.number,l.tid,'Открыть выезд '+tripNo(l.id,l.number))))}]};
  });
 }
 // Статьи выезда целиком или доли заявки: себестоимость раскрывается
@@ -157,10 +161,10 @@ function tripArticles(trip,links,base,focus){
   const a=sum(links.map(l=>l.articles[i]));
   const node={key:`art:${trip.id}:${base}:${i}`,label,v:a,partial:!accepted};
   if(i&&a.every(n=>!n))return {...node,key:null,sub:i===2?'без ночёвки':'не начислены'};
-  const shares=links.map(l=>({label:'Доля задания №'+esc(l.number??'—'),show:'cost',v:[null,null,l.articles[i][2],l.articles[i][3]],partial:!accepted,
+  const shares=links.map(l=>({label:'Доля задания '+esc(taskNo(l.tid,l.number)),show:'cost',v:[null,null,l.articles[i][2],l.articles[i][3]],partial:!accepted,
    cls:focus&&l.tid===focus?'focus':'',
    sub:i===0?join([share(l.share),'круг '+km(l.circleKm)+' из '+km(trip.circleKm)]):join([share(l.timeShare),duration(l.circle.duration_hours)+' из '+duration(trip.duration)])}));
-  const rings=links.map(l=>({key:`ring:${trip.id}:${l.tid}:${i}`,label:`Круг ${esc(l.circle.ordinal??'')} · Задание №${esc(l.number??'—')}`,show:'inc',
+  const rings=links.map(l=>({key:`ring:${trip.id}:${l.tid}:${i}`,label:`Круг ${esc(l.circle.ordinal??'')} · Задание ${esc(taskNo(l.tid,l.number))}`,show:'inc',
    v:[l.articles[i][0],l.articles[i][1],null,null],partial:!accepted,cls:focus&&l.tid===focus?'focus':'',
    sub:i===0?join([esc(l.circle.client_name),'база → объект → база']):crew(l.circle.people_count,i===1?l.circle.days:l.circle.nights,i===1?' дн.':' ноч.'),
    card:()=>circleCard(trip,l,i,taskLink(l.tid,l.number))}));
@@ -182,9 +186,9 @@ function taskTransport(x,ctx){
  const links=x.links;
  if(!links.length)return {label:'Транспорт',sub:x.depot?'В депо · без выездов':'Выездов нет',v:x.transport,neutral:true};
  const node=(l,single)=>{
-  const trip=ctx.routes.get(l.id),others=trip&&!trip.error?trip.links.filter(k=>k.tid!==l.tid).map(k=>'№'+k.number):[];
+  const trip=ctx.routes.get(l.id),others=trip&&!trip.error?trip.links.filter(k=>k.tid!==l.tid).map(k=>taskNo(k.tid,k.number)):[];
   return {key:`circle:${l.id}:${l.tid}`,v:l.values,partial:!l.accepted,chips:[tripChip(l)],
-   ...(single?{label:'Транспорт',extra:tripLink(l.id,l.number,l.tid)}:{link:tripLink(l.id,l.number,l.tid),plain:'Выезд №'+(l.number??'—')}),
+   ...(single?{label:'Транспорт',extra:tripLink(l.id,l.number,l.tid)}:{link:tripLink(l.id,l.number,l.tid),plain:'Выезд '+tripNo(l.id,l.number)}),
    cls:ctx.focus===l.id+':'+l.tid?'focus':'',
    sub:join([others.length?'делим с '+others.join(', '):'','круг '+km(l.circleKm)]),kids:ownArticles(l,trip)};
  };
@@ -202,7 +206,7 @@ const clock=h=>String(Math.floor(h)).padStart(2,'0')+':'+String(Math.round(h%1*6
 const EVENT_STATE={done:['ok','Прошло'],now:['part','Идёт'],ahead:['none','Впереди']};
 function officeBranch(o,key,period=false){
  const kids=o.events.map(e=>({label:esc(e.title),chips:[chip(...EVENT_STATE[e.state])],tag:'cost',show:'cost',v:e.values,
-  sub:join([period&&e.jobNumber!=null?'Заявка №'+esc(e.jobNumber):'',esc(EVENT_KINDS[e.kind]||'Событие'),
+  sub:join([period&&(e.jobId||e.jobNumber!=null)?'Заявка '+esc(jobCode({id:e.jobId,number:e.jobNumber})):'',esc(EVENT_KINDS[e.kind]||'Событие'),
    esc((e.date||'').split('-').reverse().slice(0,2).join('.'))+(e.start!=null&&e.end!=null?', '+clock(e.start)+'–'+clock(e.end):''),
    esc(e.people.join(', ')),decimal(e.hours[0])+'\u00a0чел·ч'])}));
  return {key,label:'Офис и совещания',tag:'cost',show:'cost',v:o.values,partial:o.pending,kids,
@@ -212,7 +216,7 @@ function requestRoot(u,ctx){
  const [work,parts,road]=u.articles;
  const tasks=u.tasks.map(t=>{
   const x=ctx.details.get(t.id),ready=x&&!x.error;
-  return {key:'branch:'+t.id,link:taskLink(t.id,t.number),plain:'Задание №'+(t.number??'—'),sub:esc(t.title),
+  return {key:'branch:'+t.id,link:taskLink(t.id,t.number),plain:'Задание '+taskNo(t.id,t.number),sub:esc(t.title),
    chips:t.closed?['closed']:[],v:ready?x.laborSum:[null,null,null,null],partial:ready?x.workPending:true,unknown:!ready,
    pending:x?null:t.id,extra:ready?transfers({related:[...(x.related||[]),...(t.related||[])]}):'',
    kids:ready?workKids(x,ctx.options.catalogHref):[{label:x?.error?'Состав задания недоступен':'Загружаем состав задания…',show:'none',unknown:true,
@@ -221,7 +225,7 @@ function requestRoot(u,ctx){
  const mine=new Set(u.tasks.map(t=>t.id));
  const trips=u.trips.map(t=>{
   const trip=ctx.routes.get(t.id),ready=trip&&!trip.error;
-  return {key:`circle:${t.id}:${u.id}`,link:tripLink(t.id,t.number),plain:'Выезд №'+(t.number??'—'),chips:[tripChip(t)],
+  return {key:`circle:${t.id}:${u.id}`,link:tripLink(t.id,t.number),plain:'Выезд '+tripNo(t.id,t.number),chips:[tripChip(t)],
    sub:join([esc(t.vehicle),'доля заявки · '+km(t.km?.[1]??t.km?.[0])]),v:t.values,partial:!t.accepted,
    kids:ready?tripArticles(trip,trip.links.filter(l=>mine.has(l.tid)),u.id):loadingKids(trip,t.id)};
  });
@@ -243,12 +247,12 @@ function periodRoot(u,ctx){
     [{label:'Корректировка плана',neutral:true,v:[minus(t.values[0],x.laborSum[0]),null,minus(t.values[2],x.laborSum[2]),null],
      sub:'План периода не учитывает перенесённый остаток повторно'}]:[]):[{label:x?.error?'Состав задания недоступен':'Загружаем состав задания…',show:'none',unknown:true,pending:x?null:t.id,
    extra:x?.error?`<button type="button" class="pg-text-btn" data-tree="retryTask:${esc(t.id)}">Повторить</button>`:''}];
-  return {key:'branch:'+t.id,link:taskLink(t.id,t.number),plain:'Задание №'+(t.number??'—'),sub:esc(t.title),
+  return {key:'branch:'+t.id,link:taskLink(t.id,t.number),plain:'Задание '+taskNo(t.id,t.number),sub:esc(t.title),
    chips:t.closed?['closed']:[],v:t.values,partial:!t.closed,kids};
  });
  const trips=u.trips.map(t=>{
   const trip=ctx.routes.get(t.id),ready=trip&&!trip.error;
-  return {key:`circle:${t.id}:period`,link:tripLink(t.id,t.number),plain:'Выезд №'+(t.number??'—'),chips:[tripChip(t)],
+  return {key:`circle:${t.id}:period`,link:tripLink(t.id,t.number),plain:'Выезд '+tripNo(t.id,t.number),chips:[tripChip(t)],
    sub:join([esc(t.date?.split('-').reverse().slice(0,2).join('.')),esc(t.title),plural(t.parts.length,'задание','задания','заданий')]),
    v:t.values,partial:!t.accepted,kids:ready?tripArticles(trip,trip.links,'period'):loadingKids(trip,t.id)};
  });
@@ -271,7 +275,7 @@ function status(u){
   else{
    const waiting=trips.filter(canReview);
    const works=u.level==='request'?u.workPending:u.level==='period'?u.tasksClosed<u.tasks.length:true;
-   text=(waiting.length?'Сверка GPS · '+waiting.map(t=>'№'+(t.number??'—')).join(', ')+'.':trips.some(t=>!t.accepted)?'Не все выезды приняты.':
+   text=(waiting.length?'Сверка GPS · '+waiting.map(t=>tripNo(t.id,t.number)).join(', ')+'.':trips.some(t=>!t.accepted)?'Не все выезды приняты.':
     !works&&u.office?.pending?'Часть событий по заявке ещё впереди.':'Осталось принять работы.')+
     ' Разница считается по принятой части.';
   }
@@ -285,7 +289,7 @@ function status(u){
  }
  if(route&&Object.values(u.incomeDelta||{}).some(n=>Number(n)))notes.push(ico('edit')+'<span>Приход изменён вручную'+(u.incomeDeltaReason?' · '+esc(u.incomeDeltaReason):'')+'</span>');
  if(route&&u.incomeLocked){
-  const locked=u.tasks.filter(t=>t.closed).map(t=>'№'+(t.number??'—'));
+  const locked=u.tasks.filter(t=>t.closed).map(t=>taskNo(t.id,t.number));
   notes.push(ico('lock')+'<span>Приход зафиксирован после закрытия '+(locked.length>1?'заданий':'задания')+' '+esc(locked.join(', '))+'.</span>');
  }
  const flag=u.partial?chip(u.values[1]==null&&u.values[3]==null?'none':'part'):warning?ico('alert'):'';
@@ -298,7 +302,7 @@ function actions(u,ctx,quiet=false){
  const tasks=u.level==='request'?u.tasks:order?[u]:route?u.tasks.map(t=>({...t,id:t.task_id})):[];
  const waiting=trips.filter(canReview);
  const ready=tasks.filter(t=>canAccept(ctx.details.get(t.id)?.jobs?ctx.details.get(t.id):t));
- if(options.onOpenGps&&waiting.length)out.push(waiting.length===1?command('gps:'+waiting[0].id,'gps',route?'Сверить данные GPS':'Сверить GPS №'+(waiting[0].number??'—'),true,'data-fin-open-gps'):
+ if(options.onOpenGps&&waiting.length)out.push(waiting.length===1?command('gps:'+waiting[0].id,'gps',route?'Сверить данные GPS':'Сверить GPS '+tripNo(waiting[0].id,waiting[0].number),true,'data-fin-open-gps'):
   command('pick:gps','gps','Сверить данные GPS',true,'data-fin-open-gps'));
  if(route&&u.accepted&&!u.incomeLocked&&u.revision!=null)out.push(command('income','edit','Изменить приход',u.costExceeds&&!quiet,'data-fin-income-edit'));
  if((order||options.onOpenFact)&&options.onOpenFact!==null&&ready.length&&(!route||u.accepted))
@@ -407,11 +411,12 @@ function review(u){
 
 const ROOTS={task:taskRoot,request:requestRoot,trip:tripRoot,period:periodRoot};
 const TITLES={task:'Задание',request:'Заявка',trip:'Выезд',period:'Финансы периода'};
+const LEVEL_KIND={task:'order',request:'job',trip:'trip'};
 export function renderPlanFact(unit,state,options={}){
  const ctx={unit,details:options.details||new Map(),routes:options.routes||new Map(),focus:state.focus,options};
  const root=ROOTS[unit.level](unit,ctx);
  const coin=options.currency||'грн';
- const title=(unit.level==='period'?TITLES.period:TITLES[unit.level]+(unit.number!=null?' №'+unit.number:''))+' · '+coin;
+ const title=(unit.level==='period'?TITLES.period:TITLES[unit.level]+(unit.number!=null||unit.id?' '+entityCode(LEVEL_KIND[unit.level],{id:unit.id,number:unit.number}):''))+' · '+coin;
  const table=gridTable(root,{branches:state.branches,title,hunt:!!state.hunt});
  const s=status(unit),hot=hotKeys(root),over=root.g?.[1]&&Math.round(root.g[1].d/100)>0?root.g[1].d:0;
  // Перерасход есть — кнопка раскрывает все ветки, где он живёт.

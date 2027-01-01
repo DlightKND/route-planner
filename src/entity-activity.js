@@ -1,5 +1,6 @@
 import {setButtonBusy} from './ui/button-state.js';
 import {mountEntityActions} from './entity-actions.js';
+import {orderCode} from './entity-codes.js';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const CONFIG={gpsTrip:{comments:'gps_record_comments',owner:'trip_id'},gpsTrack:{comments:'gps_record_comments',owner:'track_id'},job:{comments:'job_comments',owner:'job_id',history:'job_history'},order:{comments:'service_order_comments',owner:'order_id',history:'service_order_history'},trip:{comments:'trip_comments',owner:'trip_id',history:'trip_revision_history'}};
 const time=v=>v?new Date(v).toLocaleString('ru-RU',{timeZone:'Europe/Kyiv',dateStyle:'short',timeStyle:'short'}):'—';
@@ -44,7 +45,7 @@ export async function loadEntityActivityRows(db,entity,id){
  photos.forEach(r=>add({...r,label:'Фото · '+({before:'До работ',after:'После работ',defect:'Дефект',signature:'Подпись заказчика'}[r.kind]||r.kind)},'photo','job_photos'));
  return attachFiles(db,entity,[...map.values()].sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)||b.key.localeCompare(a.key)));
 }
-// Комментарии связанных записей (макет v17: «Все связанные / Заявка №… / Ещё»):
+// Комментарии связанных записей (макет v17: «Все связанные / Заявка С-З-… / Ещё»):
 // только комментарии, без событий — события остаются в ленте своей записи.
 export async function loadRelatedComments(db,related=[]){
  const lists=await Promise.all(related.filter(r=>CONFIG[r.entity]?.comments&&r.id).map(async r=>{
@@ -82,7 +83,7 @@ function renderEntry(row,people,{canPin=false,onOpenResult}={}){
  if(type==='comment')body=`<p class="activity-body">${esc(row.body).replaceAll('\n','<br>')}</p>${row.files?.length?`<ul class="activity-files">${row.files.map(f=>`<li><a href="#" data-attachment-path="${esc(f.path)}">${esc(f.name)}</a> <span class="hint">${esc(fileSize(Number(f.size)||0))}</span></li>`).join('')}</ul>`:''}`;
  else if(type==='result'){
   const s=row.snapshot||{},items=s.items||[];
-  body=`<p class="activity-body activity-result-subject">Результат сохранён · ${esc(s.title||'Выполнение задания')}</p><p class="hint">Выполнено ${esc(date(row.actual_date))}${s.number?' · задание №'+esc(s.number):''}${s.trip_id?' · '+esc(s.trip_label||'По выезду'):''}</p>${items.length?`<div class="activity-result-lines">${items.map(i=>`<div><span>${esc(i.title)}</span><b>${esc(i.done_qty??0)} / ${esc(i.planned_qty??0)} ${esc(i.unit)}</b>${i.result_note?'<p>'+esc(i.result_note)+'</p>':''}</div>`).join('')}</div>`:''}${s.note?'<p class="activity-body">'+esc(s.note).replaceAll('\n','<br>')+'</p>':''}${s.basis?'<details><summary>Основание исторического факта</summary><p>'+esc(s.basis)+'</p></details>':''}`;
+  body=`<p class="activity-body activity-result-subject">Результат сохранён · ${esc(s.title||'Выполнение задания')}</p><p class="hint">Выполнено ${esc(date(row.actual_date))}${s.number||s.task_id?' · задание '+esc(orderCode({id:s.task_id,number:s.number})):''}${s.trip_id?' · '+esc(s.trip_label||'По выезду'):''}</p>${items.length?`<div class="activity-result-lines">${items.map(i=>`<div><span>${esc(i.title)}</span><b>${esc(i.done_qty??0)} / ${esc(i.planned_qty??0)} ${esc(i.unit)}</b>${i.result_note?'<p>'+esc(i.result_note)+'</p>':''}</div>`).join('')}</div>`:''}${s.note?'<p class="activity-body">'+esc(s.note).replaceAll('\n','<br>')+'</p>':''}${s.basis?'<details><summary>Основание исторического факта</summary><p>'+esc(s.basis)+'</p></details>':''}`;
  }else{
   body=`<p class="activity-body">${esc(row.label||row.event||row.reason||`Изменение плана · версия ${row.revision??'—'}`)}</p>`;
   if(type==='photo')body+=`<button class="btn ghost sm" type="button" data-photo="${esc(row.id)}">Открыть фото</button>`;

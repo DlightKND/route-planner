@@ -1,6 +1,7 @@
 import {esc} from './plan-fact-ui.js';
 import {amount,when,workflowDialog} from './linked-actions.js';
 
+import {entityCode,orderCode} from '../entity-codes.js';
 const qty=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3});
 const hours=n=>qty.format(n)+' чел·ч';
 export const machineIds=j=>j?.equipment_ids??(j?.equipment_id?[j.equipment_id]:[]);
@@ -41,7 +42,7 @@ export function bindJobPicker(select,button){
 const remaining=rows=>rows.filter(w=>['pool','extra'].includes(w.status));
 const parts=w=>(w.materials||[]).map(m=>esc(m.title)+' · '+qty.format(m.qty)+' '+esc(m.unit)).join(', ');
 function line(w){
- return `<div class="eq-line"><div><b>${esc(w.title)}</b> · №${esc(w.number)}
+ return `<div class="eq-line"><div><b>${esc(w.title)}</b> · ${esc(orderCode({id:w.task,number:w.number}))}
  <small>${hours(w.hours)} · ${w.crew} чел. × ${qty.format(w.hours/w.crew)} ч${w.status==='extra'?' · Переоценка объёма':''}</small>
  ${parts(w)?'<small>'+parts(w)+'</small>':''}</div>
  ${w.income!=null?`<div><b>${amount(w.income)} грн</b><small>${amount(w.rate)} грн/чел·ч</small></div>`:''}</div>`;
@@ -93,7 +94,7 @@ export function workTracker(rows,all){
  ${(all?items.map(w=>[w]):parts).map(p=>{
  const w=p[0],[label,color]=states[w.status];
  return `<button type="button" class="lf-record" data-machine-work="${rows.indexOf(w)}" data-single="${all}">
- <span><i class="lf-dot lf-${color}"></i>${all?esc(w.title):label}${all?'<small>'+label+' · №'+esc(w.number)+'</small>':''}</span><span>${hours(p.reduce((n,w)=>n+Number(w.hours),0))}${all?'':' · '+p.length+' раб.'}</span><strong>›</strong></button>`
+ <span><i class="lf-dot lf-${color}"></i>${all?esc(w.title):label}${all?'<small>'+label+' · '+esc(orderCode({id:w.task,number:w.number}))+'</small>':''}</span><span>${hours(p.reduce((n,w)=>n+Number(w.hours),0))}${all?'':' · '+p.length+' раб.'}</span><strong>›</strong></button>`
  }).join('')}</div>`
  }).join('')}</section>`;
 }
@@ -103,7 +104,7 @@ export async function inspectWorks(b,v,{db,id,open,refresh}){
  const canWrite=v.money&&!['done','cancelled'].includes(v.status);
  const body=rows.map((row,i)=>`<section>${line(row)}
  ${row.history?.length?`<details><summary>История переходов</summary>${row.history.map(e=>`<p>${esc(e.note)}<small>${esc(e.actor)} · ${when(e.at)}</small></p>`).join('')}</details>`:''}
- <div class="linked-line"><button class="btn sm" data-order="${i}" type="button">Задание №${esc(row.number)} →</button>${canWrite&&remaining([row]).length?`<button class="btn sm" data-off="${i}" type="button">Списать</button>`:''}</div></section>`).join('');
+ <div class="linked-line"><button class="btn sm" data-order="${i}" type="button">Задание ${esc(orderCode(row))} →</button>${canWrite&&remaining([row]).length?`<button class="btn sm" data-off="${i}" type="button">Списать</button>`:''}</div></section>`).join('');
  const selected=await workflowDialog(w.machine+' · '+states[w.status][0],body,canWrite&&remaining(rows).length?'Новое задание':'',d=>{
    d.querySelectorAll('[data-order]').forEach(el=>el.onclick=()=>{d.close();open('tasks',rows[+el.dataset.order].task);});
    d.querySelectorAll('[data-off]').forEach(el=>el.onclick=async()=>{
@@ -126,7 +127,7 @@ export async function assignMissing(db,row){
  const {data,error}=await q;
  if(error)throw error;
  const task=row.kind==='order',eq=row.parent?data.filter(e=>row.choices?.includes(e.id)):data;
- return workflowDialog((task?'Задание':'Заявка')+' №'+row.number,choices(eq,task&&eq.length===1?[eq[0].id]:[],task),'Привязать',undefined,async d=>{
+ return workflowDialog((task?'Задание':'Заявка')+' '+entityCode(row.kind,row),choices(eq,task&&eq.length===1?[eq[0].id]:[],task),'Привязать',undefined,async d=>{
    const {error}=await db.rpc('fin_machine_assign',{p_kind:row.kind,p_id:row.id,p_equipment_ids:picked(d)});
    if(error)throw error;
    return true;

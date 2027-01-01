@@ -219,6 +219,25 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
     stay_min_minutes: 10,
   };
   if(roadSliverJourney)Object.assign(settings,{day_start:7.5,day_end:17,tolerance_h:2});
+  // Единая нумерация: база выдаёт code при создании записи. В макете номер выводится из прежнего:
+  // «С-Д-011026-101» — задание №101 (отдел «С», условная дата 01.10.26).
+  const CODE_LETTER = { jobs: 'З', service_orders: 'Д', trips: 'В' };
+  const mockCode = (letter, number) => `С-${letter}-011026-${String(number).padStart(2, '0')}`;
+  // Встроенные строки ссылаются друг на друга (задание → заявка → задания): обход помнит пройденное.
+  const withCodes = (value, letter = null, seen = new WeakSet()) => {
+    if (!value || typeof value !== 'object') return value;
+    if (Array.isArray(value)) {
+      if (seen.has(value)) return value;
+      seen.add(value);
+      for (const item of value) withCodes(item, letter, seen);
+      return value;
+    }
+    if (letter && value.number != null && value.code == null) value.code = mockCode(letter, value.number);
+    if (seen.has(value)) return value;
+    seen.add(value);
+    for (const [key, item] of Object.entries(value)) if (item && typeof item === 'object') withCodes(item, CODE_LETTER[key] ?? null, seen);
+    return value;
+  };
   const tables = {
     profiles: people,
     settings: [settings],
@@ -548,7 +567,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
       inhWarranty = !!parent.warranty;
       inhPayer = finProfiles.find(p => p.id === parent.payer_profile_id) || null;
       inhSpecial = parent.special_rate ?? null;
-      originLabel = 'Из заявки №' + (jobRow.number ?? taskRow.number ?? '—');
+      originLabel = 'Из заявки ' + (jobRow.number != null ? mockCode('З', jobRow.number) : taskRow.number != null ? mockCode('Д', taskRow.number) : '—');
     } else if (scopeKind === 'work') {
       workRow = finTaskWorks.find(w => w.id === scopeId);
       if (!workRow) return null;
@@ -561,7 +580,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
       inhWarranty = !!parent.warranty;
       inhPayer = finProfiles.find(p => p.id === parent.payer_profile_id) || null;
       inhSpecial = parent.special_rate ?? null;
-      originLabel = 'Из задания №' + (taskRow.number ?? '—');
+      originLabel = 'Из задания ' + (taskRow.number != null ? mockCode('Д', taskRow.number) : '—');
     } else if (scopeKind === 'circle') {
       circleRow = finTripCircles.find(c => c.id === scopeId);
       if (!circleRow) return null;
@@ -582,7 +601,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
         inhWarranty = !!parent.warranty;
         inhPayer = finProfiles.find(p => p.id === parent.payer_profile_id) || null;
         inhSpecial = null;
-        originLabel = 'Из задания №' + (taskRow.number ?? '—');
+        originLabel = 'Из задания ' + (taskRow.number != null ? mockCode('Д', taskRow.number) : '—');
       }
     } else {
       return null;
@@ -680,7 +699,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
           exceptions.push({
             scope_kind: 'task',
             scope_id: ord.id,
-            label: 'Задание №' + ord.number,
+            label: 'Задание ' + mockCode('Д', ord.number),
             warranty: child.warranty,
             payer_name: child.payer_name,
           });
@@ -2439,7 +2458,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
       }
       if(legacyCrewMissing&&role==='engineer'&&table==='trips')rows=rows.filter(t=>t.id!==trip);
       const result = () => ({
-        data: queryError || head ? null : single ? rows[0] || null : rows,
+        data: queryError || head ? null : withCodes(single ? rows[0] || null : rows, CODE_LETTER[table] ?? null),
         count: rows.length,
         error: queryError,
       });
@@ -2463,7 +2482,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
           if(table==='service_orders'&&_cols){
             // Canonical task columns, verified against production schema.
             // Embedded relationships have their own fields; do not treat them as task columns.
-            const columns=new Set('id,number,title,status,closed_with_remainder_at,work_mode,date_from,date_to,lead_engineer,engineer_ids,instructions,result_note,revision,legacy_trip_id,legacy_snapshot,created_by,created_at,updated_at,job_id,seed_request_id,curator_id,owner_id'.split(','));
+            const columns=new Set('id,number,code,department_code,title,status,closed_with_remainder_at,work_mode,date_from,date_to,lead_engineer,engineer_ids,instructions,result_note,revision,legacy_trip_id,legacy_snapshot,created_by,created_at,updated_at,job_id,seed_request_id,curator_id,owner_id'.split(','));
             let depth=0,part='',parts=[];
             for(const char of _cols){if(char==='(')depth++;if(char===')')depth--;if(char===','&&!depth){parts.push(part);part='';}else part+=char;}parts.push(part);
             const missing=parts.filter(p=>!p.includes('(')).map(p=>p.trim().split(':').at(-1).split('->')[0]).find(p=>p!=='*'&&!columns.has(p));
@@ -2599,6 +2618,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
     },
     async rpc(name,args={}) {
       audit.reads.push("rpc:" + name);
+      if(name==='entity_code_directory')return {data:Object.entries(CODE_LETTER).flatMap(([table,letter])=>(tables[table]||[]).filter(r=>r.number!=null).map(r=>({id:r.id,kind:{jobs:'job',service_orders:'order',trips:'trip'}[table],number:r.number,code:r.code??mockCode(letter,r.number)}))),error:null};
       if(canonicalPlanner==='finishing'&&name==='trip_finish'){const row=tables.trips.find(t=>t.id===args.p_trip);if(row)row.status='finished';audit.tripFinish.push(structuredClone(args));return {data:'finished',error:null};}
       const admin=['fin_request_view','fin_task_economics_view','fin_period_finance','fin_event_costs'];
       const staff=['fin_task_summaries','fin_task_view','fin_task_fact_view','fin_terms_read','fin_catalog_list','fin_trip_view','fin_trip_fact_view'];
@@ -3271,7 +3291,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
           return {data:{stay_id:stay.id,split:split(stay)},error:null};
         }
         if(name==='fin_trip_reopen_preview')return {data:{trip_id:ride.id,number:ride.number,review_version:'return-preview',
-          has_work:true,tasks:[{id:task.id,number:task.number,closed:true,status:'completed'}],jobs:[{id:job,number:99,status:'cancelled'}]},error:null};
+          has_work:true,tasks:[{id:task.id,number:task.number,closed:true,status:'completed'}],jobs:[{id:job,number:tables.jobs.find(j=>j.id===job)?.number??99,status:'cancelled'}]},error:null};
         if(name==='fin_trip_reopen'){
           if(args.p_expected?.review_version!=='return-preview'||args.p_reason.trim().length<5)return finError('invalid','Проверьте возврат.');
           if(!stage6.settlements.delete(args.p_trip_id))return finError('state','Выезд уже возвращён.');
@@ -3285,7 +3305,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
           if(d.issues.length)return finError('stays_unsplit',`Стоянок без распределения по заданиям: ${d.issues.length}.`,'stays','55000');
           const zero=new Set(args.p_zero_tasks_confirmed||[]);
           const missing=d.tasks.find(t=>!t.hours&&!zero.has(t.task_id));
-          if(missing)return finError('zero_task_unconfirmed',`Задание №${missing.number} без часов: подтвердите, что работ по нему не было.`,'zero_tasks_confirmed','55000');
+          if(missing)return finError('zero_task_unconfirmed',`Задание ${mockCode('Д',missing.number)} без часов: подтвердите, что работ по нему не было.`,'zero_tasks_confirmed','55000');
           for(const s of tables.trip_stays.filter(x=>x.trip_id===args.p_trip_id)){
             const picked=split(s);
             if(!picked.automatic)continue;

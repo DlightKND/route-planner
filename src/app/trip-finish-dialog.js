@@ -1,3 +1,4 @@
+import {orderCode,tripCode} from '../entity-codes.js';
 // Завершение выезда (26.12.2026, п. 2 плана «Архитектура графика», Н4). Пока выезд не ушёл менеджеру,
 // показываем его задания без результата и даём внести результат сразу. Завершить можно и так: тогда
 // задания ждут в «Результат не внесён» в графике. Без таких заданий спрашиваем, как раньше.
@@ -12,11 +13,11 @@ export function tripFinishTasks(links){
 }
 
 export function tripFinishDialogHTML({trip,tasks,question,esc}){
-  const n=tasks.length,title=trip?.number?`Завершить выезд №${esc(trip.number)}?`:'Завершить выезд?';
+  const n=tasks.length,title=trip?.code||trip?.number!=null?`Завершить выезд ${esc(tripCode(trip))}?`:'Завершить выезд?';
   return `<div class="entity-dialog-head"><h3 id="tripFinishTitle">${title}</h3><form method="dialog"><button class="btn" aria-label="Закрыть">×</button></form></div>`
    +`<div class="entity-dialog-body trip-finish"><p class="trip-finish-lead">${esc(question)}</p>`
    +`<h4 class="trip-finish-head">Без результата — ${n} ${form(n,['задание','задания','заданий'])}</h4>`
-   +`<ul class="trip-finish-tasks">${tasks.map(o=>`<li class="trip-finish-task" data-status="${esc(o.status)}"><span><b>№${esc(o.number??'—')} · ${esc(o.title||'Задание')}</b><small>${esc(STATUS[o.status]||o.status)}</small></span>${STARTED.has(o.status)?`<button type="button" class="btn" data-finish-result="${esc(o.id)}">Внести результат</button>`:''}</li>`).join('')}</ul>`
+   +`<ul class="trip-finish-tasks">${tasks.map(o=>`<li class="trip-finish-task" data-status="${esc(o.status)}"><span><b>${esc(orderCode(o))} · ${esc(o.title||'Задание')}</b><small>${esc(STATUS[o.status]||o.status)}</small></span>${STARTED.has(o.status)?`<button type="button" class="btn" data-finish-result="${esc(o.id)}">Внести результат</button>`:''}</li>`).join('')}</ul>`
    +`<p class="hint trip-finish-note">Можно завершить и сейчас: эти задания будут ждать в строке «Результат не внесён» в графике.</p></div>`
    +`<div class="entity-dialog-foot"><button type="button" class="btn ghost" data-finish-cancel>Отмена</button><button type="button" class="btn amber" data-finish-ok>Завершить выезд</button></div>`;
 }

@@ -1,4 +1,5 @@
 import {frameNotifications} from './workspace-ui.js';
+import {orderCode,tripCode} from './entity-codes.js';
 const esc = v => String(v ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const types = {job:['Заявка','▤'],order:['Задание','✓'],trip:['Выезд','↗']};
 const dateFormat = new Intl.DateTimeFormat('ru-RU',{timeZone:'Europe/Kyiv',day:'numeric',month:'long',year:'numeric'});
@@ -20,8 +21,8 @@ export function notificationRowsHTML(rows) {
 // decisions tagged with `mine` so managers can toggle «Все / Мои».
 export async function loadNotificationDecisions(db,uid,role='') {
   const canSeeAll=role==='admin';
-  let ordersQuery=db.from('service_orders').select('id,number,title,status,curator_id').eq('status','review').order('updated_at',{ascending:false}).limit(101);
-  let tripsQuery=db.from('trips').select('id,number,vehicle_label,date_from,status,curator_id').in('status',['finished','done']).is('deleted_at',null).order('date_from',{ascending:false}).limit(101);
+  let ordersQuery=db.from('service_orders').select('id,number,code,title,status,curator_id').eq('status','review').order('updated_at',{ascending:false}).limit(101);
+  let tripsQuery=db.from('trips').select('id,number,code,vehicle_label,date_from,status,curator_id').in('status',['finished','done']).is('deleted_at',null).order('date_from',{ascending:false}).limit(101);
   if(!canSeeAll){ordersQuery=ordersQuery.eq('curator_id',uid);tripsQuery=tripsQuery.eq('curator_id',uid);}
   const [orders,trips]=await Promise.all([
     ordersQuery,
@@ -32,8 +33,8 @@ export async function loadNotificationDecisions(db,uid,role='') {
   const visibleTrips=(trips.data||[]).filter(t=>(canSeeAll||t.curator_id===uid)&&['finished','done'].includes(t.status)).slice(0,100);
   const stays=visibleTrips.length?await db.from('trip_stays').select('id,trip_id,status,stay_to').in('trip_id',visibleTrips.map(t=>t.id)).in('status',['detected','engineer_ok']).not('stay_to','is',null).limit(1001):{data:[]};
   if(stays.error)throw stays.error;
-  const items=visibleOrders.map(o=>({entity_kind:'order',entity_id:o.id,mine:o.curator_id===uid,title:`Задание №${o.number} · ${o.title}`,kind:'Проверка результата',body:'Исполнитель передал результат на проверку. Откройте задание, чтобы проверить объём и остаток.',action:'Проверить результат'}));
-  for(const t of visibleTrips){const pending=(stays.data||[]).filter(s=>s.trip_id===t.id&&['detected','engineer_ok'].includes(s.status)&&s.stay_to).length;if(pending){const num=t.number!=null?`Выезд №${t.number} · `:'';items.push({entity_kind:'trip',entity_id:t.id,mine:t.curator_id===uid,title:`${num}${t.vehicle_label||'Выезд'}`,kind:'Проверка присутствия',body:`Дата выезда: ${t.date_from||'не указана'}. Записей GPS без решения: ${pending}.`,action:'Проверить присутствие'});}}
+  const items=visibleOrders.map(o=>({entity_kind:'order',entity_id:o.id,mine:o.curator_id===uid,title:`Задание ${orderCode(o)} · ${o.title}`,kind:'Проверка результата',body:'Исполнитель передал результат на проверку. Откройте задание, чтобы проверить объём и остаток.',action:'Проверить результат'}));
+  for(const t of visibleTrips){const pending=(stays.data||[]).filter(s=>s.trip_id===t.id&&['detected','engineer_ok'].includes(s.status)&&s.stay_to).length;if(pending){const num=`Выезд ${tripCode(t)} · `;items.push({entity_kind:'trip',entity_id:t.id,mine:t.curator_id===uid,title:`${num}${t.vehicle_label||'Выезд'}`,kind:'Проверка присутствия',body:`Дата выезда: ${t.date_from||'не указана'}. Записей GPS без решения: ${pending}.`,action:'Проверить присутствие'});}}
   return {items,canFilter:canSeeAll,truncated:(orders.data||[]).length>100||(trips.data||[]).length>100||(stays.data||[]).length>=1000};
 }
 

@@ -36,7 +36,7 @@ test('planner absence: a vacation is hatched, makes the fund smaller and puts th
  await expect(absent(page,'[data-requested=true]')).toContainText(/Запрос: отгул/i);
  const ivan=page.locator('.pw-crew').nth(1);if(await ivan.isVisible())await expect(ivan).toContainText('отсутствие 27:00');
  const queue=page.locator('[data-pw=overview]').filter({visible:true}).first();if(await queue.getAttribute('aria-expanded')!=='true')await queue.click();
- await expect(page.locator('.pw-queue-row[data-queue=conflict-absence]')).toContainText('№102 · Иван Коваленко · 08.10');
+ await expect(page.locator('.pw-queue-row[data-queue=conflict-absence]')).toContainText('С-Д-011026-102 · Иван Коваленко · 08.10');
  await expect(page.locator('[data-queue=absence-requests]')).toContainText('Анна Смирнова · отгул 09.10 с 14:00');
  await capture(page,info,'week');
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width);

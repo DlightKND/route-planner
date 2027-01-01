@@ -5,6 +5,7 @@ import {approvalFor,moveAtTime,uncovered,requestedOvertime} from './core/planner
 import {plannerEscape as esc,plannerShort as short,plannerPersonName,plannerIcon} from './planner-view.js';
 import {plannerHoursLabel} from './core/planner-conflicts.js';
 
+import {orderCode,tripCode} from './entity-codes.js';
 const span=p=>plannerClock(p.start)+'–'+plannerClock(p.end);
 const approve=slot=>({...slot,action:'approve'});
 const when=date=>{const s=new Intl.DateTimeFormat('ru-RU',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));return s.charAt(0).toUpperCase()+s.slice(1);};
@@ -13,10 +14,10 @@ export function createPlannerCalendar({actor,data,store,ctx,createDialog,render,
  const name=id=>plannerPersonName(data(),id);
  const manager=()=>actor().role==='admin';
  const title=g=>{
-  if(g.kind==='road')return 'Дорога · выезд №'+(data().trips.find(t=>t.id===g.trip_id)?.number??'—');
+  if(g.kind==='road')return 'Дорога · выезд '+tripCode(data().trips.find(t=>t.id===g.trip_id),g.trip_id);
   if(g.kind==='event')return g.event?.title||'Событие';
   const o=data().orders.find(x=>x.id===g.order_id);
-  return '№'+(o?.number??'—')+' · '+(o?.title||'Задание');
+  return orderCode(o,g.order_id)+' · '+(o?.title||'Задание');
  };
  const description=slot=>{
   const row=data().settings.staffDay[slot.person+'|'+slot.date];

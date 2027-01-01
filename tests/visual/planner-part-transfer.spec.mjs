@@ -61,7 +61,7 @@ test('planner part transfer: an engineer outside the task crew gets a refusal an
  await expect(page.locator(`.pw-day[data-date="${mon}"] .pw-lane[data-person="${oleg}"] .pw-ghost.refusal`)).toHaveText('Не в команде задания');
  await capture(page,info,'4-refusal');
  await page.mouse.up();
- await expect(page.locator('#toast')).toContainText('Олег Петренко не в команде задания №');await expect(page.locator('#toast')).toContainText('Добавить участника можно в самом задании.');
+ await expect(page.locator('#toast')).toContainText('Олег Петренко не в команде задания С-Д-');await expect(page.locator('#toast')).toContainText('Добавить участника можно в самом задании.');
  expect(await writes(page)).toEqual([]);await expect(page.locator('.pw-ghost')).toHaveCount(0);
  await expect(work(page,mon,anna)).toHaveCount(1);await expect(work(page,mon,oleg)).toHaveCount(0);
  expect(errors).toEqual([]);

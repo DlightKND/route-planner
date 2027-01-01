@@ -26,6 +26,7 @@ import {dayWindow} from './schedule.js';
 import {plannerLocalTime,plannerPartPeople,plannerResultMissing} from './planner-workspace.js';
 import {plannerAbsenceDay,plannerAbsenceLabel} from './planner-absence.js';
 
+import {orderCode,tripCode} from '../entity-codes.js';
 const CLOSED_ORDERS=new Set(['completed','cancelled','review']);
 const CLOSED_TRIPS=new Set(['finished','done','cancelled']);
 const EPS=1/120;
@@ -40,8 +41,8 @@ export const plannerHoursLabel=hours=>String(Math.round(hours*100)/100).replace(
 function personName(data,id){const p=data.profiles?.find(x=>x.id===id);return p?.full_name||p?.name||p?.email||'Сотрудник';}
 function groupTitle(data,group){
   if(group.kind==='event')return `событие «${group.event?.title||'Событие'}»`;
-  if(group.kind==='road'){const trip=data.trips?.find(t=>t.id===group.trip_id);return `дорога выезда №${trip?.number||'—'}`;}
-  const order=data.orders?.find(o=>o.id===group.order_id);return `задание №${order?.number||'—'}`;
+  if(group.kind==='road'){const trip=data.trips?.find(t=>t.id===group.trip_id);return `дорога выезда ${tripCode(trip,group.trip_id)}`;}
+  const order=data.orders?.find(o=>o.id===group.order_id);return `задание ${orderCode(order,group.order_id)}`;
 }
 function active(group,data){
   if(group.schedule_only)return false;
@@ -83,7 +84,7 @@ function dateConflicts(group,data){
     const crew=new Set([trip.lead_engineer,...(trip.engineer_ids||[])].filter(Boolean));
     const missing=crew.size?[...new Set([order.lead_engineer,...(order.engineer_ids||[])].filter(Boolean))].filter(id=>!crew.has(id)):[];
     if(missing.length)result.push({type:'crew',label:'Исполнитель не едет в выезде',entity:{kind:'trip',id:trip.id},
-      detail:`${missing.map(id=>personName(data,id)).join(', ')} ${missing.length>1?'назначены':'назначен(а)'} на задание, но не ${missing.length>1?'входят':'входит'} в экипаж выезда №${trip.number||'—'}.`});
+      detail:`${missing.map(id=>personName(data,id)).join(', ')} ${missing.length>1?'назначены':'назначен(а)'} на задание, но не ${missing.length>1?'входят':'входит'} в экипаж выезда ${tripCode(trip)}.`});
   }
   return result;
 }
@@ -164,7 +165,7 @@ function vehicleConflicts(groups,data,add){
       const range=`${dayLabel(new Date(Math.floor(span.from/24)*864e5).toISOString().slice(0,10))}–${dayLabel(new Date(Math.floor((span.to-EPS)/24)*864e5).toISOString().slice(0,10))}`;
       const targets=spans.get(own.id).groups.filter(g=>g.kind==='road');
       for(const group of targets.length?targets:spans.get(own.id).groups)add(group,{type:'vehicle',key,label:'Машина занята другим выездом',entity:{kind:'trip',id:other.id},
-        detail:`${vehicle} в это время в выезде №${other.number||'—'} (${range}).`});
+        detail:`${vehicle} в это время в выезде ${tripCode(other)} (${range}).`});
     }
   }
 }

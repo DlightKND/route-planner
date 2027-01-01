@@ -7,6 +7,7 @@
 
 import { fetchTaskSummaries } from './fin/task-estimate.js';
 
+import {orderLabel,requestLabel} from './entity-codes.js';
 const STATUS={open:'открыта',planned:'запланирована',in_progress:'в работе',done:'закрыта',cancelled:'отменена'};
 const ORDER_STATUS={draft:'черновик',assigned:'назначено',in_progress:'в работе',paused:'на паузе',review:'на проверке',completed:'выполнено',done:'выполнено',closed:'закрыто',cancelled:'отменено'};
 const num=v=>{const n=Number(v);return Number.isFinite(n)?String(Math.round(n*100)/100).replace('.',','):'—';};
@@ -137,11 +138,11 @@ export function createReferenceDirectory(ctx){
  function closeEquipmentCard(){$('eqCardOverlay').classList.remove('on');}
 
  async function loadHistory(e){
-  const jobsRes=await sb.from('jobs').select('id,number,status,scheduled_date,due_date,created_at,notes,deleted_at').eq('equipment_id',e.id).is('deleted_at',null).order('created_at',{ascending:false});
+  const jobsRes=await sb.from('jobs').select('id,number,code,status,scheduled_date,due_date,created_at,notes,deleted_at').eq('equipment_id',e.id).is('deleted_at',null).order('created_at',{ascending:false});
   if(jobsRes.error)throw jobsRes.error;
   const jobs=jobsRes.data||[],ids=jobs.map(j=>j.id);
   const [orders,visits,readings]=await Promise.all([
-   ids.length?sb.from('service_orders').select('id,number,status,date_from,date_to,job_id').in('job_id',ids):{data:[]},
+   ids.length?sb.from('service_orders').select('id,number,code,status,date_from,date_to,job_id').in('job_id',ids):{data:[]},
    ids.length?sb.from('job_visits').select('job_id,started_at,ended_at').in('job_id',ids):{data:[]},
    sb.from('equipment_readings').select('taken_on,moto_hours,kind,note,job_id,maintenance_level_id').eq('equipment_id',e.id)
   ]);
@@ -182,8 +183,8 @@ export function createReferenceDirectory(ctx){
   if(!entries.length){box.innerHTML='<p class="hint">Заявок и замеров по этой технике пока нет.</p>';return;}
   box.innerHTML='<ol class="eq-history">'+entries.map(x=>{
    if(x.kind==='reading')return '<li class="eq-history-item is-reading'+(x.reading.kind==='service'?' is-service':'')+'"><time datetime="'+esc(x.when)+'">'+esc(dateText(x.when))+'</time><div><b>'+esc(readingTitle(x.reading))+'</b>'+(x.reading.note?'<p>'+esc(x.reading.note)+'</p>':'')+'</div></li>';
-   const j=x.job,label='Заявка'+(j.number?' №'+j.number:''),status=STATUS[j.status]||j.status||'';
-   const tasks=x.orders.map(o=>'Задание'+(o.number?' №'+o.number:'')+' · '+(ORDER_STATUS[o.status]||o.status)).join(', ');
+   const j=x.job,label=requestLabel(j),status=STATUS[j.status]||j.status||'';
+   const tasks=x.orders.map(o=>orderLabel(o)+' · '+(ORDER_STATUS[o.status]||o.status)).join(', ');
    const list=(title,rows)=>rows.length?'<div class="eq-history-group"><span>'+title+'</span><ul>'+rows.map(i=>'<li>'+esc(i.title)+' <small>'+esc(qtyText(i))+'</small></li>').join('')+'</ul></div>':'';
    return '<li class="eq-history-item is-'+esc(j.status)+'"><time datetime="'+esc(x.when)+'">'+esc(dateText(x.when))+'</time><div>'
     +'<b><button type="button" class="ref-link inline" data-eqhist-job="'+esc(j.id)+'">'+esc(label)+'</button></b> <span class="eq-history-status">'+esc(status)+'</span>'

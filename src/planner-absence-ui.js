@@ -3,6 +3,7 @@ import {plannerClock,plannerDate,plannerLocalTime} from './core/planner-workspac
 import {plannerEscape as esc,plannerIcon,plannerPersonName,plannerColumns} from './planner-view.js';
 import {entityHeadHTML} from './planner-entity-view.js';
 
+import {orderCode,tripCode} from './entity-codes.js';
 // Отсутствие в графике (этап 2, п. 24 и 28): протянуть по дням недели у человека или выбрать
 // «Отсутствие» в карточке события — карточка с причиной и датами; администратор отмечает сразу,
 // инженер отправляет запрос. Выбранное отсутствие — детали и действия, Del снимает его,
@@ -59,12 +60,12 @@ export function createPlannerAbsence(api){
    :`<p class="pw-event-note">${plannerIcon('inbox')}Запрос уйдёт администратору. До подтверждения график не меняется.</p>`;
   return html;
  }
- // Дорога — часть выезда: в списке один «выезд №58», а не каждая дорога отдельно.
+ // Дорога — часть выезда: в списке один «выезд С-В-061126-01», а не каждая дорога отдельно.
  function workItems(overlaps){
   const out=new Map();
   for(const o of overlaps){
    const road=o.group.kind==='road'&&o.group.trip_id,key=road?'trip:'+o.group.trip_id:o.group.source_key;
-   if(!out.has(key))out.set(key,{title:road?'выезд №'+(data().trips.find(t=>t.id===o.group.trip_id)?.number??'—'):workTitle(o.group),dates:new Set()});
+   if(!out.has(key))out.set(key,{title:road?'выезд '+tripCode(data().trips.find(t=>t.id===o.group.trip_id),o.group.trip_id):workTitle(o.group),dates:new Set()});
    o.dates.forEach(d=>out.get(key).dates.add(d));
   }
   return [...out.values()].map(x=>({title:x.title,dates:[...x.dates].sort()}));
@@ -72,7 +73,7 @@ export function createPlannerAbsence(api){
  function workTitle(group){
   if(group.kind==='event')return '«'+(group.event?.title||'Событие')+'»';
   if(group.kind==='road')return 'дорога';
-  const order=data().orders.find(o=>o.id===group.order_id);return '№'+(order?.number??'—');
+  const order=data().orders.find(o=>o.id===group.order_id);return orderCode(order,group.order_id);
  }
  // value: { person, from, to, from_h, reason, id } — id у уже отмеченного отсутствия (правка).
  function openCard(value){

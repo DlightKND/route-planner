@@ -6,6 +6,7 @@ import {models,defaultModel,allowedModel} from '../supabase/functions/stats-ai/m
 import {ratios} from '../supabase/functions/stats-ai/ratios.js';
 import {plannerHasTaskFilter} from './core/planner-workspace.js';
 
+import {orderCode,tripCode} from './entity-codes.js';
 const errors={
  auth:'Войдите в приложение заново.',forbidden:'Нужны права администратора.',
  missing:'Сначала добавьте ключ OpenAI в настройках.',
@@ -224,7 +225,7 @@ function showEvidence(root,stats,sources,open){
  sources.forEach(v=>{
   const label=v.trip?'Выезд':'Задание',metric=v.trip?'транспорт':'выручка';
   const diff=v.fact-v.plan;
-  const button=add('button',label+' '+(v.number??'')+' · '+metric+' '+(diff>0?'+':'')+
+  const button=add('button',label+' '+(v.trip?tripCode(v):orderCode(v))+' · '+metric+' '+(diff>0?'+':'')+
     diff.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+stats.finance.currency+' →');
   button.type='button';button.className='btn ghost';button.onclick=()=>open(v);
  });
