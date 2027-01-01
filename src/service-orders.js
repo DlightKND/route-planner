@@ -240,7 +240,7 @@ export function createServiceOrders(ctx){
   return {tasks,remaining:false,pendingGPS};
  }
  function progress(o){return o.fin_summary?orderProgress(o.fin_summary):'Состав работ не уточнён';}
- // ---------- Доска заданий: список, канбан и «По статусам» по шаблону раздела (src/dispatcher) ----------
+ // ---------- Доска заданий: список и канбан по шаблону раздела (src/dispatcher) ----------
  const ORDER_STATUSES=[
   {key:'draft',label:'Черновик',empty:'Черновиков нет',emptyCol:'Черновиков нет'},
   {key:'assigned',label:'Назначено',empty:'Назначенных заданий нет',emptyCol:'Назначенных нет'},

@@ -47,29 +47,25 @@ export function recHTML({no,title,open,sub=''}){
  return `<div class="dp-rec">${nameHTML(no,title,open)}</div>${sub?`<small class="dp-sub">${sub}</small>`:''}`;
 }
 
-// Быстрые фильтры: «Все» первым, у каждого — счётчик.
-export function chipsHTML(items,active){
- return items.map(item=>`<button type="button" class="dp-chip" data-dp-chip="${esc(item.key)}" aria-pressed="${item.key===active}">${esc(item.label)} <b${item.tone?` data-ui-tone="${esc(item.tone)}"`:''}>${Number(item.count)||0}</b></button>`).join('');
+// Быстрые фильтры: «Все» первым, у каждого — счётчик. picked — выбранные ключи (Set, пустой — «Все»)
+// или один ключ у раздела с одним фильтром.
+export function chipsHTML(items,picked){
+ const on=key=>picked instanceof Set?(key==='all'?!picked.size:picked.has(key)):key===picked;
+ return items.map(item=>`<button type="button" class="dp-chip" data-dp-chip="${esc(item.key)}" aria-pressed="${on(item.key)}">${esc(item.label)} <b${item.tone?` data-ui-tone="${esc(item.tone)}"`:''}>${Number(item.count)||0}</b></button>`).join('');
 }
 
 // Строка списка. cells[0] — запись (номер, название, подпись), cells[1] — статус; meta — третья
-// строка на узком экране; action — не больше одного действия строки.
+// строка на узком экране; action — не больше одного действия строки; links — связанные записи
+// (linksHTML) строкой таблицы под записью, во всю ширину.
 export function rowHTML(row,columns){
  const cls=i=>columns[i]?.cls||'';
  const [main,...rest]=row.cells;
- return `<tr class="dp-row${row.cls?' '+row.cls:''}" data-dp-row="${esc(row.id)}"${row.attrs||''}>`
+ const links=row.links?`<tr class="dp-row-links" data-dp-for="${esc(row.id)}"><td colspan="${tableSpan(columns)}">${row.links}</td></tr>`:'';
+ return `<tr class="dp-row${row.cls?' '+row.cls:''}${links?' has-links':''}" data-dp-row="${esc(row.id)}"${row.attrs||''}>`
   +`<th scope="row" class="dp-c-main">${main}</th>`
   +rest.map((cell,i)=>`<td class="${cls(i+1)}">${cell}</td>`).join('')
   +`<td class="dp-c-meta">${esc(row.meta||'')}</td>`
-  +`<td class="dp-c-acts">${row.action||''}<span class="dp-go" aria-hidden="true">${icon('chevron')}</span></td></tr>`;
-}
-
-// Заголовок группы «По статусам» (телефон) и кнопка, раскрывающая свёрнутую группу.
-export function groupHTML({key,label,count,span}){
- return `<tr class="dp-group" data-dp-group="${esc(key)}"><th colspan="${span}" scope="rowgroup">${esc(label)} <b class="dp-count">${Number(count)||0}</b></th></tr>`;
-}
-export function expandRowHTML({key,label,span}){
- return `<tr class="dp-expand"><td colspan="${span}"><button type="button" class="btn sm ghost" data-dp-expand="${esc(key)}">${esc(label)}</button></td></tr>`;
+  +`<td class="dp-c-acts">${row.action||''}<span class="dp-go" aria-hidden="true">${icon('chevron')}</span></td></tr>`+links;
 }
 
 // Таблица раздела; без строк — карточка с пустым состоянием.
@@ -98,11 +94,28 @@ export function menuHTML({label,items,cls=''}){
 }
 export const menuItem=(label,attr)=>`<button type="button" class="dp-menu-item" role="menuitem" ${attr}>${esc(label)}</button>`;
 
-// Карточка канбана: номер и название, две строки фактов, «что дальше».
-export function cardHTML({id,no,title,open,lines=[],note='',noteTone='',menu=''}){
- return `<article class="dp-kc" data-kid="${esc(id)}"><div class="dp-kc-top"><div class="dp-rec">${nameHTML(no,title,open)}</div>${menu}</div>`
+// Карточка канбана. Номер и «⋯» — верхней строкой, под ними название во всю ширину: длинный номер
+// переносится по дефисам и не уходит под кнопку. Дальше две строки фактов, «что дальше» и
+// раскрывающийся список связанных записей (links — разметка linksHTML).
+const breakable=no=>esc(no).replace(/-/g,'-<wbr>');
+export function cardHTML({id,no,title,open,lines=[],note='',noteTone='',menu='',links=''}){
+ const number=no!=null&&no!=='';
+ const text=(number?`<span class="sr-only">${esc(no)} </span>`:'')+esc(title);
+ const name=`<div class="dp-rec">${open?`<button type="button" class="dp-open" ${open}>${text}</button>`:`<span class="dp-open">${text}</span>`}</div>`;
+ const head=number?`<div class="dp-kc-top"><span class="dp-no" aria-hidden="true">${breakable(no)}</span>${menu}</div>${name}`:menu?`<div class="dp-kc-top">${name}${menu}</div>`:name;
+ return `<article class="dp-kc" data-kid="${esc(id)}">${head}`
   +lines.filter(Boolean).map(line=>`<small>${esc(line)}</small>`).join('')
-  +(note?`<small class="dp-note${noteTone==='warning'?' is-warn':''}">${esc(note)}</small>`:'')+'</article>';
+  +(note?`<small class="dp-note${noteTone==='warning'?' is-warn':''}">${esc(note)}</small>`:'')+links+'</article>';
+}
+
+// Связанные записи строки или карточки: сводка «Задания 2 · Выезды 1» раскрывает их списком.
+// groups: [{label,items:[{no,title,meta,attr}]}]; запись — кнопка, attr открывает её у модуля вкладки.
+export function linksHTML({label,groups}){
+ const filled=groups.filter(g=>g.items.length);if(!filled.length)return '';
+ const sum=filled.map(g=>`${esc(g.label)} <b>${g.items.length}</b>`).join(' · ');
+ const item=i=>`<button type="button" class="dp-lk" ${i.attr}><span class="dp-lk-name">${i.no?`<span class="dp-no">${esc(i.no)}</span>`:''}${esc(i.title)}</span>${i.meta?`<small>${esc(i.meta)}</small>`:''}</button>`;
+ return `<details class="dp-links"><summary class="dp-links-sum" aria-label="${esc(label)}: ${esc(filled.map(g=>g.label+' '+g.items.length).join(', '))}">${icon('chevron')}<span>${sum}</span></summary>`
+  +`<div class="dp-links-body">${filled.map(g=>`<div class="dp-links-group" role="group" aria-label="${esc(g.label)}"><p class="dp-links-h">${esc(g.label)}</p>${g.items.map(item).join('')}</div>`).join('')}</div></details>`;
 }
 
 // Канбан: колонка — статус; у закрытых показано начало, остальное — по кнопке.
@@ -133,12 +146,13 @@ export function wireSection(section,on){
   if(t.closest('[data-dp-reset]')){on.reset?.();return;}
   if(t.closest('[data-dp-apply]')){closeMenus(section.ownerDocument);return;}
   const open=t.closest('.dp-open');
-  const record=t.closest('tr[data-dp-row],.dp-kc');
+  const record=t.closest('tr[data-dp-row],tr[data-dp-for],.dp-kc');
   if(!record||!on.open)return;
-  if(open&&open.matches('button')){event.preventDefault();on.open(record.dataset.dpRow||record.dataset.kid,event);return;}
+  const id=record.dataset.dpRow||record.dataset.dpFor||record.dataset.kid;
+  if(open&&open.matches('button')){event.preventDefault();on.open(id,event);return;}
   if(t.closest(CONTROL))return;
   if(section.ownerDocument.getSelection?.()?.toString())return;
-  on.open(record.dataset.dpRow||record.dataset.kid,event);
+  on.open(id,event);
  });
 }
 
@@ -163,7 +177,7 @@ export function installDispatcherMenus(doc=document){
   closeMenus(doc,menu);
   const panel=menu.querySelector(':scope>.dp-menu-panel');if(!panel)return;
   panel.classList.remove('is-up','is-left');
-  const view=doc.defaultView;if(view.matchMedia('(max-width:760px)').matches&&menu.matches('.is-sheet'))return;
+  const view=doc.defaultView;if(view.matchMedia('(max-width:760px)').matches&&menu.matches('.is-sheet,.dp-kc .dp-menu'))return;
   view.requestAnimationFrame(()=>{
    const box=panel.getBoundingClientRect(),limit=menu.closest('.dp-board')?.getBoundingClientRect();
    const bottom=Math.min(view.innerHeight,limit?.bottom??view.innerHeight)-8;

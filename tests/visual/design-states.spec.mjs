@@ -173,7 +173,6 @@ test('polish: native launch metadata uses the sampled yellow and valid padded ic
 
 
 test('kanban: status columns stay in one adaptive row and the last column remains reachable',async({page},info)=>{
- test.skip(page.viewportSize().width<=760,'На телефоне вместо канбана — список по статусам');
  const errors=await start(page,info,'planner/orders');
  for(const [route,prefix] of [['jobs','job'],['orders','order'],['trips','trip']]){
   await page.goto('/#/planner/'+route);const section=page.locator('section.dp:not([hidden])');await section.locator('[data-dp-view=kanban]').click();

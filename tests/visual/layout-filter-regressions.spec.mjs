@@ -3,7 +3,7 @@ import {test,expect} from '@playwright/test';
 import {installMockBackend} from './mock-backend.mjs';
 async function open(page,info,route,unassignedJourney=false){
  await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
- await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,unassignedJourney});
+ await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,unassignedJourney,preserveDispatcher:true});
  await page.goto('/#/'+route);await expect(page.locator('.view.active')).toBeVisible();
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  await page.evaluate(()=>document.fonts.ready);
@@ -17,24 +17,66 @@ test('notifications align with the common pane edges',async({page},info)=>{
 const SECTIONS=[['planner/jobs','#plJobs'],['planner/orders','#plOrders'],['planner/trips','#plTrips'],['journal','#plUnassigned'],['planner/service','#plService'],['planner/queue','#plQueue']];
 const section=page=>page.locator('section.dp:not([hidden])');
 
-test('dispatcher sections keep the chosen view and quick filters drive both views',async({page},info)=>{
+test('dispatcher sections keep the chosen view and quick filters pick several statuses for both views',async({page},info)=>{
  await open(page,info,'planner/orders');
- const list=page.locator('#orderList');
+ const list=page.locator('#orderList'),chip=key=>page.locator('#orderStatusChips [data-dp-chip='+key+']');
  await expect(list.locator('table.dp-table')).toBeVisible();await expect(page.locator('#plOrders [data-dp-view=list]')).toHaveAttribute('aria-pressed','true');
- await page.locator('#orderStatusChips [data-dp-chip=assigned]').click();await expect(page.locator('#orderStatusChips [data-dp-chip=assigned]')).toHaveAttribute('aria-pressed','true');
+ await chip('assigned').click();await expect(chip('assigned')).toHaveAttribute('aria-pressed','true');await expect(chip('all')).toHaveAttribute('aria-pressed','false');
  const assigned=await list.locator('tr.dp-row').count();expect(assigned).toBeGreaterThan(0);await expect(list.locator('tr.dp-row .dp-c-state')).toContainText(Array(assigned).fill('Назначено'));
- if(page.viewportSize().width>760){
-  await page.locator('#plOrders [data-dp-view=kanban]').click();await expect(list.locator('.dp-board')).toBeVisible();
-  await expect(list.locator('.dp-col')).toHaveCount(1);await expect(list.locator('.dp-col[data-kst=assigned] .dp-kc')).toHaveCount(assigned);
-  await page.locator('#orderStatusChips [data-dp-chip=all]').click();await expect(list.locator('.dp-col[data-kst=draft]')).toBeVisible();
-  expect(await page.evaluate(()=>localStorage.getItem('dlight.dispatcher.orders.view'))).toBe('kanban');
-  await page.locator('#plOrders [data-dp-view=list]').click();await expect(page.locator('#orderList table.dp-table')).toBeVisible();
- }else{
-  await page.locator('#plOrders [data-dp-view=kanban]').click();await expect(list.locator('tr.dp-group')).toHaveCount(1);await expect(page.locator('#plOrders [data-dp-view=kanban]')).toHaveText('По статусам',{useInnerText:true});
- }
+ // Второй статус добавляется к первому, а не заменяет его.
+ await chip('in_progress').click();await expect(chip('assigned')).toHaveAttribute('aria-pressed','true');await expect(chip('in_progress')).toHaveAttribute('aria-pressed','true');
+ const both=await list.locator('tr.dp-row').count();expect(both).toBeGreaterThan(assigned);
+ // Канбан — и на телефоне: видны только выбранные колонки.
+ const view=page.locator('#plOrders [data-dp-view=kanban]');await expect(view).toHaveText('Канбан',{useInnerText:true});
+ await view.click();await expect(list.locator('.dp-board')).toBeVisible();
+ await expect(list.locator('.dp-col')).toHaveCount(2);await expect(list.locator('.dp-col[data-kst=assigned] .dp-kc')).toHaveCount(assigned);await expect(list.locator('.dp-col[data-kst=in_progress]')).toBeVisible();
+ expect(await page.evaluate(()=>[localStorage.getItem('dlight.dispatcher.orders.view'),localStorage.getItem('dlight.dispatcher.orders.columns')])).toEqual(['kanban','["assigned","in_progress"]']);
+ // Выбор колонок переживает перезагрузку.
+ await page.reload();await expect(page.locator('.view.active')).toBeVisible();if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();await expect(list.locator('.dp-board')).toBeVisible();await expect(list.locator('.dp-col')).toHaveCount(2);await expect(chip('in_progress')).toHaveAttribute('aria-pressed','true');
+ await chip('in_progress').click();await expect(list.locator('.dp-col')).toHaveCount(1);
+ await chip('all').click();await expect(list.locator('.dp-col[data-kst=draft]')).toBeVisible();await expect(chip('assigned')).toHaveAttribute('aria-pressed','false');
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width+1);
+ await page.locator('#plOrders [data-dp-view=list]').click();await expect(page.locator('#orderList table.dp-table')).toBeVisible();
  // Пустой результат называет фильтр и сбрасывает его.
- await page.locator('#orderStatusChips [data-dp-chip=review]').click();await expect(list.locator('.dp-empty')).toContainText('Заданий на проверке нет');await expect(list.locator('.dp-empty')).toContainText('«На проверке»');
- await list.locator('[data-dp-reset]').click();await expect(page.locator('#orderStatusChips [data-dp-chip=all]')).toHaveAttribute('aria-pressed','true');await expect(list.locator('tr.dp-row').first()).toBeVisible();
+ await chip('review').click();await expect(list.locator('.dp-empty')).toContainText('Заданий на проверке нет');await expect(list.locator('.dp-empty')).toContainText('«На проверке»');
+ await list.locator('[data-dp-reset]').click();await expect(chip('all')).toHaveAttribute('aria-pressed','true');await expect(list.locator('tr.dp-row').first()).toBeVisible();
+ expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
+});
+
+test('dispatcher view switch fills its row on the phone and kanban card numbers clear the menu',async({page},info)=>{
+ for(const [route,prefix] of [['planner/trips','trip'],['planner/jobs','job'],['planner/orders','order']]){
+  await open(page,info,route);const section=page.locator('section.dp:not([hidden])');
+  const switcher=section.locator('.dp-view'),buttons=switcher.locator(':scope>button');
+  if(page.viewportSize().width<=760){
+   const [box,a,b]=await Promise.all([switcher.boundingBox(),buttons.nth(0).boundingBox(),buttons.nth(1).boundingBox()]);
+   expect(Math.abs(a.width-b.width),route+' segments share the row').toBeLessThanOrEqual(1);
+   expect(a.width+b.width).toBeGreaterThan(box.width-12);
+  }
+  await buttons.nth(1).click();const cards=page.locator('#'+prefix+'List .dp-kc');await expect(cards.first()).toBeVisible();
+  const clear=await cards.evaluateAll(nodes=>nodes.map(card=>{const no=card.querySelector('.dp-kc-top>.dp-no'),menu=card.querySelector('.dp-kc-top>.dp-menu>summary');if(!no||!menu)return true;
+   const range=document.createRange();range.selectNodeContents(no);const text=[...range.getClientRects()],m=menu.getBoundingClientRect();
+   return text.every(r=>r.right<=m.left+8)&&no.scrollWidth<=no.clientWidth+1;}));
+  expect(clear.every(Boolean),route+' card numbers stay left of the menu').toBe(true);
+  await section.locator('[data-dp-view=list]').click();
+ }
+ expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
+});
+
+test('a request row and card list its tasks and trips and open them',async({page},info)=>{
+ await open(page,info,'planner/jobs');
+ const row=page.locator('#jobList tr.dp-row-links').first();await expect(row).toBeVisible();
+ const summary=row.locator('.dp-links-sum');await expect(summary).toContainText(/Задания \d+ · Выезды \d+/);
+ await expect(row.locator('.dp-links-body')).toBeHidden();
+ await summary.click();await expect(row.locator('.dp-links-body')).toBeVisible();
+ await expect(row.locator('[data-job-task]').first()).toContainText(/DLS-TSK-01\/10\/26-/);await expect(row.locator('[data-job-trip]').first()).toContainText(/DLS-TRP-01\/10\/26-/);
+ // Раскрытие не открывает заявку; запись открывается своей кнопкой.
+ await expect(page.locator('#plJobs')).toBeVisible();
+ const bounds=await row.locator('.dp-links-body').boundingBox();expect(bounds.x+bounds.width).toBeLessThanOrEqual(page.viewportSize().width);
+ await page.locator('#plJobs [data-dp-view=kanban]').click();
+ const card=page.locator('#jobList .dp-kc').filter({has:page.locator('.dp-links')}).first();await card.scrollIntoViewIfNeeded();
+ await card.locator('.dp-links-sum').click();await expect(card.locator('[data-job-trip]').first()).toBeVisible();
+ await card.locator('[data-job-task]').first().click();await expect(page.locator('#orderEditor')).toBeVisible();
+ await page.goto('/#/planner/jobs');await page.locator('#plJobs [data-dp-view=list]').click();
  expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
 });
 
@@ -99,13 +141,17 @@ test('dispatcher header keeps commands in one row and filters open as a sheet on
 });
 
 test('kanban card menus fit the board and restore keyboard focus',async({page},info)=>{
- test.skip((info.project.use?.viewport?.width??1440)<=760,'На телефоне вместо канбана — список по статусам');
  await open(page,info,'planner/orders');await page.locator('#plOrders [data-dp-view=kanban]').click();
  const menu=page.locator('#orderList .dp-kc .dp-menu').first(),trigger=menu.locator(':scope>summary');
  await trigger.scrollIntoViewIfNeeded();await trigger.click();await expect(menu.locator('select')).toBeVisible();
- await expect.poll(()=>menu.locator('.dp-menu-panel').evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=8&&r.right<=innerWidth-8&&r.top>=8&&r.bottom<=innerHeight-4;})).toBe(true);
+ // На телефоне «⋯» — нижний лист во всю ширину, на экране шире — панель у кнопки.
+ const inset=page.viewportSize().width<=760?0:8;
+ await expect.poll(()=>menu.locator('.dp-menu-panel').evaluate((el,inset)=>{const r=el.getBoundingClientRect();return r.left>=inset&&r.right<=innerWidth-inset&&r.top>=8&&r.bottom<=innerHeight;},inset)).toBe(true);
  await page.keyboard.press('Escape');await expect(menu).not.toHaveAttribute('open','');await expect(trigger).toBeFocused();
- await trigger.click();await expect(menu).toHaveAttribute('open','');await page.locator('#orderSearch').click();await expect(menu).not.toHaveAttribute('open','');
+ await trigger.click();await expect(menu).toHaveAttribute('open','');
+ // Вне меню: на телефоне — по затемнению, на экране шире — в поле поиска.
+ if(inset)await page.locator('#orderSearch').click();else await menu.locator('.dp-menu-scrim').click({position:{x:12,y:12}});
+ await expect(menu).not.toHaveAttribute('open','');
  await page.locator('#plOrders [data-dp-view=list]').click();
  expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
 });
