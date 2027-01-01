@@ -2,7 +2,7 @@ import {it,expect} from 'vitest';
 import {PGlite} from '@electric-sql/pglite';
 import {readFileSync} from 'node:fs';
 const migration=readFileSync(new URL('../supabase/migrations/20270101100629_entity_codes.sql',import.meta.url),'utf8');
-const latin=readFileSync(new URL('../supabase/migrations/20270101040000_entity_codes_latin.sql',import.meta.url),'utf8');
+const latin=readFileSync(new URL('../supabase/migrations/20270101171920_entity_codes_latin.sql',import.meta.url),'utf8');
 
 // Схема — только то, что трогает миграция: три таблицы с создателем и датой, профили, роль.
 async function setup(){
