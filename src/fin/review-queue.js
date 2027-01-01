@@ -139,7 +139,7 @@ export function mountReviewQueue({ section, db, currency = 'грн', onAcceptTri
   let destroyed = false;
   const search = section.querySelector('input[type=search]'), alert = section.querySelector('[data-queue-error]');
   const find = id => (view?.items || []).find(item => item.flag_id === id);
-  const list = createStatusList({ section, key: 'queue', label: 'Перепроверка', statuses: KIND_STATUSES, forms: RECORD_FORMS,
+  const list = createStatusList({ section, key: 'queue', label: 'Перепроверка', statuses: KIND_STATUSES, forms: RECORD_FORMS, single: true,
     columns: [{ label: 'Запись' }, { label: 'Что сделать', cls: 'dp-c-state' }, { label: 'Было → стало' }],
     status: item => item.kind, sortKey: item => String(item._order).padStart(6, '0'), row: item => reviewRow(item, currency), card: item => reviewRow(item, currency),
     open: id => { const item = find(id); if (item) onOpen?.(item); },

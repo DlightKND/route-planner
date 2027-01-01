@@ -72,7 +72,7 @@ import {frameGpsResolutionPrompt,restoreGpsResolutionPrompt,installWorkspaceStru
 import { installInfoHints } from './info-hints.js';
 import {wireKanbanDrag as wireKanban} from './kanban-drag.js';
 import { mountReviewQueue, refreshReviewIds, placeReviewBadge, reviewBadgeHTML, isUnderReview, reviewOpenCount } from './fin/review-queue.js';
-import { cardHTML, counted, dateText, daysBetween, dueText, installDispatcherMenus, menuHTML, menuItem, rangeText, recHTML, spanText, stateHTML, valueHTML } from './dispatcher/section.js';
+import { cardHTML, counted, dateText, daysBetween, dueText, installDispatcherMenus, linksHTML, menuHTML, menuItem, rangeText, recHTML, spanText, stateHTML, valueHTML } from './dispatcher/section.js';
 import { createStatusList } from './dispatcher/lists.js';
 import { createNotifications, loadNotificationDecisions } from './notifications.js';
 import { installEngineerPickers } from './engineer-picker.js';
@@ -206,6 +206,8 @@ const { hhmm, dedupeStops, tspOrder,
 
 const $=id=>document.getElementById(id);
 const JOB_FINANCE_SELECT='service_orders!service_orders_job_id_fkey(id,job_id,seed_request_id,status)';
+// Список заявок читает задания вместе с их выездами: строка и карточка раскрывают «Задания N · Выезды M».
+const JOB_LINKS_SELECT='service_orders!service_orders_job_id_fkey(id,job_id,seed_request_id,status,number,code,title,date_from,date_to,trip_service_orders(trip_id,trips(id,number,code,status,date_from,date_to,deleted_at)))';
 function requestOrderPool(job){
  const list=(job?.service_orders||[]).filter(o=>o&&o.status!=='cancelled');
  const base=list.filter(o=>o.seed_request_id===job?.id);
@@ -2225,7 +2227,7 @@ function engineerNames(ids){ return (ids||[]).map(id=>profilesList.find(p=>p.id=
 const ST={open:'открыта',planned:'запланирована',in_progress:'в работе',done:'закрыта',cancelled:'отменена'};
 const JOB_STATUS_ORDER=['open','planned','in_progress','done','cancelled'];
 const capLabel=t=>t?String(t).charAt(0).toUpperCase()+String(t).slice(1):t;
-// ---------- Заявки: список, канбан и «По статусам» по шаблону раздела (src/dispatcher) ----------
+// ---------- Заявки: список и канбан по шаблону раздела (src/dispatcher) ----------
 // Шапка и панель — в index.html; здесь записи, строка таблицы и карточка канбана.
 const JOB_STATUSES=[
   {key:'open',label:'Открыта',empty:'Открытых заявок нет',emptyCol:'Новые заявки появятся здесь'},
@@ -2259,30 +2261,42 @@ function jobAction(j){
   if(j.status==='open'||j.status==='planned')return '<button type="button" class="btn sm" data-jst="'+j.id+'|in_progress">В работу</button>';
   return j.status==='in_progress'?'<button type="button" class="btn sm" data-jst="'+j.id+'|done">Завершить</button>':'';
 }
+// Задания заявки и их выезды: сводка «Задания 2 · Выезды 1» раскрывает их в строке и на карточке.
+function jobLinks(j){
+  const byDate=(a,b)=>String(a.date_from||'9').localeCompare(String(b.date_from||'9'))||(a.number||0)-(b.number||0);
+  const tasks=[...jobTasks(j)].sort(byDate),trips=new Map();
+  for(const o of tasks)for(const link of o.trip_service_orders||[]){const t=link?.trips;if(t&&!t.deleted_at)trips.set(t.id||link.trip_id,{...t,id:t.id||link.trip_id});}
+  const meta=(status,from,to)=>[capLabel(status),rangeText(from,to)].filter(Boolean).join(' · ');
+  return linksHTML({label:'Задания и выезды заявки '+jobCode(j),groups:[
+    {label:'Задания',items:tasks.map(o=>({no:orderCode(o),title:(o.title||'').trim()||'Без названия',meta:meta(SERVICE_ORDER_STATUS[o.status]||o.status,o.date_from,o.date_to),attr:'data-job-task="'+esc(o.id)+'"'}))},
+    {label:'Выезды',items:[...trips.values()].sort(byDate).map(t=>({no:tripCode(t),title:'',meta:meta(ST_TRIP[t.status]||t.status,t.date_from,t.date_to),attr:'data-job-trip="'+esc(t.id)+'"'}))}]});
+}
 function jobRow(j){
   const status=JOB_STATUSES.find(s=>s.key===j.status)||{label:capLabel(ST[j.status]||j.status)},[note,tone]=jobNote(j),engs=jobEngineerIds(j);
   return {id:j.id,action:jobAction(j),
     cells:[recHTML({no:jobCode(j),title:jobTitle(j),open:'data-jedit="'+j.id+'"',sub:esc(jobSub(j))}),stateHTML(status.label,status.tone,note,tone),
-      j.due_date?valueHTML(dateText(j.due_date),jobIsClosed(j)?'':dueText(j.due_date,todayISO())):'—',valueHTML(j.equipment?.model||j.equipment?.kind||'—',teamText(engs)),String(jobTasks(j).length)],
-    meta:[j.due_date?'срок '+dateText(j.due_date):'',jobSub(j),engs.length?teamText(engs):''].filter(Boolean).join(' · ')};
+      j.due_date?valueHTML(dateText(j.due_date),jobIsClosed(j)?'':dueText(j.due_date,todayISO())):'—',valueHTML(j.equipment?.model||j.equipment?.kind||'—',teamText(engs))],
+    meta:[j.due_date?'срок '+dateText(j.due_date):'',jobSub(j),engs.length?teamText(engs):''].filter(Boolean).join(' · '),links:jobLinks(j)};
 }
 function jobCard(j){
-  const [note,tone]=jobNote(j),engs=jobEngineerIds(j),tasks=jobTasks(j).length,mayManage=canWriteJob(j),mine=assignedTo(j,session.user.id,'assigned_engineer');
+  const [note,tone]=jobNote(j),engs=jobEngineerIds(j),mayManage=canWriteJob(j),mine=assignedTo(j,session.user.id,'assigned_engineer');
   const items=(mayManage?'<label class="dp-field">Статус<select data-jstat="'+j.id+'" aria-label="Статус заявки '+esc(jobCode(j))+'">'+JOB_STATUS_ORDER.map(s=>'<option value="'+s+'"'+(s===j.status?' selected':'')+'>'+esc(capLabel(ST[s]))+'</option>').join('')+'</select></label>':'')
     +(mine&&(j.status==='open'||j.status==='planned')?menuItem('В работу','data-jst="'+j.id+'|in_progress"'):'')+(mine&&j.status==='in_progress'?menuItem('Завершить','data-jst="'+j.id+'|done"'):'')
     +menuItem('Задания заявки','data-order-scope="'+j.id+'"')+(mayManage?menuItem('Удалить','data-jdel="'+j.id+'"'):'');
   return cardHTML({id:j.id,no:jobCode(j),title:jobTitle(j),open:'data-jedit="'+j.id+'"',note,noteTone:tone,
-    lines:[[jobSub(j),j.equipment?.model].filter(Boolean).join(' · '),[j.due_date?'срок '+dateText(j.due_date):'',engs.length?teamText(engs):'',tasks?counted(tasks,TASK_FORMS):''].filter(Boolean).join(' · ')],
-    menu:menuHTML({label:'Действия с заявкой '+jobCode(j),items})});
+    lines:[[jobSub(j),j.equipment?.model].filter(Boolean).join(' · '),[j.due_date?'срок '+dateText(j.due_date):'',engs.length?teamText(engs):''].filter(Boolean).join(' · ')],
+    menu:menuHTML({label:'Действия с заявкой '+jobCode(j),items}),links:jobLinks(j)});
 }
 function wireJobCards(box){
   box.querySelectorAll('[data-jst]').forEach(b=>b.onclick=()=>{ const a=b.dataset.jst.split('|'); jobSetStatus(a[0],a[1]); });
   box.querySelectorAll('[data-jdel]').forEach(b=>b.onclick=()=>delJob(b.dataset.jdel));
   box.querySelectorAll('[data-order-scope]').forEach(b=>b.onclick=()=>serviceOrders.scopeTo(b.dataset.orderScope));
-  box.querySelectorAll('[data-jstat]').forEach(sel=>sel.onchange=()=>jobSetStatus(sel.dataset.jstat, sel.value)); }
+  box.querySelectorAll('[data-jstat]').forEach(sel=>sel.onchange=()=>jobSetStatus(sel.dataset.jstat, sel.value));
+  box.querySelectorAll('[data-job-task]').forEach(b=>b.onclick=()=>serviceOrders.open(b.dataset.jobTask));
+  box.querySelectorAll('[data-job-trip]').forEach(b=>b.onclick=()=>openTrip(b.dataset.jobTrip)); }
 let jobList=null;
 const jobsList=()=>jobList||=createStatusList({section:$('plJobs'),key:'jobs',label:'Заявки',statuses:JOB_STATUSES,forms:JOB_FORMS,filtersLabel:'Фильтры заявок',
-  columns:[{label:'Заявка'},{label:'Статус',cls:'dp-c-state'},{label:'Срок',cls:'dp-c-nowrap'},{label:'Техника и команда'},{label:'Задания',cls:'dp-c-num'}],
+  columns:[{label:'Заявка'},{label:'Статус',cls:'dp-c-state'},{label:'Срок',cls:'dp-c-nowrap'},{label:'Техника и команда'}],
   status:j=>j.status,sortKey:j=>jobIsClosed(j)?(j.updated_at||j.created_at||''):(j.due_date||j.scheduled_date||''),
   row:jobRow,card:jobCard,open:id=>openJob(id),
   none:()=>({title:'Заявок пока нет',text:canWrite()?'Создайте первую заявку кнопкой «Создать заявку».':'Назначенных вам заявок пока нет.'}),
@@ -2299,7 +2313,7 @@ function paintJobs(){
     summary:[counted(baseJobs.length,JOB_FORMS),open?counted(open,['открыта','открыты','открыто']):'',work?work+' в работе':''].filter(Boolean).join(' · ')});
 }
 async function renderJobs(){ await ensureRefs(); const list=jobsList();
-  const { data, error }=await sb.from('jobs').select('*, clients(name), equipment(model,kind),'+JOB_FINANCE_SELECT).is('deleted_at',null).order('created_at',{ascending:false});
+  const { data, error }=await sb.from('jobs').select('*, clients(name), equipment(model,kind),'+JOB_LINKS_SELECT).is('deleted_at',null).order('created_at',{ascending:false});
   if(error){listLoadError($('jobList'),error,renderJobs);return;}rememberCodes(data);
   const queued=await qAll();
   jobs=(await attachJobOrderSummaries(data||[])).map(j=>{
@@ -2524,7 +2538,7 @@ async function snapFindJob(id){
 async function fetchJobFull(id,known){
   try{
     const {data,error}=await sb.from('jobs')
-      .select('*, clients(name), equipment(model,kind),'+JOB_FINANCE_SELECT)
+      .select('*, clients(name), equipment(model,kind),'+JOB_LINKS_SELECT)
       .eq('id',id).is('deleted_at',null).maybeSingle();
     if(error) throw error;
     const [full]=data?(await attachJobOrderSummaries([data],known)):[null];
@@ -3924,7 +3938,7 @@ async function dropTrip(id,st){ const t=trips.find(x=>x.id==id); if(!t||t.status
   if(TRIP_KIND[old]){ showToast('Выезд → «'+(ST_TRIP[st]||st)+'»'); return; }
   undoToast('Выезд → «'+(ST_TRIP[st]||st)+'»', async ()=>{ try{if(!await changeEntityStatus('trip',t,old))return;}catch(e){notify(e.message,'err');return;} await renderTrips(); showToast('Статус возвращён'); }); }
 const TRIP_STATUS_ORDER=['planned','assigned','in_progress','finished','done','cancelled'];
-// ---------- Выезды: список, канбан и «По статусам» по шаблону раздела (src/dispatcher) ----------
+// ---------- Выезды: список и канбан по шаблону раздела (src/dispatcher) ----------
 const TRIP_STATUSES=[
   {key:'planned',label:'План',empty:'Запланированных выездов нет',emptyCol:'Запланированных выездов нет'},
   {key:'assigned',label:'Назначен',empty:'Назначенных выездов нет',emptyCol:'Назначенных нет'},

@@ -1,5 +1,5 @@
 // Synthetic company. Never reuse real sessions, credentials, or customer data.
-export function installMockBackend({ statsAnalysis = false, offlinePreview = false, maintenancePlanJourney = false, maintenanceJourney = false, depotJourney = false, role = "admin", theme = "light", legacyCrewMissing = false, unassignedJourney = false, unassignedCount = 1, preserveRanges = false, scheduleJourney = false, tinySchedulePiece = false, roadSliverJourney = false, lateScheduleCut = false, signedOut = false, financeJourney = false, entityAudit = false, entityJourney = false, presenceRecoveryJourney = false, unifiedJournalJourney = false, decisionQueue = false, reviewOrder = false, designTripChoices = false, mapTrackDesign = false, summaryOrphans = false, runningSchedule = false, managerJourney = false, canonicalPlanner = false, staffDayDelay = 0, staffDayFailures = 0, catalogueJourney = false, remainderJourney = false, mapWork = false, directoryJourney = false, finGolden = false, stage6AcceptJourney = false, reviewQueueJourney = false, trashJourney = false } = {}) {
+export function installMockBackend({ statsAnalysis = false, offlinePreview = false, maintenancePlanJourney = false, maintenanceJourney = false, depotJourney = false, role = "admin", theme = "light", legacyCrewMissing = false, unassignedJourney = false, unassignedCount = 1, preserveRanges = false, preserveDispatcher = false, scheduleJourney = false, tinySchedulePiece = false, roadSliverJourney = false, lateScheduleCut = false, signedOut = false, financeJourney = false, entityAudit = false, entityJourney = false, presenceRecoveryJourney = false, unifiedJournalJourney = false, decisionQueue = false, reviewOrder = false, designTripChoices = false, mapTrackDesign = false, summaryOrphans = false, runningSchedule = false, managerJourney = false, canonicalPlanner = false, staffDayDelay = 0, staffDayFailures = 0, catalogueJourney = false, remainderJourney = false, mapWork = false, directoryJourney = false, finGolden = false, stage6AcceptJourney = false, reviewQueueJourney = false, trashJourney = false } = {}) {
   if(managerJourney){financeJourney=true;entityAudit=true;}
   const manager = "00000000-0000-4000-8000-000000000001",
     engineer = "00000000-0000-4000-8000-000000000002",
@@ -2472,8 +2472,13 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
         select: (_cols, opts) => {
           head = !!opts?.head;
           if(table==='jobs'&&_cols?.includes('service_orders!service_orders_job_id_fkey(')){
+            // Список заявок читает и задания с их выездами (JOB_LINKS_SELECT).
+            const links=_cols.includes('trip_service_orders(');
+            const tripRow=id=>{const t=tables.trips.find(x=>x.id===id);return t?{id:t.id,number:t.number,code:t.code,status:t.status,date_from:t.date_from,date_to:t.date_to,deleted_at:t.deleted_at??null}:null;};
+            const taskTrips=o=>[...new Set([...(tables.trip_service_orders||[]).filter(l=>l.order_id===o.id).map(l=>l.trip_id),...(o.trip_service_orders||[]).map(l=>l.trip_id)])].map(trip_id=>({trip_id,trips:tripRow(trip_id)}));
             rows=rows.map(job=>({...job,service_orders:tables.service_orders.filter(o=>o.job_id===job.id)
-              .map(({id,job_id,seed_request_id,status})=>({id,job_id,seed_request_id,status}))}));
+              .map(o=>({id:o.id,job_id:o.job_id,seed_request_id:o.seed_request_id,status:o.status,
+                ...(links?{number:o.number,code:o.code,title:o.title,date_from:o.date_from,date_to:o.date_to,trip_service_orders:taskTrips(o)}:{})}))}));
           }
           if(_cols&&/\bservice_order_items\s*\(/.test(_cols)){
             audit.blockedWrites.push({table,action:'select',embed:'service_order_items'});
@@ -4102,8 +4107,10 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
     tables.trip_tracks.push({trip_id:extra.id,data:{segments:[{kind:'track',km:1,fromTs:'2026-10-05T12:00:00Z',toTs:'2026-10-05T13:00:00Z'}]}});
   }
   const savedPlanner=canonicalPlanner?Object.fromEntries(['dlight:planner-view:https://anqfbljgfimoaziztdxe.supabase.co:'+session.user.id,'qa:planner-staff-days'].map(k=>[k,localStorage.getItem(k)])):{};
+  // Вид и выбранные колонки диспетчера переживают перезагрузку, если тест это проверяет.
+  const savedDispatcher=preserveDispatcher?Object.keys(localStorage).filter(k=>k.startsWith('dlight.dispatcher.')).map(k=>[k,localStorage.getItem(k)]):[];
   localStorage.clear();
-  for(const [key,value] of Object.entries(savedPlanner))if(value!==null)localStorage.setItem(key,value);
+  for(const [key,value] of [...Object.entries(savedPlanner),...savedDispatcher])if(value!==null)localStorage.setItem(key,value);
   if(!canonicalPlanner||!localStorage.getItem('dlight:planner-view:https://anqfbljgfimoaziztdxe.supabase.co:'+session.user.id))localStorage.setItem('dlight:planner-view:https://anqfbljgfimoaziztdxe.supabase.co:'+session.user.id,JSON.stringify({from:'2026-10-05',to:canonicalPlanner==='tray'?'2026-10-11':'2026-10-06',people:[engineer,other,...(canonicalPlanner==='transfer'?['00000000-0000-4000-8000-000000000004']:[])]}));
   localStorage.setItem(
     "dl_range_gt",
