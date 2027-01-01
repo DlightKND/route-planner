@@ -2,6 +2,7 @@ import {kyivDate,fromKyiv,original,legWarnings} from '../core/gps-edit.js';
 import {haversineKm} from '../core/track.js';
 import {durationText,acceptedMinutes} from '../fin/gps-review.js';
 
+import {orderCode} from '../entity-codes.js';
 // GPS-запись (редизайн «Решение → Расчёт → Разбор по дням»). Чистые функции:
 // что попадёт в расчёт, шапка решения, рекомендации и геометрия графика по дням.
 // Никаких запросов и DOM: страница передаёт сюда ответ fin_gps_review_view,
@@ -15,9 +16,15 @@ const clockOf=ts=>kyivDate(ts).slice(11,16);
 const dayOf=ts=>kyivDate(ts).slice(0,10);
 const WEEKDAY=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
 
+// Номер задания в проверке GPS: строки расчёта несут task_id и прежний номер.
+export function taskNo(task){
+ if(!task)return '';
+ const code=orderCode({id:task.task_id??task.id,number:task.number,code:task.code});
+ return code==='—'?'':code;
+}
 export function taskName(task){
  if(!task)return 'Задание';
- return (task.number!=null?'№'+task.number:'Задание')+(task.title?' · '+task.title:'');
+ return (taskNo(task)||'Задание')+(task.title?' · '+task.title:'');
 }
 
 // Номер стоянки — по порядку во времени, как в ленте и на карте.
@@ -129,7 +136,7 @@ export function splitSentence(calc){
  const parts=[];
  for(const t of calc.tasks){
   const ids=new Set(t.chips.filter(c=>['accepted','proposed'].includes(c.state)).map(c=>c.id));
-  if(ids.size)parts.push(`${ids.size} — в задании ${t.task.number!=null?'№'+t.task.number:t.task.title||''}`);
+  if(ids.size)parts.push(`${ids.size} — в задании ${taskNo(t.task)||t.task.title||''}`);
  }
  if(calc.ignored.length)parts.push(`${calc.ignored.length} не ${calc.ignored.length===1?'учитывается':'учитываются'}`);
  if(calc.proposed.length)parts.push(`${numberList(calc.proposed,calc.numbers)} система учтёт при приёмке`);
@@ -158,7 +165,7 @@ export function recordHeader({review,calc,block='',issue=null,flaggedRoad=false,
   primary:editable?{key:'fin-accept',label:'Принять выезд'}:null,reason:'Сначала сохраните решение или отмените правку'};
  if(zero.length)return {tone:'need',title:`Подтвердите ${zero.length} ${plural(zero.length,'пункт','пункта','пунктов')}`,text:splitSentence(calc),
   primary:editable&&review.can_accept?{key:'fin-accept',label:'Принять выезд'}:null,
-  reason:'Без часов: '+zero.map(t=>t.task.number!=null?'№'+t.task.number:taskName(t.task)).join(', ')+' — подтвердите здесь или в окне приёмки'};
+  reason:'Без часов: '+zero.map(t=>taskNo(t.task)||taskName(t.task)).join(', ')+' — подтвердите здесь или в окне приёмки'};
  if(review.can_accept&&editable)return {tone:'ok',title:'Готов к приёмке',text:splitSentence(calc),primary:{key:'fin-accept',label:'Принять выезд'}};
  return {tone:'neutral',title:'Приёмка недоступна',text:splitSentence(calc),primary:{key:'open-trip',label:'Открыть выезд →',secondary:true}};
 }

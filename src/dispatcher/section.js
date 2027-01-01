@@ -41,7 +41,7 @@ export function stateHTML(label,tone,note='',noteTone=''){
 export function valueHTML(main,sub=''){return `<span>${esc(main||'—')}</span>${sub?`<small>${esc(sub)}</small>`:''}`;}
 
 // Номер и название записи. Название — единственная ссылка строки; sub — готовая разметка.
-// Номер — внутри ссылки: кнопка не переносится как текст, и «№101 Название» читается одной строкой.
+// Номер — внутри ссылки: кнопка не переносится как текст, и «С-З-101126-01 Название» читается одной строкой.
 const nameHTML=(no,title,open)=>{const number=no!=null&&no!==''?`<span class="dp-no">${esc(no)}</span>`:'',text=number+esc(title);return open?`<button type="button" class="dp-open" ${open}>${text}</button>`:`<span class="dp-open">${text}</span>`;};
 export function recHTML({no,title,open,sub=''}){
  return `<div class="dp-rec">${nameHTML(no,title,open)}</div>${sub?`<small class="dp-sub">${sub}</small>`:''}`;

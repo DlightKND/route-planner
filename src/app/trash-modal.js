@@ -1,3 +1,4 @@
+import {entityCode,jobCode} from '../entity-codes.js';
 // Soft-deleted requests & trips recycle bin modal.
 // Extracted from src/app.js during Phase 5 Wave 2 modularization.
 
@@ -6,6 +7,7 @@
 export const TRASH_KINDS = [['jobs', 'Заявки'], ['orders', 'Задания'], ['trips', 'Выезды']];
 const SINGLE = { jobs: 'Корзина заявок', orders: 'Корзина заданий', trips: 'Корзина выездов' };
 const ITEM = { jobs: 'Заявка', orders: 'Задание', trips: 'Выезд' };
+const CODE_KIND = { jobs: 'job', orders: 'order', trips: 'trip' };
 const RESTORED = { jobs: 'Заявка восстановлена', orders: 'Задание восстановлено', trips: 'Выезд восстановлен' };
 
 export function createTrashModal(ctx) {
@@ -30,7 +32,7 @@ export function createTrashModal(ctx) {
     const ttl = left === 0
       ? 'будет удалено при ближайшей очистке'
       : 'осталось ' + left + ' ' + ctx.plural(left, 'день', 'дня', 'дней');
-    if (row._kind === 'orders') return [row.job_number != null ? 'Заявка №' + row.job_number : '', row.client_name, when, ttl].filter(Boolean).join(' · ');
+    if (row._kind === 'orders') return [row.job_number != null ? 'Заявка ' + jobCode({ id: row.job_id, number: row.job_number }) : '', row.client_name, when, ttl].filter(Boolean).join(' · ');
     if (row._kind === 'jobs') return [row.equipment && row.equipment.model, when, ttl].filter(Boolean).join(' · ');
     return [ctx.tripPeriod(row.date_from, row.date_to), row.vehicle_label, when, ttl].filter(Boolean).join(' · ');
   }
@@ -39,8 +41,8 @@ export function createTrashModal(ctx) {
     // Удалённые задания скрыты от обычного чтения — их отдаёт только корзина.
     if (kind === 'orders') return ctx.db().rpc('trash_orders');
     const q = kind === 'jobs'
-      ? ctx.db().from('jobs').select('id,number,deleted_at,status,clients(name),equipment(model)')
-      : ctx.db().from('trips').select('id,number,deleted_at,date_from,date_to,vehicle_label,route_stops');
+      ? ctx.db().from('jobs').select('id,number,code,deleted_at,status,clients(name),equipment(model)')
+      : ctx.db().from('trips').select('id,number,code,deleted_at,date_from,date_to,vehicle_label,route_stops');
     return q.not('deleted_at', 'is', null).order('deleted_at', { ascending: false });
   }
 
@@ -84,7 +86,7 @@ export function createTrashModal(ctx) {
       .sort((a, b) => Date.parse(b.deleted_at) - Date.parse(a.deleted_at));
     box.innerHTML = rows.length
       ? rows.map(r => '<div class="trash-row" data-trash-row="' + r._kind + '"><div>' +
-          (many || r.number != null ? '<div class="trash-type">' + esc(ITEM[r._kind] + (r.number != null ? ' №' + r.number : '')) + '</div>' : '') +
+          (many || r.code || r.number != null ? '<div class="trash-type">' + esc(ITEM[r._kind] + (r.code || r.number != null ? ' ' + entityCode(CODE_KIND[r._kind], r) : '')) + '</div>' : '') +
           '<div class="trash-name">' + esc(label(r)) + '</div><div class="trash-meta">' + esc(meta(r)) + '</div></div>' +
           '<div class="trash-actions"><button class="btn sm" data-trash-restore="' + r.id + '" data-kind="' + r._kind + '">Восстановить</button>' +
           '<button class="btn sm red" data-trash-purge="' + r.id + '" data-kind="' + r._kind + '">Удалить навсегда</button></div></div>').join('')

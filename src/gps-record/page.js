@@ -5,12 +5,13 @@ import {readTripPeriods,tripWithPeriod,recordedTrip} from '../trip-periods.js';
 import {mountEntityActivity} from '../entity-activity.js';
 import {buildReviewFeed,initialChoice,choiceError,decidePayload,acceptedMinutes,stayParts,durationText} from '../fin/gps-review.js';
 import {finOperationId,parseFinError} from '../fin/errors.js';
-import {recordCalc,recordHeader,recordRecommendations,recordDays,recordRows,roadKind,roadInfo,stayNumbers,stayState,choiceImpact,taskName,plural,matchSourceStay} from './model.js';
+import {recordCalc,recordHeader,recordRecommendations,recordDays,recordRows,roadKind,roadInfo,stayNumbers,stayState,choiceImpact,taskName,taskNo,plural,matchSourceStay} from './model.js';
 import {menuHTML,topHTML,headHTML,calcHTML,daysHTML,listHTML,stayPanelHTML,stayFormHTML,roadPanelHTML,tripPanelHTML,emptyPanelHTML,
  acceptDialogHTML,manualVisitHTML,moreHTML} from './view.js';
 import {mountRecordMap} from './map.js';
 import {openGpsEditor} from './editor.js';
 
+import {jobCode,requestLabel,tripCode,tripLabel} from '../entity-codes.js';
 // GPS-запись выезда целиком: шапка, решение, «Что попадёт в расчёт», разбор по дням,
 // карта, панели стоянки, дороги и выезда, приёмка и отчёт. Одна страница вместо
 // прежних «Сверки», «Разбора трека» (стоянки и дорога) и окна приёмки.
@@ -46,7 +47,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
  root.innerHTML='<p class="gr-loading" role="status">Загружаем GPS-запись…</p>';
  const [snapshot,trackResponse,linksResponse]=await Promise.all([readRecordSnapshot(db,id),
   db.from('trip_tracks').select('data,km,updated_at').eq('trip_id',id).maybeSingle(),
-  db.from('trip_service_orders').select('order_id,service_orders(id,number,title,job_id,status)').eq('trip_id',id)]);
+  db.from('trip_service_orders').select('order_id,service_orders(id,number,code,title,job_id,status)').eq('trip_id',id)]);
  if(!isCurrent())return null;
  if(snapshot.trip.id!==id)throw Error('Ответ относится к другому выезду. Обновите журнал.');
  let track=trackResponse.error?null:ctx.readTrack?await ctx.readTrack(recordedTrip(snapshot.trip),trackResponse.data):trackResponse.data;
@@ -58,7 +59,8 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
  const currency=(typeof ctx.currency==='function'?ctx.currency():ctx.currency)||'грн';
  const canEditTrip=()=>!state.reader&&ctx.canEdit(state.trip);
  const vehicle=ctx.vehicles().find(v=>v.id===state.trip.vehicle_id);
- const number=state.trip.number!=null?String(state.trip.number):String(entry.recordNumber||id).slice(0,8);
+ // Запись GPS выезда называется номером выезда; запись без выезда — коротким идентификатором.
+ const number=state.trip.code||state.trip.number!=null?tripCode(state.trip,id):'№'+String(entry.recordNumber||id).slice(0,8);
 
  // ---- состояние страницы ----
  let review=null,reviewError='',reviewBlock='',reviewNotice=notice||'',reviewLoad=0,plan=null,preview=null,extrasLoad=0,restoreDraft=draft,activity=null;
@@ -385,10 +387,10 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
   for(const row of review?.stays||[]){
    if(row.automatic||!['approved','rejected'].includes(row.status))continue;
    const n=calc.numbers.get(row.id),st=calc.states.get(row.id);
-   const hours=(row.split?.rows||[]).map(r=>{const t=review.tasks.find(x=>x.task_id===r.task_id);return (t?.number!=null?'№'+t.number:'задание')+' · '+durationText((Number(r.hours)||0)*60);}).join(', ');
+   const hours=(row.split?.rows||[]).map(r=>{const t=review.tasks.find(x=>x.task_id===r.task_id);return (taskNo(t)||'задание')+' · '+durationText((Number(r.hours)||0)*60);}).join(', ');
    out.push({what:'Стоянка '+n,text:st==='ignored'?'не учтена':st==='zero'?'в задании с 0 ч':'в '+hours});
   }
-  for(const t of calc.confirmed)out.push({what:t.task.number!=null?'№'+t.task.number:taskName(t.task),text:'принят без часов'});
+  for(const t of calc.confirmed)out.push({what:taskNo(t.task)||taskName(t.task),text:'принят без часов'});
   if(tripDraft.ret)out.push({what:'Возврат',text:tripDraft.ret.replace('T',' ')+' вручную'});
   if(tripDraft.nights!=null)out.push({what:'Ночи',text:String(tripDraft.nights)});
   return out;
@@ -404,7 +406,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
   }
   const calc=recordCalc({review,stays:state.stays,plan,preview,zeroConfirmed:zero});
   const missing=calc.zero;
-  if(missing.length){setMessage('Подтвердите задания без часов: '+missing.map(t=>t.task.number!=null?'№'+t.task.number:taskName(t.task)).join(', ')+'.',true);$('[data-gr-zero]')?.focus();return;}
+  if(missing.length){setMessage('Подтвердите задания без часов: '+missing.map(t=>taskNo(t.task)||taskName(t.task)).join(', ')+'.',true);$('[data-gr-zero]')?.focus();return;}
   const changes=managerChanges(calc);
   if(!changes.length)return accept({next});
   openAcceptDialog({calc,changes,next});
@@ -449,7 +451,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
  }
 
  // ---- посещение без GPS, «работ не было», достройка, координата ----
- const candidateJobs=()=>jobs.filter(j=>state.jobIds.includes(j.id)).map(j=>({id:j.id,label:(j.number!=null?'Заявка №'+j.number:'Заявка')+' · '+(j.clients?.name||j.client_name||j.title||'')}));
+ const candidateJobs=()=>jobs.filter(j=>state.jobIds.includes(j.id)).map(j=>({id:j.id,label:requestLabel(j)+' · '+(j.clients?.name||j.client_name||j.title||'')}));
  function openVisit(draft=null){
   if(!canEditTrip()||!candidateJobs().length)return;
   const dialog=doc.createElement('dialog');dialog.className='gra';dialog.setAttribute('aria-labelledby','grvTitle');
@@ -526,7 +528,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
 
  // ---- карта ----
  function objects(){
-  return jobs.filter(j=>state.jobIds.includes(j.id)).map(j=>({lat:j.clients?.lat??j.lat,lng:j.clients?.lng??j.lng,label:(j.number!=null?'№'+j.number+' · ':'')+(j.clients?.name||j.client_name||'Объект')}));
+  return jobs.filter(j=>state.jobIds.includes(j.id)).map(j=>({lat:j.clients?.lat??j.lat,lng:j.clients?.lng??j.lng,label:(jobCode(j)!=='—'?jobCode(j)+' · ':'')+(j.clients?.name||j.client_name||'Объект')}));
  }
  function mountMap(){
   map?.destroy();
@@ -537,7 +539,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
  }
  function openFullMap(){
   const dialog=doc.createElement('dialog');dialog.className='gra grm-dialog';dialog.setAttribute('aria-label','Карта выезда');
-  dialog.innerHTML=`<header class="gra-head"><h2>Карта выезда · №${esc(number)}</h2><button type="button" class="btn gr-icon" data-grm-close aria-label="Закрыть карту">×</button></header><div class="grm-full" data-grm-full></div>`;
+  dialog.innerHTML=`<header class="gra-head"><h2>Карта выезда · ${esc(number)}</h2><button type="button" class="btn gr-icon" data-grm-close aria-label="Закрыть карту">×</button></header><div class="grm-full" data-grm-full></div>`;
   doc.body.append(dialog);dialog.showModal?.();
   const calc=review?recordCalc({review,stays:state.stays,plan,preview,zeroConfirmed:zero}):null;
   const full=mountRecordMap(dialog.querySelector('[data-grm-full]'),{track,stays:state.stays,numbers:calc?.numbers||stayNumbers(state.stays),states:calc?.states||new Map(),
@@ -551,7 +553,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
  // ---- отрисовка ----
  function decidedPairs(row,st){
   const tasks=review?.tasks||[];
-  const label=(row?.split?.rows||[]).map(r=>{const t=tasks.find(x=>x.task_id===r.task_id);return 'в '+(t?.number!=null?'№'+t.number:'задании')+' · '+durationText((Number(r.hours)||0)*60);}).join(', ');
+  const label=(row?.split?.rows||[]).map(r=>{const t=tasks.find(x=>x.task_id===r.task_id);return 'в '+(taskNo(t)||'задании')+' · '+durationText((Number(r.hours)||0)*60);}).join(', ');
   const who=row?.automatic?'система, авторасчёт':row&&['approved','rejected'].includes(row.status)?'менеджер':'—';
   if(st==='open')return [['Решение',row?.missing_crew?'укажите, кто был на стоянке':'нужно решение'],['Почему',row?.job_id?'система не уверена в задании или достройке':'стоянка без заявки']];
   if(st==='proposed')return [['Решение','система учтёт '+label+' при приёмке'],['Кто','система, авторасчёт']];
@@ -627,7 +629,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
   const ids=queueIds(),qi=ids.indexOf(id);
   $('[data-gr-top]').innerHTML=topHTML({number,status:status[0],tone:status[1],
    meta:[vehicle?.name||vehicle?.model,vehicle?.plate,intervalText(trip.started_at,trip.finished_at),people().find(p=>p.id===trip.lead_engineer)?.full_name].filter(Boolean).join(' · '),
-   trip:{href:'#/trip/'+encodeURIComponent(id),label:'Выезд №'+(trip.number??number)},
+   trip:{href:'#/trip/'+encodeURIComponent(id),label:tripLabel(trip,id)},
    queue:ids.length?{label:trip.status==='finished'&&!review?.settled?'К приёмке':'Запись',index:qi>=0?qi+1:0,total:ids.length,prev:qi>0||qi<0&&ids.length>0,next:qi<ids.length-1}:{label:review?.settled?'Принятые':'Запись',total:0},
    menu:topMenu()});
   if(!review){
@@ -816,12 +818,12 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
  }
 
  mountMap();render();
- activity=mountEntityActivity({root:$('[data-gr-activity]'),db,entity:'gpsTrip',id,userId:ctx.userId,people:ctx.people,label:'GPS-запись №'+number,
-  related:[{entity:'trip',id,label:'Выезд №'+(state.trip.number??number)}]});
+ activity=mountEntityActivity({root:$('[data-gr-activity]'),db,entity:'gpsTrip',id,userId:ctx.userId,people:ctx.people,label:'GPS-запись '+number,
+  related:[{entity:'trip',id,label:tripLabel(state.trip,id)}]});
  await loadReview();
  void loadSide();
  if(!afterBuild&&state.trip.status==='finished'&&!trackResponse.data&&!trackResponse.error)void followBuild();
- if(toast==='accepted'&&admin&&ctx.reopenTrip)showToast('Выезд №'+number+' принят',{label:'Вернуть на проверку',run:()=>void action('reopen')});
+ if(toast==='accepted'&&admin&&ctx.reopenTrip)showToast('Выезд '+number+' принят',{label:'Вернуть на проверку',run:()=>void action('reopen')});
  if(sel.kind==='road'&&review)selectRoad(sel.id);
  else if(sel.kind==='stay'&&review){const stay=state.stays.find(s=>s.id===sel.id);if(stay){openDay(stay.stay_from);sheet=false;render();map?.select(sel.id);}}
  return {

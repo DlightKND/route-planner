@@ -21,6 +21,8 @@ import {
 } from './errors.js';
 import { mountPaymentTerms } from './payment-terms.js';
 
+import {orderCode,tripCode} from '../entity-codes.js';
+const taskNo = (id, number) => { const code = orderCode({ id, number }); return code === '—' ? '' : code; };
 const CIRCLE_STATE_LABELS = {
   draft: 'Черновик',
   fixed: 'Зафиксирован',
@@ -109,7 +111,7 @@ export function renderTaskCirclesReadOnly({
 
   const rowsHTML = list.map(c => {
     const tripNumber = c.trip_number ?? tripNumbers?.get?.(String(c.trip_id));
-    const tripTitle = tripNumber != null ? `Выезд №${finEsc(tripNumber)}` : 'Выезд';
+    const tripTitle = tripNumber != null || c.trip_id ? `Выезд ${finEsc(tripCode({ id: c.trip_id, number: tripNumber }))}` : 'Выезд';
     const tripDates = c.trip_date_from
       ? `${finDate(c.trip_date_from)}${c.trip_date_to && c.trip_date_to !== c.trip_date_from ? ' – ' + finDate(c.trip_date_to) : ''}`
       : '—';
@@ -384,7 +386,7 @@ export function mountTripPlan({
           <label for="finAddTaskSelect">Задание</label>
           <select id="finAddTaskSelect" name="task_id" data-fin-field="task_id"${busy ? ' disabled' : ''}>
             <option value="">Выберите задание…</option>
-            ${candidates.map(t => `<option value="${finEsc(t.id)}">${t.number != null ? '№' + finEsc(t.number) : 'Задание'} · ${finEsc(t.client_name || t.title)}</option>`).join('')}
+            ${candidates.map(t => `<option value="${finEsc(t.id)}">${finEsc(taskNo(t.id, t.number) || 'Задание')} · ${finEsc(t.client_name || t.title)}</option>`).join('')}
           </select>
           <p class="fin-field-error" data-fin-error="task_id" hidden></p>
         </div>
@@ -493,7 +495,7 @@ export function mountTripPlan({
     return `<div class="fin-circle-detail" data-fin-circle-detail="${finEsc(circle.id)}">
       <div class="fin-alert fin-alert-error" data-fin-error-summary role="alert" hidden></div>
       <div class="fin-circle-head">
-        <h5>Круг${circle.ordinal != null ? ' ' + finEsc(circle.ordinal) : ' задания'}${circle.task_number != null ? ' · Задание №' + finEsc(circle.task_number) : ''}</h5>
+        <h5>Круг${circle.ordinal != null ? ' ' + finEsc(circle.ordinal) : ' задания'}${taskNo(circle.task_id, circle.task_number) ? ' · Задание ' + finEsc(taskNo(circle.task_id, circle.task_number)) : ''}</h5>
         ${circle.state === 'fixed' ? '<span class="fin-tag">Зафиксирован в версии плана</span>' : circle.state === 'draft' ? '<span class="fin-tag">Черновик круга</span>' : ''}
       </div>
       <dl class="fin-circle-kpis">
@@ -611,7 +613,7 @@ export function mountTripPlan({
             <span>Создайте виртуальные круги для прикреплённых заданий, чтобы включить их в план выезда.</span>
           </div>
           ${canMutate ? `<div class="fin-btn-row">
-            ${missingTasks.map(t => `<button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-action="create-missing-circle" data-fin-task="${finEsc(t.task_id)}"${busy ? ' disabled' : ''}>Создать круг · ${t.task_number != null ? 'задание №' + finEsc(t.task_number) : 'задание'}</button>`).join('')}
+            ${missingTasks.map(t => `<button type="button" class="fin-btn fin-btn-secondary fin-btn-xs" data-fin-action="create-missing-circle" data-fin-task="${finEsc(t.task_id)}"${busy ? ' disabled' : ''}>Создать круг · ${taskNo(t.task_id, t.task_number) ? 'задание ' + finEsc(taskNo(t.task_id, t.task_number)) : 'задание'}</button>`).join('')}
           </div>` : ''}
         </div>`
       : '';
@@ -655,8 +657,8 @@ export function mountTripPlan({
             <div class="fin-circle-title-cell">
               <span class="fin-circle-ord">#${finEsc(c.ordinal)}</span>
               ${typeof onOpenTask === 'function'
-                ? `<button type="button" class="fin-link-btn" data-fin-action="open-task" data-fin-task="${finEsc(c.task_id)}">${c.task_number != null ? `Задание №${finEsc(c.task_number)}` : 'Задание'}</button>`
-                : `<strong>${c.task_number != null ? `Задание №${finEsc(c.task_number)}` : 'Задание'}</strong>`}
+                ? `<button type="button" class="fin-link-btn" data-fin-action="open-task" data-fin-task="${finEsc(c.task_id)}">${taskNo(c.task_id, c.task_number) ? `Задание ${finEsc(taskNo(c.task_id, c.task_number))}` : 'Задание'}</button>`
+                : `<strong>${taskNo(c.task_id, c.task_number) ? `Задание ${finEsc(taskNo(c.task_id, c.task_number))}` : 'Задание'}</strong>`}
             </div>
             <div class="fin-cell-sub">${finEsc(c.client_name || c.task_title || '')}</div>
             <div class="fin-circle-badges">
@@ -1048,7 +1050,7 @@ export function mountTripPlan({
         for (const circle of targets) {
           const routed = await computeCircleRoute(circle.task_id, circle, { force: true });
           if (!routed || routed.route_source !== 'ors') {
-            fallbacks.push(`№${circle.task_number || circle.task_id}`);
+            fallbacks.push(taskNo(circle.task_id, circle.task_number) || 'задание');
             continue;
           }
           const { data, error } = await db.rpc('fin_circle_save', {

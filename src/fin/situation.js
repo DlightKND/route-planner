@@ -1,6 +1,7 @@
 import { esc } from './plan-fact-ui.js';
 import { finSpan } from './format.js';
 
+import {tripCode} from '../entity-codes.js';
 // «Текущая ситуация» по финансовой стадии (макет v17, finOverviewNext):
 // сверка GPS → приёмка факта → закрытие. Резолверы чистые; applySituation
 // рисует блок в «Обзоре» и короткую строку над остальными вкладками.
@@ -47,7 +48,7 @@ function engineerTaskSituation({ status, trips = [] }) {
   if (status === 'review') return { stage: 'handed', title: 'Работы переданы диспетчеру', hint: 'Диспетчер проверит факт и закроет задание.', action: { label: 'Открыть работы', key: 'fact', tab: 'scope' } };
   const live = trips.filter(t => t && t.status !== 'cancelled');
   const review = live.find(t => t.status === 'finished');
-  if (review) return { stage: 'gps', title: `Сверьте стоянки выезда${review.number != null ? ' №' + review.number : ''}`, hint: 'Подтвердите стоянки — часы перейдут в задание.', action: { label: 'Сверить данные GPS', key: 'gps', value: review.id } };
+  if (review) return { stage: 'gps', title: `Сверьте стоянки выезда${tripCode(review) === '—' ? '' : ' ' + tripCode(review)}`, hint: 'Подтвердите стоянки — часы перейдут в задание.', action: { label: 'Сверить данные GPS', key: 'gps', value: review.id } };
   if (live.some(t => t.status === 'done')) return { stage: 'fact', title: 'Отметьте выполненные работы', hint: 'Выезд принят — отметьте, что сделано по каждой работе.', action: { label: 'Отчитаться о работах', key: 'fact', tab: 'scope' } };
   if (live.some(t => OPEN_TRIP.includes(t.status))) return { stage: 'wait', title: 'Дождитесь возвращения выезда', hint: 'Часы появятся после сверки стоянок.', action: { label: 'Открыть работы', key: 'estimate', tab: 'scope' } };
   return { stage: 'plan', title: 'Посмотрите состав работ', hint: 'Работы и материалы задания — во вкладке «Работы».', action: { label: 'Открыть работы', key: 'estimate', tab: 'scope' } };
@@ -102,10 +103,10 @@ function engineerFact(value) {
 }
 
 // openTasks: незакрытые задания выезда [{id, number}].
-export function tripSituation({ status, number, openTasks = [], role = null, accepted } = {}) {
+export function tripSituation({ id, status, number, code, openTasks = [], role = null, accepted } = {}) {
   if (status === 'done' && accepted === false) status = 'finished';
   if (role === 'engineer' && accepted === true && openTasks.length) return engineerFact(openTasks[0].id);
-  const label = number != null ? '№' + number : '';
+  const label = code || number != null ? tripCode({ id, code, number }) : '';
   if (role === 'engineer' && status === 'done') {
     return openTasks.length
       ? { stage: 'fact', title: 'Отметьте выполненные работы', hint: 'Выезд принят — отметьте работы в заданиях выезда.', action: { label: 'Отчитаться о работах', key: 'fact', value: openTasks[0].id } }

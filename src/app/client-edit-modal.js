@@ -1,5 +1,6 @@
 // Client edit modal, map pin repositioning & guarded soft-deletion UI.
 // Extracted from src/app.js during Phase 5 Wave 3 modularization.
+import {orderCode} from '../entity-codes.js';
 
 export const ACTIVE_JOB = j => j && !j.deleted_at && !['done', 'cancelled'].includes(j.status);
 
@@ -117,7 +118,7 @@ export function createClientEditModal(ctx) {
     const panel = document.createElement('div');
     panel.className = 'delete-blockers';
     panel.innerHTML = '<p>' + esc(text) + '</p><ul>'
-      + rows.map((r, i) => '<li><span><strong>№' + esc(r.number) + '</strong> · ' + esc(r.title || 'Задание')
+      + rows.map((r, i) => '<li><span><strong>' + esc(orderCode(r)) + '</strong> · ' + esc(r.title || 'Задание')
         + '<small>' + esc([TASK_STATUS_RU[r.status] || r.status, r.trip_from ? ('в выезде ' + ctx.shortDate(r.trip_from)) : 'не запланировано'].join(' · '))
         + '</small></span><button type="button" class="btn" data-blocker="' + i + '">Открыть</button></li>').join('')
       + '</ul><div class="row modal-actions"><button type="button" class="btn amber grow" data-blocker-ok>Понятно</button></div>';

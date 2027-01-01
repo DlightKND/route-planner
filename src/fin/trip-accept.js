@@ -2,13 +2,15 @@ import { buildTripPlanFact, tripIncomeForm, tripIncomeDraft, saveTripIncome } fr
 import { finEsc, finHours, finInt, finKm, finMoneySummary, finMoneyTable } from './format.js';
 import { finOperationId, parseFinError } from './errors.js';
 
+import {orderCode,tripCode} from '../entity-codes.js';
 // Приёмка выезда (этап 6). Сервер собирает всё: факт км, дни, ночи, людей,
 // часы по заданиям, стоянки без распределения, расход против прихода.
 // Окно показывает расчёт, даёт поправить возврат и ночи, распределить спорные
 // стоянки и подтвердить задания без часов.
 
 function taskLabel(task) {
-  const number = task?.number != null ? `№${task.number}` : 'Задание';
+  const code = task ? orderCode({ id: task.task_id ?? task.id, number: task.number }) : '—';
+  const number = code === '—' ? 'Задание' : code;
   return task?.title ? `${number} · ${task.title}` : number;
 }
 
@@ -191,11 +193,11 @@ export function openTripAcceptance({ db, tripId, initialPreview = null, tripNumb
 
     function render() {
       if (!preview) {
-        dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приёмка выезда${tripNumber == null ? '' : ' №' + finEsc(tripNumber)}</h3></div><p role="status">Собираем факт выезда…</p>`;
+        dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приёмка выезда ${finEsc(tripCode({ id: tripId, number: tripNumber }))}</h3></div><p role="status">Собираем факт выезда…</p>`;
         return;
       }
       if (accepted && incomeModel) {
-        dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приход выезда${tripNumber == null ? '' : ' №' + finEsc(tripNumber)}</h3></div>
+        dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приход выезда ${finEsc(tripCode({ id: tripId, number: tripNumber }))}</h3></div>
           <p class="fin-card-sub">Выезд принят. Укажите согласованные суммы и причину изменения.</p>
           ${tripIncomeForm(incomeModel, { draft: incomeDraft, formError: errorText, busy })}`;
         const form = dialog.querySelector('[data-fin-income-form]');
@@ -249,7 +251,7 @@ export function openTripAcceptance({ db, tripId, initialPreview = null, tripNumb
           (preview.issues.some(i=>i.kind==='missing_crew')?'Есть часы без исполнителей.':`Стоянок без распределения по заданиям: ${issues}.`)) : '',
         zeroMissing ? `Подтвердите задания без часов: ${zeroMissing}.` : ''
       ].filter(Boolean);
-      dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приёмка выезда${tripNumber == null ? '' : ' №' + finEsc(tripNumber)}</h3>
+      dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приёмка выезда ${finEsc(tripCode({ id: tripId, number: tripNumber }))}</h3>
           <button type="button" class="fin-btn fin-btn-ghost fin-btn-sm modal-close" data-accept-cancel aria-label="Закрыть окно">✕</button></div>
         <section class="fin-card" aria-label="Факт выезда">
           <dl class="fin-trip-kpi-grid">

@@ -30,9 +30,9 @@ test('planner data edges: a trip without crew, a task off the route and a missin
   await shot(page,info,'day');
   const panel=await openOverview(page);
   const crew=panel.locator('[data-queue=trip-crew]'),route=panel.locator('[data-queue=route]'),missing=panel.locator('[data-queue=result-missing]');
-  await expect(crew).toHaveAttribute('data-tone','warning');await expect(crew).toContainText('Выезд без экипажа');await expect(crew).toContainText('Выезд №58 · 05.10 · по команде заданий');
-  await expect(route).toContainText('Выезд №58 · №114 не на маршруте');
-  await expect(missing).toHaveAttribute('data-tone','warning');await expect(missing).toContainText('№115 · Выезд №59 завершён 01.10');
+  await expect(crew).toHaveAttribute('data-tone','warning');await expect(crew).toContainText('Выезд без экипажа');await expect(crew).toContainText('Выезд С-В-011026-58 · 05.10 · по команде заданий');
+  await expect(route).toContainText('Выезд С-В-011026-58 · С-Д-011026-114 не на маршруте');
+  await expect(missing).toHaveAttribute('data-tone','warning');await expect(missing).toContainText('С-Д-011026-115 · Выезд С-В-011026-59 завершён 01.10');
   // Черновик завершённого выезда больше не «Просрочено», хотя сервер отдаёт его в просроченных.
   await expect(panel.locator('[data-queue=overdue]')).toHaveCount(0);
   await shot(page,info,'overview');
@@ -42,14 +42,14 @@ test('planner data edges: a trip without crew, a task off the route and a missin
   await expect(note).toHaveAttribute('data-tone','warning');await expect(note).toHaveAttribute('role','status');
   await expect(note).toContainText('График построен по команде его заданий: Анна Смирнова, Иван Коваленко.');
   await expect(note.locator('[data-pw=full]')).toHaveText('Назначить экипаж →');
-  await expect(page.locator('.pw-conflict[data-conflict=off-route]')).toContainText('Задание №114 не на маршруте');
+  await expect(page.locator('.pw-conflict[data-conflict=off-route]')).toContainText('Задание С-Д-011026-114 не на маршруте');
   await expect(page.locator('.pw-conflict[data-conflict=off-route] [data-pw=full]')).toHaveText('Пересчитать маршрут в выезде →');
   await shot(page,info,'trip');
   // Карточка задания из завершённого выезда: результат, а не перенос.
   await page.locator('.pw-context .context-head [data-pw=overview]').click();
   await page.locator('.pw-context [data-queue=result-missing]').click();
   const result=page.locator('.pw-conflict[data-conflict=result-missing]');
-  await expect(result).toContainText('Выезд №59 завершён 01.10, а задание всё ещё «Черновик». Внесите результат или закройте задание.');
+  await expect(result).toContainText('Выезд С-В-011026-59 завершён 01.10, а задание всё ещё «Черновик». Внесите результат или закройте задание.');
   await expect(result.locator('[data-pw=full]')).toHaveText('Внести результат →');
   await expect(page.locator('.pw-conflict[data-conflict=overdue]')).toHaveCount(0);
   await shot(page,info,'task');

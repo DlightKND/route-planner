@@ -2,6 +2,7 @@ import {settlementFields,wireSettlement} from './equipment.js';
 import { finDate, finDecimal, finEsc, finMoneyExact, finSpan } from './format.js';
 import { finOperationId, parseFinError } from './errors.js';
 
+import {tripCode} from '../entity-codes.js';
 // «Работы → Приёмка факта» (этап 7). Источник часов — принятый выезд (часы
 // присутствия людей, это лимит) или депо (без лимита). Менеджер раскладывает
 // часы людей по работам, отмечает материалы и «Завершена», затем закрывает
@@ -131,7 +132,7 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
 
   function sourceLabel(source) {
     if (source.kind === 'depot') return 'Депо';
-    const number = source.trip_number != null ? `Выезд №${source.trip_number}` : 'Выезд';
+    const number = source.trip_number != null || source.trip_id ? `Выезд ${tripCode({ id: source.trip_id, number: source.trip_number })}` : 'Выезд';
     return source.date_from ? `${number} · ${finDate(source.date_from)}` : number;
   }
 
@@ -259,7 +260,7 @@ export function mountTaskFact({ root, db, taskId, currency = 'грн', onChanged
     if (view.hide_money || view.closed) return [];
     const excess = excessSource(view);
     return [
-      excess ? 'проверьте часы работ в выезде №' + (excess.trip_number ?? '—') + ', распределено больше подтверждённого времени' : '',
+      excess ? 'проверьте часы работ в выезде ' + tripCode({ id: excess.trip_id, number: excess.trip_number }) + ', распределено больше подтверждённого времени' : '',
       !dirty && view.is_depot && !view.depot_accepted ? 'сохраните часы в депо или причину нулевого факта' : '',
       view.unaccepted_trips ? `не принято выездов: ${view.unaccepted_trips}` : '',
       !dirty && Number(view.remainder_hours || 0) > 0 ? `не распределено ${finSpan(view.remainder_hours)} присутствия` : '',

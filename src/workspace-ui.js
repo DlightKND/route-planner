@@ -1,5 +1,6 @@
 import {journalIcon} from './journal-icons.js';
-import {metaDate,metaPeriod,metadataList,requestLabel} from './workflow-meta.js';
+import {metaDate,metaPeriod,metadataList} from './workflow-meta.js';
+import {orderLabel,requestLabel} from './entity-codes.js';
 import {openEntityPanel} from './entity-actions.js';
 
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -158,7 +159,7 @@ export function frameMapWorkspace(root=document){
   const directory=mode==='directory';head.hidden=!directory;filter.closest('.chiprow').hidden=!directory;head.querySelector('[data-map-heading]').textContent=directory?'Объекты':'Задания';
   head.querySelector('[data-map-description]').textContent=directory?'Объекты, техника и депо.':'';
   label.textContent=directory?'Все объекты и депо':'';listHead.hidden=!directory;
-  const input=root.getElementById('search');input.placeholder=directory?'Найти объект или депо':'Клиент, заявка или задание №';
+  const input=root.getElementById('search');input.placeholder=directory?'Найти объект или депо':'Клиент, номер заявки или задания';
  };
  paint();const Observer=root.defaultView?.MutationObserver;if(Observer)new Observer(paint).observe(tabs,{attributes:true,childList:true,characterData:true,subtree:true,attributeFilter:['class','style']});
 }
@@ -217,7 +218,7 @@ export function frameOrderWorkspace({record,people},root=document){
  breadcrumb.textContent='Диспетчер / Задания';
  back.after(breadcrumb);
  if(record.id){
-  title.textContent='Задание №'+record.number;
+  title.textContent=orderLabel(record);
   const subject=title.nextElementSibling;subject.className='workflow-subject';subject.textContent=record.title||'';
   const status=editor.querySelector('.entity-head-meta .design-status');status.classList.add('workflow-stage');if(record.closed_with_remainder_at)status.textContent='Закрыто с остатком';title.after(status);
   const meta=editor.querySelector('.entity-head-meta'),saveState=root.getElementById('orderSaveState'),crew=(record.engineer_ids||[]).map(id=>(people||[]).find(p=>p.id===id)?.full_name||'Инженер');

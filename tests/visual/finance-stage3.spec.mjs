@@ -151,7 +151,7 @@ test('request payment terms inherit into linked task with override and reset', a
   await expect(taskTerms.locator('[data-fin-terms-line]')).toBeVisible();
   await expect(taskTerms).toContainText('Гарантийные работы');
   await expect(taskTerms).toContainText('Гарантийный отдел');
-  await expect(taskTerms).toContainText('Из заявки №101');
+  await expect(taskTerms).toContainText('Из заявки С-З-011026-101');
   await expect(taskTerms.locator('[data-fin-action="terms-reset"]')).toHaveCount(0);
   await expect(page.locator('#orderSaveState')).toHaveText('Сохранено');
 
@@ -172,7 +172,7 @@ test('request payment terms inherit into linked task with override and reset', a
   await page.locator('#orderPane-overview [data-price]').click();
   await expect(taskTerms.locator('[data-fin-field="warranty"]')).toHaveValue('');
   await expect(taskTerms).toContainText('Гарантийные работы');
-  await expect(taskTerms).toContainText('Из заявки №101');
+  await expect(taskTerms).toContainText('Из заявки С-З-011026-101');
   await expect(taskTerms.locator('[data-fin-action="terms-reset"]')).toHaveCount(0);
   await taskTerms.locator('[data-fin-action="terms-cancel"]').click();
   await expect(page.locator('[data-fin-terms]')).toHaveCount(0);

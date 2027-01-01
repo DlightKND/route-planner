@@ -7,6 +7,7 @@ const ICON_TRASH = icon('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>');
 const ICON_PLUS = icon('<path d="M12 5v14M5 12h14"/>');
 import { clearFinErrors, finOperationId, showFinError } from './errors.js';
 
+import {orderCode} from '../entity-codes.js';
 function normMatch(value, search) {
   if (!search) return true;
   return String(value || '').toLocaleLowerCase('ru').includes(search);
@@ -522,7 +523,7 @@ export function mountTaskEstimate({
                 ${w.terms?.is_overridden ? '<span class="fin-tag">свои условия</span>' : ''}
               </div>`;
               return `<tr data-fin-work-row="${finEsc(w.id)}" class="${isOpen ? 'is-expanded' : ''}">
-                <td data-label="Работа"><strong>${finEsc(w.title)}</strong>${w.carry_from?`<small>Остаток из задания №${finEsc(w.carry_from)}</small>`:''}${termTag}</td>
+                <td data-label="Работа"><strong>${finEsc(w.title)}</strong>${w.carry_from?`<small>Остаток из задания ${finEsc(orderCode(w.carry_from))}</small>`:''}${termTag}</td>
                 <td data-label="Исполнители">${crewChips}</td>
                 <td data-label="Норма / регламент">
                   <strong>${finEsc(finHours(w.norm_hours, 'нормо-ч'))}</strong>

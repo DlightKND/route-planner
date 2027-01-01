@@ -1,3 +1,4 @@
+import {jobCode} from './entity-codes.js';
 export const manualDraftFields='id,revision,stay_from,stay_to,job_id,crew_ids,reason,jobs(clients(name))';
 
 const kyivDateTime=new Intl.DateTimeFormat('sv-SE',{
@@ -9,7 +10,7 @@ export function manualVisitPartyFields(jobs,people,{job,crew=[]}={}){
  const engineers=people.filter(person=>person.role==='engineer'&&person.active!==false);
  return [
   {key:'job',label:'Заявка и объект',type:'select',required:true,value:job,
-   options:[{value:'',label:'Выберите заявку'},...jobs.map(item=>({value:item.id,label:(item.clients?.name||'Заявка')+' · №'+item.id.slice(0,8)}))]},
+   options:[{value:'',label:'Выберите заявку'},...jobs.map(item=>({value:item.id,label:(item.clients?.name||'Заявка')+' · '+jobCode(item)}))]},
   {key:'crew',label:'Присутствовавшие инженеры',type:'select',multiple:true,required:true,value:crew,
    options:engineers.map(person=>({value:person.id,label:person.full_name||'Инженер'}))}
  ];

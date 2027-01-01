@@ -3,11 +3,13 @@ import { finOperationId, parseFinError } from './errors.js';
 import { counted, plural, recHTML, stateHTML, valueHTML } from '../dispatcher/section.js';
 import { createStatusList } from '../dispatcher/lists.js';
 
+import {entityCode,codeSearchText} from '../entity-codes.js';
 // Этап 8: очередь перепроверки. Всё, что закрыто по старым правилам,
 // проходит заново в порядке «выезд → его задания → заявка». Старые итоги
 // взяты из резервной копии 04.12, новые считает сервер.
 
 const KIND_LABEL = { trip: 'Выезд', task: 'Задание', job: 'Заявка' };
+const CODE_KIND = { trip: 'trip', task: 'order', job: 'job' };
 const SECTIONS = [
   ['trip', 'Выезды', 'Примите выезд заново: стоянки, ночи и деление по заданиям.'],
   ['task', 'Задания', 'Распределите часы в «Приёмке факта» и закройте задание.'],
@@ -113,7 +115,7 @@ function moneyText(title, diff, currency, legacy, fresh) {
 // Строка перепроверки (шаблон раздела диспетчера): запись, что сделать, было → стало и действия.
 export function reviewRow(item, currency = 'грн') {
   const legacy = item.legacy || {}, fresh = item.new || {}, diff = item.diff || {}, notes = reviewItemNotes(item);
-  const head = item.number != null ? `${KIND_LABEL[item.kind]} №${item.number}` : KIND_LABEL[item.kind];
+  const head = item.number != null || item.entity_id ? `${KIND_LABEL[item.kind]} ${entityCode(CODE_KIND[item.kind], { id: item.entity_id, number: item.number })}` : KIND_LABEL[item.kind];
   const sub = [item.title, item.date ? 'закрыто ' + finDate(item.date) + ' по старым правилам' : 'закрыто по старым правилам'].filter(Boolean).join(' · ');
   const actions = [];
   if (item.kind === 'trip') actions.push(`<button type="button" class="btn sm" data-review-accept="${finEsc(item.entity_id)}">Принять выезд</button>`);
@@ -160,7 +162,7 @@ export function mountReviewQueue({ section, db, currency = 'грн', onAcceptTri
     if (!view) { list.loading('Загрузка очереди перепроверки…'); return; }
     const items = (view.items || []).map((item, i) => ({ ...item, _order: i }));
     const query = (search?.value || '').trim(), q = query.toLowerCase();
-    const records = items.filter(item => !q || [KIND_LABEL[item.kind] + ' №' + item.number, item.title, item.reason].filter(Boolean).join(' ').toLowerCase().includes(q));
+    const records = items.filter(item => !q || [KIND_LABEL[item.kind] + ' ' + codeSearchText(CODE_KIND[item.kind], { id: item.entity_id, number: item.number }), item.title, item.reason].filter(Boolean).join(' ').toLowerCase().includes(q));
     const open = Number(view.open ?? items.length), total = Number(view.total ?? items.length);
     list.render({ records, total: items.length, query,
       summary: open ? counted(open, RECORD_FORMS) + ' ' + plural(open, ['закрыта', 'закрыты', 'закрыты']) + ' по старым правилам' + (total > open ? ' · проверено ' + (total - open) + ' из ' + total : '') : 'Всё перепроверено' });

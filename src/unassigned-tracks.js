@@ -5,6 +5,7 @@ import {gpsSegments,mountGpsTrackMap} from './gps-track-map.js';
 import {TRACK_STYLE} from './core/track-style.js';
 import {mountGpsSource} from './gps-record/source.js';
 import {shellHTML,rowHTML,emptyHTML,MODE_LABELS} from './gps-record/journal-view.js';
+import {codeSearchText,tripCode} from './entity-codes.js';
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number=value=>Number(value||0).toLocaleString('ru',{maximumFractionDigits:2});
 const date=value=>!value||!Number.isFinite(Date.parse(value))?'Нет даты':new Date(value).toLocaleString('ru',{timeZone:'Europe/Kyiv',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
@@ -64,11 +65,13 @@ export function createUnassignedTracks(ctx){
   box.querySelector('.dp-table tbody').addEventListener('click',e=>{const row=e.target.closest('tr[data-ut-card].is-link');if(!row||e.target.closest('button,a,input,label,select'))return;row.querySelector('[data-ut-open-link]')?.click();});
  }
  function inMode(r,key){if(key==='all')return true;if(r._supplement)return key==='linked';if(r._trip)return key==='linked'?true:key==='pending'?tripAttention(r._trip):key==='archive'?r._trip.review?.total>0&&!tripAttention(r._trip):false;return key==='pending'||key==='unlinked'?['recording','review'].includes(r.state):key==='charged'?r.state==='charged':['charged','merged'].includes(r.state);}
+// Номер выезда («С-В-…») или пусто, если выезд неизвестен.
+ const tripNo=(trip,id)=>{const code=tripCode(trip,id);return code==='—'?'':code;};
  const recordNumber=r=>String(r._supplement?r.id:r._sources?.[0]?.id||r.trip_id||r.id).replace(/^trip:/,'').slice(0,8);
  function visibleRows(){
   const term=search.trim().toLocaleLowerCase(),from=ctx.period&&Date.parse(calendarPeriodBounds(ctx.period()).from);
   // Filter after fetching all pages so shortening a trip never skips the next page.
-  return rows.filter(r=>(!r._trip?.period||!from||Date.parse(r.ended_at)>=from)&&(!vehicleFilter||r.vehicle_id===vehicleFilter)&&inMode(r,mode)&&(!term||[recordNumber(r),vehicleName(r.vehicle_id),r.trip_id,r._trip?.number!=null?'выезд №'+r._trip.number+' №'+r._trip.number:'',r.review_note].join(' ').toLocaleLowerCase().includes(term))&&(!gapsOnly||(r._trip?(r._trip.review?.recovery||r._trip.review?.gaps):Number(previews.get(r.id)?.quote?.gaps)>0)));}
+  return rows.filter(r=>(!r._trip?.period||!from||Date.parse(r.ended_at)>=from)&&(!vehicleFilter||r.vehicle_id===vehicleFilter)&&inMode(r,mode)&&(!term||[recordNumber(r),vehicleName(r.vehicle_id),r.trip_id,r._trip?'выезд '+codeSearchText('trip',r._trip):'',r.review_note].join(' ').toLocaleLowerCase().includes(term))&&(!gapsOnly||(r._trip?(r._trip.review?.recovery||r._trip.review?.gaps):Number(previews.get(r.id)?.quote?.gaps)>0)));}
 
  // Быстрый взгляд на трек прямо в списке: карта под строкой, точки грузятся один раз.
  function peekLoad(r){const key=r._trip?'trip:'+r._trip.id:r.id;if(!peekPoints.has(key)){const loading=(r._trip?Promise.resolve(ctx.tripPoints?.(r._trip.id)||[]):readPoints(r.id)).catch(e=>{peekPoints.delete(key);throw e;});peekPoints.set(key,loading);}return peekPoints.get(key);}
@@ -84,17 +87,17 @@ export function createUnassignedTracks(ctx){
  const minutesText=(from,to)=>{const m=Math.round((Date.parse(to)-Date.parse(from))/60000);if(!Number.isFinite(m)||m<=0)return '';const h=Math.floor(m/60),r=m%60;return h?h+' ч'+(r?' '+r+' мин':''):r+' мин';};
  // Что показать в строке: название, статус и его пояснение, период, техника.
  function rowModel(r){
-  const tripNo=n=>n!=null?'№'+n:'',reference='№'+recordNumber(r);
+  const reference='№'+recordNumber(r);
   const needsCheck=r._trip?tripAttention(r._trip):['recording','review'].includes(r.state);
   const live=r.state==='recording'&&new Date(r.last_ts)>Date.now()-300000;
   let title,sub='',tripId=null,tripLabel='',status,tone,note='';
   if(r._trip){
-   title='Выезд '+(tripNo(r._trip.number)||reference);tripId=r._trip.id;tripLabel='Карточка выезда';
+   title='Выезд '+(tripNo(r._trip)||reference);tripId=r._trip.id;tripLabel='Карточка выезда';
    [status,tone]=needsCheck?['Нужна сверка','warn']:r._trip.review?.total>0||r._trip.status==='done'?['Сверено','ok']:[TRIP_STATE[r._trip.status]||'Без стоянок','neutral'];
    note=tripReviewIssues(r._trip).map(issue=>issue.label).join(' · ');
   }else if(r._supplement){
-   const number=r.trip_number??rows.find(x=>x._trip?.id===r.trip_id)?._trip?.number;
-   title='Дополнительная запись';tripId=r.trip_id;tripLabel='Выезд '+(tripNo(number)||'');
+   const trip=rows.find(x=>x._trip?.id===r.trip_id)?._trip||{id:r.trip_id,number:r.trip_number};
+   title='Дополнительная запись';tripId=r.trip_id;tripLabel=('Выезд '+tripNo(trip)).trim();
    [status,tone]=r.resolution?.accounting?['В учёте','ok']:['Не учтена','warn'];
   }else{
    title=r.state==='charged'?'Внутренняя поездка':r.state==='merged'?'Объединённый трек':'Без выезда';
@@ -225,7 +228,7 @@ export function createUnassignedTracks(ctx){
    const modes={supplement:' · дополнительная запись',replace:' · заменит пустой трек'};
    fields.push({key:'trip',type:'select',label:'Выезд той же машины или без машины',required:true,options:[
     {value:'',label:linkOptions.length?'Выберите выезд':'Нет выездов на эти даты'},
-    ...linkOptions.map(t=>({value:t.id,label:`${t.date_from} — ${t.date_to} · №${t.number??t.id.slice(0,8)} · ${stages[t.status]||t.status}${t.vehicle_missing?' · без машины':''}${modes[t.link_mode]||''}`}))
+    ...linkOptions.map(t=>({value:t.id,label:`${t.date_from} — ${t.date_to} · ${tripNo(t)||'№'+t.id.slice(0,8)} · ${stages[t.status]||t.status}${t.vehicle_missing?' · без машины':''}${modes[t.link_mode]||''}`}))
    ]});
   }
   if(action==='charge')fields.push({key:'engineer',type:'select',label:'Инженер',required:true,options:[{value:'',label:'Выберите инженера'},...engineers]});

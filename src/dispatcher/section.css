@@ -78,7 +78,7 @@ html#dlight-ui[data-ui-system] .dp-view { width: auto; flex: none; }
 .dp-table .dp-c-acts > .btn + .btn { margin-left: 8px; }
 .dp-table .dp-c-acts > .btn { margin-right: 4px; }
 .dp-rec { font-weight: 600; }
-.dp-no { margin-right: 8px; color: var(--ink-dim); font-weight: 500; }
+.dp-no { margin-right: 8px; color: var(--ink-dim); font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dp-open { display: inline-block; max-width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 button.dp-open:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dp-sub { margin-top: 2px; }
@@ -131,7 +131,7 @@ button.dp-open:hover { text-decoration: underline; text-underline-offset: 3px; }
   .dp-table tbody tr:last-child { border-bottom: 0; }
   .dp-table tr.dp-row > :is(th, td) { display: none; padding: 0; border: 0; background: none; }
   .dp-table tr.dp-row:hover { background: var(--panel-2); }
-  .dp-table tr.dp-row > .dp-c-main { display: block; grid-column: 1; min-width: 0; }
+  .dp-table tr.dp-row > .dp-c-main { display: block; grid-column: 1; width: auto; min-width: 0; }
   .dp-table tr.dp-row > .dp-c-main .dp-sub { display: none; }
   .dp-table tr.dp-row > .dp-c-state { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; grid-column: 1; }
   .dp-table tr.dp-row > .dp-c-state .dp-note { margin: 0; }

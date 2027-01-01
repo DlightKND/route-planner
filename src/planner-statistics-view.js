@@ -13,6 +13,7 @@ import {loadChronology,weeklyDays,plannedOvertime,aboveFund} from './fin/load-ch
 import {plannerCapacity,plannerLocalTime,plannerDate} from './core/planner-workspace.js';
 import {plannerAbsenceHours,plannerAbsenceDay,plannerAbsenceLabel} from './core/planner-absence.js';
 
+import {orderLabel,tripLabel} from './entity-codes.js';
 const heading=(step,title,hint,right='')=>`<header class="stat-card-head"><span class="stat-step">${step}</span><h3>${esc(title)}</h3>${infoHint(hint,'О разделе '+title).replace('class="qm"','class="qm stat-info"').replace('>?</button>','>'+icon('info')+'</button>')}${right}</header>`;
 
 const count=n=>n==null?'—':Number(n).toLocaleString('ru-RU',{maximumFractionDigits:2});
@@ -77,7 +78,7 @@ function operations(data,state,actor,summary,people,rows,onTotals){
   kids,m:measure(p,f,complete,percent),chips:complete||f==null?[]:['part']});
  const warChip='<span class="pg-chip war">Гарантия</span>';
  const norm=top('norm',personal?'Объём заданий':'Принятые работы','нормо-ч',m.normPlan,m.normFact,tasks.map(t=>({
-  link:entity('order',t.id,'Задание №'+(t.number??'—')),plain:'Задание №'+(t.number??'—'),sub:esc(t.title||''),
+  link:entity('order',t.id,orderLabel(t)),plain:orderLabel(t),sub:esc(t.title||''),
   chips:[t.closed?'closed':t.fact==null?'none':'part',...(t.warrantyPlan||t.warrantyFact?[warChip]:[])],extra:t.job_id?aside(`data-pw="entity" data-kind="request" data-id="${esc(t.job_id)}"`,'Заявка →'):'',
   m:measure(t.plan,t.fact,t.closed)})),{complete:volumeReady});
  // Логист не видит условий работ и планов выездов — гарантию ему не показываем.
@@ -85,7 +86,7 @@ function operations(data,state,actor,summary,people,rows,onTotals){
  if(warrantyOn)norm.war=warRow(m.warrantyNormPlan,m.warrantyNormFact,m.normPlan,m.normFact,volumeReady,'гарантийные работы по условиям');
  const wkm=state.warrantyKm?.data,tripWar=t=>wkm?.get(t.id);
  const byTrip=(key,label,unit,ready)=>top(key,label,unit,m[key+'Plan'],m[key+'Fact'],trips.map(t=>({
-  link:entity('trip',t.id,'Выезд №'+(t.number??'—')),plain:'Выезд №'+(t.number??'—'),sub:esc([short(t.date),t.title,key==='km'&&tripWar(t)?.circles?tripWar(t).circles:''].filter(Boolean).join(' · ')),
+  link:entity('trip',t.id,tripLabel(t)),plain:tripLabel(t),sub:esc([short(t.date),t.title,key==='km'&&tripWar(t)?.circles?tripWar(t).circles:''].filter(Boolean).join(' · ')),
   chips:[tripChip(t),...(key==='km'&&tripWar(t)?.share?[warChip]:[])],extra:actor.role==='admin'&&canReview(t)?aside(`data-pw="journal" data-id="${esc(t.id)}"`,'Сверка GPS →'):'',
   m:measure(t[key+'Plan'],t[key+'Fact'],t.status==='done'&&t[key+'Fact']!=null)})),{complete:ready});
  const dayHours=(kind,label,plan,actual,entries,complete)=>top(kind,label,'ч',plan,actual,dailyRows(rows.filter(r=>r.kind===kind),entries,complete),{complete});

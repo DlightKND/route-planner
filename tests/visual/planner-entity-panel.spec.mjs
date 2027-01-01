@@ -25,7 +25,7 @@ async function open(page,selector){
 test('planner panel: a bar opens its own time, people and placement; a road names its leg',async({page},info)=>{
   const errors=await boot(page,info);
   const task=await open(page,'.pw-plan[data-key^="work:"]');
-  await expect(task.locator('.pw-entity-kind')).toHaveText('Задание №101');
+  await expect(task.locator('.pw-entity-kind')).toHaveText('Задание С-Д-011026-101');
   await expect(task.locator('.pw-entity-when')).toHaveText('Пн 05.10 · 09:00–15:00 · 6 ч');
   await expect(task.locator('.pw-entity-who')).toHaveText('Анна Смирнова, Иван Коваленко');
   await expect(task.locator('.pw-entity-badge').first()).toHaveText('По рабочему времени');
@@ -35,7 +35,7 @@ test('planner panel: a bar opens its own time, people and placement; a road name
   if(info.project.name.startsWith('mobile'))await expect(page.locator('.pw-floating')).toHaveCount(0);
   await page.keyboard.press('Escape');
   const road=await open(page,'.pw-plan[data-key^="road:"]');
-  await expect(road.locator('.pw-entity-kind')).toHaveText('Дорога · Выезд №58');
+  await expect(road.locator('.pw-entity-kind')).toHaveText('Дорога · Выезд С-В-011026-58');
   await expect(road.locator('.pw-entity-title')).toContainText('Депо → Коммунальное предприятие');
   await expect(road.locator('.pw-entity-when')).toHaveText('Пн 05.10 · 07:00–09:00 · 2 ч');
   await expect(page.locator('.pw-context .pw-entity-fact').filter({hasText:'Маршрут'})).toContainText('128 км');
@@ -48,7 +48,7 @@ test('planner panel: trip move previews the new dates, history names the bar and
   await open(page,'.pw-plan[data-key^="road:"]');
   await visible(page,'.pw-context .pw-more-trigger').click();await visible(page,'.pw-context [data-pw=trip-move]').click();
   const dialog=page.locator('#pw-dialog');
-  await expect(dialog).toContainText('Выезд №58 · сейчас 05.10–06.10 · 3 бруска');
+  await expect(dialog).toContainText('Выезд С-В-011026-58 · сейчас 05.10–06.10 · 3 бруска');
   await expect(dialog.locator('[data-trip-move-note]')).toHaveText('Даты не меняются.');
   await dialog.locator('input[name=date]').fill('2026-10-12');
   await expect(dialog.locator('[data-trip-move-note]')).toHaveText('Станет: 12.10–13.10 · на 7 дней позже. Время брусков и дороги не меняется.');
@@ -57,7 +57,7 @@ test('planner panel: trip move previews the new dates, history names the bar and
   await dialog.locator('input[name=date]').fill('2026-10-05');await page.keyboard.press('Escape');await expect(dialog).toHaveCount(0);
   await page.locator('.pw-plan[data-key^="work:"]').first().click({force:true});
   await visible(page,'[data-pw=part-menu]').click();await visible(page,'[data-pw=layout-history]').click();
-  await expect(dialog.locator('.pw-head-sub')).toHaveText('Задание №101 · Пн 05.10 09:00–15:00');
+  await expect(dialog.locator('.pw-head-sub')).toHaveText('Задание С-Д-011026-101 · Пн 05.10 09:00–15:00');
   await expect(dialog.locator('.pw-history-empty')).toContainText('брусок стоит по рабочему времени и маршруту выезда');
   await expect(dialog.locator('.dialog-foot [data-pw-dialog-close]')).toHaveText('Закрыть');
   expect(errors).toEqual([]);
