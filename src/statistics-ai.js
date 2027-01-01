@@ -227,7 +227,8 @@ function showEvidence(root,stats,sources,open){
   const diff=v.fact-v.plan;
   const button=add('button',label+' '+(v.trip?tripCode(v):orderCode(v))+' · '+metric+' '+(diff>0?'+':'')+
     diff.toLocaleString('ru-RU',{maximumFractionDigits:2})+' '+stats.finance.currency+' →');
-  button.type='button';button.className='btn ghost';button.onclick=()=>open(v);
+  // Номер записи длинный: строка переносится, а не раздвигает панель разбора.
+  button.type='button';button.className='btn ghost ai-source';button.onclick=()=>open(v);
  });
 }
 
