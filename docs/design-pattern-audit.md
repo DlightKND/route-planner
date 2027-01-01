@@ -61,7 +61,7 @@
 | editable-items | Повторяемые строки работ / материалов | Пропуск | Есть | P0 | [src/service-orders.js:660](../src/service-orders.js#L660) | [Контракт](design-system.md#pattern-workflows) |
 | bulk-selection | Массовый выбор и preview объединения | Пропуск | Есть | P0 | [src/unassigned-tracks.js:171](../src/unassigned-tracks.js#L171) | [Контракт](design-system.md#pattern-workflows) |
 | reorder | Перестановка маршрута / карточек / панелей | Пропуск | Есть | P0 | [src/app.js:6376](../src/app.js#L6376) | [Контракт](design-system.md#pattern-workflows) |
-| schedule-manipulation | Перенос / изменение / разделение графика | Пропуск | Есть | P0 | [src/planner-workspace.js:918](../src/planner-workspace.js#L918) | [Контракт](design-system.md#pattern-workflows) |
+| schedule-manipulation | Перенос / изменение / разделение графика | Пропуск | Есть | P0 | [src/planner-workspace.js:919](../src/planner-workspace.js#L919) | [Контракт](design-system.md#pattern-workflows) |
 | map-explorer | Карта / миникарта / маркеры / список | Частично | Есть | P1 | [src/gps-track-map.js:12](../src/gps-track-map.js#L12) | [Контракт](design-system.md#pattern-data) |
 | gps-evidence | Измерение / восстановление / принятое решение | Частично | Есть | P0 | [src/gps-record/view.js:191](../src/gps-record/view.js#L191) | [Контракт](design-system.md#pattern-data) |
 | allocation-editor | Распределение времени / пробега и остаток | Частично | Есть | P0 | [src/gps-record/view.js:294](../src/gps-record/view.js#L294) | [Контракт](design-system.md#pattern-workflows) |
@@ -143,4 +143,4 @@
 
 Связь type/role с ID классифицирует сигнал, а не автоматически распознаёт смысл каждого его вхождения.
 
-Хеш проверенных production-исходников: `42a99cd019d6de3f0dfd6544b18b98cab6f5d98d5c82bfc710023a490d3ce163`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.
+Хеш проверенных production-исходников: `1c382b8810018c6158b44270c7d73d684166fe20f37ddc2526e7b318a8517d58`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.

@@ -707,9 +707,10 @@ if(!options.keepPeriod){state.from=actualMin<state.from?actualMin:state.from;sta
   aside.innerHTML=plannerMyDayHTML(data(),rows(),facts(),{person:actor().id,date,now:plannerLocalTime(new Date()),action:myDayAction});}
  // Лоток «Без размещения» (п. 16): сколько чипов помещается в строку, остальное — «Ещё N» (откроет список в обзоре).
  function paintTray(){const tray=q('.pw-tray');if(!tray)return;const box=q('.pw-tray-chips',tray),chips=qa('.pw-tray-chip',tray),more=q('.pw-tray-more',tray);
-  chips.forEach(c=>{c.hidden=false;});more.hidden=false;more.textContent='Ещё '+chips.length;let hidden=0;
+  chips.forEach(c=>{c.hidden=false;delete c.dataset.squeezed;});more.hidden=false;more.textContent='Ещё '+chips.length;let hidden=0;
   for(let i=chips.length-1;i>=0&&box.scrollWidth>box.clientWidth+1;i--){chips[i].hidden=true;hidden++;}
-  // Не поместилось ни одного — остаётся заголовок со счётчиком: он и открывает список.
+  // Не поместилось ни одного — первое задание остаётся с укороченным названием: номер, часы и срок видны целиком.
+  if(chips.length&&hidden===chips.length){chips[0].hidden=false;chips[0].dataset.squeezed='';hidden--;}
   more.hidden=!hidden||hidden===chips.length;more.textContent='Ещё '+hidden;more.setAttribute('aria-label',`Ещё ${hidden} без размещения — открыть список в рабочем обзоре`);}
  function watchTray(){trayObserver?.disconnect();trayObserver=null;const tray=q('.pw-tray');if(!tray)return;paintTray();if(window.ResizeObserver){trayObserver=new window.ResizeObserver(()=>paintTray());trayObserver.observe(tray);}}
  // Почему задание не встанет на эту дорожку в этот день; пусто — можно.
