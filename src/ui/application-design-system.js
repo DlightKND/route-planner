@@ -8,7 +8,7 @@ export const UI_SELECTORS = {
   card: '.card,.record-card,.notice-row,.staff-row,.stock-row,.emrow,.eqitem,.pt,.trip-choice-card,.order-result-summary,.summary-quick-actions,.planwarn',
   popover: '#moreSheet,.pop,.gr-menu-list,.map-pop,.gpop,.ctxmenu,.entity-actions-menu,.engineer-options,.dp-menu-panel,.info-hint-popover,.anchored-context-panel',
   badge: '.pill,.abadge,.design-status,.journal-result-badge,.activity-type,.dp-badge',
-  geometry: '.leaflet-marker-icon,.leaflet-interactive,.pw-plan,.pw-plan-hit,.pw-fact-hit,.pw-absence,.pw-week-absence,.pw-cut-line,.pw-crew,.pw-tray-chip,.pw-tray-head,.pw-tray-more,.pw-myday-title,.pw-title-row h1>button,.pw-company-day,.pw-closed-day,[data-swatch],.tv-block,.tv-handle,.ref-link,.pw-entity-fact-link,.pg-chrono-day,.pg-b-seg,.gr-stay,.gr-work,.gr-road,.gr-chip,.gr-strip-day,.activity-thumb,.dp-open,.dp-link,.dp-sublink,.dp-links-sum',
+  geometry: '.leaflet-marker-icon,.leaflet-interactive,.pw-plan,.pw-plan-hit,.pw-fact-hit,.pw-absence,.pw-week-absence,.pw-cut-line,.pw-crew,.pw-tray-chip,.pw-tray-head,.pw-tray-more,.pw-myday-title,.pw-title-row h1>button,.pw-company-day,.pw-closed-day,[data-swatch],.tv-block,.tv-handle,.ref-link,.pw-entity-fact-link,.pg-chrono-day,.pg-b-seg,.gr-stay,.gr-work,.gr-road,.gr-chip,.gr-strip-day,.dt-chev,.dt-link,.activity-thumb,.dp-open,.dp-link,.dp-sublink,.dp-links-sum',
 };
 const isIcon = el => el.matches('.dp-icon,.qm,.gr-icon,.ph-close,.ph-del,.avx,.foldx-btn,.depot-toggle,.gp-close,.mleg-close,.modal-close,.entity-actions-trigger,.leaflet-control-zoom a') ||
   (!el.querySelector('input,select,textarea') && (/^[←→↗↻↺×✕✖⋯…+−–?☰⌕]$/.test(el.textContent.trim()) || (!el.textContent.trim() && !!el.querySelector('svg'))));

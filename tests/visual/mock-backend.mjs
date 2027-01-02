@@ -2541,7 +2541,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
           if(table==='service_orders'&&_cols){
             // Canonical task columns, verified against production schema.
             // Embedded relationships have their own fields; do not treat them as task columns.
-            const columns=new Set('id,number,code,department_code,title,status,closed_with_remainder_at,work_mode,date_from,date_to,lead_engineer,engineer_ids,instructions,result_note,revision,legacy_trip_id,legacy_snapshot,created_by,created_at,updated_at,job_id,seed_request_id,curator_id,owner_id'.split(','));
+            const columns=new Set('id,number,code,department_code,title,status,closed_with_remainder_at,work_mode,date_from,date_to,lead_engineer,engineer_ids,instructions,result_note,revision,legacy_trip_id,legacy_snapshot,created_by,created_at,updated_at,job_id,seed_request_id,curator_id,owner_id,equipment_id,deleted_at,deleted_status'.split(','));
             let depth=0,part='',parts=[];
             for(const char of _cols){if(char==='(')depth++;if(char===')')depth--;if(char===','&&!depth){parts.push(part);part='';}else part+=char;}parts.push(part);
             const missing=parts.filter(p=>!p.includes('(')).map(p=>p.trim().split(':').at(-1).split('->')[0]).find(p=>p!=='*'&&!columns.has(p));

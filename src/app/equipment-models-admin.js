@@ -1,5 +1,8 @@
-// Equipment models catalog & maintenance levels administration UI.
-// Extracted from src/app.js during Phase 5 Wave 2 modularization.
+// Каталог техники и уровни ТО (02.01.2027): модели деревом — семейство или производитель →
+// модели, в том же виде, что план-факт (src/directory/tree.js). Папка правится из своего «⋯»,
+// модель — в окне.
+import { counted, menuHTML, menuItem, setSummary, wireSection, chipsHTML, emptyHTML } from '../dispatcher/section.js';
+import { treeHTML, treeTag, wireTree } from '../directory/tree.js';
 
 export function emLabel(m) {
   return ((m.manufacturer ? m.manufacturer + ' ' : '') + m.model).trim();
@@ -315,6 +318,13 @@ export function createEquipmentModelsAdmin(ctx) {
     }
   }
 
+  // Быстрые фильтры каталога: модели, для которых не посчитать ТО, и неиспользуемые.
+  let quick = 'all', treeOpen = null, treeKey = '', folderKeys = [];
+  const QUICK = [
+    { key: 'nointerval', label: 'Интервал не задан', tone: 'warning', test: m => !(+m.service_interval_hours > 0) && !ctx.maintLevels()[m.id]?.length },
+    { key: 'nofamily', label: 'Без семейства', tone: 'warning', test: m => !m.family_id },
+    { key: 'unused', label: 'Не используются', test: m => !ctx.equipmentCount(m.id) }
+  ];
   function render() {
     const box = $('emList');
     if (!box) return;
@@ -323,63 +333,66 @@ export function createEquipmentModelsAdmin(ctx) {
       ctx.listLoadError(box, loadError, async () => { await load(); render(); });
       return;
     }
+    const section = $('catModels');
+    wireSection(section, { chip: key => { quick = key === 'all' || key === quick ? 'all' : key; treeOpen = null; render(); }, reset: () => { quick = 'all'; if ($('emSearch')) $('emSearch').value = ''; treeOpen = null; render(); } });
     const models = ctx.models();
     const maintLevels = ctx.maintLevels();
     const q = $('emSearch') ? $('emSearch').value.trim().toLowerCase() : '';
     const write = ctx.canWrite(), folderWrite = write && !folderError;
     const other = tree === 'family' ? 'maker' : 'family';
     const label = (m, kind) => folderOf(m, kind)?.name || m[KIND[kind].text] || '';
-    const list = models.filter(m => !q || [m.model, label(m, 'family'), label(m, 'maker')].some(v => String(v || '').toLowerCase().includes(q)));
+    const found = models.filter(m => !q || [m.model, label(m, 'family'), label(m, 'maker')].some(v => String(v || '').toLowerCase().includes(q)));
+    const test = QUICK.find(x => x.key === quick)?.test;
+    const list = test ? found.filter(test) : found;
     const units = id => ctx.equipmentCount(id);
     const keyOf = m => m[KIND[tree].col] || (m[KIND[tree].text] ? 'text:' + m[KIND[tree].text] : '');
     document.querySelectorAll('#emTree [data-em-tree]').forEach(b => { const on = b.dataset.emTree === tree; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-    if ($('emFolderAdd')) { $('emFolderAdd').textContent = KIND[tree].add; $('emFolderAdd').hidden = !folderWrite; }
-    // Каталог техники — деревом: папка (семейство или производитель) → её модели.
-    ctx.renderCatalogTable(box, {
-      label: 'Каталог техники',
-      group: {
-        key: keyOf, keys: folders(tree).map(f => f.id), empty: KIND[tree].none, expandAll: !!q,
-        label: key => folders(tree).find(f => f.id === key)?.name ?? String(key).replace(/^text:/, ''),
-        emptyText: folderWrite ? 'Пусто. Добавьте модель через меню папки.' : 'Моделей пока нет.',
-        meta: (key, rows) => {
-          const fleet = rows.reduce((n, m) => n + units(m.id), 0);
-          const f = tree === 'family' ? families?.find(x => x.id === key) : null;
-          return esc([rows.length + ' ' + ctx.plural(rows.length, 'модель', 'модели', 'моделей'), fleet ? 'в парке ' + fleet + ' ед.' : '', +f?.service_interval_hours ? 'ТО каждые ' + f.service_interval_hours + ' мч' : ''].filter(Boolean).join(' · '));
-        },
-        actions: folderWrite ? [
-          { attribute: 'data-em-folder-add', label: 'Добавить модель сюда', run: addFor },
-          { attribute: 'data-em-folder-rename', label: tree === 'family' ? 'Переименовать, интервал ТО' : 'Переименовать', hidden: key => !key || String(key).startsWith('text:'), run: key => renameFolder(tree, key) },
-          { attribute: 'data-em-folder-del', label: 'Удалить пустую папку', danger: true, hidden: (key, rows) => !key || String(key).startsWith('text:') || rows.length > 0, run: key => removeFolder(tree, key) }
-        ] : []
-      },
-      scope: ctx.role() + ':' + tree,
-      rows: list,
-      rowClass: 'emrow',
-      rowLabel: m => emLabel(m),
-      empty: models.length ? 'По запросу ничего не найдено.' : 'Моделей пока нет. Добавьте первую модель.',
-      columns: [
-        { key: 'model', label: 'Модель', value: m => m.model, render: m => write ? '<button type="button" class="catalog-record-link" data-emedit="' + esc(m.id) + '">' + esc(m.model) + '</button>' : '<b>' + esc(m.model) + '</b>' },
-        { key: other, label: other === 'family' ? 'Семейство' : 'Производитель', value: m => label(m, other) || null, render: m => label(m, other) ? esc(label(m, other)) : '<span class="hint">не указано</span>' },
-        { key: 'fleet', label: 'В парке', type: 'number', value: m => units(m.id), render: m => units(m.id) ? esc(units(m.id) + ' ед.') : '<span class="hint">нет</span>' },
-        { key: 'warranty', label: 'Гарантия, мес', type: 'number', value: m => m.warranty_months },
-        { key: 'service', label: 'ТО, моточасы', type: 'number', value: m => maintLevels[m.id]?.length ? Math.min(...maintLevels[m.id].map(l => l.interval_hours)) : m.service_interval_hours },
-        {
-          key: 'plan',
-          label: 'План ТО',
-          value: m => ctx.planSummary(maintLevels[m.id], m) || null,
-          render: m => {
-            const t = ctx.planSummary(maintLevels[m.id], m);
-            if (!write) return t ? esc(t) : '<span class="hint">нет плана</span>';
-            return '<button type="button" class="catalog-record-link mp-open" data-emplan="' + esc(m.id) + '">' + (t ? esc(t) : '<span class="hint">задать план</span>') + '</button>';
-          }
-        }
-      ],
-      actions: write ? [
-        { attribute: 'data-emedit', label: 'Редактировать', run: edit },
-        { attribute: 'data-emplan', label: 'План ТО', run: id => planEditor.open(ctx.models().find(m => m.id === id), document.activeElement) },
-        { attribute: 'data-emdel', label: 'Удалить модель', danger: true, run: remove }
-      ] : []
+    if ($('emFolderAdd')) { $('emFolderAdd').textContent = tree === 'family' ? 'Новое семейство' : 'Новый производитель'; $('emFolderAdd').hidden = !folderWrite; const menu = $('emFolderAdd').closest('details'); if (menu) { menu.hidden = !folderWrite; if (!folderWrite) menu.open = false; } }
+    if ($('emShowAdd')) $('emShowAdd').hidden = !write;
+    const chips = section?.querySelector('.dp-chips');
+    if (chips) chips.innerHTML = chipsHTML([{ key: 'all', label: 'Все', count: found.length }, ...QUICK.map(x => ({ key: x.key, label: x.label, tone: x.tone && found.some(x.test) ? x.tone : '', count: found.filter(x.test).length }))], quick);
+    const used = new Set(models.map(m => m.family_id).filter(Boolean)), usedMakers = new Set(models.map(m => m.manufacturer_id).filter(Boolean));
+    setSummary(section, [counted(models.length, ['модель', 'модели', 'моделей']), counted((families || []).filter(f => used.has(f.id)).length, ['семейство', 'семейства', 'семейств']), counted((makers || []).filter(f => usedMakers.has(f.id)).length, ['производитель', 'производителя', 'производителей'])].join(' · '));
+    // Папки: пустые видны, пока ничего не ищут, — в них добавляют первую модель.
+    const groups = new Map();
+    if (!q && !test) for (const f of folders(tree)) groups.set(f.id, []);
+    for (const m of list) { const k = keyOf(m) || ''; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(m); }
+    const name = key => key === '' ? KIND[tree].none : folders(tree).find(f => f.id === key)?.name ?? String(key).replace(/^text:/, '');
+    const order = [...groups.keys()].sort((a, b) => (a === '' ? 1 : 0) - (b === '' ? 1 : 0) || name(a).localeCompare(name(b), 'ru'));
+    const key = tree + '|' + quick + '|' + q;
+    if (!treeOpen || treeKey !== key) { treeKey = key; treeOpen = new Set(['all', ...(q || test ? order.map(k => 'f:' + k) : order.filter(k => groups.get(k).length).slice(0, 1).map(k => 'f:' + k))]); }
+    const interval = m => { const lv = maintLevels[m.id]; if (lv?.length) return ctx.planSummary(lv, m) || ''; return +m.service_interval_hours > 0 ? 'каждые ' + Number(m.service_interval_hours).toLocaleString('ru-RU') + ' мч' : ''; };
+    const toCell = m => { const t = interval(m); return t ? esc(t) : treeTag('Интервал не задан', 'warning'); };
+    const modelMenu = m => write ? menuHTML({ label: 'Действия · ' + m.model, items: menuItem('Изменить модель', `data-emedit="${esc(m.id)}"`) + menuItem('План ТО', `data-emplan="${esc(m.id)}"`) + menuItem('Удалить модель', `data-emdel="${esc(m.id)}"`) }) : '';
+    const folderMenu = (k, rows) => {
+      if (!folderWrite) return '';
+      const real = k && !String(k).startsWith('text:');
+      const items = menuItem('Добавить модель сюда', `data-em-folder-add="${esc(k)}"`) + (real ? menuItem(tree === 'family' ? 'Переименовать, интервал ТО' : 'Переименовать', `data-em-folder-rename="${esc(k)}"`) : '') + (real && !rows.length ? menuItem('Удалить пустую папку', `data-em-folder-del="${esc(k)}"`) : '');
+      return menuHTML({ label: 'Действия с папкой · ' + name(k), items });
+    };
+    const folderNodes = order.map(k => {
+      const rows = groups.get(k).sort((a, b) => String(a.model).localeCompare(String(b.model), 'ru'));
+      const fleet = rows.reduce((n, m) => n + units(m.id), 0), fam = tree === 'family' ? families?.find(x => x.id === k) : null;
+      const base = +fam?.service_interval_hours > 0 ? 'каждые ' + Number(fam.service_interval_hours).toLocaleString('ru-RU') + ' мч' : '';
+      const missing = rows.filter(m => !interval(m)).length;
+      return { key: 'f:' + k, title: name(k), sub: [counted(rows.length, ['модель', 'модели', 'моделей']), base ? 'базовый интервал ' + base.replace('каждые ', '') : '', k === '' ? 'выберите ' + KIND[tree].one : ''].filter(Boolean).join(' · '),
+        cells: ['', '', missing && missing === rows.length ? treeTag('Интервал не задан', 'warning') : missing ? `<span class="dt-dim">не задан у ${missing}</span>` : base ? `<span class="dt-dim">${esc(base)}</span>` : '', `<b>${fleet}</b>`],
+        menu: folderMenu(k, rows),
+        children: rows.map(m => ({ key: 'm:' + m.id, title: m.model, attr: write ? `data-emedit="${esc(m.id)}"` : '', cells: [label(m, other) ? esc(label(m, other)) : '<span class="dt-dim">не указано</span>', +m.warranty_months > 0 ? esc(m.warranty_months + ' мес') : '<span class="dt-none">—</span>', toCell(m), units(m.id) ? String(units(m.id)) : '<span class="dt-dim">0</span>'], menu: modelMenu(m) })) };
     });
+    const withInterval = list.filter(m => interval(m)).length, fleetAll = list.reduce((n, m) => n + units(m.id), 0);
+    const nodes = folderNodes.length ? [{ key: 'all', root: true, title: 'Весь каталог', sub: counted(list.length, ['модель', 'модели', 'моделей']) + ' · ' + counted(folderNodes.length, tree === 'family' ? ['семейство', 'семейства', 'семейств'] : ['производитель', 'производителя', 'производителей']), cells: ['', '', `<span class="dt-dim">${list.length ? 'у ' + withInterval + ' из ' + list.length + ' задан' : ''}</span>`, `<b>${fleetAll}</b>`], children: folderNodes }] : [];
+    const empty = models.length ? emptyHTML({ title: 'Модели не найдены', text: [quick !== 'all' ? 'Фильтр: «' + QUICK.find(x => x.key === quick)?.label + '»' : '', q ? 'поиск «' + q + '»' : ''].filter(Boolean).join(', '), actions: [{ label: 'Сбросить фильтры', attr: 'data-dp-reset' }] }) : emptyHTML({ title: 'Моделей пока нет', text: write ? 'Добавьте первую модель кнопкой «Модель».' : '' });
+    folderKeys = order.map(k => 'f:' + k);
+    box.innerHTML = treeHTML({ label: 'Каталог техники', nameLabel: (tree === 'family' ? 'Семейство' : 'Производитель') + ' / модель', columns: [{ label: other === 'family' ? 'Семейство' : 'Производитель' }, { label: 'Гарантия', cls: 'dt-c-nowrap' }, { label: 'ТО' }, { label: 'В парке, ед.', cls: 'dt-c-num' }], nodes, open: treeOpen, empty });
+    const on = (attr, run) => box.querySelectorAll(`[${attr}]`).forEach(b => { b.onclick = () => run(b.getAttribute(attr), b); });
+    on('data-emedit', id => edit(id));
+    on('data-emplan', (id, b) => planEditor.open(ctx.models().find(m => m.id === id), b));
+    on('data-emdel', id => remove(id));
+    on('data-em-folder-add', k => addFor(k));
+    on('data-em-folder-rename', k => renameFolder(tree, k));
+    on('data-em-folder-del', k => removeFolder(tree, k));
+    wireTree(box, { open: { has: k => treeOpen.has(k), add: k => treeOpen.add(k), delete: k => treeOpen.delete(k), clear: () => treeOpen.clear() }, keys: () => ['all', ...folderKeys], keep: () => ['all'], paint: render });
   }
 
   function bind() {

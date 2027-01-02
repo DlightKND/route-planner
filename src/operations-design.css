@@ -104,15 +104,9 @@ button,input,select,textarea { font-family:var(--sans); }
 .settings-body .settings-savebar #stSave { margin-top:0!important;margin-left:auto; }
 .settings-body #personalThemeStatus { margin-top:16px; }
 .view .staff-row { margin-top:12px;padding:16px;border:1px solid var(--line);border-radius:12px;background:var(--panel); }
-.view .stock-row { border:1px solid var(--line);padding:16px;border-radius:12px;background:var(--panel); }
+
 .view .stock-title small,.view .stock-cell small { font-size:12px; }
-.view-catalog .pane { max-width:1440px;width:100%;margin:auto; }
-.view-catalog .emtree-manu { border-radius:12px;margin-top:16px; }
-.view-catalog .emtree-h { padding:16px;font:500 15px/1.5 var(--sans); }
-.view-catalog .emrow { padding:14px 12px;border-bottom:1px solid var(--line); }
-.view-catalog .emrow:last-child { border-bottom:0; }
-.view-catalog .emname { white-space:normal;line-height:1.5;font-size:14px; }
-.view-catalog #emAddCard { padding:24px;margin-top:24px; }
+
 .view-notifications .notice-host { max-width:1120px;margin:auto; }
 .notice-header { align-items:flex-start;margin-bottom:24px; }
 .notice-header h1 { font-size:26px;line-height:1.25;letter-spacing:-.025em; }

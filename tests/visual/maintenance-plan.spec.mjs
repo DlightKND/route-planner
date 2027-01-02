@@ -13,9 +13,12 @@ async function open(page,info,route){
 
 test('the model keeps a maintenance plan of levels with works and materials',async({page},info)=>{
   const errors=await open(page,info,'catalog');
-  await page.locator('.catalog-main-nav [data-csub=models]').click();
-  const plan=page.locator('#emList [data-emplan="model-a"]').first();await expect(plan).toHaveText('ТО-1 · 250 / ТО-2 · 500 / ТО-3 · 1000 мч');
-  await plan.click();
+  await page.locator('.view-catalog .dp-tab[data-csub=models]').click();
+  // Модель — строка дерева: план ТО столбцом «ТО», окно плана — из меню «⋯» модели.
+  const plan=page.locator('#emList tr.dt-row[data-tree-key="m:model-a"]');
+  if(!await plan.count())await page.locator('#emList [data-tree-all=open]').click();
+  await expect(plan).toContainText('ТО-1 · 250 / ТО-2 · 500 / ТО-3 · 1000 мч');
+  await plan.locator('.dp-menu>summary').click();await plan.getByRole('menuitem',{name:'План ТО'}).click();
   const dialog=page.getByRole('dialog',{name:/^План ТО/});await expect(dialog).toBeVisible();
   await expect(dialog.locator('[data-mp-row]')).toHaveCount(3);
   await expect(dialog.locator('[data-mp-row="0"] .mp-chips')).toContainText('Диагностика гидросистемы');
@@ -36,10 +39,11 @@ test('the model keeps a maintenance plan of levels with works and materials',asy
 test('recording a service with moto hours moves the next service to the following mark',async({page},info)=>{
   const errors=await open(page,info,'customer/customer-a/equipment');
   await expect(page.locator('#customerEquipmentList')).toContainText('просрочено');
-  await page.locator('[data-ce-open="equipment-a"]').first().click();
+  await page.locator('#customerEquipmentList [data-ce-open="equipment-a"]').click();
   const card=page.locator('#eqCardOverlay');await expect(card).toBeVisible();
-  await expect(card.locator('#eqCardFacts')).toContainText('ТО-1 при 1250 мч');
-  await expect(card.locator('#eqCardFacts')).toContainText('ТО-1 · 250 мч, ТО-2 · 500 мч / 12 мес, ТО-3 · 1000 мч / 24 мес');
+  const service=card.locator('#eqCardServiceBody');
+  await expect(service).toContainText('Следующее ТО-1 при 1250 мч');
+  await expect(service).toContainText('ТО-1 · 250 мч, ТО-2 · 500 мч / 12 мес, ТО-3 · 1000 мч / 24 мес');
   await card.locator('#eqCardService').click();
   const prompt=page.locator('#promptOverlay');await expect(prompt).toBeVisible();
   await expect(prompt.locator('[data-pf=level]')).toHaveValue('level-1');
@@ -47,13 +51,13 @@ test('recording a service with moto hours moves the next service to the followin
   await expect(page.locator('#toast')).toContainText('следующее ТО-2 при 1500 мч');
   const writes=await page.evaluate(()=>window.__visualQA.serviceWrites);
   expect(writes.at(-1)).toMatchObject({p_equipment:'equipment-a',p_moto_hours:1262,p_level:'level-1',p_date:'2026-10-05'});
-  await expect(card.locator('#eqCardFacts')).toContainText('ТО-2 при 1500 мч');
+  await expect(service).toContainText('ТО-2 при 1500 мч');
   expect(errors).toEqual([]);
 });
 
 test('a service request takes works and materials of the due level',async({page},info)=>{
   const errors=await open(page,info,'customer/customer-a/equipment');
-  await page.locator('[data-ce-open="equipment-a"]').first().click();
+  await page.locator('#customerEquipmentList [data-ce-open="equipment-a"]').click();
   await page.locator('#eqCardJob').click();
   await expect(page.locator('.view-job.active')).toBeVisible();await expect(page.locator('#jbEquip')).toHaveValue('equipment-a');
   await expect(page.locator('#toast')).toContainText('Заявка на ТО-1');

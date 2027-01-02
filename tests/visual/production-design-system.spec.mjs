@@ -27,7 +27,7 @@ for(const role of ['admin','engineer'])test('production components cover every a
    await page.locator('#settingsNav [data-sec='+name+']').click();await expect(page.locator('.settings-body [data-sec-panel='+name+']').first()).toBeVisible();await capture('settings-'+name);
   }
   if(route==='catalog')for(const name of ['works','models','materials','tariffs']){
-   await page.locator('.catalog-main-nav [data-csub='+name+']').click();await capture('catalog-'+name);
+   await page.locator('.view-catalog .dp-tab[data-csub='+name+']').click();await capture('catalog-'+name);
   }
  }
  expect(errors).toEqual([]);expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
@@ -58,7 +58,7 @@ test('production route keeps point creation secondary and FAB pressed geometry s
 });
 
 test('production inline catalogue editor owns the primary command until it closes',async({page},info)=>{
- const errors=await boot(page,info,'catalog');await page.locator('.catalog-main-nav [data-csub=models]').click();
+ const errors=await boot(page,info,'catalog');await page.locator('.view-catalog .dp-tab[data-csub=models]').click();
  const create=page.locator('#emShowAdd');await expect(create).toHaveAttribute('data-ui-variant','primary');await create.click();await expect(page.locator('#emForm')).toBeVisible();
  await expect(create).toHaveAttribute('data-ui-variant','secondary');await expect(page.locator('#emSave')).toHaveAttribute('data-ui-variant','primary');await auditApplicationDesign(page);
  await page.locator('#emCancel').click();await expect(page.locator('#emForm')).toBeHidden();await expect(create).toHaveAttribute('data-ui-variant','primary');expect(errors).toEqual([]);expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);

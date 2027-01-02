@@ -446,62 +446,44 @@
 
   <div class="view view-order"><div class="pane scrollp" id="orderEditor"></div></div>
   <div class="view view-customer"><div class="pane scrollp" id="customerPage"></div></div>
-  <div class="view view-catalog">
-    <div class="pane scrollp">
-      <header class="design-page-head"><h2 id="catalogTitle">Работы</h2><p class="design-description">Работы, техника и цены для подготовки новых заявок и заданий.</p></header>
-      <!-- Переключатель подразделов стоит на месте заголовка — так же, как
-           в «Диспетчере». Раньше он был отдельной строкой над заголовком:
-           два яруса вместо одного и своя черта во всю ширину, которой
-           больше нигде нет. -->
-      <div id="catCustomers" style="display:none">
-        <div class="pane-head">
-          <div class="searchbox"><input type="search" id="custSearch" aria-label="Поиск клиента" placeholder="клиент, ЕДРПОУ, объект, техника или серийный номер…"></div>
-          <div class="customer-quick" id="custQuick" role="group" aria-label="Быстрые фильтры клиентов"></div>
-          <button class="btn sm amber" id="custAdd">Добавить клиента</button></div>
-        <div id="custList"></div>
-      </div>
-      <div id="catFleet" style="display:none">
-        <div class="pane-head">
-          <div class="searchbox"><input type="search" id="fleetSearch" aria-label="Поиск техники" placeholder="модель, серийный №, клиент или объект…"></div>
-          <div class="customer-quick" id="fleetQuick" role="group" aria-label="Быстрые фильтры парка техники"></div></div>
-        <div id="fleetList"></div>
-      </div>
-      <div id="catWorks">
-      <div class="subtabs"><button type="button" class="subtab" data-csub="customers" data-cat-group="clients">Клиенты</button><button type="button" class="subtab" data-csub="fleet" data-cat-group="clients">Парк техники</button><button type="button" class="subtab" data-csub="models" data-cat-group="catalog">Техника</button><button type="button" class="subtab" data-csub="works" data-cat-group="catalog">Работы</button><button type="button" class="subtab" data-csub="materials" data-cat-group="catalog">Материалы</button><button type="button" class="subtab" data-csub="tariffs" data-cat-group="catalog">Тарифы</button></div>
-      <div class="pane-head">
-        <div class="searchbox"><input type="search" id="catSearch" aria-label="Поиск работы" placeholder="поиск работы…"></div>
-        <select id="catFilter" aria-label="Тип работ" style="width:160px"><option value="">все</option><option value="warranty">гарантийные</option><option value="paid">только платные</option><option value="maint">ТО / сервис</option></select>
-        <button class="btn sm amber" id="catAdd">+ Работа</button></div>
-      <div id="catList"></div>
-      </div>
-      <div id="catModels" style="display:none">
-      <div class="subtabs"><button type="button" class="subtab" data-csub="customers" data-cat-group="clients">Клиенты</button><button type="button" class="subtab" data-csub="fleet" data-cat-group="clients">Парк техники</button><button type="button" class="subtab" data-csub="models" data-cat-group="catalog">Техника</button><button type="button" class="subtab" data-csub="works" data-cat-group="catalog">Работы</button><button type="button" class="subtab" data-csub="materials" data-cat-group="catalog">Материалы</button><button type="button" class="subtab" data-csub="tariffs" data-cat-group="catalog">Тарифы</button></div>
-      <div class="pane-head">
-        <div class="searchbox"><input type="search" id="emSearch" aria-label="Поиск модели техники" placeholder="модель, семейство или производитель…"></div>
-        <span class="seg em-tree" id="emTree" role="group" aria-label="Как собрать дерево"><button type="button" class="on" aria-pressed="true" data-em-tree="family">По семействам</button><button type="button" aria-pressed="false" data-em-tree="maker">По производителям</button></span>
-        <button type="button" class="btn sm" id="emFolderAdd">+ Семейство</button>
-        <button class="btn sm amber" id="emShowAdd">+ Модель</button></div>
-      
-      <div id="emList" style="margin-top: var(--sp-3)"></div>
-      </div>
-      <div id="catTariffs" style="display:none">
-    <div class="card" id="finCostRatesCard" data-fin-surface></div>
-    <div class="card"><h3 class="cardhead">Профили тарифов <span class="q"><button class="qm" type="button" aria-label="Пояснение">?</button><span class="qbody">Профиль — это плательщик со своими ставками (схема fin). Две ветки: платно и гарантия; флажки «по умолчанию» задают профиль автоматически. Дорожные ставки применяются при расчёте кругов и выездов.</span></span></h3>
-      <div id="tpList" data-fin-surface style="margin-top: var(--sp-3)"></div>
-      <button class="btn sm amber" id="profCreate" style="margin-top: var(--sp-4)">+ Создать профиль</button>
-    </div>
-      </div>
-      <div id="catMaterials" style="display:none">
-        <div class="subtabs"><button type="button" class="subtab" data-csub="customers" data-cat-group="clients">Клиенты</button><button type="button" class="subtab" data-csub="fleet" data-cat-group="clients">Парк техники</button><button type="button" class="subtab" data-csub="models" data-cat-group="catalog">Техника</button><button type="button" class="subtab" data-csub="works" data-cat-group="catalog">Работы</button><button type="button" class="subtab" data-csub="materials" data-cat-group="catalog">Материалы</button><button type="button" class="subtab" data-csub="tariffs" data-cat-group="catalog">Тарифы</button></div>
-        <div class="pane-head">
-          <div class="searchbox"><input type="search" id="stockSearch" aria-label="Поиск материала по названию или артикулу" placeholder="поиск по названию или артикулу…"></div>
-          <label class="stock-state"><input type="checkbox" id="stockShowInactive" style="width:auto">показать архив</label>
-          <button class="btn sm amber" id="stockAdd">+ Позиция</button></div>
-
-        <div id="stockList" class="stock-list"></div>
-      </div>
-    </div>
-  </div>
+  <!-- КЛИЕНТЫ И КАТАЛОГ: шаблон раздела диспетчера (src/dispatcher/section.css) и дерево
+       src/directory (тот же вид, что план-факт). Сверху — вкладки группы, ниже — раздел:
+       шапка (название, итог, фильтры и сортировка, одна главная кнопка), панель (поиск и
+       быстрые фильтры) и список. Тело перерисовывается, шапка и поиск — нет. -->
+  <div class="view view-catalog"><div class="pane scrollp dp-pane dir-pane">
+    <nav class="dp-tabs" aria-label="Вкладки раздела"><button type="button" class="dp-tab" data-csub="customers" data-cat-group="clients">Клиенты</button><button type="button" class="dp-tab" data-csub="fleet" data-cat-group="clients">Парк техники</button><button type="button" class="dp-tab" data-csub="models" data-cat-group="catalog">Техника</button><button type="button" class="dp-tab" data-csub="works" data-cat-group="catalog">Работы</button><button type="button" class="dp-tab" data-csub="materials" data-cat-group="catalog">Материалы</button><button type="button" class="dp-tab" data-csub="tariffs" data-cat-group="catalog">Тарифы</button></nav>
+    <section class="dp dir-section" id="catCustomers" aria-labelledby="dirCustomersTitle">
+      <header class="dp-head"><div class="dp-title"><h1 id="dirCustomersTitle">Клиенты</h1><p class="dp-summary" data-dp-summary></p></div><div class="dp-actions"><span class="dp-filter"><details class="dp-menu is-sheet" data-dp-menu="filters"><summary class="dp-icon" aria-label="Фильтры и сортировка: клиенты"><svg class="journal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg></summary><span class="dp-menu-scrim" aria-hidden="true"></span><div class="dp-menu-panel dp-sheet" role="group" aria-label="Фильтры и сортировка: клиенты"><div class="dp-sheet-head"><h2>Фильтры</h2><button type="button" class="btn sm ghost" data-dp-reset>Сбросить</button></div><label class="dp-field">Сначала<select data-dir-sort></select></label><button type="button" class="btn" data-dp-apply>Показать</button></div></details><b class="dp-filter-count" data-dp-filter-count hidden></b></span><button type="button" class="btn amber dp-add" id="custAdd" data-ui-compact="true" aria-label="Добавить клиента"><svg class="journal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="dp-add-label">Клиент</span></button></div></header>
+      <div class="dp-tools"><label class="dp-search"><span class="sr-only">Поиск клиента: название, ЕДРПОУ, объект, техника или серийный номер</span><input type="search" id="custSearch" placeholder="Клиент, ЕДРПОУ, объект или серийный №" aria-label="Поиск клиента: название, ЕДРПОУ, объект, техника или серийный номер"></label><div class="dp-chipbar"><div class="dp-chips" role="group" aria-label="Быстрые фильтры клиентов"></div></div></div>
+      <div class="dp-body" id="custList"></div>
+    </section>
+    <section class="dp dir-section" id="catFleet" aria-labelledby="dirFleetTitle" hidden>
+      <header class="dp-head"><div class="dp-title"><h1 id="dirFleetTitle">Парк техники</h1><p class="dp-summary" data-dp-summary></p></div><div class="dp-actions"><span class="dp-filter"><details class="dp-menu is-sheet" data-dp-menu="filters"><summary class="dp-icon" aria-label="Фильтры и сортировка: парк техники"><svg class="journal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg></summary><span class="dp-menu-scrim" aria-hidden="true"></span><div class="dp-menu-panel dp-sheet" role="group" aria-label="Фильтры и сортировка: парк техники"><div class="dp-sheet-head"><h2>Фильтры</h2><button type="button" class="btn sm ghost" data-dp-reset>Сбросить</button></div><label class="dp-field">Сначала<select data-dir-sort></select></label><button type="button" class="btn" data-dp-apply>Показать</button></div></details><b class="dp-filter-count" data-dp-filter-count hidden></b></span></div></header>
+      <div class="dp-tools"><label class="dp-search"><span class="sr-only">Поиск техники: модель, серийный номер, клиент или объект</span><input type="search" id="fleetSearch" placeholder="Модель, серийный №, клиент или объект" aria-label="Поиск техники: модель, серийный номер, клиент или объект"></label><div class="dp-chipbar"><div class="dp-chips" role="group" aria-label="Быстрые фильтры парка техники"></div></div></div>
+      <div class="dp-body" id="fleetList"></div>
+    </section>
+    <section class="dp dir-section" id="catModels" aria-labelledby="dirModelsTitle" hidden>
+      <header class="dp-head"><div class="dp-title"><h1 id="dirModelsTitle">Каталог техники</h1><p class="dp-summary" data-dp-summary></p></div><div class="dp-actions"><div class="dp-view" id="emTree" role="group" aria-label="Как собрать дерево"><button type="button" data-em-tree="family" aria-pressed="true">По семействам</button><button type="button" data-em-tree="maker" aria-pressed="false">По производителям</button></div><details class="dp-menu" data-dp-menu="actions"><summary class="dp-icon" aria-label="Другие действия">⋯</summary><span class="dp-menu-scrim" aria-hidden="true"></span><div class="dp-menu-panel" role="menu"><button type="button" class="dp-menu-item" role="menuitem" id="emFolderAdd">Новое семейство</button></div></details><button type="button" class="btn amber dp-add" id="emShowAdd" data-ui-compact="true" aria-label="Добавить модель"><svg class="journal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="dp-add-label">Модель</span></button></div></header>
+      <div class="dp-tools"><label class="dp-search"><span class="sr-only">Поиск модели: название, семейство или производитель</span><input type="search" id="emSearch" placeholder="Модель, семейство или производитель" aria-label="Поиск модели: название, семейство или производитель"></label><div class="dp-chipbar"><div class="dp-chips" role="group" aria-label="Быстрые фильтры каталога техники"></div></div></div>
+      <div class="dp-body" id="emList"></div>
+    </section>
+    <section class="dp dir-section" id="catWorks" aria-labelledby="dirWorksTitle" hidden>
+      <header class="dp-head"><div class="dp-title"><h1 id="dirWorksTitle">Каталог работ</h1><p class="dp-summary" data-dp-summary></p></div><div class="dp-actions"><span class="dp-filter"><details class="dp-menu is-sheet" data-dp-menu="filters"><summary class="dp-icon" aria-label="Фильтры и сортировка: каталог работ"><svg class="journal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg></summary><span class="dp-menu-scrim" aria-hidden="true"></span><div class="dp-menu-panel dp-sheet" role="group" aria-label="Фильтры и сортировка: каталог работ"><div class="dp-sheet-head"><h2>Фильтры</h2><button type="button" class="btn sm ghost" data-dp-reset>Сбросить</button></div><label class="dp-field">Сначала<select data-dir-sort></select></label><button type="button" class="btn" data-dp-apply>Показать</button></div></details><b class="dp-filter-count" data-dp-filter-count hidden></b></span><button type="button" class="btn amber dp-add" id="catAdd" data-ui-compact="true" aria-label="Добавить работу"><svg class="journal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="dp-add-label">Работа</span></button></div></header>
+      <div class="dp-tools"><label class="dp-search"><span class="sr-only">Поиск работы: название или применимость</span><input type="search" id="catSearch" placeholder="Работа или семейство" aria-label="Поиск работы: название или применимость"></label><div class="dp-chipbar"><div class="dp-chips" role="group" aria-label="Быстрые фильтры каталога работ"></div></div></div>
+      <div class="dp-body" id="catList"></div>
+    </section>
+    <section class="dp dir-section" id="catMaterials" aria-labelledby="dirMaterialsTitle" hidden>
+      <header class="dp-head"><div class="dp-title"><h1 id="dirMaterialsTitle">Каталог материалов</h1><p class="dp-summary" data-dp-summary></p></div><div class="dp-actions"><span class="dp-filter"><details class="dp-menu is-sheet" data-dp-menu="filters"><summary class="dp-icon" aria-label="Фильтры и сортировка: каталог материалов"><svg class="journal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/><circle cx="8" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg></summary><span class="dp-menu-scrim" aria-hidden="true"></span><div class="dp-menu-panel dp-sheet" role="group" aria-label="Фильтры и сортировка: каталог материалов"><div class="dp-sheet-head"><h2>Фильтры</h2><button type="button" class="btn sm ghost" data-dp-reset>Сбросить</button></div><label class="dp-field">Сначала<select data-dir-sort></select></label><button type="button" class="btn" data-dp-apply>Показать</button></div></details><b class="dp-filter-count" data-dp-filter-count hidden></b></span><button type="button" class="btn amber dp-add" id="stockAdd" data-ui-compact="true" aria-label="Добавить материал"><svg class="journal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="dp-add-label">Материал</span></button></div></header>
+      <div class="dp-tools"><label class="dp-search"><span class="sr-only">Поиск материала по названию или артикулу</span><input type="search" id="stockSearch" placeholder="Название или артикул" aria-label="Поиск материала по названию или артикулу"></label><div class="dp-chipbar"><div class="dp-chips" role="group" aria-label="Быстрые фильтры каталога материалов"></div></div></div>
+      <div class="dp-body stock-list" id="stockList"></div>
+    </section>
+    <section class="dp dir-section" id="catTariffs" aria-labelledby="dirTariffsTitle" hidden>
+      <header class="dp-head"><div class="dp-title"><h1 id="dirTariffsTitle">Тарифы и себестоимость</h1><p class="dp-summary">Ставки для смет и расчёта выездов</p></div><div class="dp-actions"><button type="button" class="btn amber dp-add" id="profCreate" data-ui-compact="true" aria-label="Создать профиль тарифов"><svg class="journal-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="dp-add-label">Профиль</span></button></div></header>
+      <div class="dir-tariffs"><div class="dp-card dir-tariff-card" id="finCostRatesCard" data-fin-surface></div>
+      <section class="dp-card dir-tariff-card" aria-labelledby="dirProfilesTitle"><h2 class="dir-card-title" id="dirProfilesTitle">Профили тарифов <span class="q"><button class="qm" type="button" aria-label="Пояснение">?</button><span class="qbody">Профиль — это плательщик со своими ставками (схема fin). Две ветки: платно и гарантия; флажки «по умолчанию» задают профиль автоматически. Дорожные ставки применяются при расчёте кругов и выездов.</span></span></h2>
+        <div id="tpList" data-fin-surface></div></section></div>
+    </section>
+  </div></div>
     <!-- DISPATCHER: шесть вкладок по одному шаблону раздела (src/dispatcher/section.css).
          Сверху — строка вкладок, ниже — раздел: шапка (название, итог, вид, фильтры,
          другие действия, одна главная кнопка), панель (поиск и быстрые фильтры) и список.
@@ -928,31 +910,39 @@
   </div>
   </div>
   <div class="row modal-actions eq-actions" id="eqListActions"><button type="button" class="btn" id="eqAdd">+ Добавить технику</button><span class="grow"></span><button type="button" class="btn ghost" id="eqClose">Закрыть</button></div>
-  <div class="row modal-actions eq-actions" id="eqFormActions" hidden><button type="button" class="btn ghost" id="eqFormCancel">Отмена</button><span class="grow"></span><button type="button" class="btn amber" id="eqSave">Сохранить технику</button></div>
+  <div class="row modal-actions eq-actions" id="eqFormActions" hidden><span class="grow"></span><button type="button" class="btn ghost" id="eqFormCancel">Отмена</button><button type="button" class="btn amber" id="eqSave">Сохранить технику</button></div>
 </div></div>
 
-<div class="overlay" id="custOverlay"><div class="modal pane-modal cust-modal">
+<div class="overlay" id="custOverlay"><div class="modal pane-modal dir-modal">
   <h3 id="custTitle">Клиент</h3>
   <div class="pane-body">
-    <div id="custForm" class="cust-form">
-      <label for="custName">Название</label><input type="text" id="custName" maxlength="300" autocomplete="organization">
-      <div class="row"><div class="grow"><label for="custLegal">Юридическое название</label><input type="text" id="custLegal" maxlength="300"></div><div class="grow"><label for="custTax">ИНН / ЕДРПОУ</label><input type="text" id="custTax" maxlength="40" inputmode="numeric"></div></div>
-      <div class="row"><div class="grow"><label for="custContact">Контактное лицо</label><input type="text" id="custContact" maxlength="200"></div><div class="grow"><label for="custPhone">Телефон</label><input type="tel" id="custPhone" maxlength="80"></div></div>
-      <label for="custEmail">Эл. почта</label><input type="email" id="custEmail" maxlength="200">
-      <label for="custNotes">Заметки</label><textarea id="custNotes" rows="2" maxlength="4000"></textarea>
+    <div id="custForm" class="dir-form">
+      <fieldset class="dir-group"><legend>Организация</legend>
+        <label class="dir-field is-wide"><span>Название</span><input type="text" id="custName" maxlength="300" autocomplete="organization"></label>
+        <label class="dir-field"><span>Юридическое название <small>необязательно</small></span><input type="text" id="custLegal" maxlength="300"></label>
+        <label class="dir-field"><span>ЕДРПОУ / ИНН <small>необязательно</small></span><input type="text" id="custTax" maxlength="40" inputmode="numeric"></label></fieldset>
+      <fieldset class="dir-group"><legend>Контакт</legend>
+        <label class="dir-field"><span>Контактное лицо <small>необязательно</small></span><input type="text" id="custContact" maxlength="200"></label>
+        <label class="dir-field"><span>Телефон <small>необязательно</small></span><input type="tel" id="custPhone" maxlength="80"></label>
+        <label class="dir-field is-wide"><span>Эл. почта <small>необязательно</small></span><input type="email" id="custEmail" maxlength="200"></label></fieldset>
+      <fieldset class="dir-group"><legend>Договор и заметки</legend>
+        <label class="dir-field is-wide"><span>Договор и заметки <small>необязательно</small></span><textarea id="custNotes" rows="3" maxlength="4000" placeholder="Номер и дата договора, условия, что важно знать"></textarea></label></fieldset>
+      <p class="dir-hint">Реквизиты можно заполнить и позже — на вкладке «Договор и реквизиты» страницы клиента.</p>
       <div class="err" id="custErr" role="alert"></div>
     </div>
   </div>
-  <div class="row modal-actions"><span class="grow"></span><button type="button" class="btn ghost" id="custCancel">Закрыть</button><button type="button" class="btn amber" id="custSave">Добавить клиента</button></div>
+  <div class="row modal-actions"><span class="grow"></span><button type="button" class="btn ghost" id="custCancel">Отмена</button><button type="button" class="btn amber" id="custSave">Добавить клиента</button></div>
 </div></div>
 
-<div class="overlay" id="eqCardOverlay"><div class="modal pane-modal eq-card-modal">
+<div class="overlay" id="eqCardOverlay"><div class="modal pane-modal dir-modal eqc-modal">
   <h3 id="eqCardTitle">Техника</h3>
-  <div class="pane-body">
-    <dl class="eq-card-facts" id="eqCardFacts"></dl>
-    <section aria-labelledby="eqCardHistoryTitle"><h4 id="eqCardHistoryTitle">Сервисная история</h4><div id="eqCardHistory"></div></section>
+  <div class="pane-body eqc-body">
+    <p class="eqc-sub" id="eqCardSub"></p>
+    <dl class="eqc-facts" id="eqCardFacts"></dl>
+    <section class="eqc-service" aria-labelledby="eqCardServiceTitle"><h4 id="eqCardServiceTitle">ТО</h4><div id="eqCardServiceBody"></div></section>
+    <section class="eqc-history" aria-label="Сервисная история"><div id="eqCardHistory"></div></section>
   </div>
-  <div class="row modal-actions"><button type="button" class="btn" id="eqCardEdit">Изменить</button><button type="button" class="btn" id="eqCardService">Отметить ТО</button><button type="button" class="btn" id="eqCardJob">Заявка на ТО</button><span class="grow"></span><button type="button" class="btn ghost" id="eqCardClose">Закрыть</button></div>
+  <div class="row modal-actions"><button type="button" class="btn ghost" id="eqCardEdit">Изменить</button><span class="grow"></span><button type="button" class="btn" id="eqCardService">Отметить ТО</button><button type="button" class="btn amber" id="eqCardJob">Создать заявку на ТО</button></div>
 </div></div>
 
 <!-- catalog work edit -->
@@ -975,7 +965,7 @@
 <details class="modal-group"><summary>Материалы, инструкции и примечание</summary>  <label>Материалы (по строке: название;кол-во;ед.)</label><textarea id="cwMaterials" placeholder="фильтр;1;шт"></textarea>
   <label>Порядок проведения</label><textarea id="cwProc"></textarea>
   <label>Мануалы (по строке: название|ссылка)</label><textarea id="cwManuals" placeholder="Инструкция|https://..."></textarea>
-</details>  <div class="row" style="margin-top: var(--sp-4)"><button class="btn amber grow" id="cwSave">Сохранить</button><button class="btn ghost" id="cwCancel">Отмена</button></div>
+</details>  <div class="row modal-actions"><span class="grow"></span><button class="btn ghost" id="cwCancel">Отмена</button><button class="btn amber" id="cwSave">Сохранить</button></div>
   <div class="err" id="cwErr" data-fin-error-summary></div>
 </div></div>
 
@@ -986,8 +976,8 @@
   <div class="row"><div class="grow"><label for="emWarr">Гарантия, мес</label><input type="number" id="emWarr" min="0" step="1"></div><div class="grow"><label for="emInt">Базовый интервал ТО, мч</label><input type="number" id="emInt" min="0" step="1"></div></div>
   <p class="hint" id="emIntHint"></p>
   <label for="emNotes">Заметки</label><input type="text" id="emNotes">
-  <div class="row" style="margin-top:var(--sp-4)"><button class="btn amber grow" id="emSave">Сохранить модель</button><button class="btn ghost" id="emCancel">Отмена</button></div>
   <div class="err" id="emErr"></div>
+  <div class="row modal-actions"><span class="grow"></span><button class="btn ghost" id="emCancel">Отмена</button><button class="btn amber" id="emSave">Сохранить модель</button></div>
 </div></div>
 
 <div class="overlay" id="stockOverlay"><div class="modal">
@@ -997,7 +987,7 @@
   <div class="row"><div class="grow"><label>Цена продажи за единицу</label><input type="number" id="stockPrice" min="0" step="0.01" value="0"></div><div class="grow"><label>Себестоимость за единицу</label><input type="number" id="stockCost" min="0" step="0.01" value="0"></div></div>
   <label style="display:flex;align-items:center;gap:var(--sp-3);text-transform:none;letter-spacing:0;color:var(--ink)"><input type="checkbox" id="stockActive" style="width:auto" checked>Доступна для выбора</label>
   <div class="hint" id="stockSourceNote"></div>
-  <div class="row" style="margin-top:var(--sp-4)"><button class="btn amber grow" id="stockSave">Сохранить</button><button class="btn ghost" id="stockCancel">Отмена</button></div>
+  <div class="row modal-actions"><span class="grow"></span><button class="btn ghost" id="stockCancel">Отмена</button><button class="btn amber" id="stockSave">Сохранить</button></div>
   <div class="err" id="stockErr"></div>
 </div></div>
 
