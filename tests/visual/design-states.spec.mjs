@@ -119,7 +119,7 @@ test('layout: desktop rail stays left and page bottoms remain reachable in short
   await expect(page.locator('.dp-head .design-eyebrow')).toHaveCount(0);
   const pane=page.locator('.view-planner>.pane');
   // Раздел прокручивается сам под строкой вкладок.
-  await page.locator('section.dp:not([hidden])').evaluate(el=>el.scrollTop=el.scrollHeight);
+  await page.locator('.view.active section.dp:not([hidden])').evaluate(el=>el.scrollTop=el.scrollHeight);
   const bounds=await pane.boundingBox(),limit=mobile?(await page.locator('.rail').boundingBox()).y:600;
   expect(bounds.y+bounds.height).toBeLessThanOrEqual(601);
   const bottom=await page.locator('#'+list+' .dp-row:visible').evaluateAll(nodes=>Math.max(...nodes.map(el=>el.getBoundingClientRect().bottom)));
@@ -147,7 +147,7 @@ test('polish: wide workspaces use the available width and the rail indicator sit
  const marker=await page.locator('.rail .nav-i.active').evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el,'::before');return {edge:r.left+parseFloat(s.left),width:parseFloat(s.width)};});expect(marker.edge).toBe(0);expect(marker.width).toBe(4);
  await capture(page,info,'wide-dispatcher',errors);
  for(const route of ['catalog','job/'+fixtureIDs.job,'order/'+fixtureIDs.activeOrder,'trip/'+fixtureIDs.trip]){
-  await page.goto('/#/'+route);const main=page.locator('.view-'+route.split('/')[0]+'.active .workspace-main');await expect(main).toBeVisible();
+  await page.goto('/#/'+route);const main=page.locator(route==='catalog'?'.view-catalog.active>.dp-pane':'.view-'+route.split('/')[0]+'.active .workspace-main');await expect(main).toBeVisible();
   await expect.poll(async()=>{const r=await main.boundingBox();return r&&{x:r.x,width:r.width};}).toEqual({x:64,width:1856});
  }
  const card=page.locator('#jobOrders .related-records');await page.goto('/#/job/'+fixtureIDs.job+'/tasks');await expect(card).toBeVisible();
@@ -175,7 +175,7 @@ test('polish: native launch metadata uses the sampled yellow and valid padded ic
 test('kanban: status columns stay in one adaptive row and the last column remains reachable',async({page},info)=>{
  const errors=await start(page,info,'planner/orders');
  for(const [route,prefix] of [['jobs','job'],['orders','order'],['trips','trip']]){
-  await page.goto('/#/planner/'+route);const section=page.locator('section.dp:not([hidden])');await section.locator('[data-dp-view=kanban]').click();
+  await page.goto('/#/planner/'+route);const section=page.locator('.view.active section.dp:not([hidden])');await section.locator('[data-dp-view=kanban]').click();
   const board=page.locator('#'+prefix+'List .dp-board');await expect(board).toBeVisible();
   const chips=page.locator('#'+prefix+'StatusChips [data-dp-chip]');await expect(chips.first()).toHaveAttribute('aria-pressed','true');
   const columns=board.locator(':scope>.dp-col'),count=await columns.count();expect(count).toBe(await chips.count()-1);

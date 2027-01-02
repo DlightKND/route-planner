@@ -15,7 +15,7 @@ test('notifications align with the common pane edges',async({page},info)=>{
  await page.screenshot({path:'test-results/layout-fixes/'+info.project.name+'-notifications.png'});
 });
 const SECTIONS=[['planner/jobs','#plJobs'],['planner/orders','#plOrders'],['planner/trips','#plTrips'],['journal','#plUnassigned'],['planner/service','#plService'],['planner/queue','#plQueue']];
-const section=page=>page.locator('section.dp:not([hidden])');
+const section=page=>page.locator('.view.active section.dp:not([hidden])');
 
 test('dispatcher sections keep the chosen view and quick filters pick several statuses for both views',async({page},info)=>{
  await open(page,info,'planner/orders');
@@ -45,7 +45,7 @@ test('dispatcher sections keep the chosen view and quick filters pick several st
 
 test('dispatcher view switch fills its row on the phone and kanban card numbers clear the menu',async({page},info)=>{
  for(const [route,prefix] of [['planner/trips','trip'],['planner/jobs','job'],['planner/orders','order']]){
-  await open(page,info,route);const section=page.locator('section.dp:not([hidden])');
+  await open(page,info,route);const section=page.locator('.view.active section.dp:not([hidden])');
   const switcher=section.locator('.dp-view'),buttons=switcher.locator(':scope>button');
   if(page.viewportSize().width<=760){
    const [box,a,b]=await Promise.all([switcher.boundingBox(),buttons.nth(0).boundingBox(),buttons.nth(1).boundingBox()]);
