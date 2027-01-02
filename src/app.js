@@ -2,6 +2,7 @@ import {bindJobPicker,machineIds,confirmBalances} from './fin/equipment.js';
 import {showFlow,renderProgress,prepareFlow,checkFlowAlerts} from './fin/linked-overview.js';
 import {planLaunch,when as departureTime} from './fin/linked-actions.js';
 import './styles.css';
+import {setupAiSettings} from './statistics-ai.js';
 import { telHref, navHref, geoSearch, geoReverse } from './app/geocoder.js';
 import { snapSet, snapGet, isNetErr, qAllStrict, qAll, qDrop, qAddEntry, qReplaceJobEntries, qMarkBlocked, qClearBlocked } from './app/offline-store.js';
 import { createStockAdmin } from './app/stock-admin.js';
@@ -14,6 +15,7 @@ import { createChangeRequestsUI } from './app/change-requests-modal.js';
 import { createTariffProfilesAdmin } from './app/tariff-profiles-admin.js';
 import { createUsersAdmin } from './app/users-admin.js';
 import { createRescheduleUI } from './app/reschedule-modal.js';
+import { tripFinishTasks, openTripFinishDialog } from './app/trip-finish-dialog.js';
 import { createEquipmentModelsAdmin, emLabel } from './app/equipment-models-admin.js';
 import { createAvoidZones } from './app/avoid-zones.js';
 import { ensureTurf } from './app/lazy-libs.js';
@@ -28,15 +30,13 @@ import { createClientEditModal } from './app/client-edit-modal.js';
 import { createEquipmentModal } from './app/equipment-modal.js';
 import {plannerWorkDayValues,plannerWorkDayFields,plannerWorkDayReceipt} from './core/planner-workspace.js';
 import {resolveEntityDraft} from './entity-draft-resolution.js';
-import {decisionReason,stopTitle} from './core/gps-journal.js';
+import {stopTitle,journalStays,presenceColumns} from './core/gps-journal.js';
 import {distanceText,googleTripLinks,intervalText} from './core/journal-display.js';
 import {calendarPeriodBounds} from './core/calendar-period.js';
 import {mapTaskRows,requestsWithoutTask,groupUnplanned,plannedRows,clientWork,selectionSummary,assembleChoices,workDays,matchesTask,routeReachKm,taskHours,haversineKm} from './core/map-work.js';
 import {summaryPreset,summaryUnit,shiftSummaryPeriod,summaryPeriodLabel} from './core/summary-period.js';
 import { openContextPanel } from './context-panels.js';
 import {installMoreNavigation} from './more-navigation.js';
-import { wireSchedulePieceDrag, wireScheduleCutDrag, scheduleJoinCandidate } from './schedule-interactions.js';
-import { readPersonalScheduleTrips } from './personal-schedule.js';
 import {makeEditorRouter} from './core/gps-edit.js';
 import {createJournalTrips} from './journal-trips.js';
 import {journalIcon} from './journal-icons.js';
@@ -45,17 +45,15 @@ import { installModalShell, protectNativeForm } from './modal-shell.js';
 import { openAccountProfile, roleName, initials } from './account-profile.js';
 import {TRACK_STYLE,SPEED_MAX,SPEED_RAMP,speedColor,trackLineStyle} from './core/track-style.js';
 import { resolveFactTrack, validatedTrackFact, normalizedTrack } from './core/fact-track.js';
-import {rebuildTripTrack,presenceBounds} from './core/trip-presence-recovery.js';
-import {createRouteReach,estimateRouteChecks,routeBudget,SNAP_RADIUS_M} from './core/route-reach.js';
-import {compactTrackSegments,compactIntervals} from './core/track-compact.js';
+import {buildSnapshot,slimMeasure,tripEnds,trackOpts} from './core/track-snapshot.js';
 // Приложение DLIGHT. Пока это цельный перенос боевого index.html в сборку:
 // код тот же, но теперь это модуль: ядро подключается импортом.
 // Обработчики вешаются из JS (.onclick=), инлайновых onclick в разметке нет,
 // поэтому мост на window не нужен. Дальше извлекаем по модулю, см. MODULES.md.
 
 import * as core from './core/index.js';
-import { presenceSummary, validatePresence, remainingStops, presenceDaily, sameEditablePlan } from './core/trip-review.js';
-import { removedHTML, readPresenceForm } from './trip-workbench.js';
+import { presenceSummary, remainingStops, sameEditablePlan } from './core/trip-review.js';
+import { removedHTML } from './trip-workbench.js';
 import { createServiceOrders } from './service-orders.js';
 import { mountEntityActivity, placeActivity } from './entity-activity.js';
 import {mountEntityActions,openEntityPanel,entityFieldValue} from './entity-actions.js';
@@ -66,22 +64,22 @@ import { mountEntityResponsibility } from './entity-responsibility.js';
 import { loadEntityPeople } from './entity-people.js';
 import { configureTripPlanStatus } from './trip-plan-status.js';
 import { createEntityTabs } from './entity-tabs.js';
-import { installOperationsUI } from './operations-ui.js';
 import {renderCatalogTable} from './catalog-table.js';
 import {installApplicationDesignSystem} from './ui/application-design-system.js';
-import {metaDate,metaPeriod,crewLabel,metadataList,rememberNumbers,requestLabel,tripLabel} from './workflow-meta.js';
-import {frameGpsResolutionPrompt,restoreGpsResolutionPrompt,framePresenceWorkspace,installWorkspaceStructure,presentRequestWorkspace,setCatalogWorkspace,setSettingsWorkspace,presentDispatcherSection} from './workspace-ui.js';
-import { loadChartHTML } from './dashboard-chart.js';
-import { infoHint, installInfoHints } from './info-hints.js';
-import { dashboardMetrics,roadPersonHours,statisticsPlanBlocks,tripPlannedWorkHours } from './core/dashboard-metrics.js';
+import {metaDate,metaPeriod,crewLabel,metadataList} from './workflow-meta.js';
+import {rememberCodes,loadEntityCodes,jobCode,orderCode,tripCode,requestLabel,orderLabel,tripLabel,codeMatches,codeSearchText} from './entity-codes.js';
+import {frameGpsResolutionPrompt,restoreGpsResolutionPrompt,installWorkspaceStructure,presentRequestWorkspace,setCatalogWorkspace,setSettingsWorkspace} from './workspace-ui.js';
+import { installInfoHints } from './info-hints.js';
 import {wireKanbanDrag as wireKanban} from './kanban-drag.js';
-import { dashboardSummaryHTML } from './dashboard-summary.js';
-import { mountReviewQueue, refreshReviewIds, placeReviewBadge, reviewBadgeHTML, reviewSummaryHTML } from './fin/review-queue.js';
+import { mountReviewQueue, refreshReviewIds, placeReviewBadge, reviewBadgeHTML, isUnderReview, reviewOpenCount } from './fin/review-queue.js';
+import { cardHTML, counted, dateText, daysBetween, dueText, installDispatcherMenus, linksHTML, menuHTML, menuItem, rangeText, recHTML, spanText, stateHTML, valueHTML } from './dispatcher/section.js';
+import { createStatusList } from './dispatcher/lists.js';
 import { createNotifications, loadNotificationDecisions } from './notifications.js';
 import { installEngineerPickers } from './engineer-picker.js';
 import { createCircleRouter, parseCircleOrsGeojson } from './fin/circle-router.js';
 import { mountTripPlan } from './fin/trip-plan.js';
-import { openTripAcceptance } from './fin/trip-accept.js';
+import { openTripReopen } from './fin/trip-reopen.js';
+import { openTripAcceptance, readTripAcceptance } from './fin/trip-accept.js';
 import { mountTripPlanFact } from './fin/trip-plan-fact.js';
 import { mountRequestPlanFact } from './fin/request-plan-fact.js';
 import { requestSituation, tripSituation } from './fin/situation.js';
@@ -116,38 +114,34 @@ const journalTrips=createJournalTrips({
   if(tripCache[trip.id])Object.assign(tripCache[trip.id],trip);
   void loadFactHours(trip.id).catch(()=>notify('Пробег обновлён. Не удалось обновить сводку.','warn'));
  },
- acceptTrip:id=>acceptTripFin(id),db:()=>sb,userId:()=>session?.user?.id,role:()=>role,period:()=>dashRanges.journal,vehicles:()=>vehicles,people:()=>profilesList,
- confirm:confirmDialog,prompt:promptDialog,leaflet:()=>L,makeTrackBase:()=>makeBase(baseKey())||makeBase('map-'+mapMode),canEdit:canWriteTrip,openTrip,openOrder:id=>serviceOrders.open(id),confirmTrip:id=>tripAction(id,'confirm'),currency:()=>appSettings.currency||'грн',showTripMap:id=>showTripOnMap(id,{back:location.hash}),onNavigate:state=>routeSet(journalRecordRoute(state.tripId,state)),
- jobs:async ids=>{if(!ids.length)return [];const {data,error}=await sb.from('jobs').select('id,number,clients(name),equipment(model)').in('id',ids);if(error)throw error;return data||[];},
+ reopenTrip:(id,current)=>reopenTripFin(id,current),
+ settleMileage:id=>settleFactKm(id),
+ afterTripAccepted:async()=>{
+  if(role==='admin')await refreshReviewIds(sb);
+  await loadAll();await loadVehicles();await loadFactHours();
+  if(dispCur!=='tracking')renderTripsView();
+  notifications.refreshBadge();
+ },
+ db:()=>sb,userId:()=>session?.user?.id,role:()=>role,period:()=>dashRanges.journal,vehicles:()=>vehicles,people:()=>profilesList,
+ confirm:confirmDialog,prompt:promptDialog,leaflet:()=>L,makeTrackBase:()=>makeBase(baseKey())||makeBase('map-'+mapMode),canEdit:canWriteTrip,openTrip,currency:()=>appSettings.currency||'грн',onNavigate:state=>routeSet(journalRecordRoute(state.tripId,state)),
+ jobs:async ids=>{if(!ids.length)return [];const {data,error}=await sb.from('jobs').select('id,number,code,clients(name,lat,lng),equipment(model)').in('id',ids);if(error)throw error;return data||[];},
  afterManualVisit:async trip=>{
   try{
    await loadFactHours(trip.id);
   }catch(e){notify('Посещение сохранено. Не удалось обновить сводку: '+e.message,'warn');}
  },
  readTrack:async(trip,stored)=>(await loadFactTrack(trip.id,trip,stored))?.measure||null,
- rebuild:async id=>{try{const measured=await recalculateFactTrack(id);if(!measured.ok)throw Error(measured.why||'Нет достоверного GPS');}finally{busyDone();}},
- save:async(trip,stay,note)=>{
-  if(!canWriteTrip(trip))throw Error('Нет права изменять этот выезд');
-  const stays=Array.isArray(stay)?stay:[stay];
-  const reason=Array.isArray(stay)?note:decisionReason(stay,note);
-  validatePresence(stays);
-  const {data:revision,error}=await sb.rpc('trip_presence_save',{p_trip:trip.id,p_expected:trip.workbench_revision,p_stays:stays,p_reason:reason});
-  if(error)throw error;
-  try{
-   await loadFactHours(trip.id);
-  }catch(e){notify('Решение сохранено; обновить сводку не удалось: '+e.message,'warn');}
-  return revision;
- }
+ rebuild:async id=>{try{const measured=await recalculateFactTrack(id);if(!measured.ok)throw Error(measured.why||'Нет достоверного GPS');return measured.reviewNotice;}finally{busyDone();}}
 });
 const unassignedTracks=createUnassignedTracks({tripReviews:journalTrips,showRecordMap:(id,meta)=>showRecordOnMap(id,{...meta,back:location.hash}),showTripMap:id=>showTripOnMap(id,{back:location.hash}),tripPoints:id=>tripPreviewPoints(id),db:()=>sb,userId:()=>session?.user?.id,role:()=>role,vehicles:()=>vehicles,people:()=>profilesList,
  onSource:(id,pane)=>routeSet('journal/record/'+id+(pane==='settlement'?'':'/'+pane)),onExit:()=>plannerSub('trips'),onList:()=>routeSet('journal'),onRecord:(id,state)=>routeSet(journalRecordRoute(id,state)),period:()=>dashRanges.journal,leaflet:()=>L,makeTrackBase:()=>makeBase(baseKey())||makeBase('map-'+mapMode),
  ensureRefs:async()=>{await ensureRefs();await loadVehicles();},currency:()=>appSettings.currency||'грн',trackMaxSpeed:()=>appSettings.track_max_kmh,prompt:promptDialog,confirm:confirmDialog,notify,openTrip,applySupplement:applyGpsSupplement,
- reload:async()=>{await serviceOrders.attachJobs(document.createElement("div"));await renderFeedAgain();}});
+ reload:async()=>{await serviceOrders.reload();await renderFeedAgain();}});
 
 const plannerWorkspace=createPlannerWorkspace({host:()=>document.getElementById('canonicalPlannerHost'),db:()=>sb,
  actor:()=>({...profile,id:session?.user?.id,role}),project:()=>sb?.supabaseUrl||SB_URL_BUILTIN,
  profiles:()=>profilesList,settings:()=>appSettings,ensureRefs,notify,confirm:confirmDialog,
- plannerReason:async(changes,data,reason)=>{const rows=changes.map(g=>g.kind==='road'?data.trips.find(t=>t.id===g.trip_id):data.orders.find(o=>o.id===g.order_id));if(rows.some(delegatedOwnerIntervenes)){const detail=await askInterventionReason();return detail==null?null:reason+': '+detail;}return reason;},
+ plannerReason:async(changes,data,reason)=>{const rows=changes.filter(Boolean).map(g=>g.kind==='road'?data.trips.find(t=>t.id===g.trip_id):data.orders.find(o=>o.id===g.order_id));if(rows.some(delegatedOwnerIntervenes)){const detail=await askInterventionReason();return detail==null?null:reason+': '+detail;}return reason;},
  maintenancePlan:()=>maintenancePlan(), openServiceQueue:async()=>{ if(role==='admin') await switchTab('planner','service'); },
  createMaintenanceJob:async(pointId,eqId)=>{ if(!await plannerWorkspace.leave())return; await newMaintenanceJob(pointId,eqId); },
  editTripRoute:async id=>{if(!await plannerWorkspace.leave())return;await showTripOnMap(id,{editing:true,back:'#/schedule'});},
@@ -163,10 +157,16 @@ const plannerWorkspace=createPlannerWorkspace({host:()=>document.getElementById(
  openJournal:async(id,stopId)=>{if(!await plannerWorkspace.leave())return;await switchTab('planner','tracking');await unassignedTracks.openRecord(id,stopId?{stopId,pane:'stops'}:{pane:'settlement'});},
  transitionOrder:async(order,status)=>{const reason=delegatedOwnerIntervenes(order)?await askInterventionReason():'Изменение стадии из графика';if(reason===null)return;const {error}=await sb.rpc('service_order_transition',{p_id:order.id,p_expected:order.revision,p_status:status,p_reason:reason});if(error)throw error;},
  // Resolves a schedule overflow: the task end date moves to the day the work actually ends.
+ saveOrderPlacement:async(order,{date_from,date_to,engineer_ids,lead_engineer})=>{const {error}=await sb.rpc('service_order_organization_save',{p_id:order.id,p_expected:order.revision,p_date_from:date_from,p_date_to:date_to,p_engineer_ids:engineer_ids||[],p_lead_engineer:lead_engineer||null,p_reason:'Размещение из графика: начало задания '+date_from});if(error)throw error;},
  saveOrderDeadline:async(order,date)=>{const {error}=await sb.rpc('service_order_organization_save',{p_id:order.id,p_expected:order.revision,p_date_from:order.date_from,p_date_to:date,p_engineer_ids:order.engineer_ids||[],p_lead_engineer:order.lead_engineer||null,p_reason:'Перенос срока из графика: работа не помещается в срок задания'});if(error)throw error;},
- saveWorkDay:async({person,date,start,end,tolerance,propose,closed=false})=>{if(closed&&(role!=='admin'||propose))throw Error('Только менеджер задаёт выходной.');({start,end,tolerance}=plannerWorkDayValues({start,end,tolerance,closed,propose}));const row=propose?{engineer:person,date,proposed_end_h:end,proposed_by:session.user.id,proposed_at:new Date().toISOString()}:{engineer:person,date,start_h:start,end_h:end,tol_h:tolerance,...(closed?{proposed_end_h:null,proposed_by:null,proposed_at:null}:{})};const {error}=await sb.from('staff_day').upsert(row);if(error)throw error;},
- restoreWorkDay:async({person,date,before,expected})=>{if(role!=='admin')throw Error('Только менеджер меняет рабочие часы.');let query=before?sb.from('staff_day').update(plannerWorkDayReceipt(before)):sb.from('staff_day').delete();query=query.eq('engineer',person).eq('date',date);for(const field of plannerWorkDayFields)query=expected[field]==null?query.is(field,null):query.eq(field,expected[field]);const {data:restored,error}=await query.select('engineer,date');if(error)throw error;if(restored?.length!==1)throw Error('Рабочие часы уже изменились. Обновите график перед отменой.');},
- decideWorkDay:async({person,date,accept,row})=>{if(!canWrite())throw Error('Только менеджер подтверждает рабочие часы.');const {error}=await sb.from('staff_day').upsert({engineer:person,date,start_h:row.start_h,end_h:accept?row.proposed_end_h:row.end_h,tol_h:row.tol_h,proposed_end_h:null,proposed_by:null,proposed_at:null});if(error)throw error;}
+ saveWorkDay:async({person,date,start,end,tolerance,propose})=>{
+  ({start,end,tolerance}=plannerWorkDayValues({start,end,tolerance,propose}));
+  const row=propose?{engineer:person,date,proposed_end_h:end,proposed_by:session.user.id,proposed_at:new Date().toISOString()}:
+   {engineer:person,date,start_h:start,end_h:end,tol_h:tolerance};
+  const {error}=await sb.from('staff_day').upsert(row);if(error)throw error;
+ },
+ restoreWorkDay:async({person,date,before,expected})=>{if(role!=='admin')throw Error('Только менеджер меняет рабочие часы.');let query=before?sb.from('staff_day').update(plannerWorkDayReceipt(before)):sb.from('staff_day').delete();query=query.eq('engineer',person).eq('date',date);for(const field of [...plannerWorkDayFields,...('absence' in expected?['absence','proposed_absence']:[])])query=expected[field]==null?query.is(field,null):query.eq(field,expected[field]);const {data:restored,error}=await query.select('engineer,date');if(error)throw error;if(restored?.length!==1)throw Error('Рабочие часы уже изменились. Обновите график перед отменой.');},
+ decideWorkDay:async({person,date,accept,row})=>{if(!canWrite())throw Error('Только менеджер подтверждает рабочие часы.');if(row?.proposed_absence)throw Error('Это запрос отсутствия: решите его в «Запросах отсутствия».');const {error}=await sb.from('staff_day').upsert({engineer:person,date,start_h:row.start_h,end_h:accept?row.proposed_end_h:row.end_h,tol_h:row.tol_h,proposed_end_h:null,proposed_by:null,proposed_at:null});if(error)throw error;}
 });
 
 // ── Аварийный перехватчик ────────────────────────────────────────────────────
@@ -195,18 +195,19 @@ window.addEventListener('unhandledrejection', (ev) => {
   console.error('[boot promise]', ev.reason);
 });
 
-const { money, hhmm, businessDays, rateFrom, dedupeStops, tspOrder,
+const { hhmm, dedupeStops, tspOrder,
         jobPoint,
         vehAgeMin, vehAgeText, vehClass, vehTitle, vehBearing, vehLabel,
-        jobUrgency, isCold, needsEngineer, attentionBuckets, urgencyRank,
-        simplifyLine, kmBetween, todayISO, monthKey,
-        planSchedule, schedulePlacementIssue, scheduleJobIncluded, tripRouteSegments, driveOfLegs, piecesOf, normPos, addHours, diffHours, dayWindow, weekRowSpan, q4,
+        jobUrgency, urgencyRank,
+        simplifyLine, kmBetween, todayISO,
         trashDaysLeft,
         measureTrip } = core;
 
 
 const $=id=>document.getElementById(id);
 const JOB_FINANCE_SELECT='service_orders!service_orders_job_id_fkey(id,job_id,seed_request_id,status)';
+// Список заявок читает задания вместе с их выездами: строка и карточка раскрывают «Задания N · Выезды M».
+const JOB_LINKS_SELECT='service_orders!service_orders_job_id_fkey(id,job_id,seed_request_id,status,number,code,title,date_from,date_to,trip_service_orders(trip_id,trips(id,number,code,status,date_from,date_to,deleted_at)))';
 function requestOrderPool(job){
  const list=(job?.service_orders||[]).filter(o=>o&&o.status!=='cancelled');
  const base=list.filter(o=>o.seed_request_id===job?.id);
@@ -382,7 +383,6 @@ async function choosePersonalTheme(mode){
   theme.mode=mode;applyTheme(theme);await saveTheme();
   if(typeof render==='function'&&clients&&clients.length)render();
   if(typeof drawStops==='function')drawStops();
-  if(plannerCur==='mine')renderMine();
 }
 $('modeDark').onclick=()=>choosePersonalTheme('dark');
 $('modeLight').onclick=()=>choosePersonalTheme('light');
@@ -750,11 +750,10 @@ function wireSheetDrag(){
 }
 wireSheetDrag();
 // Клиенты и каталог видны всем сотрудникам; править их может только администратор.
-function tabAllowed(name){ if(name==='dash') return canWrite(); if(name==='catalog'||name==='customer') return !!role; if(name==='settings'||name==='schedule') return !!role; return true; }
+function tabAllowed(name){ if(name==='catalog'||name==='customer') return !!role; if(name==='settings'||name==='schedule') return !!role; return true; }
 // Пункт «Мой день» нужен инженеру; менеджеру он дублирует сводку.
 function navAllowed(el){
   if(!tabAllowed(el.dataset.tab)) return false;
-  if(el.dataset.sub==='mine') return false;
   return true;
 }
 function applyTabs(){
@@ -930,10 +929,10 @@ function navSub(s){ return (s==='jobs'||s==='trips'||s==='orders'||s==='tracking
 // URL живёт в hash, чтобы прямые ссылки работали и на GitHub Pages: серверу
 // не приходится знать маршруты SPA. Пароль/сессия в ссылку не попадают.
 let routeReady=false, routeApplying=false, lastRouteHash=null;
-function routeUrl(path){ return location.pathname+location.search+'#/'+String(path||'dash').replace(/^\/+/, ''); }
+function routeUrl(path){ return location.pathname+location.search+'#/'+String(path||'schedule').replace(/^\/+/, ''); }
 function routeSet(path,replace){
   if(!routeReady||routeApplying) return;
-  const hash='#/'+String(path||'dash').replace(/^\/+/,''), url=routeUrl(path);
+  const hash='#/'+String(path||'schedule').replace(/^\/+/,''), url=routeUrl(path);
   lastRouteHash=hash;
   if(location.hash===hash) return;
   history[replace?'replaceState':'pushState'](null,'',url);
@@ -996,13 +995,14 @@ async function applyRoute(ev,initialJobs){
       else await openTrip(p[1],{pane:p[2]});
       lastRouteHash=location.hash; return;
     }
-    if(p[0]==='planner'&&['mine','jobs','trips','orders','tracking','queue','service'].includes(p[1])){ await switchTab('planner',p[1]==='trips'&&p[2]==='tracking'?'tracking':p[1]); lastRouteHash=location.hash; return; }
-    if(p[0]==='dash'&&role==='engineer'){await switchTab('planner','mine');lastRouteHash=location.hash;return;}
+    // Старые «Сводка» (#/dash) и «График и работа» (#/planner/mine) убраны: их адреса ведут в «График».
+    if(p[0]==='dash'||p[0]==='planner'&&p[1]==='mine'){await switchTab('schedule');history.replaceState(null,'',routeUrl('schedule'));lastRouteHash=location.hash;return;}
+    if(p[0]==='planner'&&['jobs','trips','orders','tracking','queue','service'].includes(p[1])){ await switchTab('planner',p[1]==='trips'&&p[2]==='tracking'?'tracking':p[1]); lastRouteHash=location.hash; return; }
     // «#/clients» — раздел «Клиенты»; старые «#/catalog/customers» ведут туда же.
     if(p[0]==='clients'){ if(await switchTab('catalog','clients')) catSub(p[1]==='fleet'?'fleet':'customers'); lastRouteHash=location.hash; return; }
     if(p[0]==='catalog'){ const sec=p[1]&&CAT_SECTIONS[p[1]]?p[1]:null; if(await switchTab('catalog',sec?catGroup(sec):'catalog')){ if(sec)catSub(sec); } lastRouteHash=location.hash; return; }
     if(p[0]==='settings'){ if(await switchTab('settings')){ if(p[1])settingsNav(p[1]); } lastRouteHash=location.hash; return; }
-    if(['schedule','dash','map','notifications'].includes(p[0])){ await switchTab(p[0]); lastRouteHash=location.hash; return; }
+    if(['schedule','map','notifications'].includes(p[0])){ await switchTab(p[0]); lastRouteHash=location.hash; return; }
     notify('Ссылка не распознана. Открыта сводка.','warn');
     const name='schedule', sub=null;
     await switchTab(name,sub); history.replaceState(null,'',routeUrl(routeForView(name,sub))); lastRouteHash=location.hash;
@@ -1085,7 +1085,7 @@ async function switchTab(name, sub,{writeRoute=true}={}){ if(!tabAllowed(name)) 
   if(name==='planner') await plannerSub(sub==='disp'?dispCur:(sub||(plannerCur==='trips'&&dispCur==='tracking'?'tracking':plannerCur)));
   $('pushBtn')?.classList.toggle('active',name==='notifications');
   if(name==='notifications')notifications.open();
-  if(name==='dash') renderDashboard(); if(name==='settings') renderSettings();
+  if(name==='settings') renderSettings();else showAiSettings(false);
   if(name==='schedule')await plannerWorkspace.open();
   if(writeRoute)routeSet(routeForView(name,sub));return true; }
 document.querySelectorAll('.nav-i[data-tab]').forEach(el=>{
@@ -1127,7 +1127,7 @@ const serviceQueue=createEquipmentFleet({esc,$,renderCatalogTable,listLoadError,
   points:()=>clients, eqByPoint:()=>eqByClient, customers:()=>refDir.customers(), ensureCustomers:()=>refDir.ensureCustomers(),
   forecast:e=>eqService(e), warrantyUntil:e=>refDir.warrantyUntil(e), openJob:e=>openJobForEquipment(e),
   canWrite:()=>canWrite(), openEquipmentCard:id=>refDir.openEquipmentCard(id), openCustomerPage:id=>customerPage.open(id),
-  newMaintenanceJob:(pointId,eqId)=>newMaintenanceJob(pointId,eqId), openRequest:id=>openJob(id)},{queue:true,list:'serviceList',quick:'serviceQuick',search:null});
+  newMaintenanceJob:(pointId,eqId)=>newMaintenanceJob(pointId,eqId), openRequest:id=>openJob(id)},{queue:true,list:'serviceList',quick:'serviceQuick',search:'serviceSearch'});
 // Открытая заявка по технике — из живых заявок (jobsLite).
 function openJobForEquipment(e){ return (jobsLite||[]).find(j=>machineIds(j).includes(e.id))||null; }
 let catCur='customers';
@@ -1162,27 +1162,28 @@ async function plannerSub(name){ if((name==='queue'||name==='service')&&role!=='
   if(name==='jobs'||name==='trips'||name==='orders'||name==='tracking'||name==='queue'||name==='service') dispCur=name;
   document.querySelectorAll('.nav-i[data-sub]').forEach(t=>
     t.classList.toggle('active', t.dataset.tab==='planner' && t.dataset.sub===navSub(name)));
-  document.querySelectorAll('.view-planner .subtab').forEach(t=>{t.classList.toggle('active',t.dataset.sub===name);t.setAttribute('aria-pressed',String(t.dataset.sub===name));});
-  if($('plMine')) $('plMine').style.display=name==='mine'?'':'none'; $('plJobs').style.display=name==='jobs'?'':'none'; $('plTrips').style.display=plannerCur==='trips'?'':'none';$('tripBoard').style.display=journal?'none':'';$('tripBoardToolbar').style.display=journal?'none':''; $('plOrders').style.display=name==='orders'?'':'none'; $('plUnassigned').style.display=name==='tracking'?'':'none';if($('plQueue'))$('plQueue').style.display=name==='queue'?'':'none';if($('plService'))$('plService').style.display=name==='service'?'':'none';
-  presentDispatcherSection(journal);document.querySelectorAll('[data-trip-journal-only]').forEach(el=>el.style.display=journal?'':'none');if(journal)renderJournalPeriod();
-  document.querySelectorAll('[data-trip-board-only]').forEach(el=>el.style.display=journal||(el.id==='tripAdd'&&!canWrite())?'none':'');
-  document.querySelectorAll('[data-trip-section]').forEach(b=>{if(b.classList.contains('subtab'))return;if(b.dataset.tripSection==='tracking'){b.textContent=journal?'← Выезды':'Журнал GPS';b.setAttribute('aria-label',journal?'Вернуться к выездам':'Открыть журнал GPS');}const on=journal?b.dataset.tripSection==='tracking':b.dataset.tripSection==='board';b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
+  document.querySelectorAll('.view-planner .dp-tab').forEach(t=>{const on=t.dataset.sub===name;t.classList.toggle('active',on);if(on)t.setAttribute('aria-current','page');else t.removeAttribute('aria-current');});
+  // Один раздел на экране; у каждого своя прокрутка под строкой вкладок.
+  for(const [id,sub] of [['plJobs','jobs'],['plOrders','orders'],['plTrips','trips'],['plUnassigned','tracking'],['plService','service'],['plQueue','queue']])$(id).hidden=name!==sub;
+  if(journal)renderJournalPeriod();
+  $('tripAdd').hidden=!canWrite();
+  // «Другие действия» без команд для этой роли не показываются.
+  document.querySelectorAll('.view-planner [data-dp-menu=actions]').forEach(menu=>{menu.hidden=![...menu.querySelectorAll('.dp-menu-item')].some(item=>!item.hidden&&item.style.display!=='none');});
   document.querySelector('.view-planner').classList.toggle('journal-open',journal);
-  // На узком экране лента вкладок прокручивается вбок: выбранная («Журнал» — последняя) не должна торчать обрезанной.
-  requestAnimationFrame(()=>document.querySelectorAll('.view-planner .workspace-page-tabs').forEach(strip=>{const on=strip.querySelector('.subtab.active');if(on&&strip.offsetParent&&strip.scrollWidth>strip.clientWidth)strip.scrollLeft=Math.max(0,Math.min(on.offsetLeft-strip.offsetLeft-16,strip.scrollWidth-strip.clientWidth));}));
+  // На узком экране строка вкладок прокручивается вбок: выбранная не должна торчать обрезанной.
+  requestAnimationFrame(()=>{const strip=document.querySelector('.view-planner .dp-tabs'),on=strip?.querySelector('.dp-tab.active');if(on&&strip.offsetParent&&strip.scrollWidth>strip.clientWidth){const a=on.getBoundingClientRect(),b=strip.getBoundingClientRect();if(a.left<b.left+16||a.right>b.right-16)strip.scrollLeft+=a.left-b.left-16;}});
   routeSet(journal?'journal':'planner/'+name);
   updateServiceCount();
-  if(name==='mine')renderMine();else if(name==='queue')renderQueue();else if(name==='service')serviceQueue.render();else if(name==='jobs')renderJobs();else if(name==='orders')serviceOrders.board();else if(journal)await unassignedTracks.open();else renderTripsView(); }
-document.querySelectorAll('[data-trip-section]').forEach(b=>b.onclick=()=>plannerSub(b.dataset.tripSection==='tracking'&&dispCur!=='tracking'?'tracking':'trips'));
+  if(name==='queue')renderQueue();else if(name==='service')serviceQueue.render();else if(name==='jobs')renderJobs();else if(name==='orders')serviceOrders.board();else if(journal)await unassignedTracks.open();else renderTripsView(); }
 // Поворот телефона и открытие на планшете меняют раскладку списков —
 // перерисовываем, когда пересекли границу, а не на каждый пиксель.
 try{
   const mqPhone=window.matchMedia('(max-width:760px)');
   const onPhoneChange=()=>{
     if(!document.querySelector('.view-planner.active')) return;
-    if(plannerCur==='jobs') renderJobs();
-    else if(plannerCur==='trips'&&dispCur!=='tracking') renderTripsView();
-    else if(plannerCur==='orders') serviceOrders.board();
+    if(plannerCur==='jobs') jobList?.repaint();
+    else if(plannerCur==='trips'&&dispCur!=='tracking') tripList?.repaint();
+    else if(plannerCur==='orders') serviceOrders.repaint();
   };
   if(mqPhone.addEventListener) mqPhone.addEventListener('change',onPhoneChange);
 }catch(e){}
@@ -1209,18 +1210,28 @@ document.addEventListener('click',event=>{
   const sync=pane=>pane.querySelectorAll('.stickyhead').forEach(h=>h.classList.toggle('stuck',pane.scrollTop>2));
   panes.forEach(pane=>pane.addEventListener('scroll',()=>sync(pane),{passive:true}));
 })();
-document.querySelectorAll('.view-planner .subtab').forEach(t=>t.onclick=()=>plannerSub(t.dataset.sub));
+document.querySelectorAll('.view-planner .dp-tab').forEach(t=>t.onclick=()=>plannerSub(t.dataset.sub));
+installDispatcherMenus(document);
 // «Пора на ТО» в диспетчере: та же техника, что в «Парке техники», но только то, чему пора.
 document.querySelectorAll('[data-service-fleet]').forEach(b=>b.onclick=async()=>{ if(await switchTab('catalog','clients')){ fleet.setQuick('due'); catSub('fleet'); } });
-function updateServiceCount(){ const n=role==='admin'?serviceQueue.dueCount():0; document.querySelectorAll('[data-service-count]').forEach(el=>{el.hidden=!n;el.textContent=n?String(n):'';}); }
+document.querySelector('[data-service-refresh]').onclick=()=>serviceQueue.render();
+document.querySelector('[data-queue-refresh]').onclick=()=>reviewQueue?.load();
+// Числа у вкладок «Пора на ТО» и «Перепроверка»: сколько ждёт решения.
+function updateServiceCount(){
+  const count=(selector,n)=>document.querySelectorAll(selector).forEach(el=>{el.hidden=!n;el.textContent=n?String(n):'';});
+  count('[data-service-count]',role==='admin'?serviceQueue.dueCount():0);count('[data-queue-count]',role==='admin'?reviewOpenCount():0);
+}
 // Очередь перепроверки — отдельная страница Диспетчера с фильтром по разделу.
 function renderQueue(){
-  if(role!=='admin'||!$('queueHost'))return;
-  let filter='all';try{filter=localStorage.getItem('dlight.fin.queueFilter')||'all';}catch{filter='all';}
-  reviewQueue?.destroy();
-  reviewQueue=mountReviewQueue({root:$('queueHost'),db:sb,currency:appSettings.currency||'грн',filter,
-    onFilter:value=>{try{localStorage.setItem('dlight.fin.queueFilter',value);}catch{/* без памяти фильтра */}},
-    onAcceptTrip:id=>acceptTripFin(id),onOpenTask:id=>serviceOrders.openFact(id),onChanged:()=>refreshReviewIds(sb)});
+  if(role!=='admin')return;
+  if(!reviewQueue){
+    let filter='all';try{filter=localStorage.getItem('dlight.fin.queueFilter')||'all';}catch{filter='all';}
+    reviewQueue=mountReviewQueue({section:$('plQueue'),db:sb,currency:appSettings.currency||'грн',filter,
+      onFilter:value=>{try{localStorage.setItem('dlight.fin.queueFilter',value);}catch{/* без памяти фильтра */}},
+      onAcceptTrip:id=>acceptTripFin(id),onOpenTask:id=>serviceOrders.openFact(id),
+      onOpen:item=>item.kind==='task'?serviceOrders.open(item.entity_id):item.kind==='trip'?openTrip(item.entity_id,{pane:'economy'}):openJob(item.entity_id),
+      onChanged:()=>refreshReviewIds(sb).then(updateServiceCount)});
+  }
   void reviewQueue.load();
 }
 
@@ -1320,10 +1331,12 @@ async function onSignedIn(){ const { data:{ session:s } }=await sb.auth.getSessi
     if(tb) tb.classList.remove('solo');
     if(!canWrite()) sideTab('points'); }
   if($('jobAdd')) $('jobAdd').style.display=canWrite()?'':'none'; if($('jobTrash')) $('jobTrash').style.display=canWrite()?'':'none'; if($('orderTrash')) $('orderTrash').style.display=canWrite()?'':'none'; if($('jobEngFilter')) $('jobEngFilter').style.display=canWrite()?'':'none'; if($('tripAdd')) $('tripAdd').style.display=canWrite()?'':'none'; if($('tripTrash')) $('tripTrash').style.display=canWrite()?'':'none'; applyTabs(); if(role==='engineer'){ plannerCur='mine'; switchTab('schedule'); }
+  // Номера записей («DLS-REQ-10/11/26-01») нужны всем спискам и расчётам — грузим справочник сразу.
+  const codesReady=loadEntityCodes(sb,{cache:{get:async()=>(await snapGet('entityCodes'))?.val,set:rows=>snapSet('entityCodes',rows)}});
   // Show durable pending edits before any network-dependent screen loads.
   await qRefresh();
   setTimeout(()=>{ map.invalidateSize(); fitUkraine(); },80);
-  await loadAll(); await loadPlaces(); await loadVehicles(); await loadEqModels();
+  await codesReady; await loadAll(); await loadPlaces(); await loadVehicles(); await loadEqModels();
   // Интервалы ТО приходят с моделями — после них перерисовать значки «ТО скоро».
   if(canWrite()){ renderMarkers(); renderWorkFeed(); }
   await loadVehState(); subscribeVeh(); await loadFactHours(); await loadRescheds();
@@ -1351,7 +1364,7 @@ async function loadAll(){ $('dataStatus').textContent='Загрузка…';
     $('dataStatus').innerHTML='<span class="err">'+esc(cRes.error.message)+'</span>'; return; }
   clients=cRes.data||[]; eqByClient={}; (eRes.data||[]).forEach(e=>{ (eqByClient[e.client_id]=eqByClient[e.client_id]||[]).push(e); });
   snapSet('refs',{clients,eqByClient});
-  if(role==='admin') void refreshReviewIds(sb).then(()=>{if(!document.querySelector('.view-planner.active'))return;if(plannerCur==='jobs')renderJobs();else if(plannerCur==='orders')serviceOrders.board();else if(plannerCur==='trips'&&dispCur!=='tracking')renderTripsView();});
+  if(role==='admin') void refreshReviewIds(sb).then(()=>{updateServiceCount();if(!document.querySelector('.view-planner.active'))return;if(plannerCur==='jobs')renderJobs();else if(plannerCur==='orders')serviceOrders.board();else if(plannerCur==='trips'&&dispCur!=='tracking')renderTripsView();});
   $('dataStatus').innerHTML='<span class="ok">На карте: '+clients.length+'</span>';
   await loadReadings(); await loadClientStats();
   // Парк техники и очередь «Пора на ТО» считаются из этих же данных.
@@ -1364,7 +1377,7 @@ async function loadClientStats(){ clientStats={}; if(!canWrite()) return;
   // срочность клиента для раскраски точек на карте. Отдельного похода
   // в базу это не стоит, а карта из справочника координат превращается
   // в картину дня.
-  try{ const {data,error}=await sb.from('jobs').select('id,number,client_id,equipment_id,equipment_ids,status,due_date,created_at,at_depot,clients(name),equipment(model),'+JOB_FINANCE_SELECT).is('deleted_at',null);
+  try{ const {data,error}=await sb.from('jobs').select('id,number,code,client_id,equipment_id,equipment_ids,status,due_date,created_at,at_depot,clients(name),equipment(model),'+JOB_FINANCE_SELECT).is('deleted_at',null);
     if(error) throw error;
     const rows=await attachJobOrderSummaries(data||[]);
     const now=new Date();
@@ -1393,7 +1406,7 @@ async function loadMapTasks(rawJobs){
   try{
     const jobsById={};rawJobs.forEach(j=>{jobsById[j.id]=j;});mapJobsById=jobsById;
     const clientsById={};clients.forEach(c=>{clientsById[c.id]=c;});
-    const {data,error}=await sb.from('service_orders').select('id,number,title,status,work_mode,job_id,lead_engineer,date_from,date_to,trip_service_orders(trip_id,trips(id,number,date_from,date_to,status,deleted_at))').eq('work_mode','onsite').not('status','in','(review,completed,cancelled)');
+    const {data,error}=await sb.from('service_orders').select('id,number,code,title,status,work_mode,job_id,lead_engineer,date_from,date_to,trip_service_orders(trip_id,trips(id,number,code,date_from,date_to,status,deleted_at))').eq('work_mode','onsite').not('status','in','(review,completed,cancelled)');
     if(error)throw error;
     await attachOrderSummaries(data||[],rawJobs.flatMap(j=>j.service_orders||[]));
     const now=new Date();
@@ -1498,7 +1511,7 @@ function clientIcon(c,col=markerColor(c)){
 }
 function refreshClientMarker(cid){ const c=clients.find(x=>x.id===cid),m=markerById[cid]; if(c&&m&&!c.is_base) m.setIcon(clientIcon(c)); }
 function urgBadge(u){ if(!u||u.level==='cold') return 'без срока'; return u.level==='overdue'?('−'+(-u.left)+' дн'):(u.left+' дн'); }
-function tripShort(t){ return 'выезд '+(t.number!=null?'№'+t.number:'')+(t.dateFrom?(' · '+shortDate(t.dateFrom)):''); }
+function tripShort(t){ return 'выезд '+tripCode(t)+(t.dateFrom?(' · '+shortDate(t.dateFrom)):''); }
 // Всплывающая карточка клиента. Главное на карте — работа клиента:
 // задания с галочками выбора, задания в выездах, заявки без задания.
 // «Проехать» — действие инженера, поэтому у менеджера оно в «⋯».
@@ -1537,10 +1550,10 @@ function clientPopupHTML(c){
   if(canWrite()&&(open.length||planned.length||w.requests.length)){
     h+='<div class="client-popup-work">';
     if(open.length){ h+='<span class="client-popup-label">Ждут плана</span>';
-      open.forEach(row=>{ h+='<label class="client-popup-task"><input type="checkbox" data-map-pick="'+esc(row.id)+'"'+(mapSelected.has(row.id)?' checked':'')+'><span>№'+esc(row.number)+' · '+esc(row.title)+'</span><b class="urg-'+row.urgency.level+'">'+esc(urgBadge(row.urgency))+'</b></label>'; }); }
+      open.forEach(row=>{ h+='<label class="client-popup-task"><input type="checkbox" data-map-pick="'+esc(row.id)+'"'+(mapSelected.has(row.id)?' checked':'')+'><span>'+esc(orderCode(row))+' · '+esc(row.title)+'</span><b class="urg-'+row.urgency.level+'">'+esc(urgBadge(row.urgency))+'</b></label>'; }); }
     w.requests.forEach(job=>{ h+='<div class="client-popup-task"><span>'+esc(requestLabel(job,job.id))+' без задания</span><button type="button" class="btn ghost" data-map-seed="'+esc(job.id)+'">Создать задание</button></div>'; });
     if(planned.length){ h+='<span class="client-popup-label">В выездах</span>';
-      planned.forEach(row=>{ h+='<div class="client-popup-task planned"><span>№'+esc(row.number)+' · '+esc(row.title)+'</span><button type="button" class="btn ghost" data-map-trip="'+esc(row.trip.id)+'">'+esc(tripShort(row.trip))+'</button></div>'; }); }
+      planned.forEach(row=>{ h+='<div class="client-popup-task planned"><span>'+esc(orderCode(row))+' · '+esc(row.title)+'</span><button type="button" class="btn ghost" data-map-trip="'+esc(row.trip.id)+'">'+esc(tripShort(row.trip))+'</button></div>'; }); }
     h+='</div>';
   }
   const s=clientStats[c.id];
@@ -1700,10 +1713,10 @@ function mapTaskRowHTML(row){
   const sel=mapSelected.has(row.id),open=mapOpenTask===row.id;
   const meta=[row.hours?hoursText(row.hours):'',personShort(row.lead),row.dueDate?('срок '+shortDate(row.dueDate)):''].filter(Boolean).join(' · ');
   return '<div class="map-task urg-'+(row.trip?'trip':row.urgency.level)+(sel?' picked':'')+(open?' open':'')+(row.trip?' in-trip':'')+'" data-task="'+esc(row.id)+'">'
-    +(row.trip?'':'<input type="checkbox" class="map-task-pick" data-map-pick="'+esc(row.id)+'" aria-label="Выбрать задание №'+esc(row.number)+'"'+(sel?' checked':'')+'>')
+    +(row.trip?'':'<input type="checkbox" class="map-task-pick" data-map-pick="'+esc(row.id)+'" aria-label="Выбрать задание '+esc(orderCode(row))+'"'+(sel?' checked':'')+'>')
     +'<button type="button" class="map-task-body" data-task-open="'+esc(row.id)+'" aria-expanded="'+open+'">'
     +'<span class="map-task-top"><strong>'+esc(row.clientName)+'</strong><b class="urg-'+(row.trip?'trip':row.urgency.level)+'">'+esc(row.trip?tripShort(row.trip):urgBadge(row.urgency))+'</b></span>'
-    +'<span class="map-task-title">№'+esc(row.number)+' · '+esc(row.title)+'</span>'
+    +'<span class="map-task-title">'+esc(orderCode(row))+' · '+esc(row.title)+'</span>'
     +(meta?'<span class="map-task-meta">'+esc(meta)+'</span>':'')+'</button>'
     +(open?'<div class="map-task-actions"><button type="button" class="btn sm" data-task-card="'+esc(row.id)+'">Открыть задание</button>'
       +(row.trip?'<button type="button" class="btn sm" data-map-trip="'+esc(row.trip.id)+'">Показать выезд</button>':'<button type="button" class="btn sm" data-task-existing="'+esc(row.id)+'">В выезд…</button>')
@@ -1718,7 +1731,7 @@ async function loadMyTripsToday(){
   if(myTripsLoading||canWrite()||!session?.user?.id) return; myTripsLoading=true;
   try{
     const today=todayISO(), uid=session.user.id;
-    const {data,error}=await sb.from('trips').select('id,number,status,date_from,date_to,vehicle_label,route_stops,engineer_ids,lead_engineer').is('deleted_at',null).in('status',['planned','assigned','in_progress']);
+    const {data,error}=await sb.from('trips').select('id,number,code,status,date_from,date_to,vehicle_label,route_stops,engineer_ids,lead_engineer').is('deleted_at',null).in('status',['planned','assigned','in_progress']);
     if(error) throw error;
     myTripsToday=(data||[]).filter(t=>(t.lead_engineer===uid||(t.engineer_ids||[]).includes(uid))&&t.date_from&&t.date_from<=today&&(t.date_to||t.date_from)>=today)
       .sort((a,b)=>String(a.date_from).localeCompare(String(b.date_from)));
@@ -1735,7 +1748,7 @@ function myTripTodayHTML(){
   if(myTripsToday===null){ void loadMyTripsToday(); return ''; }
   return myTripsToday.map(t=>{
     const stops=(t.route_stops||[]).filter(st=>st.type!=='start'&&st.lat!=null);
-    return '<section class="my-trip"><div class="my-trip-head"><strong>Мой выезд сегодня</strong><span>'+esc(['Выезд'+(t.number!=null?' №'+t.number:''),t.vehicle_label].filter(Boolean).join(' · '))+'</span></div>'
+    return '<section class="my-trip"><div class="my-trip-head"><strong>Мой выезд сегодня</strong><span>'+esc([tripLabel(t),t.vehicle_label].filter(Boolean).join(' · '))+'</span></div>'
       +'<ol class="my-trip-stops">'+stops.map((st,i)=>{ const tel=stopPhone(st), nav=navHref(st.lat,st.lng);
         const site=stopClient(st);
         return '<li><span class="my-trip-num">'+(i+1)+'</span><div><strong>'+esc(st.name||'Остановка')+'</strong>'+(site?clientSiteHTML(site):'')
@@ -1756,7 +1769,7 @@ function renderWorkFeed(){
     if(mapTaskMode==='unplanned'){
       const groups=groupUnplanned(mapTasks.filter(r=>nearOk(r.clientId)),q);
       groups.forEach(g=>{ h+='<div class="wf-h map-task-group urg-'+g.level+'"><i class="urg-dot" aria-hidden="true"></i>'+esc(g.label)+' <span class="cnt">'+g.rows.length+'</span></div>'; g.rows.forEach(row=>{ h+=mapTaskRowHTML(row); }); });
-      const reqs=mapRequests.filter(job=>{ if(!nearOk(job.client_id)) return false; if(!ql) return true; const c=clients.find(x=>x.id===job.client_id); return String(c?.name||'').toLowerCase().includes(ql)||String(job.number??'')===ql.replace(/^№\s*/,''); });
+      const reqs=mapRequests.filter(job=>{ if(!nearOk(job.client_id)) return false; if(!ql) return true; const c=clients.find(x=>x.id===job.client_id); return String(c?.name||'').toLowerCase().includes(ql)||codeMatches('job',job,ql); });
       if(reqs.length){
         h+='<div class="wf-h map-task-group">Заявки без задания <span class="cnt">'+reqs.length+'</span></div>';
         reqs.slice(0,40).forEach(job=>{ const c=clients.find(x=>x.id===job.client_id)||{};
@@ -1867,7 +1880,7 @@ function openAssembleDialog({selected=new Set(),clientIds=null,mode='selection',
     const choices=assembleChoices(mapTasks,mapRequests,{selected,clientIds});
     const shift=Number(appSettings.shift_hours)||Math.max(0,(+appSettings.day_end||0)-(+appSettings.day_start||0));
     const panel=document.createElement('div');panel.className='map-assemble';
-    const task=t=>'<label class="map-assemble-item'+(t.disabled?' disabled':'')+'"><input type="checkbox" data-assemble-task="'+esc(t.row.id)+'"'+(t.checked?' checked':'')+(t.disabled?' disabled':'')+'><span><strong>№'+esc(t.row.number)+'</strong> · '+esc(t.row.title)
+    const task=t=>'<label class="map-assemble-item'+(t.disabled?' disabled':'')+'"><input type="checkbox" data-assemble-task="'+esc(t.row.id)+'"'+(t.checked?' checked':'')+(t.disabled?' disabled':'')+'><span><strong>'+esc(orderCode(t.row))+'</strong> · '+esc(t.row.title)
       +'<small>'+esc([t.row.clientName,t.row.hours?hoursText(t.row.hours):'',t.disabled?('уже в '+tripShort(t.row.trip)):(t.row.dueDate?('срок '+shortDate(t.row.dueDate)):'без срока')].filter(Boolean).join(' · '))+'</small></span></label>';
     const req=r=>{ const c=clients.find(x=>x.id===r.job.client_id)||{}; return '<label class="map-assemble-item request"><input type="checkbox" data-assemble-request="'+esc(r.job.id)+'"><span>'+esc(requestLabel(r.job,r.job.id))+' · без задания<small>'+esc(c.name||'')+' · отметьте — создадим задание и добавим в выезд</small></span></label>'; };
     panel.innerHTML='<section><h4>Что войдёт в выезд</h4>'
@@ -1907,13 +1920,13 @@ async function chooseTripForTasks(orderIds,trigger){
   const panel=document.createElement('div');panel.className='map-trip-picker';panel.innerHTML='<p class="hint">Загружаю выезды…</p>';
   const dialog=openEntityPanel({title:orderIds.length>1?'Добавить задания в выезд':'Добавить задание в выезд',panel,trigger,dispose:true});
   try{
-    const {data,error}=await sb.from('trips').select('id,number,date_from,date_to,vehicle_label,status,engineer_ids,owner_id,curator_id,route_stops').is('deleted_at',null).in('status',['planned','assigned']).order('date_from');
+    const {data,error}=await sb.from('trips').select('id,number,code,date_from,date_to,vehicle_label,status,engineer_ids,owner_id,curator_id,route_stops').is('deleted_at',null).in('status',['planned','assigned']).order('date_from');
     if(error) throw error;
     if(!dialog?.open) return;
     const points=mapTasks.filter(r=>orderIds.includes(r.id)&&r.lat!=null).map(r=>({lat:r.lat,lng:r.lng}));
     const choices=(data||[]).filter(t=>canWriteTrip(t)).map(t=>({t,km:routeReachKm(t.route_stops,points)}))
       .sort((a,b)=>(a.km??1e9)-(b.km??1e9)||String(a.t.date_from||'9999').localeCompare(String(b.t.date_from||'9999')));
-    panel.innerHTML=choices.length?choices.map(({t,km})=>'<article class="map-trip-choice"><div><strong>Выезд'+(t.number!=null?' №'+esc(t.number):'')+'</strong><span>'+esc([t.date_from?(shortDate(t.date_from)+(t.date_to&&t.date_to!==t.date_from?'–'+shortDate(t.date_to):'')):'без даты',t.vehicle_label||'машина не выбрана',(t.engineer_ids||[]).map(personShort).filter(Boolean).join(', ')].join(' · '))+'</span>'
+    panel.innerHTML=choices.length?choices.map(({t,km})=>'<article class="map-trip-choice"><div><strong>'+esc(tripLabel(t))+'</strong><span>'+esc([t.date_from?(shortDate(t.date_from)+(t.date_to&&t.date_to!==t.date_from?'–'+shortDate(t.date_to):'')):'без даты',t.vehicle_label||'машина не выбрана',(t.engineer_ids||[]).map(personShort).filter(Boolean).join(', ')].join(' · '))+'</span>'
         +(km!=null?'<small>≈ '+Math.round(km)+' км от маршрута</small>':'')+'</div><button type="button" class="btn" data-pick-trip="'+esc(t.id)+'">Добавить</button></article>').join('')
       :'<p class="hint">Нет выездов, в которые можно добавить работу. Соберите новый.</p>';
     panel.querySelectorAll('[data-pick-trip]').forEach(b=>b.onclick=async()=>{ dialog.close(); orderIds.forEach(id=>mapSelected.delete(id)); renderMapSelectBar(); await openTrip(b.dataset.pickTrip,{includeOrderIds:orderIds}); });
@@ -2213,67 +2226,95 @@ function setEngineerSelect(id,ids){ const chosen=new Set(ids||[]); const el=$(id
 function engineerNames(ids){ return (ids||[]).map(id=>profilesList.find(p=>p.id===id)).filter(Boolean).map(p=>p.full_name||'инженер'); }
 const ST={open:'открыта',planned:'запланирована',in_progress:'в работе',done:'закрыта',cancelled:'отменена'};
 const JOB_STATUS_ORDER=['open','planned','in_progress','done','cancelled'];
-let jobLayout='kanban';
-let jobVisible={open:true,planned:true,in_progress:true,done:false,cancelled:false};
-// ---------- канбан против списка ----------
-//
-// Доска работает потому, что колонки видны ОДНОВРЕМЕННО: взгляд сравнивает
-// высоту стопок и переносит карточку между ними. На телефоне колонки
-// складываются в столбик — сравнивать нечего, а цена доски остаётся:
-// заголовки, счётчики и пустая колонка на пол-экрана («Назначен · 0 —
-// назначенных нет»). Поэтому на узком экране показываем ОДИН список,
-// отсортированный по сроку: ближайшее сверху.
-//
-// Счётчики при этом переезжают внутрь чипов — без заголовков колонок это
-// единственное место, где видно, сколько чего.
-function isPhone(){ try{ return window.matchMedia('(max-width:760px)').matches; }catch(e){ return false; } }
-function chipCounts(box,attr,pool){
-  if(!box) return;
-  const cnt={}; pool.forEach(x=>{ cnt[x.status]=(cnt[x.status]||0)+1; });
-  box.querySelectorAll('[data-'+attr+']').forEach(c=>{
-    const k=c.dataset[attr];
-    let b=c.querySelector('.chip-n');
-    if(!b){ b=document.createElement('b'); b.className='chip-n'; c.appendChild(b); }
-    b.textContent=cnt[k]||0; });
-}
-// Сортировка по сроку, а не по статусу: у списка нет колонок, и порядок —
-// единственное, что осталось от приоритета. Без срока — в конец.
-function flatList(pool,visible,dateOf,card,empty){
-  const key=x=>dateOf(x)||'9999-99-99';
-  const arr=pool.filter(x=>visible[x.status]).sort((a,b)=>key(a)<key(b)?-1:(key(a)>key(b)?1:0));
-  return arr.length?arr.map(card).join(''):'<div class="hint">'+esc(empty)+'</div>';
-}
 const capLabel=t=>t?String(t).charAt(0).toUpperCase()+String(t).slice(1):t;
-function renderJobChips(){ const box=$('jobStatusChips'); if(!box) return; box.innerHTML=JOB_STATUS_ORDER.map(s=>'<button type="button" aria-pressed="'+jobVisible[s]+'" class="chip'+(jobVisible[s]?' on':'')+'" data-js="'+s+'">'+esc(capLabel(ST[s]))+'</button>').join('');
-  box.querySelectorAll('[data-js]').forEach(c=>c.onclick=()=>{ jobVisible[c.dataset.js]=!jobVisible[c.dataset.js]; renderJobChips(); renderJobs(); }); }
-function jobCard(j){ const mayManage=canWriteJob(j); const w=j.job_works||[]; const hours=w.reduce((a,x)=>a+(+x.hours||0),0);
-  const warr=w.some(x=>!x.billable), paid=w.some(x=>x.billable); const engs=engineerNames(jobEngineerIds(j));
-  const head='<h4><button class="crumb" data-jedit="'+j.id+'">'+esc(j.clients?j.clients.name:'—')+'</button>'+(role==='admin'?reviewBadgeHTML('job',j.id):'')+'</h4>'+(j.equipment?'<div class="meta">'+esc(j.equipment.model||'')+'</div>':'');
-  const subject=(j.title||'').trim()||[...new Set(w.map(x=>x.title||x.name).filter(Boolean))].join(' · ');
-  const tags=(warr?'<span class="pill warn">гар.</span>':'')+(paid?'<span class="pill good">платно</span>':'');
-  // Срок пишем так, как его читают: «до 11 сентября · 14 дн», а не
-  // «SLA 2026-09-11». Остаток дней важнее самой даты — по нему принимают
-  // решение, и он же красится по остроте.
-  let dueTxt='';
-  if(j.due_date){
-    const u=jobUrgency({due_date:j.due_date,created_at:j.created_at||null},new Date());
-    dueTxt='<span style="color:'+urgHue(u)+'">до '+esc(tripPeriod(j.due_date,null))
-      +(u.left<0?(' · просрочено '+(-u.left)+' дн'):(' · '+u.left+' дн'))+'</span> · ';
-  }
-  const meta='<div class="meta">'+(j.scheduled_date?'визит '+esc(tripPeriod(j.scheduled_date,null))+' · ':'')+dueTxt+w.length+' раб · '+hours.toFixed(2)+' ч'+(j.pending_local?' · ждёт отправки':'')+(engs.length?' · '+esc(engs.join(', ')):'')+'</div>';
-  const mv=mayManage?('<select class="kmove" data-jstat="'+j.id+'" title="Сменить статус">'+JOB_STATUS_ORDER.map(s=>'<option value="'+s+'"'+(s===j.status?' selected':'')+'>'+esc(ST[s])+'</option>').join('')+'</select>'):'';
-  const eb=(assignedTo(j,session.user.id,'assigned_engineer')&&(j.status==='open'||j.status==='planned'))?'<button class="btn sm amber" data-jst="'+j.id+'|in_progress">В работу</button>':'';
-  const eb2=(assignedTo(j,session.user.id,'assigned_engineer')&&j.status==='in_progress')?'<button class="btn sm amber" data-jst="'+j.id+'|done">Завершить</button>':'';
-  const acts='<footer class="workspace-card-footer"><button class="btn sm" data-jedit="'+j.id+'">Открыть заявку →</button><details class="workspace-card-details"><summary aria-label="Действия с заявкой">⋯</summary><div class="acts">'+mv+eb+eb2+(mayManage?'<button class="btn sm ghost" data-jdel="'+j.id+'" title="Удалить заявку">Удалить</button>':'')+'</div></details></footer>';
-  return '<div class="kcard" data-kid="'+j.id+'"><div class="workspace-record-id">ЗАЯВКА · '+esc(ST[j.status]||j.status)+'</div>'+head+(subject?'<div class="meta">'+esc(subject)+'</div>':'')+(tags?'<div class="ktags">'+tags+'</div>':'')+meta+acts+'</div>'; }
+// ---------- Заявки: список и канбан по шаблону раздела (src/dispatcher) ----------
+// Шапка и панель — в index.html; здесь записи, строка таблицы и карточка канбана.
+const JOB_STATUSES=[
+  {key:'open',label:'Открыта',empty:'Открытых заявок нет',emptyCol:'Новые заявки появятся здесь'},
+  {key:'planned',label:'Запланирована',empty:'Запланированных заявок нет',emptyCol:'Нет заявок'},
+  {key:'in_progress',label:'В работе',tone:'info',empty:'Заявок в работе нет',emptyCol:'Нет заявок'},
+  {key:'done',label:'Закрыта',tone:'success',final:true,limit:2,empty:'Закрытых заявок нет',emptyCol:'Нет заявок'},
+  {key:'cancelled',label:'Отменена',final:true,limit:0,empty:'Отменённых заявок нет',emptyCol:'Нет заявок'}
+];
+const JOB_FORMS=['заявка','заявки','заявок'],TASK_FORMS=['задание','задания','заданий'],PEOPLE_FORMS=['человек','человека','человек'];
+const teamText=ids=>ids.length?counted(ids.length,PEOPLE_FORMS):'команды нет';
+const jobTasks=j=>(j.service_orders||[]).filter(o=>o&&o.status!=='cancelled');
+const jobTitle=j=>(j.title||'').trim()||j.clients?.name||'Без названия';
+const jobSub=j=>(j.title||'').trim()?(j.clients?.name||'Без клиента'):'Без названия';
+const jobIsClosed=j=>j.status==='done'||j.status==='cancelled';
+function isPhone(){ try{ return window.matchMedia('(max-width:760px)').matches; }catch(e){ return false; } }
+// «Что дальше» под статусом: одно, самое важное.
+function jobNote(j){
+  if(j.pending_local)return ['ждёт отправки','warning'];
+  if(role==='admin'&&isUnderReview('job',j.id))return ['на перепроверке','warning'];
+  if(jobIsClosed(j))return ['',''];
+  const tasks=jobTasks(j),review=tasks.filter(o=>o.status==='review').length,active=tasks.filter(o=>o.status==='in_progress').length;
+  if(review)return [counted(review,TASK_FORMS)+' на проверке','warning'];
+  if(j.due_date&&daysBetween(todayISO(),j.due_date)<0)return ['срок прошёл','warning'];
+  if(!tasks.length)return ['заданий нет','warning'];
+  if(!jobEngineerIds(j).length)return ['команда не назначена','warning'];
+  if(active)return [counted(active,TASK_FORMS)+' в работе',''];
+  return ['',''];
+}
+function jobAction(j){
+  if(!assignedTo(j,session.user.id,'assigned_engineer'))return '';
+  if(j.status==='open'||j.status==='planned')return '<button type="button" class="btn sm" data-jst="'+j.id+'|in_progress">В работу</button>';
+  return j.status==='in_progress'?'<button type="button" class="btn sm" data-jst="'+j.id+'|done">Завершить</button>':'';
+}
+// Задания заявки и их выезды: сводка «Задания 2 · Выезды 1» раскрывает их в строке и на карточке.
+function jobLinks(j){
+  const byDate=(a,b)=>String(a.date_from||'9').localeCompare(String(b.date_from||'9'))||(a.number||0)-(b.number||0);
+  const tasks=[...jobTasks(j)].sort(byDate),trips=new Map();
+  for(const o of tasks)for(const link of o.trip_service_orders||[]){const t=link?.trips;if(t&&!t.deleted_at)trips.set(t.id||link.trip_id,{...t,id:t.id||link.trip_id});}
+  const meta=(status,from,to)=>[capLabel(status),rangeText(from,to)].filter(Boolean).join(' · ');
+  return linksHTML({label:'Задания и выезды заявки '+jobCode(j),groups:[
+    {label:'Задания',items:tasks.map(o=>({no:orderCode(o),title:(o.title||'').trim()||'Без названия',meta:meta(SERVICE_ORDER_STATUS[o.status]||o.status,o.date_from,o.date_to),attr:'data-job-task="'+esc(o.id)+'"'}))},
+    {label:'Выезды',items:[...trips.values()].sort(byDate).map(t=>({no:tripCode(t),title:'',meta:meta(ST_TRIP[t.status]||t.status,t.date_from,t.date_to),attr:'data-job-trip="'+esc(t.id)+'"'}))}]});
+}
+function jobRow(j){
+  const status=JOB_STATUSES.find(s=>s.key===j.status)||{label:capLabel(ST[j.status]||j.status)},[note,tone]=jobNote(j),engs=jobEngineerIds(j);
+  return {id:j.id,action:jobAction(j),
+    cells:[recHTML({no:jobCode(j),title:jobTitle(j),open:'data-jedit="'+j.id+'"',sub:esc(jobSub(j))}),stateHTML(status.label,status.tone,note,tone),
+      j.due_date?valueHTML(dateText(j.due_date),jobIsClosed(j)?'':dueText(j.due_date,todayISO())):'—',valueHTML(j.equipment?.model||j.equipment?.kind||'—',teamText(engs))],
+    meta:[j.due_date?'срок '+dateText(j.due_date):'',jobSub(j),engs.length?teamText(engs):''].filter(Boolean).join(' · '),links:jobLinks(j)};
+}
+function jobCard(j){
+  const [note,tone]=jobNote(j),engs=jobEngineerIds(j),mayManage=canWriteJob(j),mine=assignedTo(j,session.user.id,'assigned_engineer');
+  const items=(mayManage?'<label class="dp-field">Статус<select data-jstat="'+j.id+'" aria-label="Статус заявки '+esc(jobCode(j))+'">'+JOB_STATUS_ORDER.map(s=>'<option value="'+s+'"'+(s===j.status?' selected':'')+'>'+esc(capLabel(ST[s]))+'</option>').join('')+'</select></label>':'')
+    +(mine&&(j.status==='open'||j.status==='planned')?menuItem('В работу','data-jst="'+j.id+'|in_progress"'):'')+(mine&&j.status==='in_progress'?menuItem('Завершить','data-jst="'+j.id+'|done"'):'')
+    +menuItem('Задания заявки','data-order-scope="'+j.id+'"')+(mayManage?menuItem('Удалить','data-jdel="'+j.id+'"'):'');
+  return cardHTML({id:j.id,no:jobCode(j),title:jobTitle(j),open:'data-jedit="'+j.id+'"',note,noteTone:tone,
+    lines:[[jobSub(j),j.equipment?.model].filter(Boolean).join(' · '),[j.due_date?'срок '+dateText(j.due_date):'',engs.length?teamText(engs):''].filter(Boolean).join(' · ')],
+    menu:menuHTML({label:'Действия с заявкой '+jobCode(j),items}),links:jobLinks(j)});
+}
 function wireJobCards(box){
-  box.querySelectorAll('[data-jedit]').forEach(b=>b.onclick=()=>openJob(b.dataset.jedit));
   box.querySelectorAll('[data-jst]').forEach(b=>b.onclick=()=>{ const a=b.dataset.jst.split('|'); jobSetStatus(a[0],a[1]); });
   box.querySelectorAll('[data-jdel]').forEach(b=>b.onclick=()=>delJob(b.dataset.jdel));
-  box.querySelectorAll('[data-jstat]').forEach(sel=>sel.onchange=()=>jobSetStatus(sel.dataset.jstat, sel.value)); }
-async function renderJobs(){ await ensureRefs(); renderJobChips();
-  const { data, error }=await sb.from('jobs').select('*, clients(name), equipment(model,kind),'+JOB_FINANCE_SELECT).is('deleted_at',null).order('created_at',{ascending:false});
-  const box=$('jobList'); if(error){listLoadError(box,error,renderJobs);return;}rememberNumbers(data);
+  box.querySelectorAll('[data-order-scope]').forEach(b=>b.onclick=()=>serviceOrders.scopeTo(b.dataset.orderScope));
+  box.querySelectorAll('[data-jstat]').forEach(sel=>sel.onchange=()=>jobSetStatus(sel.dataset.jstat, sel.value));
+  box.querySelectorAll('[data-job-task]').forEach(b=>b.onclick=()=>serviceOrders.open(b.dataset.jobTask));
+  box.querySelectorAll('[data-job-trip]').forEach(b=>b.onclick=()=>openTrip(b.dataset.jobTrip)); }
+let jobList=null;
+const jobsList=()=>jobList||=createStatusList({section:$('plJobs'),key:'jobs',label:'Заявки',statuses:JOB_STATUSES,forms:JOB_FORMS,filtersLabel:'Фильтры заявок',
+  columns:[{label:'Заявка'},{label:'Статус',cls:'dp-c-state'},{label:'Срок',cls:'dp-c-nowrap'},{label:'Техника и команда'}],
+  status:j=>j.status,sortKey:j=>jobIsClosed(j)?(j.updated_at||j.created_at||''):(j.due_date||j.scheduled_date||''),
+  row:jobRow,card:jobCard,open:id=>openJob(id),
+  none:()=>({title:'Заявок пока нет',text:canWrite()?'Создайте первую заявку кнопкой «Создать заявку».':'Назначенных вам заявок пока нет.'}),
+  reset:()=>{$('jobSearch').value='';$('jobEngFilter').value='';paintJobs();},
+  after:(box,{board})=>{wireJobCards(box);if(board)wireKanbanDrag(box,dropJob,id=>{const j=jobs.find(j=>j.id===id);return !!j&&canWriteJob(j);},JOB_STATUS_ORDER.map(s=>[s,ST[s]]));}});
+function paintJobs(){
+  const list=jobsList();
+  const filter=$('jobEngFilter'),ef=filter?.value||'',query=$('jobSearch').value.trim(),q=query.toLowerCase();
+  const baseJobs=(role==='engineer')?jobs.filter(j=>assignedTo(j,session.user.id,'assigned_engineer')||canWriteJob(j)):jobs;
+  const text=j=>[codeSearchText('job',j),j.title,j.clients?.name,j.equipment?.model].filter(Boolean).join(' ').toLowerCase();
+  const records=baseJobs.filter(j=>(!ef||assignedTo(j,ef,'assigned_engineer'))&&(!q||text(j).includes(q)));
+  const open=baseJobs.filter(j=>j.status==='open').length,work=baseJobs.filter(j=>j.status==='in_progress').length;
+  list.render({records,total:baseJobs.length,query,filters:ef?['инженер «'+(filter.selectedOptions[0]?.textContent||'')+'»']:[],
+    summary:[counted(baseJobs.length,JOB_FORMS),open?counted(open,['открыта','открыты','открыто']):'',work?work+' в работе':''].filter(Boolean).join(' · ')});
+}
+async function renderJobs(){ await ensureRefs(); const list=jobsList();
+  const { data, error }=await sb.from('jobs').select('*, clients(name), equipment(model,kind),'+JOB_LINKS_SELECT).is('deleted_at',null).order('created_at',{ascending:false});
+  if(error){listLoadError($('jobList'),error,renderJobs);return;}rememberCodes(data);
   const queued=await qAll();
   jobs=(await attachJobOrderSummaries(data||[])).map(j=>{
     const pending=pendingJobState(queued,j.id,j.job_parts,j.job_works);
@@ -2281,28 +2322,10 @@ async function renderJobs(){ await ensureRefs(); renderJobChips();
       ? {...j,job_works:pending.works,pending_local:true}
       : j;
   });
-  const q=$('jobSearch').value.trim().toLowerCase();
-  if($('jobEngFilter') && $('jobEngFilter').dataset.filled!=='1'){ $('jobEngFilter').innerHTML='<option value="">все инженеры</option>'+profilesList.filter(p=>p.role==='engineer').map(p=>'<option value="'+p.id+'">'+esc(p.full_name||'инженер')+'</option>').join(''); $('jobEngFilter').dataset.filled='1'; }
-  const ef=$('jobEngFilter')?$('jobEngFilter').value:'';
-  const baseJobs=(role==='engineer')?jobs.filter(j=>assignedTo(j,session.user.id,'assigned_engineer')||canWriteJob(j)):jobs;
-  const match=j=>(!ef||assignedTo(j,ef,'assigned_engineer'))&&(!q||((j.clients&&j.clients.name)||'').toLowerCase().includes(q));
-  const cols=JOB_STATUS_ORDER.filter(s=>jobVisible[s]);
-  if(!cols.length){ box.className=''; box.innerHTML='<div class="hint">Выберите хотя бы один статус выше.</div>'; return; }
-  const pool=baseJobs.filter(match);
-  if(!pool.length){ box.className=''; box.innerHTML='<div class="hint">Заявок нет. Создай первую.</div>'; return; }
-  chipCounts($('jobStatusChips'),'js',pool);
-  if(jobLayout==='list'){ box.className='klist'; box.innerHTML=flatList(pool,jobVisible,j=>j.due_date,jobCard,'По выбранным статусам заявок нет.'); wireJobCards(box); await serviceOrders.attachJobs(box); return; }
-  box.className='kanban';
-  box.innerHTML=cols.map(s=>{ const items=pool.filter(j=>j.status===s);
-    // Тире — это не пустое состояние, это отсутствие ответа. Строка о том,
-    // что здесь появится, полезнее: она объясняет колонку, а не молчит.
-    const EMPTY={open:'Новые заявки появятся здесь',planned:'Ничего не запланировано',
-      in_progress:'Никто не в работе',done:'Закрытых пока нет',cancelled:'Отменённых нет'};
-    const cards=items.map(j=>jobCard(j)).join('')
-      ||'<div class="kempty">'+esc(EMPTY[s]||'Пусто')+'</div>';
-    return '<div class="kcol" data-kst="'+s+'"><div class="kcol-h"><span>'+esc(capLabel(ST[s]))+'</span><span class="cnt">'+items.length+'</span></div><div class="kcol-b">'+cards+'</div></div>'; }).join('');
-  wireJobCards(box); wireKanbanDrag(box,dropJob,id=>{const j=jobs.find(j=>j.id===id);return !!j&&canWriteJob(j);},JOB_STATUS_ORDER.map(s=>[s,ST[s]])); await serviceOrders.attachJobs(box); }
-$('jobSearch').oninput=renderJobs; if($('jobEngFilter')) $('jobEngFilter').onchange=renderJobs; if($('mineDone')) $('mineDone').onchange=renderMine; $('jobAdd').onclick=()=>{ if(canWrite()) openJob(null); };
+  if($('jobEngFilter') && $('jobEngFilter').dataset.filled!=='1'){ $('jobEngFilter').innerHTML='<option value="">Все инженеры</option>'+profilesList.filter(p=>p.role==='engineer').map(p=>'<option value="'+p.id+'">'+esc(p.full_name||'инженер')+'</option>').join(''); $('jobEngFilter').dataset.filled='1'; }
+  if(!list)return;
+  paintJobs(); }
+$('jobSearch').oninput=()=>paintJobs(); if($('jobEngFilter')) $('jobEngFilter').onchange=()=>paintJobs(); $('jobAdd').onclick=()=>{ if(canWrite()) openJob(null); };
 
 // ── Корзина заявок и выездов (delegated to ./app/trash-modal.js) ───────
 const trashModal=createTrashModal({
@@ -2340,7 +2363,6 @@ function urgHue(u){
   if(u.level==='acute')   return '#f59e0b';
   return rampColor(u.left);
 }
-const WD_RU=['вс','пн','вт','ср','чт','пт','сб'];
 // ── Рабочие недели ──────────────────────────────────────────────────────
 //
 // Неделя считается по ISO: с понедельника по воскресенье, номер недели
@@ -2353,1260 +2375,29 @@ const DAY_MS=86400000;
 function utcOf(iso){ const p=String(iso).split('-'); return Date.UTC(+p[0],+p[1]-1,+p[2]); }
 function isoOf(ms){ const d=new Date(ms);
   return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0'); }
-function weekOf(iso){
-  const t=utcOf(iso); if(isNaN(t)) return null;
-  const dow=(new Date(t).getUTCDay()+6)%7;              // пн = 0
-  const mon=t-dow*DAY_MS, thu=mon+3*DAY_MS;
-  const y=new Date(thu).getUTCFullYear();
-  const jan4=Date.UTC(y,0,4), j4dow=(new Date(jan4).getUTCDay()+6)%7;
-  const week1=jan4-j4dow*DAY_MS;
-  return { key:y+'-'+String(Math.round((mon-week1)/(7*DAY_MS))+1).padStart(2,'0'),
-           n:Math.round((mon-week1)/(7*DAY_MS))+1, mon, from:isoOf(mon), to:isoOf(mon+6*DAY_MS) };
-}
-function dayLabel(iso){
-  const d=new Date(String(iso)+'T00:00:00'); if(isNaN(d)) return String(iso||'');
-  return WD_RU[d.getDay()]+' '+String(d.getDate()).padStart(2,'0')+' '+MON_RU[d.getMonth()];
-}
 function shortDate(iso){
   const d=new Date(String(iso)+'T00:00:00'); if(isNaN(d)) return String(iso||'');
   return String(d.getDate()).padStart(2,'0')+'.'+String(d.getMonth()+1).padStart(2,'0');
 }
 
-// ── Лента «что горит» ───────────────────────────────────────────────────────
-//
-// Одна и та же лента в сводке у менеджера и в «Графике» у инженера.
-// Различий ровно два: чьи заявки в неё попадают и есть ли под ней холодные
-// потребности. Двух похожих лент быть не должно — через месяц они разойдутся,
-// и человек, глядя на два экрана одного приложения, будет считать сроки
-// по-разному.
-//
-// Порядок задаёт СРОК, а не наличие выезда. Раньше «в депо» и «без выезда»
-// жили отдельными карточками внизу — то есть заявка, которая горит сегодня,
-// пряталась под той, что через неделю, только потому что её ещё не собрали
-// в маршрут. Признак «с выездом / без выезда / в депо» никуда не делся, он
-// стал меткой в самой строке: это свойство заявки, а не раздел списка.
-// ── Блоки планирования ──────────────────────────────────────────────────
-// Одна функция на всю программу: и лента, и загрузка в сводке обязаны
-// считать по одному и тому же. Пока это было в двух местах, «график» и
-// «загрузка инженеров» показывали разные часы на одни и те же дни.
-function jobHours(j){ return ((j&&j.job_works)||[]).reduce((a,w)=>a+(+w.hours||0),0); }
-const schedulePtKey=p=>p&&p.lat!=null&&p.lng!=null?((+p.lat).toFixed(5)+','+(+p.lng).toFixed(5)):'';
-function scheduleJobKey(j){
-  const e=j&&j.equipment, c=j&&j.clients;
-  return schedulePtKey(e&&e.lat!=null?e:c);
-}
-// Снимок маршрута хранит каждое плечо с ключами его концов. По ним снова
-// собираем реальный порядок дня: доехали до точки → сделали её работы →
-// поехали к следующей. Старый расчёт складывал все промежуточные плечи в
-// один «рабочий островок», из-за чего недельный гант врал о ходе выезда.
-function scheduleRouteSegs(t,jobs,legs,totalDriveH){
-  const stops=((t&&t.route_stops)||[]).map(s=>({key:schedulePtKey(s),type:s&&s.type}));
-  const work=jobs.map(j=>({id:j.id,key:scheduleJobKey(j),h:jobHours(j)}));
-  return tripRouteSegments(stops,work,legs,totalDriveH);
-}
-function buildBlocks(list,tripOf,tripById,tripOrd,includeDone){
-  const blockOf={}, tripJobs={}, blocks=[];
-  const ord=tripOrd||{};
-  // Закрытая заявка исчезает из «внимания», но не из ещё идущего выезда:
-  // это уже выполненный кусок его хронологии. Удалив его, мы сдвигали все
-  // следующие плечи и работы влево. После завершения самого выезда история
-  // снова уходит из рабочего графика целиком.
-  const scheduled=(list||[]).filter(j=>{
-    const t=tripById[tripOf[j.id]];
-    if(includeDone)return j.status!=='cancelled'&&(!t||t.status!=='cancelled');
-    return scheduleJobIncluded(j.status,t&&t.status);
-  });
-  scheduled.forEach(j=>{ const tid=tripOf[j.id]; const t=tid?tripById[tid]:null;
-    if(t&&t.status!=='cancelled') (tripJobs[tid]||(tripJobs[tid]=[])).push(j); });
-  Object.keys(tripJobs).forEach(tid=>{
-    // Порядок внутри выезда — порядок маршрута (trip_jobs.ord), а не сроков:
-    // заявки делаются в том порядке, в котором к ним подъезжают.
-    tripJobs[tid].sort((a,b)=>(ord[a.id]||0)-(ord[b.id]||0));
-    const t=tripById[tid], js=tripJobs[tid], rp=t.route_plan||{};
-    // Плечи знают, сколько ехать ДО первой точки и сколько обратно. У
-    // выездов без разметки дорога делится пополам.
-    const d=driveOfLegs(rp.legs), dh=+rp.drive_h||0;
-    const routeSegs=scheduleRouteSegs(t,js,rp.legs||[],dh);
-    const slas=js.map(j=>j.due_date).filter(Boolean).sort();
-    blocks.push({id:'t'+tid,kind:'trip',tripId:tid,scheduleOnly:!!t.schedule_only,status:t.status,startedAt:t.started_at||null,finishedAt:t.finished_at||null,
-      engineerIds:tripEngineerIds(t),engineer:t.lead_engineer||js[0].assigned_engineer||null,
-      sla:slas[0]||null,workH:js.reduce((a,j)=>a+jobHours(j),0),
-      driveToH:d.toH||dh/2,driveBackH:d.backH||dh/2,driveMidH:d.midH||0,
-      from:t.date_from||null,to:t.date_to||t.date_from||null,jobIds:js.map(j=>j.id),
-      routeSegs:routeSegs.length?routeSegs:null,
-      plan:t.day_plan||null,
-      jobs:js.map(j=>({id:j.id,workH:jobHours(j),sla:j.due_date||null}))});
-    js.forEach(j=>{ blockOf[j.id]='t'+tid; });
-  });
-  scheduled.forEach(j=>{ if((j.status==='done'&&(!includeDone||(!j.scheduled_date&&!j.day_plan)))||blockOf[j.id]||!j.due_date) return;
-    blocks.push({id:'j'+j.id,kind:'job',engineer:j.assigned_engineer||null,
-      sla:j.due_date,workH:jobHours(j),from:includeDone?(j.scheduled_date||null):null,to:includeDone?(j.scheduled_date||null):null,jobIds:[j.id],plan:j.day_plan||null,
-      jobs:[{id:j.id,workH:jobHours(j),sla:j.due_date}]});
-    blockOf[j.id]='j'+j.id; });
-  return {blocks:blocks,blockOf:blockOf};
-}
-// ── Гант недели ─────────────────────────────────────────────────────────
-//
-// Полоса дней отвечает на «сколько занято», гант — на «чем и когда». Это
-// один и тот же расчёт в двух масштабах: неделя (семь смен) и день (одна
-// смена по часам). Строки — ЛЮДИ, а не выезды: выездов на неделе бывает
-// шесть, инженеров — двое, и таблица не должна расти от числа поездок.
-//
-// Состояние (что раскрыто, какой день открыт, что выбрано) живёт здесь, а
-// не в DOM: лента перерисовывается целиком после каждого сохранения, и
-// иначе гант закрывался бы на каждое движение.
-let feedCtx=null;                 // {plan, weeks, engN, shift, mine, nameOf}
-const gtOpen={}, gtZoom={};
-const gtLaneMode={};
-let gtSel=null, gtDrag=null;
-let gtPendingDivide=null;
-const gtStickyVisible=new Set();let gtStickyFrame=0,gtStickyObserver=null;
-function gtStickyPaint(){
-  gtStickyFrame=0;
-  gtStickyVisible.forEach(group=>{if(!group.isConnected){gtStickyVisible.delete(group);return;}const title=group.querySelector('.vg-gtitle');if(!title)return;const r=group.getBoundingClientRect(),max=Math.max(0,r.height-title.offsetHeight);title.style.top=Math.max(0,Math.min(max,8-r.top))+'px';});
-}
-function gtStickyRequest(){if(!gtStickyFrame)gtStickyFrame=requestAnimationFrame(gtStickyPaint);}
-function gtStickyObserve(root){
-  if(!gtStickyObserver&&'IntersectionObserver'in window)gtStickyObserver=new window.IntersectionObserver(entries=>{entries.forEach(e=>{if(e.isIntersecting)gtStickyVisible.add(e.target);else gtStickyVisible.delete(e.target);});gtStickyRequest();});
-  root.querySelectorAll('[data-vggroup]').forEach(g=>{if(gtStickyObserver)gtStickyObserver.observe(g);else gtStickyVisible.add(g);});gtStickyRequest();
-}
-// Scroll events do not bubble from the application's `.scrollp` panes.
-document.addEventListener('scroll',gtStickyRequest,{passive:true,capture:true});
-window.addEventListener('scroll',gtStickyRequest,{passive:true});window.addEventListener('resize',gtStickyRequest,{passive:true});
 
-const GT_WEEK_PX_H=5;
-function gtWindowHours(){return Math.max(.25,((+appSettings.day_end)||16)-((+appSettings.day_start)||7));}
-function gtEff(){ return gtWindowHours()+(+(appSettings.tolerance_h??0)||0); }
-function gtSettings(blocks){
-  const dayStart=(+appSettings.day_start)||7,dayEnd=(+appSettings.day_end)||16,toleranceH=+(appSettings.tolerance_h??0)||0;
-  const staffDay={...staffDayMap};
-  // Старые ручные планы могли уже быть прибиты к выходному до появления
-  // staff_day. Открываем только даты, явно названные в плане; остальные
-  // субботы и воскресенья остаются выходными.
-  (blocks||((feedCtx&&feedCtx.plan&&feedCtx.plan.blocks)||[])).forEach(b=>{
-    const dates=[];if(b.plan&&b.plan.start&&b.plan.start.d)dates.push(b.plan.start.d);
-    ((b.plan&&b.plan.cuts)||[]).forEach(c=>{if(c.at&&c.at.d)dates.push(c.at.d);});
-    if(b.kind==='trip'&&b.from)for(let x=utcOf(b.from),z=utcOf(b.to||b.from);x<=z;x+=DAY_MS)dates.push(isoOf(x));
-    dates.forEach(iso=>{const d=new Date(utcOf(iso)).getUTCDay(),k=(b.engineer||' free')+'|'+iso;if((d===0||d===6)&&!staffDay[k])staffDay[k]={start_h:dayStart,end_h:dayEnd,tol_h:toleranceH,synthetic:true};});
-  });
-  return {dayStart,dayEnd,toleranceH,weekend:[0,6],staffDay};
-}
 
-function gtDayGeometry(lanes,iso){
-  const ws=lanes.map(l=>dayWindow(l.id,iso,gtSettings())).filter(Boolean);
-  const focusStart=Math.max(0,Math.min(...ws.map(w=>w.start))-1),focusEnd=Math.min(24,Math.max(...ws.map(w=>w.ceiling))+1);
-  // The day view is a clock, not a focus lens: every hour from 00:00 to
-  // 24:00 must occupy the same amount of space.  Compressing the night made
-  // the evening labels jump from 19:00 to 22:00 and made late work hard to
-  // resize accurately.
-  const pxPerHour=20;
-  const yOf=t=>Math.max(0,Math.min(24,+t||0))*pxPerHour;
-  const tOf=y=>Math.max(0,Math.min(24,(+y||0)/pxPerHour));
-  const height=yOf(24);
-  return {focusStart,focusEnd,yOf,tOf,height};
-}
-function gtLaneTime(lane,y){return Math.max(0,Math.min(24,(+y||0)/20));}
-function gtBlocks(){ return feedCtx?feedCtx.plan.blocks:[]; }
-function gtFind(id){ return gtBlocks().find(b=>String(b.id)===String(id))||null; }
 
-const LOAD_STOPS={
-  light:[[0,'#9fb0c0'],[.8,'#2fbf6e'],[1,'#ffd21f'],[1.25,'#ff8f2e'],[1.75,'#e02d1f']],
-  dark:[[0,'#5a6472'],[.8,'#2fd07a'],[1,'#ffd21f'],[1.25,'#ff9433'],[1.75,'#f04336']]
-};
-const LOAD_SATURATION=.72; // «сочно»; .42 — тише, 1 — максимум
-function loadHexRgb(hex){ const n=parseInt(hex.slice(1),16); return [(n>>16)&255,(n>>8)&255,n&255].map(x=>x/255); }
-function loadRgbHex(rgb){ return '#'+rgb.map(x=>Math.round(Math.max(0,Math.min(1,x))*255).toString(16).padStart(2,'0')).join(''); }
-function loadRgbLab(hex){
-  const c=loadHexRgb(hex).map(x=>x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4));
-  const l=.4122214708*c[0]+.5363325363*c[1]+.0514459929*c[2];
-  const m=.2119034982*c[0]+.6806995451*c[1]+.1073969566*c[2];
-  const s=.0883024619*c[0]+.2817188376*c[1]+.6299787005*c[2];
-  const l3=Math.cbrt(l),m3=Math.cbrt(m),s3=Math.cbrt(s);
-  return [.2104542553*l3+.793617785*m3-.0040720468*s3,1.9779984951*l3-2.428592205*m3+.4505937099*s3,.0259040371*l3+.7827717662*m3-.808675766*s3];
-}
-function loadLabRgb(lab){
-  const l=Math.pow(lab[0]+.3963377774*lab[1]+.2158037573*lab[2],3);
-  const m=Math.pow(lab[0]-.1055613458*lab[1]-.0638541728*lab[2],3);
-  const s=Math.pow(lab[0]-.0894841775*lab[1]-1.291485548*lab[2],3);
-  const rgb=[4.0767416621*l-3.3077115913*m+.2309699292*s,-1.2684380046*l+2.6097574011*m-.3413193965*s,-.0041960863*l-.7034186147*m+1.707614701*s]
-    .map(x=>x<=.0031308?12.92*x:1.055*Math.pow(Math.max(0,x),1/2.4)-.055);
-  return loadRgbHex(rgb);
-}
-function loadMix(a,b,t){
-  const x=loadRgbLab(a),y=loadRgbLab(b),cx=Math.hypot(x[1],x[2]),cy=Math.hypot(y[1],y[2]);
-  if(cx<.03||cy<.03) return loadLabRgb(x.map((v,i)=>v+(y[i]-v)*t));
-  let hx=Math.atan2(x[2],x[1]),hy=Math.atan2(y[2],y[1]),dh=hy-hx;
-  if(dh>Math.PI) dh-=2*Math.PI; if(dh<-Math.PI) dh+=2*Math.PI;
-  const c=cx+(cy-cx)*t,h=hx+dh*t;
-  return loadLabRgb([x[0]+(y[0]-x[0])*t,c*Math.cos(h),c*Math.sin(h)]);
-}
-function loadColor(p){
-  const mode=theme.mode==='light'?'light':'dark', allowance=gtEff()/gtWindowHours();
-  const base=LOAD_STOPS[mode], stops=base.map((s,i)=>[i===3?allowance:s[0],s[1]]);
-  if(p<=0) return stops[0][1];
-  for(let i=0;i<stops.length-1;i++) if(p<=stops[i+1][0]) return loadMix(stops[i][1],stops[i+1][1],(p-stops[i][0])/(stops[i+1][0]-stops[i][0]));
-  return stops[stops.length-1][1];
-}
-function loadIntensity(p){ return p<=0?0:(p<.8?.35+.65*(p/.8):1); }
-function loadWash(p){
-  const rgb=loadHexRgb(loadColor(p)).map(x=>Math.round(x*255));
-  const a=Math.min(.96,loadIntensity(p)*LOAD_SATURATION*(theme.mode==='dark'?.92:1));
-  return 'rgba('+rgb.join(',')+','+a.toFixed(3)+')';
-}
-function loadTint(p){
-  const rgb=loadHexRgb(loadColor(p)).map(x=>Math.round(x*255));
-  return 'rgba('+rgb.join(',')+','+(theme.mode==='dark'?'.22':'.16')+')';
-}
 
 /* Numbers animate only when a view first appears; the final value never
    depends on animation completing. */
-function countTo(el,to,dur=700){
-  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches){ el.textContent=to; return; }
-  const t0=window.performance.now();
-  const step=now=>{ const k=Math.min(1,(now-t0)/dur);
-    el.textContent=Math.round(to*(1-Math.pow(1-k,3)));
-    if(k<1) window.requestAnimationFrame(step); };
-  window.requestAnimationFrame(step);
-}
-const motionPainted=new WeakSet();
-function paintFirstMotion(root){
-  if(!root||motionPainted.has(root)) return;
-  motionPainted.add(root);
-  root.querySelectorAll('[data-count]').forEach(el=>countTo(el,+el.dataset.count||0));
-  root.querySelectorAll('.fin-v').forEach(el=>{
-    const value=String(el.textContent||'').trim();
-    if(/^\d+$/.test(value)) countTo(el,+value);
-  });
-}
 
-// Куски блока с учётом того, что его сейчас тащат.
-function gtPieces(b){
-  if(gtDrag&&String(gtDrag.id)===String(b.id)){
-    const s=gtSettings(),d=new Date(utcOf(gtDrag.start.iso)).getUTCDay(),k=(b.engineer||' free')+'|'+gtDrag.start.iso;
-    if((d===0||d===6)&&!s.staffDay[k])s.staffDay[k]={start_h:s.dayStart,end_h:s.dayEnd,tol_h:s.toleranceH,synthetic:true};
-    return piecesOf(gtDrag.start,b.segs,s,b.engineer,b.cuts||[]);
-  }
-  return b.pieces||[];
-}
-function gtStart(b){
-  if(gtDrag&&String(gtDrag.id)===String(b.id)) return gtDrag.start;
-  return b.start;
-}
 
-function scheduleNow(){
-  const at=new Date(),n=core.scheduleNowAt(at,appSettings.day_start,'Europe/Kyiv'); return {iso:n.iso,t:n.t,label:n.label,ms:at.getTime()};
-}
-function paintScheduleNow(){
-  if(feedCtx) Object.keys(gtOpen).filter(k=>gtOpen[k]&&!gtZoom[k]).forEach(gtPaint);
-}
-setInterval(paintScheduleNow,60000);
 
-function gtPlanTools(b){
-  return b.manual&&gtCanEditBlock(b)?'<button class="vg-plan-tools" type="button" data-gtools aria-label="Настройки ручного времени" title="Настройки ручного времени">⋯</button>':'';
-}
-function gtDayHtml(key){
-  if(!feedCtx) return '';
-  const it=feedCtx.weeks[key], iso=gtZoom[key]; if(!it||!iso) return '';
-  const eff=gtEff(), shift=((+appSettings.day_end)||16)-((+appSettings.day_start)||7), st=gtSettings();
-  const span=24, relFrom=0,lanes=gtWeekLanes(key),geo=gtDayGeometry(lanes,iso),dayH=geo.height,laneMin=window.matchMedia('(max-width:600px)').matches?120:150;
-  let axis='<span class="vg-axis-head"></span>';
-  for(let h=0;h<=24;h++) axis+='<span class="vg-hour-label" style="position:absolute;top:'+(34+geo.yOf(h))+'px">'+clockLabel(h)+'</span>';
-  axis='<div class="vg-axis vg-day-axis" style="height:'+(dayH+54)+'px">'+axis+'</div>';
-  let heads='',tracks='';
-  lanes.forEach(l=>{
-    const hours=gtLaneLoad(l.id,iso), pct=Math.round(hours/shift*100);
-    heads+='<div class="vg-lane-head"><b>'+esc(l.name)+'</b><span>'+fmtH(hours)+(feedCtx.mine?'':' · '+pct+'%')+'</span></div>';
-    const w=dayWindow(l.id,iso,st); let ticks=''; for(let h=1;h<24;h++)ticks+='<i class="vg-hour-line" style="top:'+geo.yOf(h)+'px"></i>';
-    if(w) ticks+='<span class="vg-off" style="top:0;height:'+geo.yOf(w.start)+'px"></span><span class="vg-off" style="top:'+geo.yOf(w.ceiling)+'px;bottom:0"></span>'
-      +'<span class="vg-tolerance" style="top:'+geo.yOf(w.end)+'px;height:'+(geo.yOf(w.ceiling)-geo.yOf(w.end))+'px"></span>'
-      +'<button class="vg-win-line start" data-winline="start" data-engineer="'+esc(l.id)+'" style="top:'+geo.yOf(w.start)+'px"><i>начало '+clockLabel(w.start)+'</i></button>'
-      +'<button class="vg-win-line end" data-winline="end" data-engineer="'+esc(l.id)+'" style="top:'+geo.yOf(w.end)+'px"><i>конец '+clockLabel(w.end)+'</i></button>'
-      +'<button class="vg-win-line tolerance" data-winline="tol" data-engineer="'+esc(l.id)+'" style="top:'+geo.yOf(w.ceiling)+'px"><i>сверхурочные '+clockLabel(w.ceiling)+'</i></button>'
-      +(w.proposedEnd!=null?'<span class="vg-proposed" style="top:'+geo.yOf(w.proposedEnd)+'px">предложено '+clockLabel(w.proposedEnd)+'</span>':'');
-    let bars='';
-    gtBlocks().filter(b=>(b.engineer||' free')===l.id).forEach(b=>{
-      const pcs=gtPieces(b).filter(p=>p.iso===iso);if(!pcs.length)return;
-      const urgent=(b.lateJobs||[]).length||(!b.ok&&b.why==='late');
-      pcs.forEach(p=>{const y=geo.yOf(p.from),h=Math.max(2,geo.yOf(p.to)-geo.yOf(p.from)),name=p.k==='d'?'Дорога':((p.jobId&&feedCtx.jobName(p.jobId))||gtBlockName(b));
-        bars+='<div class="vg-block vg-piece '+(b.kind==='trip'?'trip':'job')+(urgent?' urgent':'')+(p.pinned?' man':'')+(h<40?' short':'')+(h<18?' micro':'')+(h<=2?' sliver':'')+'" role="button" tabindex="0" aria-label="'+esc((b.kind==='trip'?'Выезд: ':'Заявка: ')+name+' · '+clockLabel(p.from)+'–'+clockLabel(p.to))+'" data-readonly="'+(!gtCanEditBlock(b))+'" data-gb="'+esc(b.id)+'" data-job-id="'+esc(p.k!=='d'?(p.jobId||(b.kind==='job'?String(b.id).slice(1):'')):'')+'" data-piece-at="'+p.at+'" data-piece-from="'+p.from+'" data-piece-to="'+p.to+'" data-piece-iso="'+p.iso+'" style="--piece-h:'+h+'px;top:'+y+'px;height:'+h+'px">'
-          +(p.k==='d'?'<i class="vg-seg road" style="inset:0"></i>':'')+'<span class="vg-label"><b>'+esc(name)+(p.pinned?' ✎':'')+'</b><small>'+esc(fmtH(p.h)+' · '+clockLabel(p.from)+'–'+clockLabel(p.to))+'</small></span>'
-          +(gtCanEditBlock(b)&&p.h>=.5?'<button class="vg-divide" type="button" data-gdivide aria-label="Разделить участок">÷</button>':'')+gtPlanTools(b)+'</div>';});
-    });
-    const color=loadColor(hours/shift), over=Math.max(0,hours-gtEff());
-    const now=scheduleNow(), nowY=geo.yOf(now.t), nowLine=now.iso===iso&&nowY>=0&&nowY<=dayH?'<span class="vg-now" title="Сейчас · '+esc(now.label)+'" style="top:'+nowY+'px"></span>':'';
-    tracks+='<div class="vg-lane vg-day-lane" data-vglane="'+esc(l.id)+'" data-vgspan="'+span+'" data-focus-start="'+geo.focusStart+'" data-focus-end="'+geo.focusEnd+'" style="--load:'+color+'">'+ticks+bars+nowLine
-      +(!feedCtx.mine&&over>.01?'<span class="vg-over">+'+fmtH(over)+'</span>':'')+'</div>';
-  });
-  const proposals=lanes.map(l=>({l,o:staffDayMap[l.id+'|'+iso]})).filter(x=>x.o&&x.o.proposed_end_h!=null);
-  return '<div class="vg-tools"><div class="gtop"><button class="gback" type="button" data-gback="'+esc(key)+'">← неделя</button>'
-    +'<button class="gback" type="button" data-day-step="-1" aria-label="Предыдущий день">‹</button><span class="gttl">'+WD_RU[new Date(utcOf(iso)).getUTCDay()]+' '+esc(shortDate(iso))+'</span>'
-    +'<button class="gback" type="button" data-day-step="1" aria-label="Следующий день">›</button><span class="vg-auto">15 мин</span></div>'+gtLanePicker(key)+'</div>'
-    +proposals.map(x=>'<div class="vg-request">'+esc(x.l.name)+' просит сдвинуть конец дня на '+clockLabel(x.o.proposed_end_h)+'<button class="btn sm" data-day-decide="accept" data-engineer="'+x.l.id+'">Подтвердить</button><button class="btn sm ghost" data-day-decide="reject" data-engineer="'+x.l.id+'">Отклонить</button></div>').join('')
-    +'<div class="vg-scroll"><div class="vg-grid vg-day-grid" style="--day-h:'+dayH+'px;--lanes:'+Math.max(1,lanes.length)+';--lane-min:'+laneMin+'px">'
-    +axis+'<div class="vg-heads">'+heads+'</div><div class="vg-tracks">'+tracks+'</div></div></div>'
-    +[-1,1].map(dir=>'<div class="vg-day-transfer '+(dir<0?'previous':'next')+'" data-day-transfer="'+isoOf(utcOf(iso)+dir*DAY_MS)+'">'+(dir<0?'← предыдущий день · ':'следующий день → · ')+shortDate(isoOf(utcOf(iso)+dir*DAY_MS))+'</div>').join('')
-    +'<div class="gleg"><span><i class="trip-edge"></i>выезд</span><span><i class="job-edge"></i>заявка</span><span><i class="road"></i>дорога</span>'
-    +'</div>';
-}
-function gtWeekDays(it){ const out=[]; for(let i=0;i<7*(it.spanWeeks||1);i++) out.push(isoOf(it.w.mon+i*DAY_MS)); return out; }
-function gtBusyWeekLanes(key){
-  const it=feedCtx.weeks[key], days=gtWeekDays(it), used={};
-  gtBlocks().forEach(b=>gtPieces(b).forEach(p=>{ if(days.includes(p.iso)) used[b.engineer||' free']=1; }));
-  if(feedCtx.mine) return [...new Set([session.user.id,...Object.keys(used)])]
-    .map(id=>({id,name:id===session.user.id?'Мои работы':id===' free'?'Без инженера':feedCtx.nameOf(id)}));
-  const named=new Set((profilesList||[]).filter(p=>p&&p.role==='engineer'&&p.active!==false&&String(p.full_name||'').trim()).map(p=>p.id));
-  return Object.keys(used).filter(id=>id===' free'||named.has(id))
-    .map(id=>({id,name:id===' free'?'Без инженера':feedCtx.nameOf(id)}));
-}
-function gtWeekLanes(key){
-  const busy=gtBusyWeekLanes(key);
-  const selected=String(gtLaneMode[key]||'all');
-  if(selected.startsWith('lane:')){
-    const id=selected.slice(5), lane=busy.find(x=>String(x.id)===id);
-    if(lane) return [lane];
-  }
-  return busy;
-}
-function gtLaneLoad(id,iso){
-  const x=(feedCtx.plan.load||{})[id+'|'+iso]; return x?(x.workH+x.driveH):0;
-}
-function gtLanePicker(key){
-  if(feedCtx.mine) return '';
-  const current=String(gtLaneMode[key]||'all');
-  const options=['<option value="all"'+(current==='all'?' selected':'')+'>Все занятые</option>'];
-  gtBusyWeekLanes(key).forEach(l=>options.push('<option value="lane:'+esc(l.id)+'"'+(current==='lane:'+l.id?' selected':'')+'>'+esc(l.name)+'</option>'));
-  return '<label class="vg-filter">Инженер <select data-vgmode aria-label="Инженер">'+options.join('')+'</select></label>';
-}
-function gtBlockName(b){
-  const names=(b.jobIds||[]).map(id=>feedCtx.jobName(id)).filter(Boolean);
-  return names.join(' + ')||(b.kind==='trip'?'Выезд':'Заявка');
-}
-function gtWeekProblem(key,lanes){
-  const days=gtWeekDays(feedCtx.weeks[key]); let worst=null;
-  lanes.forEach(l=>days.forEach((iso,i)=>{
-    const w=dayWindow(l.id,iso,gtSettings()),over=gtLaneLoad(l.id,iso)-(w?Math.max(.25,w.ceiling-w.start):gtEff());
-    if(over>.01&&(!worst||over>worst.over)) worst={over,l,iso,i};
-  }));
-  if(worst) return WD_RU[(worst.i+1)%7]+' у '+worst.l.name+' '+fmtH(gtLaneLoad(worst.l.id,worst.iso))+' — на '+fmtH(worst.over)+' сверх смены';
-  const warning=(feedCtx.plan.warnings||[]).find(w=>days.includes(w.date)||days.includes(w.sla));
-  if(warning) return warning.kind==='late'?'не успеваем к сроку '+shortDate(warning.sla):'график требует решения';
-  if(gtBlocks().some(b=>(b.engineer||' free')===' free'&&gtPieces(b).some(p=>days.includes(p.iso)))) return 'есть работа без инженера';
-  return '';
-}
-function fmtH(n){ n=+n||0; return (+n.toFixed(n%1?1:0))+' ч'; }
-function clockLabel(t){const h=Math.floor(+t||0),m=Math.round(((+t||0)-h)*60);return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');}
-const gtWallMs=(iso,t)=>utcOf(iso)+(+t||0)*3600000;
-function gtElapsed(ms){
-  const mins=Math.max(0,Math.floor(ms/60000));
-  if(mins>=1440){const d=Math.floor(mins/1440);return d+' '+plural(d,'день','дня','дней');}
-  return Math.floor(mins/60)+':'+String(mins%60).padStart(2,'0');
-}
-function gtTripLive(b,first,last,now){
-  if(b.kind!=='trip') return null;
-  const nowWall=gtWallMs(now.iso,now.t),startWall=gtWallMs(first.iso,first.from),endWall=gtWallMs(last.iso,last.to);
-  if((b.status==='planned'||b.status==='assigned')&&nowWall>startWall)
-    return {tone:'bad',html:'<i></i>не начат · +'+gtElapsed(nowWall-startWall)};
-  if(b.status==='in_progress'){
-    if(!b.startedAt) return {tone:'bad',html:'<i></i>идёт'};
-    const elapsed=now.ms-new Date(b.startedAt).getTime();
-    if(nowWall>endWall) return {tone:'bad',html:'<i></i>идёт '+gtElapsed(elapsed)+' · +'+gtElapsed(nowWall-endWall)};
-    return {tone:'run',html:'<i></i>идёт '+gtElapsed(elapsed)};
-  }
-  if(b.status==='finished'){
-    const elapsed=b.finishedAt?now.ms-new Date(b.finishedAt).getTime():0;
-    return {tone:'wait',html:'<i></i>ждёт'+(elapsed>0?' '+gtElapsed(elapsed):'')};
-  }
-  return null;
-}
-function gtActionIcon(kind){
-  const body=kind==='start'?'<path d="M5.5 3.4 12.8 8 5.5 12.6z"/>':kind==='finish'?'<rect x="4.6" y="4.6" width="6.8" height="6.8" rx="1.2"/>':kind==='confirm'?'<path d="M3.6 8.4 6.6 11.4 12.4 4.9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>':'<circle cx="4.2" cy="8" r="1.35"/><circle cx="8" cy="8" r="1.35"/><circle cx="11.8" cy="8" r="1.35"/>';
-  return '<svg viewBox="0 0 16 16" aria-hidden="true">'+body+'</svg>';
-}
-function gtCanEditBlock(b){
-  if(!b||!b.id)return false;
-  const id=String(b.id).slice(1);
-  const row=feedCtx?.recordOf?.(b.id)||(b.kind==='trip'
-    ?getTrip(b.tripId||id)||tripCache[b.tripId||id]
-    :jobs.find(j=>j.id===id));
-  return !!row&&(b.kind==='trip'?canWriteTrip(row):canWriteJob(row));
-}
-function gtTripAction(b,allowEarly){
-  if(b.kind!=='trip') return null;
-  const own=(b.engineerIds||[]).includes(session&&session.user&&session.user.id);
-  const manager=canWriteTrip(getTrip(b.tripId)||tripCache[b.tripId]||null);
-  const mayAct=own||manager,first=(b.pieces||[])[0],startedToday=!first||first.iso<=todayISO();
-  if((b.status==='planned'||b.status==='assigned')&&mayAct&&(startedToday||allowEarly)) return {kind:'start',label:'Начать выезд'};
-  if(b.status==='in_progress'&&mayAct) return {kind:'finish',label:'Завершить выезд'};
-  if(b.status==='finished'&&manager) return {kind:'confirm',label:'Подтвердить выезд'};
-  if(b.status==='finished'&&!manager&&own) return {kind:'wait',label:'Ждёт менеджера',passive:true};
-  return null;
-}
-function gtVerticalHtml(key){
-  const it=feedCtx.weeks[key],days=gtWeekDays(it),lanes=gtWeekLanes(key);
-  const laneMin=window.matchMedia('(max-width:600px)').matches?108:132,today=todayISO(),now=scheduleNow();
-  const all=[];gtBlocks().forEach(b=>gtPieces(b).forEach(p=>all.push({...p,engineer:b.engineer||' free'})));
-  const rows=days.map(iso=>weekRowSpan(iso,lanes.map(l=>l.id),all,gtSettings(),GT_WEEK_PX_H));
-  const totalH=rows.reduce((n,r)=>n+r.px,0),template=rows.map(r=>r.px+'px').join(' ');
-  let axis='<span class="vg-axis-head" aria-hidden="true"></span>';
-  days.forEach((iso,i)=>{const weekendDay=[0,6].includes(new Date(utcOf(iso)).getUTCDay()),opened=weekendDay&&lanes.some(l=>dayWindow(l.id,iso,gtSettings()));axis+='<button style="height:'+rows[i].px+'px" class="vg-date'+(rows[i].weekend?' we':'')+(opened?' opened':'')+(iso===today?' today':'')+'" data-gday="'+iso+'"><b>'+WD_RU[(i+1)%7]+'</b> '+shortDate(iso)+(opened?'<small>открыт выездом</small>':'')+'</button>';});
-  axis='<div class="vg-axis" style="grid-template-rows:34px '+template+'">'+axis+'</div>';
-  let heads='',tracks='';
-  lanes.forEach(l=>{
-    const weekH=days.reduce((n,d)=>n+gtLaneLoad(l.id,d),0),windowH=gtWindowHours(),weekCap=days.reduce((n,d)=>{const w=dayWindow(l.id,d,gtSettings());return n+(w?Math.max(.25,w.end-w.start):0);},0);
-    heads+='<div class="vg-lane-head"><b>'+esc(l.name)+'</b><span>'+fmtH(weekH)+(feedCtx.mine?'':' · '+Math.round(weekH/Math.max(.25,weekCap)*100)+'%')+'</span></div>';
-    let cells='',bars='',offset=0;const groupBounds={},dayLayout={};
-    days.forEach(iso=>{const entries=gtBlocks().filter(b=>(b.engineer||' free')===l.id).map(b=>{const pcs=gtPieces(b).filter(x=>x.iso===iso);return pcs.length?{b,from:Math.min(...pcs.map(x=>x.from)),to:Math.max(...pcs.map(x=>x.to))}:null;}).filter(Boolean).sort((a,z)=>a.from-z.from||a.to-z.to),ends=[];entries.forEach(x=>{let col=ends.findIndex(v=>v<=x.from+1e-6);if(col<0)col=ends.length;ends[col]=x.to;x.col=Math.min(2,col);});const cols=Math.min(3,Math.max(1,ends.length));entries.forEach(x=>dayLayout[String(x.b.id)+'|'+iso]={col:x.col,cols});});
-    days.forEach((iso,i)=>{const row=rows[i],w=dayWindow(l.id,iso,gtSettings()),hours=gtLaneLoad(l.id,iso),p=hours/(w?Math.max(.25,w.end-w.start):windowH),over=Math.max(0,hours-(w?Math.max(0,w.end-w.start):windowH));
-      const ceilingH=w?Math.max(.25,w.ceiling-w.start):windowH,railFill=Math.max(12,Math.min(100,hours/ceilingH*100));
-      const weekendDay=[0,6].includes(new Date(utcOf(iso)).getUTCDay()),opened=weekendDay&&!!w;
-      cells+='<div class="vg-cell'+(row.weekend?' we':'')+(opened?' opened':'')+(iso===today?' today':'')+'" data-vgday="'+iso+'" data-vgtop="'+row.top+'" data-vgbot="'+row.bot+'" style="position:absolute;top:'+offset+'px;height:'+row.px+'px">'
-        +(w&&!feedCtx.mine?'<span class="vg-tolerance" style="top:'+((w.end-row.top)*GT_WEEK_PX_H)+'px;height:'+Math.max(0,(w.ceiling-w.end)*GT_WEEK_PX_H)+'px"></span><span class="vg-day-end" style="top:'+((w.end-row.top)*GT_WEEK_PX_H)+'px"></span>':'')
-        +(!feedCtx.mine&&w?'<span class="vg-rail'+(hours>ceilingH?' over':'')+'" style="top:4px;height:'+Math.max(4,row.px-8)+'px">'+(hours>0?'<i style="height:'+railFill+'%;--rail-color:'+loadColor(p)+'"></i>':'')+'</span>':'')
-        +(!feedCtx.mine&&over>.01?'<span class="vg-over" style="top:'+Math.max(2,(w.end-row.top)*GT_WEEK_PX_H-8)+'px">+'+fmtH(over)+'</span>':'')+'</div>';
-      gtBlocks().filter(b=>(b.engineer||' free')===l.id).forEach(b=>{const blockPieces=gtPieces(b),pcs=blockPieces.filter(x=>x.iso===iso);if(!pcs.length)return;
-        const from=Math.min(...pcs.map(x=>x.from)),to=Math.max(...pcs.map(x=>x.to)),top=offset+Math.max(1,(from-row.top)*GT_WEEK_PX_H),height=Math.max(12,(Math.min(to,row.bot)-Math.max(from,row.top))*GT_WEEK_PX_H);
-        const occupied=[...new Set(blockPieces.map(x=>x.iso))].sort(),dayNo=occupied.indexOf(iso),firstDay=dayNo===0;
-        const prev=occupied[dayNo-1],next=occupied[dayNo+1],contUp=prev&&days.includes(prev)&&utcOf(iso)-utcOf(prev)===DAY_MS,contDown=next&&days.includes(next)&&utcOf(next)-utcOf(iso)===DAY_MS;
-        const urgent=(b.lateJobs||[]).length||(!b.ok&&b.why==='late'),startP=hours/windowH,first=blockPieces[0],last=blockPieces[blockPieces.length-1];
-        const live=gtTripLive(b,first,last,now),action=firstDay?gtTripAction(b):null,dayHours=pcs.reduce((n,x)=>n+x.h,0),span=Math.max(.01,to-from);
-        const roads=pcs.filter(x=>x.k==='d').map(x=>'<i class="vg-week-road" style="top:'+(((x.from-from)/span)*100).toFixed(2)+'%;height:'+(((x.to-x.from)/span)*100).toFixed(2)+'%"></i>').join('');
-        const burnable=iso===today&&(b.status==='planned'||b.status==='assigned')&&now.t>from;
-        const burn=burnable?Math.max(0,Math.min(100,(Math.min(now.t,to)-from)/span*100)):0;
-        const title=occupied.length===1?gtBlockName(b):'';
-        const meta=(live?'<span class="vg-live '+live.tone+'">'+live.html+'</span>':'<small>'+esc(fmtH(dayHours)+' · '+clockLabel(from)+'–'+clockLabel(to))+'</small>')+(occupied.length>1?'<span class="vg-day-count">'+(dayNo+1)+'/'+occupied.length+'</span>':'');
-        const act=action?'<'+(action.passive?'span':'button')+' class="vg-act'+(action.passive?' passive':'')+'" '+(action.passive?'':'type="button" data-gact="'+action.kind+'"')+' aria-label="'+esc(action.label)+'" title="'+esc(action.label)+'">'+gtActionIcon(action.kind)+'</'+(action.passive?'span':'button')+'>':'';
-        const layout=dayLayout[String(b.id)+'|'+iso]||{col:0,cols:1},narrow=layout.cols>1;
-        bars+='<div class="vg-block '+(b.kind==='trip'?'trip':'job')+(urgent?' urgent':'')+(b.manual?' man':'')+(height<40?' short':'')+(height<40&&live?' short-live':'')+(height<44?' tap-short':'')+(contUp?' cont-up':'')+(contDown?' cont-down':'')+(action&&layout.col===0?' has-act':'')+(narrow?' col narrow':'')+'" role="button" tabindex="0" aria-label="'+esc((b.kind==='trip'?'Выезд: ':'Заявка: ')+gtBlockName(b)+' · '+shortDate(iso))+'" data-readonly="'+(!gtCanEditBlock(b))+'" data-gb="'+esc(b.id)+'" data-job-id="'+esc((b.jobIds||[]).length===1?b.jobIds[0]:'')+'" data-block="'+esc(b.id)+'" data-block-day="'+iso+'" style="--col:'+layout.col+';--cols:'+layout.cols+';--block-tint:'+(feedCtx.mine?'transparent':loadTint(startP))+';top:'+top+'px;height:'+height+'px">'+roads
-          +(burn>0?'<i class="vg-burn" style="height:'+burn.toFixed(2)+'%"></i><i class="vg-burn-edge" style="top:'+burn.toFixed(2)+'%"></i>':'')
-          +'<span class="vg-label">'+(title?'<b>'+esc(title)+(b.manual?' ✎':'')+'</b>':'')+'<span class="vg-meta">'+meta+'</span></span>'+(layout.col===0?act:'')+'</div>';
-        if(occupied.length>1){const g=groupBounds[b.id]||(groupBounds[b.id]={top,bottom:top+height,b,name:gtBlockName(b),hasAction:!!action&&layout.col===0&&!narrow&&(!window.matchMedia('(pointer:coarse)').matches||height>=44)});g.top=Math.min(g.top,top);g.bottom=Math.max(g.bottom,top+height);}
-        if(iso===today&&b.status==='in_progress'&&now.t>to){const tailTop=offset+(to-row.top)*GT_WEEK_PX_H,tailH=Math.max(2,(Math.min(now.t,row.bot)-to)*GT_WEEK_PX_H);if(tailH>0)bars+='<i class="vg-tail" style="top:'+tailTop+'px;height:'+tailH+'px"></i>';}
-      });
-      if(iso===today&&now.t>=row.top&&now.t<=row.bot) bars+='<span class="vg-nowline" style="top:'+(offset+(now.t-row.top)*GT_WEEK_PX_H)+'px"><b></b><s></s></span>';
-      offset+=row.px;});
-    const groups=Object.values(groupBounds).map(g=>'<div class="vg-group'+(g.hasAction?' has-act':'')+'" data-vggroup data-gb="'+esc(g.b.id)+'" data-job-id="'+esc((g.b.jobIds||[]).length===1?g.b.jobIds[0]:'')+'" style="top:'+g.top+'px;height:'+(g.bottom-g.top)+'px"><b class="vg-gtitle">'+esc(g.name)+(g.b.manual?' ✎':'')+'</b>'+gtPlanTools(g.b)+'</div>').join('');
-    tracks+='<div class="vg-lane" data-vglane="'+esc(l.id)+'" style="height:'+totalH+'px">'+cells+bars+groups+'<span class="vg-tip" hidden></span></div>';
-  });
-  return '<div class="vg-tools"><span>'+(feedCtx.mine?'Работы по дням':'Рабочее окно '+fmtH((+appSettings.day_end||16)-(+appSettings.day_start||7))+' · сверхурочные '+fmtH(+(appSettings.tolerance_h??0)||0))+' '+infoHint((feedCtx.mine?'':'Перетащите работу на субботу или воскресенье, чтобы открыть выходной. ')+'Нажмите на день — сутки и ручная раскладка.', 'Работа с графиком')+'</span>'+gtLanePicker(key)+'</div>'
-    +'<div class="vg-scroll" style="--lane-min:'+laneMin+'px"><div class="vg-grid" style="--week-h:'+totalH+'px;--lanes:'+Math.max(1,lanes.length)+'">'+axis+'<div class="vg-heads">'+heads+'</div><div class="vg-tracks">'+tracks+'</div></div></div>'
 
-    +'<div class="gleg"><span><i class="trip-edge"></i>выезд</span><span><i class="job-edge"></i>заявка</span><span><i class="road"></i>дорога</span></div>';
-}
-function gtHtml(key){ return gtZoom[key]?gtDayHtml(key):gtVerticalHtml(key); }
-function gtPaint(key){
-  const box=document.querySelector('[data-gtbox="'+key+'"]'); if(!box) return;
-  box.innerHTML=gtHtml(key);
-  gtWire(key,box);
-}
-function gtFocusDay(iso){const key=Object.keys(feedCtx.weeks).find(k=>gtWeekDays(feedCtx.weeks[k]).includes(iso));if(key){gtOpen[key]=true;gtZoom[key]=iso;gtApply();}}
-function gtApply(){
-  Object.keys(gtOpen).forEach(k=>{
-    const box=document.querySelector('[data-gtbox="'+k+'"]'); if(!box) return;
-    box.hidden=!gtOpen[k];
-    const b=document.querySelector('[data-gtoggle="'+k+'"]'); if(b) b.classList.toggle('on',!!gtOpen[k]);
-    if(b) b.setAttribute('aria-expanded',gtOpen[k]?'true':'false');
-    if(gtOpen[k]) gtPaint(k);
-  });
-}
 
-// ── Перетаскивание ──────────────────────────────────────────────────────
-function gtOpenBlock(key,b,el){
-  const jobId=el.dataset.jobId||(b.kind==='job'?String(b.id).slice(1):null);
-  if(jobId){void openJob(jobId);return;}
-  gtSel=b.id;gtPop(key,b,el);
-}
-function gtWire(key,box){
-  const eff=gtEff(), zoom=gtZoom[key]||null;
-  const gantt=box.querySelector('.vg-scroll');
-  gtStickyObserve(box);
-  box.querySelectorAll('.vg-block').forEach(el=>el.onkeydown=e=>{
-    if(e.target===el&&e.altKey&&el.matches('.vg-piece')&&['ArrowLeft','ArrowRight'].includes(e.key)){const b=gtFind(el.dataset.gb);if(b&&gtCanEditBlock(b)){e.preventDefault();e.stopPropagation();void gtPinPiece(b,{at:+el.dataset.pieceAt,iso:el.dataset.pieceIso},isoOf(utcOf(el.dataset.pieceIso)+(e.key==='ArrowLeft'?-1:1)*DAY_MS),+el.dataset.pieceFrom);}return;}
-    if(e.target!==el||!['Enter',' '].includes(e.key))return;
-    e.preventDefault();e.stopPropagation();const b=gtFind(el.dataset.gb);if(b){gtOpenBlock(key,b,el);}
-  });
-  if(gantt&&!zoom){
-    gantt.onpointerover=e=>{const el=e.target.closest('[data-block]');if(!el)return;gantt.classList.add('hl');gantt.querySelectorAll('[data-block]').forEach(x=>x.classList.toggle('on',x.dataset.block===el.dataset.block));};
-    gantt.onpointerleave=()=>{gantt.classList.remove('hl');gantt.querySelectorAll('[data-block]').forEach(x=>x.classList.remove('on'));};
-  }
-  box.querySelectorAll('[data-gtools]').forEach(btn=>{
-    btn.onpointerdown=e=>e.stopPropagation();
-    btn.onclick=e=>{e.preventDefault();e.stopPropagation();const el=btn.closest('[data-gb]'),b=gtFind(el.dataset.gb);if(b){gtSel=b.id;gtPop(key,b,el);}};
-  });
-  box.querySelectorAll('[data-gact]').forEach(btn=>{
-    btn.onpointerdown=e=>e.stopPropagation();
-    btn.onclick=async e=>{e.preventDefault();e.stopPropagation();const host=btn.closest('[data-gb]'),b=host&&gtFind(host.dataset.gb);if(b&&b.tripId){const own=(b.engineerIds||[]).includes(session.user.id);await tripAction(b.tripId,btn.dataset.gact,!own&&canWriteTrip(getTrip(b.tripId)||tripCache[b.tripId]||null)?feedCtx.nameOf(b.engineer):'');}};
-  });
-  box.querySelectorAll('.vg-gtitle').forEach(title=>title.onclick=e=>{e.stopPropagation();const b=gtFind(title.closest('[data-gb]').dataset.gb);if(b){gtOpenBlock(key,b,title.closest('[data-gb]'));}});
-  box.querySelectorAll('[data-day-step]').forEach(b=>b.onclick=e=>{e.stopPropagation();gtZoom[key]=isoOf(utcOf(zoom)+Number(b.dataset.dayStep)*DAY_MS);gtPaint(key);});
-  box.querySelectorAll('[data-gback]').forEach(b=>b.onclick=e=>{ e.stopPropagation();
-    gtZoom[key]=null; gtSel=null; gtPaint(key); });
-  box.querySelectorAll('[data-gday]').forEach(d=>d.onclick=e=>{ e.stopPropagation();
-    gtZoom[key]=d.dataset.gday; gtSel=null; gtPaint(key); });
-  box.querySelectorAll('[data-vgmode]').forEach(select=>select.onchange=e=>{ e.stopPropagation();
-    gtLaneMode[key]=select.value; gtSel=null; gtPaint(key); });
-  box.querySelectorAll('[data-winline]').forEach(line=>{
-    line.disabled=role==='engineer'?(line.dataset.winline!=='end'||line.dataset.engineer!==session.user.id):!canWrite();
-    line.setAttribute('aria-label',line.textContent.trim());
-    line.onpointerdown=e=>{
-    const kind=line.dataset.winline,engineer=line.dataset.engineer;if((kind!=='end'||role!=='engineer')&&!canWrite())return;
-    if(role==='engineer'&&engineer!==session.user.id)return;
-    e.preventDefault();e.stopPropagation();const iso=zoom,w=dayWindow(engineer,iso,gtSettings()),initial=kind==='start'?w.start:(kind==='end'?w.end:w.ceiling),top=line.style.top,text=line.textContent;let value=initial,moved=false;
-    const cleanup=()=>{line.onpointermove=null;line.onpointerup=null;line.onpointercancel=null;line.onlostpointercapture=null;document.removeEventListener('keydown',escape,true);if(line.hasPointerCapture(e.pointerId))line.releasePointerCapture(e.pointerId);};
-    const cancel=()=>{cleanup();line.style.top=top;line.querySelector('i').textContent=text;};
-    const escape=ev=>{if(ev.key==='Escape'){ev.stopPropagation();cancel();}};
-    line.onpointercancel=cancel;line.onlostpointercapture=cancel;document.addEventListener('keydown',escape,true);
-    line.setPointerCapture(e.pointerId);line.onpointermove=ev=>{if(ev.pointerId!==e.pointerId)return;if(Math.abs(ev.clientY-e.clientY)>3)moved=true;if(!moved)return;value=q4(Math.max(0,Math.min(24,initial+(ev.clientY-e.clientY)/20)));const g=gtDayGeometry(gtWeekLanes(key),iso);line.style.top=g.yOf(value)+'px';line.querySelector('i').textContent=(kind==='tol'?'сверхурочные ':(kind==='start'?'начало ':'конец '))+clockLabel(value);};
-    line.onpointerup=async ev=>{if(ev.pointerId!==e.pointerId)return;ev.stopPropagation();cleanup();if(!moved||value===initial)return;const old=staffDayMap[engineer+'|'+iso]||{},rec={engineer,date:iso,start_h:old.start_h,end_h:old.end_h,tol_h:old.tol_h};
-      if(role==='engineer'){const {error}=await sb.from('staff_day').upsert({engineer,date:iso,proposed_end_h:value,proposed_by:session.user.id,proposed_at:new Date().toISOString()});if(error)notify(error.message,'err');else showToast('Предложение отправлено менеджеру');}
-      else{if(kind==='start'){const delta=value-w.start;rec.start_h=value;rec.end_h=q4(w.end+delta);for(const b of gtBlocks()){const cuts=(b.plan&&b.plan.cuts)||[],changed=cuts.some(c=>c.at&&c.at.d===iso);if(changed){const next=cuts.map(c=>c.at&&c.at.d===iso?{...c,at:{...c.at,t:q4(Math.max(value,+c.at.t+delta))}}:c);await sb.from(String(b.id)[0]==='t'?'trips':'jobs').update({day_plan:{...b.plan,cuts:next}}).eq('id',String(b.id).slice(1));}}}else if(kind==='end')rec.end_h=value;else rec.tol_h=Math.max(0,q4(value-w.end));const {error}=await sb.from('staff_day').upsert(rec);if(error)notify(error.message,'err');else showToast('Рабочее окно обновлено');}
-      await loadStaffDays();await renderFeedAgain();};};
-  });
-  box.querySelectorAll('[data-day-decide]').forEach(btn=>btn.onclick=async e=>{e.stopPropagation();const engineer=btn.dataset.engineer,o=staffDayMap[engineer+'|'+zoom];if(!o)return;const accept=btn.dataset.dayDecide==='accept',rec={...o,end_h:accept?o.proposed_end_h:o.end_h,proposed_end_h:null,proposed_by:null,proposed_at:null};const {error}=await sb.from('staff_day').upsert(rec);if(error)notify(error.message,'err');else showToast(accept?'Изменение подтверждено':'Предложение отклонено');await loadStaffDays();await renderFeedAgain();});
-  if(!zoom) box.querySelectorAll('.vg-lane').forEach(lane=>{
-    lane.onpointermove=e=>{
-      const y=e.clientY-lane.getBoundingClientRect().top,cells=[...lane.querySelectorAll('[data-vgday]')],cell=cells.find(x=>y>=x.offsetTop&&y<x.offsetTop+x.offsetHeight),i=Math.max(0,cells.indexOf(cell));
-      const iso=gtWeekDays(feedCtx.weeks[key])[i], hours=gtLaneLoad(lane.dataset.vglane,iso), shift=gtWindowHours();
-      const tip=lane.querySelector('.vg-tip');
-      if(tip){ tip.hidden=false; tip.style.top=((cell?cell.offsetTop:0)+(cell?cell.offsetHeight/2:20))+'px';
-        tip.textContent=WD_RU[(i+1)%7]+' '+shortDate(iso)+' · '+fmtH(hours)
-          +(feedCtx.mine?'':' / '+fmtH(shift)+' · '+Math.round(hours/shift*100)+'%'); }
-    };
-    lane.onpointerleave=()=>{ const tip=lane.querySelector('.vg-tip'); if(tip) tip.hidden=true; };
-    lane.onclick=e=>{ if(e.target.closest('.vg-block')) return;
-      const y=e.clientY-lane.getBoundingClientRect().top,cells=[...lane.querySelectorAll('[data-vgday]')],i=Math.max(0,cells.findIndex(x=>y>=x.offsetTop&&y<x.offsetTop+x.offsetHeight));
-      gtZoom[key]=gtWeekDays(feedCtx.weeks[key])[i]; gtSel=null; gtPaint(key);
-    };
-  });
-  box.querySelectorAll('[data-gdivide]').forEach(btn=>btn.onclick=e=>{
-    e.preventDefault();e.stopPropagation();const el=btn.closest('.vg-piece'),b=el&&gtFind(el.dataset.gb);if(!b||!gtCanEditBlock(b))return;
-    if(el.querySelector('.vg-cut')){el.querySelector('.vg-cut-handle').focus();return;}
-    const from=+el.dataset.pieceFrom,to=+el.dataset.pieceTo,mid=q4((from+to)/2);
-    el.classList.add('dividing');el.insertAdjacentHTML('beforeend','<div class="vg-cut"><button type="button" class="vg-cut-handle" role="slider" aria-orientation="vertical" aria-label="Время разрыва" aria-valuemin="'+(from+.25)+'" aria-valuemax="'+(to-.25)+'" aria-valuenow="'+mid+'"></button><span>режем в <b>'+clockLabel(mid)+'</b></span><button data-cut-ok>ОК</button><button data-cut-no aria-label="Отменить разрыв">×</button></div>');
-    const cut=el.querySelector('.vg-cut'),handle=cut.querySelector('.vg-cut-handle');let value=mid;
-    const paint=t=>{value=t;handle.setAttribute('aria-valuenow',t);handle.setAttribute('aria-valuetext',clockLabel(t));cut.querySelector('b').textContent=clockLabel(t);cut.style.top=((t-from)/(to-from)*100)+'%';};
-    paint(mid);wireScheduleCutDrag({el:handle,min:from+.25,max:to-.25,getValue:()=>value,onChange:paint});
-    cut.onkeydown=x=>{if(x.key==='Escape'){x.stopPropagation();cut.remove();el.classList.remove('dividing');el.focus({preventScroll:true});}};handle.focus({preventScroll:true});const bounds=handle.getBoundingClientRect(),rail=document.querySelector('.rail'),bottom=window.matchMedia('(max-width:760px)').matches&&rail?rail.getBoundingClientRect().top:window.innerHeight;if(bounds.bottom>bottom||bounds.top<0)handle.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
-    cut.querySelector('[data-cut-no]').onclick=x=>{x.stopPropagation();cut.remove();el.classList.remove('dividing');};
-    cut.querySelector('[data-cut-ok]').onclick=async x=>{x.stopPropagation();const after=q4((+el.dataset.pieceAt||0)+(value-from)),cuts=(b.cuts||[]).filter(c=>Math.abs(+c.after-after)>.01);cuts.push({after,at:{d:el.dataset.pieceIso,t:q4(value)}});cut.remove();await gtSaveCuts(b,cuts);};
-  });
-  if(zoom&&gtPendingDivide&&gtPendingDivide.iso===zoom){const selector='[data-gb="'+window.CSS.escape(String(gtPendingDivide.id))+'"]'+(gtPendingDivide.at!=null?'[data-piece-at="'+window.CSS.escape(gtPendingDivide.at)+'"]':'')+' [data-gdivide]',btn=box.querySelector(selector);gtPendingDivide=null;if(btn)requestAnimationFrame(()=>btn.click());}
-  box.querySelectorAll('.vg-piece').forEach(el=>{
-    const b=gtFind(el.dataset.gb),lane=el.closest('.vg-day-lane');if(!b||!lane)return;
-    const at=+el.dataset.pieceAt,sourceIso=el.dataset.pieceIso;
-    let scrollHost=lane.parentElement;while(scrollHost&&!(scrollHost.scrollHeight>scrollHost.clientHeight&&/auto|scroll/.test(getComputedStyle(scrollHost).overflowY)))scrollHost=scrollHost.parentElement;
-    const clear=()=>{box.classList.remove('vg-dragging');box.querySelectorAll('.joining').forEach(x=>x.classList.remove('joining'));document.querySelectorAll('[data-transfer-portal],.vg-drop-note').forEach(x=>x.remove());};
-    wireSchedulePieceDrag({el,canMove:()=>gtCanEditBlock(b),onOpen:()=>setTimeout(()=>gtOpenBlock(key,b,el),0),scrollHost,
-      maxY:()=>lane.clientHeight-el.offsetHeight,timeOfY:y=>q4(gtLaneTime(lane,y)),
-      resolveDrop:({top,event})=>{
-        box.classList.add('vg-dragging');
-        if(!document.querySelector('[data-transfer-portal]'))box.querySelectorAll('[data-day-transfer]').forEach(x=>{const portal=x.cloneNode(true);portal.dataset.transferPortal='';document.body.append(portal);});
-        const hit=document.elementFromPoint(event.clientX,event.clientY)?.closest('[data-day-transfer]');
-        const dir=top<0?-1:top>=lane.clientHeight?1:0;
-        const iso=hit?.dataset.dayTransfer||(dir?isoOf(utcOf(sourceIso)+dir*DAY_MS):sourceIso);
-        let t=hit||dir?+el.dataset.pieceFrom:q4(gtLaneTime(lane,top));
-        {const w=dayWindow(b.engineer,iso,gtSettings())||{start:+appSettings.day_start||7,ceiling:(+appSettings.day_end||16)+(+(appSettings.tolerance_h??0)||0)};t=q4(Math.max(w.start,Math.min(w.ceiling-.25,t)));}
-        return {iso,t,join:iso===sourceIso?scheduleJoinCandidate({pieces:gtPieces(b),cuts:b.cuts,sourceAt:at,sourceIso,iso,t}):null};
-      },onPreview:target=>{
-        box.querySelectorAll('.joining').forEach(x=>x.classList.remove('joining'));document.querySelectorAll('[data-transfer-portal]').forEach(x=>x.classList.remove('active'));
-        if(target.join)lane.querySelector('[data-gb="'+window.CSS.escape(String(b.id))+'"][data-piece-at="'+target.join.neighbour.at+'"]')?.classList.add('joining');
-        document.querySelector('[data-transfer-portal][data-day-transfer="'+target.iso+'"]')?.classList.add('active');
-        let note=document.querySelector('.vg-drop-note');if(!note){note=document.createElement('div');note.className='vg-drop-note';note.setAttribute('role','status');document.body.append(note);}
-        note.textContent=target.join?'Скрепить участки':shortDate(target.iso)+' · '+clockLabel(target.t);
-      },onEnd:clear,onDrop:target=>gtPinPiece(b,{at,iso:sourceIso},target.iso,target.t,target.join)});
-  });
-  box.querySelectorAll('.vg-block:not(.vg-piece)').forEach(el=>{
-    el.onclick=e=>{if(e.target.closest('button'))return;const b=gtFind(el.dataset.gb);if(b&&!gtCanEditBlock(b)){e.stopPropagation();gtOpenBlock(key,b,el);}};
-    el.onpointerdown=e=>{
-      if(e.target.closest('button'))return;
-      const b=gtFind(el.dataset.gb);if(!b)return;if(!gtCanEditBlock(b))return;
-      const movable=b.kind!=='trip'||b.status==='planned'||b.status==='assigned';
-      const lane=el.closest('.vg-lane'),laneId=lane&&lane.dataset.vglane,y0=e.clientY,pid=e.pointerId;
-      let moved=false,target=null,drop=null;
-      const cleanup=()=>{el.classList.remove('dragging');el.style.transform='';if(drop)drop.classList.remove('drop');const tip=lane&&lane.querySelector('.vg-tip');if(tip)tip.hidden=true;document.removeEventListener('pointermove',move,true);document.removeEventListener('pointerup',up,true);document.removeEventListener('pointercancel',cancel,true);document.removeEventListener('keydown',keyDown,true);gtDrag=null;};
-      const move=ev=>{if(ev.pointerId!==pid)return;const dy=ev.clientY-y0;if(Math.abs(dy)>4)moved=true;if(!moved)return;if(!movable)return;el.classList.add('dragging');el.style.transform='translateY('+dy+'px)';const hit=document.elementFromPoint(ev.clientX,ev.clientY),cell=hit&&hit.closest('.vg-cell[data-vgday]'),hitLane=cell&&cell.closest('.vg-lane');if(drop)drop.classList.remove('drop');drop=null;target=null;if(cell&&hitLane&&hitLane.dataset.vglane===laneId){const cr=cell.getBoundingClientRect(),top=+cell.dataset.vgtop,bot=+cell.dataset.vgbot;const t=Math.max(top,Math.min(bot,q4(top+(ev.clientY-cr.top)/GT_WEEK_PX_H)));target={iso:cell.dataset.vgday,t};drop=cell;drop.classList.add('drop');const tip=lane.querySelector('.vg-tip');if(tip){tip.hidden=false;tip.textContent=shortDate(target.iso)+' · '+clockLabel(target.t)+(cell.classList.contains('we')?' · выходной откроется выездом':'');tip.style.top=(cell.offsetTop+Math.min(cell.offsetHeight-8,Math.max(8,ev.clientY-cr.top)))+'px';}}};
-      const up=async ev=>{if(ev.pointerId!==pid)return;cleanup();if(!moved){setTimeout(()=>gtOpenBlock(key,b,el),0);return;}if(!movable){setTimeout(()=>gtPop(key,b,el),0);notify('Начатый или завершённый выезд нельзя переносить жестом.','warn');return;}if(target)await gtSave(b,target);};
-      const cancel=ev=>{if(ev.pointerId===pid)cleanup();};const keyDown=ev=>{if(ev.key==='Escape')cleanup();};
-      gtDrag={id:b.id,block:b,element:el};try{el.setPointerCapture(pid);}catch(err){}
-      document.addEventListener('pointermove',move,true);document.addEventListener('pointerup',up,true);document.addEventListener('pointercancel',cancel,true);document.addEventListener('keydown',keyDown,true);
-    };
-  });
-}
 
-// ── Сохранение расстановки ──────────────────────────────────────────────
-async function gtSave(b,start){
-  if(!gtCanEditBlock(b)) return;
-  const isTrip=String(b.id)[0]==='t';
-  const id=String(b.id).slice(1);
-  let plan=start?{start:{d:start.iso,t:q4(start.t)}}:null;
-  const oldPlan=b.plan||null,oldFrom=b.from,oldTo=b.to;
-  let calendarShift=0;
-  if(isTrip&&start&&b.from&&start.iso!==b.from)calendarShift=Math.round((utcOf(start.iso)-utcOf(b.from))/DAY_MS);
-  if(plan&&b.plan&&Array.isArray(b.plan.cuts)){
-    if(calendarShift)plan.cuts=b.plan.cuts.map(x=>({...x,at:{d:isoOf(utcOf(x.at.d)+calendarShift*DAY_MS),t:q4(+x.at.t)}}));
-    else{const dh=diffHours(gtStart(b),start,gtSettings());plan.cuts=b.plan.cuts.map(x=>{const p=addHours({iso:x.at.d,t:+x.at.t},dh,gtSettings());return {...x,at:{d:p.iso,t:q4(p.t)}};});}
-  }
-  const rec={day_plan:plan};
-  if(calendarShift){rec.date_from=start.iso;rec.date_to=isoOf(utcOf(b.to||b.from)+calendarShift*DAY_MS);}
-  try{
-    const {error}=await sb.from(isTrip?'trips':'jobs').update(rec).eq('id',id);
-    if(error) throw error;
-    if(calendarShift){const oldLabel=shortDate(oldFrom)+'–'+shortDate(oldTo||oldFrom),newLabel=shortDate(rec.date_from)+'–'+shortDate(rec.date_to);undoToast(oldLabel+' → '+newLabel,async()=>{const {error:e2}=await sb.from('trips').update({date_from:oldFrom,date_to:oldTo,day_plan:oldPlan}).eq('id',id);if(e2)notify(e2.message,'err');else await renderFeedAgain();});}
-    else showToast(start?'Расстановка сохранена':'Вернул автоматическую раскладку');
-    await renderFeedAgain();
-  }catch(e){ const msg=(e&&e.message)||String(e); notify(/planner_legacy_schedule_guard|day_plan/i.test(msg)?'Изменяйте расстановку и даты в разделе «График».':'Не сохранилось: '+msg,'err'); }
-}
+async function renderFeedAgain(){if(document.querySelector('.view-schedule.active'))await plannerWorkspace.refresh();}
 
-async function gtSaveCuts(b,cuts,date=null,focusDay=null){
-  if(!gtCanEditBlock(b))return false;
-  const isTrip=String(b.id)[0]==='t',id=String(b.id).slice(1);
-  const original=feedCtx?.recordOf?.(b.id)||getTrip(id)||tripCache[id];
-  const originalFrom=original?.date_from||b.from,originalTo=original?.date_to||b.to;
-  const plan={start:{d:b.start.iso,t:q4(b.start.t)},cuts:(cuts||[]).map(c=>({after:q4(c.after),at:{d:c.at.d,t:q4(c.at.t)}})).sort((a,z)=>a.after-z.after)};
-  let candidate={...b,plan};
-  if(!isTrip){candidate.from=null;candidate.to=null;}
-  if(isTrip){const dates=[originalFrom,originalTo,b.start.iso,...plan.cuts.map(c=>c.at.d)].filter(Boolean).sort();candidate.from=dates[0];candidate.to=dates.at(-1);}
-  const settings=gtSettings([candidate]);
-  const placed=piecesOf(b.start,b.segs,settings,b.engineer,plan.cuts);
-  if(isTrip&&placed.length){candidate.from=[candidate.from,...placed.map(p=>p.iso)].sort()[0];candidate.to=[candidate.to,...placed.map(p=>p.iso)].sort().at(-1);}
-  const issue=schedulePlacementIssue({block:candidate,start:b.start,cuts:plan.cuts,settings:gtSettings([candidate]),others:gtBlocks().map(x=>({...x,pieces:gtPieces(x)}))});
-  if(issue){notify(issue,'warn');return false;}
-  const rec={day_plan:plan},old={day_plan:original?.day_plan??b.plan??null};
-  if(isTrip&&(candidate.from!==originalFrom||candidate.to!==originalTo)){rec.date_from=candidate.from;rec.date_to=candidate.to;old.date_from=originalFrom;old.date_to=originalTo;}
-  try{
-    const {error}=await sb.from(isTrip?'trips':'jobs').update(rec).eq('id',id);if(error)throw error;
-    undoToast('Раскладка сохранена',async()=>{const {error}=await sb.from(isTrip?'trips':'jobs').update(old).eq('id',id);if(error)notify(error.message,'err');else{await renderFeedAgain();if(focusDay)gtFocusDay(b.pieces?.[0]?.iso||b.start.iso);}});
-    if(focusDay){const range=feedCtx.summary?dashRanges.summary:dashRanges.gt;range.from=[range.from,focusDay].sort()[0];range.to=[range.to,focusDay].sort().at(-1);if(feedCtx.summary){saveRange('summary');renderSummaryPeriod();}}
-    await renderFeedAgain();
-    if(focusDay)gtFocusDay(focusDay);
-    return true;
-  }catch(e){const msg=(e&&e.message)||String(e);notify(/planner_legacy_schedule_guard|day_plan/i.test(msg)?'Изменяйте расстановку и даты в разделе «График».':'Не сохранилось: '+msg,'err');return false;}
-}
-async function renderFeedAgain(){if(document.querySelector('.view-schedule.active'))await plannerWorkspace.refresh();else if(document.querySelector('.view-dash.active'))await renderAttention();else if(plannerCur==='mine')await renderMine();else await renderAttention();}
-function gtPop(key,b,trigger){
-  const old=document.querySelector('.gpop');if(old)old.remove();
-  const cuts=(b.cuts||[]).map(c=>({after:+c.after,at:{d:c.at.d,t:+c.at.t}}));
-  const editable=gtCanEditBlock(b),trip=b.kind==='trip',action=trip?gtTripAction(b,true):null;
-  const selected=trigger||document.querySelector('.vg-block[data-gb="'+window.CSS.escape(String(b.id))+'"]'),selectedDay=selected&&(selected.dataset.blockDay||selected.dataset.pieceIso);
-  const hasTools=trip&&!b.scheduleOnly;
-  const secondary=hasTools?
-    ((b.status==='planned'||b.status==='assigned')&&(editable||(b.engineerIds||[]).includes(session.user.id))&&!reschedByTrip[b.tripId]?'<button class="btn sm ghost" data-pop-resched>Перенести выезд</button>':'')
-    +((b.status==='finished'||b.status==='done')?'<button class="btn sm ghost" data-pop-stays>Стоянки</button>':'')
-    +((b.status==='finished'||b.status==='done')&&editable?'<button class="btn sm ghost" data-pop-stay-map>Привязка факта</button>':'')
-    +((b.status==='finished'||b.status==='done')&&canWriteTrip(getTrip(b.tripId)||tripCache[b.tripId]||null)?'<button class="btn sm ghost" data-pop-km>Пересчитать факт</button>':'')
-    :'';
-  const navigation=hasTools?'<div class="gp-navigation"><button class="btn" data-pop-map>Показать на карте</button>'+(canWriteTrip(getTrip(b.tripId)||tripCache[b.tripId]||null)?'<button class="btn" data-pop-open>Открыть выезд</button>':'')+'</div>':b.kind==='job'?'<div class="gp-navigation"><button class="btn" data-pop-job>Открыть заявку</button></div>':'';
-  const total=(b.segs||[]).reduce((n,p)=>n+p.h,0),points=[{after:0,at:{d:b.start.iso,t:b.start.t}},...cuts.map(c=>{const p=gtPieces(b).find(p=>Math.abs(p.at-c.after)<.01);return {...c,at:p?{d:p.iso,t:p.from}:c.at};})];
-  const layout='<details class="gp-layout" open><summary>Участки времени <span class="gp-section-count">'+(cuts.length+1)+'</span></summary>'
-    +(editable?'<div class="gp-s">Перетащите участок. Подведите части друг к другу, чтобы скрепить.</div>':'')
-    +(selectedDay&&editable?'<button class="btn sm ghost" data-pop-divide>Разделить в этом дне</button>':'')
-    +'<div class="gp-days">'+points.map((c,i)=>'<div class="gp-r"><span class="gp-k">Участок '+(i+1)+'<small>'+fmtH(Math.max(0,(points[i+1]?.after??total)-c.after))+'</small></span><b class="gp-v">'+shortDate(c.at.d)+' · '+clockLabel(c.at.t)+'</b>'+(i&&editable?'<button class="gp-b" data-cut-del="'+(i-1)+'" aria-label="Скрепить с предыдущим участком" title="Скрепить с предыдущим">↥</button>':'')+'</div>').join('')+'</div></details>';
-  const primary=action&&!action.passive?'<button class="btn sm amber" data-pop-action="'+action.kind+'">'+gtActionIcon(action.kind)+' '+esc(action.label)+'</button>':'';
-  const time=selectedDay?shortDate(selectedDay)+(selected?.dataset.pieceFrom?' · '+clockLabel(+selected.dataset.pieceFrom)+'–'+clockLabel(+selected.dataset.pieceTo):''):shortDate(b.start.iso)+' · '+clockLabel(b.start.t);
-  const h='<div class="gpop gpop-workspace"><div class="gp-record-head"><div><div class="design-eyebrow">'+(trip?'Выезд':'Заявка')+'</div><h3>'+esc(gtBlockName(b))+'</h3></div><div class="gp-head-actions">'+(hasTools&&secondary?'<button class="btn sm ghost gp-more" data-pop-more aria-label="Другие действия" aria-expanded="false">⋯</button>':'')+'<button class="gp-close" data-gclose aria-label="Закрыть">×</button></div></div>'
-    +'<div class="gp-caption">'+time+' · '+(cuts.length?(cuts.length+1)+' '+plural(cuts.length+1,'участок','участка','участков'):'авто')+'</div>'
-    +(b.scheduleOnly?'<div class="gp-s">Исторический выезд · экипаж не указан · только просмотр графика</div>':'')
-    +(hasTools?'<div class="gp-trip-tools">'+primary+'</div><div class="gp-secondary" hidden>'+secondary+'</div>':'')+navigation+layout+(b.manual&&editable?'<footer class="gp-time-footer"><button class="btn sm ghost" data-greset>Сбросить к авто</button><span class="hint">План времени</span></footer>':'')+'</div>';
-  document.body.insertAdjacentHTML('beforeend',h);const pop=document.body.lastElementChild;
-  const fit=()=>{if(window.matchMedia('(max-width:760px)').matches)return;pop.style.top=Math.max(8,Math.min(parseFloat(pop.style.top)||8,window.innerHeight-pop.offsetHeight-8))+'px';};
-  const more=pop.querySelector('[data-pop-more]'),menu=pop.querySelector('.gp-secondary');
-  if(more){more.onclick=e=>{e.stopPropagation();menu.hidden=!menu.hidden;more.setAttribute('aria-expanded',String(!menu.hidden));fit();};pop.addEventListener('keydown',e=>{if(e.key==='Escape'&&!menu.hidden){e.preventDefault();e.stopImmediatePropagation();menu.hidden=true;more.setAttribute('aria-expanded','false');more.focus();}});}
-  pop.querySelector('.gp-layout').addEventListener('toggle',()=>{if(window.matchMedia('(max-width:760px)').matches)return;pop.style.top=Math.max(8,Math.min(parseFloat(pop.style.top)||8,window.innerHeight-pop.offsetHeight-8))+'px';});
-  pop.querySelectorAll('[data-cut-del]').forEach(x=>x.onclick=async e=>{e.stopPropagation();cuts.splice(+x.dataset.cutDel,1);pop.remove();await gtSaveCuts(b,cuts);});
-  const close=()=>{gtSel=null;pop.remove();gtPaint(key);};pop.querySelector('[data-gclose]').onclick=e=>{e.stopPropagation();close();};
-  const reset=pop.querySelector('[data-greset]');if(reset)reset.onclick=e=>{e.stopPropagation();pop.remove();gtSave(b,null);};pop.onclick=e=>e.stopPropagation();
-  const tool=(sel,fn)=>{const x=pop.querySelector(sel);if(x)x.onclick=async e=>{e.stopPropagation();pop.remove();await fn();};};
-  pop.querySelectorAll('[data-pop-map]').forEach(x=>x.onclick=async e=>{e.stopPropagation();pop.remove();await showTripOnMap(b.tripId);});
-  tool('[data-pop-action]',()=>{const own=(b.engineerIds||[]).includes(session.user.id);return tripAction(b.tripId,action.kind,!own&&canWriteTrip(getTrip(b.tripId)||tripCache[b.tripId]||null)?feedCtx.nameOf(b.engineer):'');});tool('[data-pop-resched]',()=>openReschedModal(b.tripId));tool('[data-pop-map]',()=>showTripOnMap(b.tripId));tool('[data-pop-stays]',()=>openStaysModal(b.tripId));tool('[data-pop-stay-map]',()=>openStayBindingMap(b.tripId));tool('[data-pop-km]',()=>remeasureTrip(b.tripId));tool('[data-pop-open]',()=>openTrip(b.tripId));
-  tool('[data-pop-job]',()=>openJob(String(b.id).slice(1)));
-  tool('[data-pop-divide]',async()=>{gtZoom[key]=selectedDay;gtPendingDivide={id:String(b.id),iso:selectedDay,at:selected?.dataset.pieceAt};gtPaint(key);});
-  const el=selected;if(el&&!matchMedia('(max-width:760px)').matches){const r=el.getBoundingClientRect();pop.style.left=Math.max(8,Math.min(window.innerWidth-pop.offsetWidth-8,r.left))+'px';pop.style.top=Math.max(8,Math.min(window.innerHeight-pop.offsetHeight-8,r.bottom+8))+'px';}
-  openContextPanel(pop,{trigger:el,label:gtBlockName(b),remove:true,onClose:()=>{gtSel=null;if(el?.isConnected)el.classList.remove('sel');}});
-  pop.querySelector('[data-pop-action]')?.focus({preventScroll:true});
-}
-async function gtPinPiece(b,piece,iso,t,join=null){
-  let cuts=(b.cuts||[]).filter(c=>Math.abs(+c.after-(join?join.after:(+piece.at||0)))>.01);
-  if(join?.side==='previous')return gtSaveCuts(b,cuts,null,iso);
-  if(join?.side==='next'){const pos=addHours({iso:join.neighbour.iso,t:join.neighbour.from},-join.duration,gtSettings(),b.engineer);iso=pos.iso;t=pos.t;cuts=cuts.filter(c=>Math.abs(+c.after-(+piece.at||0))>.01);}
-  if((+piece.at||0)>0)cuts.push({after:q4(piece.at),at:{d:iso,t:q4(t)}});
-  const start=(+piece.at||0)>0?b.start:{iso,t:q4(t)};
-  return gtSaveCuts({...b,start},cuts,null,iso!==piece.iso?iso:null);
-}
-// Клик мимо — закрыть модалку.
-document.addEventListener('click',e=>{
-  if(!gtSel) return;
-  if(e.target.closest('.gpop')||e.target.closest('.vg-block')||e.target.closest('.vg-gtitle')) return;
-  const key=Object.keys(gtOpen).find(k=>gtOpen[k]); gtSel=null; const pop=document.querySelector('.gpop'); if(pop) pop.remove(); if(key) gtPaint(key);
-});
-// Раскрыть / свернуть гант.
-document.addEventListener('click',e=>{
-  const t=e.target.closest('[data-gtoggle]');
-  if(t){ const k=t.dataset.gtoggle; gtOpen[k]=!gtOpen[k]; gtApply(); return; }
-});
 
-// ── Одна арифметика загрузки на всё приложение ──────────────────────────
-// Полоска недели в ленте, подсказки на днях и карточка «Загрузка отдела»
-// обязаны считать одним и тем же. Пока у каждой был свой знаменатель —
-// у ленты «пять смен всегда» и все инженеры из справочника, у карточки
-// рабочие дни окна и только те, на ком есть работа, — одна и та же неделя
-// показывала 108 % в ленте и 70 % в карточке. Спорить с собой на одном
-// экране приложение не должно.
-function dayHours(plan){
-  const out={};
-  Object.keys((plan&&plan.load)||{}).forEach(k=>{ const l=plan.load[k];
-    const d=out[l.date]||(out[l.date]={workH:0,driveH:0,h:0});
-    d.workH+=l.workH; d.driveH+=l.driveH; d.h+=l.workH+l.driveH; });
-  return out;
-}
-// Сколько инженеров считать фондом. Справочник — источник правды; если роли
-// ещё не расставлены, берём тех, на ком реально висит работа, иначе фонд
-// оказался бы нулевым и любые часы давали бы бесконечный процент.
-function engineersCount(plan){
-  const n=(profilesList||[]).filter(p=>p&&p.role==='engineer'&&p.active!==false&&String(p.full_name||'').trim()).length;
-  if(n) return n;
-  const lanes={};
-  Object.keys((plan&&plan.load)||{}).forEach(k=>{ const e=k.split('|')[0]; if(e!==' free') lanes[e]=1; });
-  return Math.max(1,Object.keys(lanes).length);
-}
 
-function planOfData(list,tripOf,tripById,tripOrd,includeDone){
-  const bb=buildBlocks(list,tripOf,tripById,tripOrd,includeDone);
-  const plan=planSchedule(bb.blocks,gtSettings(bb.blocks),{today:todayISO()});
-  return {plan:plan,blockOf:bb.blockOf};
-}
 
-function tripTagHtml(j,tripOf,tripById){
-  if(j.at_depot) return '<span class="a-tag dep">в депо</span>';
-  const tid=tripOf[j.id];
-  if(!tid) return '<span class="a-tag none">без выезда</span>';
-  const t=tripById[tid];
-  // Короткие даты: полное «10 августа–11 сентября» в пилюле шириной
-  // в треть экрана переносится и рвёт строку.
-  const per=t&&t.date_from?(shortDate(t.date_from)+(t.date_to&&t.date_to!==t.date_from?('–'+shortDate(t.date_to)):'')):'';
-  return '<span class="a-tag has">с выездом'+(per?(' · '+esc(per)):'')+'</span>';
-}
 
-const feedRenderVersions=new WeakMap();
-async function renderFeed(box,o){
-  o=o||{};
-  if(!box) return;
-  const version=(feedRenderVersions.get(box)||0)+1;feedRenderVersions.set(box,version);
-  const summary=box.id==='attnBody',scheduleRange=summary?{...dashRanges.summary}:{...dashRanges.gt};
-  box.innerHTML='<div class="shim" role="status" aria-label="Загрузка данных"></div>';
-  try{
-    await ensureRefs(); await loadStaffDays();
-    // Заявки со сроком, клиентом, техникой и работами — всё, что нужно ленте.
-    let list=null, tripOf={}, tripById={}, tripOrd={}, offline=false, snapAt=0, orphanLinks=0;
-    try{
-      const { data, error }=await sb.from('jobs')
-        .select('id,status,due_date,scheduled_date,created_at,assigned_engineer,engineer_ids,owner_id,curator_id,at_depot,day_plan, clients(name,lat,lng,phone), equipment(model,lat,lng), '+JOB_FINANCE_SELECT)
-        .is('deleted_at',null);
-      if(error) throw error;
-      list=await attachJobOrderSummaries(data||[]);
-      // Какая заявка в каком выезде. Нужно и для метки, и для кнопок:
-      // «Начать выезд» относится к выезду, а виден он через его заявки.
-      //
-      // Выезды читаем ПЕРВЫМИ, а связи — только те, чей выезд действительно
-      // есть. Связь в trip_jobs переживает удаление выезда (там мягкое
-      // удаление, строки связей остаются), и заявка продолжала носить метку
-      // «с выездом», указывающую в никуда: в одну карточку такие заявки не
-      // собирались — собирать было не во что, — а метка обещала обратное.
-      const { data:tr, error:trErr }=await sb.from('trips').select('*, vehicles(name,plate)').is('deleted_at',null);
-      if(trErr) throw trErr;
-      (tr||[]).forEach(t=>{ tripById[t.id]=t; tripCache[t.id]=t; });
-      const { data:tj, error:tjErr }=await sb.from('trip_jobs').select('job_id,trip_id,ord');
-      if(tjErr) throw tjErr;
-      if(role==='engineer'){
-        const historical=await readPersonalScheduleTrips(sb,tj,tripById);
-        historical.forEach(t=>{tripById[t.id]=t;tripCache[t.id]=t;});
-      }
-      (tj||[]).forEach(r=>{ const t=tripById[r.trip_id];
-        if(t&&t.status!=='cancelled'){ tripOf[r.job_id]=r.trip_id; tripOrd[r.job_id]=(+r.ord||0); }
-        else orphanLinks++; });
-      await loadRescheds();
-      if(o.mine) snapSet('mine',{list,tripOf,tripById,tripOrd});
-    }catch(e){
-      // Инженер открывает этот экран первым и нередко без связи.
-      const s=o.mine?await snapGet('mine'):null;
-      if(s&&s.val&&s.val.list){ list=s.val.list; tripOf=s.val.tripOf||{}; tripById=s.val.tripById||{}; tripOrd=s.val.tripOrd||{};
-        Object.values(tripById).forEach(t=>{ tripCache[t.id]=t; }); snapAt=s.at; offline=true; }
-      else { box.innerHTML='<div class="err">'+esc((e&&e.message)||e)+'</div>'; return; }
-    }
-
-    if(feedRenderVersions.get(box)!==version)return;
-    // Инженер видит только свои заявки — как в канбане (см. renderJobs).
-    if(o.mine||role==='engineer'){
-      list=list.filter(j=>assignedTo(j,session.user.id,'assigned_engineer')||canWriteJob(j)||canWriteTrip(tripById[tripOf[j.id]]||null))
-        .map(j=>assignedTo(j,session.user.id,'assigned_engineer')?({...j,assigned_engineer:session.user.id}):j);
-      Object.keys(tripById).forEach(id=>{
-        const t=tripById[id];
-        if(assignedTo(t,session.user.id,'lead_engineer')) tripById[id]={...t,lead_engineer:session.user.id};
-      });
-    }
-
-    const b0=attentionBuckets(list, new Date());
-    const dated=b0.dated; let cold=b0.cold;
-
-    // Поле называется full_name — так его читают все остальные восемь мест
-    // в файле.
-    const u2=j=>Math.round((utcOf(j.due_date)-utcOf(todayISO()))/DAY_MS);
-    const engName=id=>{ const p=(profilesList||[]).find(x=>x.id===id); return p?(p.full_name||''):''; };
-    const hours=jobHours;
-    const shift=gtWindowHours();
-
-    // ── Группировка по дате срока ────────────────────────────────────────
-    // ── Календарный план ─────────────────────────────────────────────────
-    //
-    // Срок (SLA) — это обещание клиенту, а не день работы. Раньше лента
-    // группировалась по сроку, и на карточке стояла дата, в которую никто
-    // не собирался приезжать: у выезда с 9 по 11 сентября все три заявки
-    // лежали под своими сроками, а сами даты выезда не показывались нигде.
-    //
-    // Теперь день работы считает планировщик (src/core/schedule.js): даты
-    // выезда, поставленные диспетчером, он берёт как есть, остальному
-    // подбирает дни от срока назад — по часам работ, смене и допуску, с
-    // дорогой по плечам маршрута. На карточке стоит эта дата с меткой
-    // «план» (руками) или «авто» (подобрано), а срок — рядом.
-    const pd=planOfData(list,tripOf,tripById,tripOrd);
-    const plan=pd.plan, blockOf=pd.blockOf;
-    const ganttPlan=scheduleRange.from<todayISO()?planOfData(list,tripOf,tripById,tripOrd,true).plan:plan;
-
-    // ── Группы = БЛОКИ ───────────────────────────────────────────────────
-    //
-    // Одна карточка — одна единица планирования. Выезд едет целиком: его
-    // заявки нельзя развести по разным дням, как нельзя разрезать машину.
-    // Раньше группа собиралась по дате, и две точки одного выезда с разными
-    // сроками оказывались в двух карточках на расстоянии двух недель.
-    // Если выезд не помещается, это не повод его порвать — это повод сказать
-    // админу, что его надо перекомпоновать (см. плашку «График не сходится»).
-    const jobById={}; list.forEach(j=>{ jobById[j.id]=j; });
-    const uOf={}; dated.forEach(({job,u})=>{ uOf[job.id]=u; });
-    const coldU={level:'cold',left:null};
-    const today0=utcOf(todayISO());
-    const groups=plan.blocks.map(b=>{
-      const jobs=b.jobIds.map(id=>jobById[id]).filter(Boolean);
-      // Острота группы — самая острая из её заявок; у выезда без сроков
-      // острота холодная, но день работы у него всё равно есть.
-      let u=null, sla=null, slaMax=null, left=null;
-      jobs.forEach(j=>{ const x=uOf[j.id]; if(!x) return;
-        if(!u||urgencyRank(x.level)<urgencyRank(u.level)) u=x;
-        if(x.left!=null&&(left==null||x.left<left)) left=x.left;
-        if(j.due_date){ if(!sla||j.due_date<sla) sla=j.due_date;
-          if(!slaMax||j.due_date>slaMax) slaMax=j.due_date; } });
-      return {id:b.id,kind:b.kind,date:b.from,to:b.to,workFrom:b.workFrom,workTo:b.workTo,
-        jobDays:b.jobDays||{},lateSet:new Set((b.lateJobs||[]).map(x=>String(x.id))),
-        fixed:b.fixed,why:b.ok?'':b.why,trip:b.kind==='trip'?tripById[b.id.slice(1)]:null,
-        jobs:jobs,h:jobs.reduce((x,j)=>x+hours(j),0),
-        drive:(b.driveToH||0)+(b.driveBackH||0)+(b.driveMidH||0),
-        u:u||coldU,left:left==null?9999:left,sla:sla,slaMax:slaMax,
-        dleft:Math.round((utcOf(b.from)-today0)/DAY_MS)};
-    }).filter(g=>g.jobs.length).sort((a,b)=>utcOf(a.date)-utcOf(b.date));
-    // Холодные, попавшие в выезд, из холодных уходят: они уже запланированы.
-    cold=cold.filter(j=>!blockOf[j.id]);
-    if(!groups.length && !(o.cold&&cold.length)){
-      box.innerHTML='<div class="vg-feed">'+(summary?summaryActionsHTML():'')+(offline?offlineBanner(snapAt):'')
-        +'<div class="aempty">'+(o.mine?'Работы на тебе нет.':'Заявок нет.')+'</div></div>';
-      wireRangeBar(box);wireSummaryActions(box);return;
-    }
-
-    // ── Лента: градиент по остроте групп сверху вниз ─────────────────────
-    // Остановки ставим в процентах, а не в пикселях: высота карточек
-    // заранее неизвестна, а долю каждой группы мы знаем всегда.
-    const N=groups.length;
-    const stops=[];
-    stops.push(urgHue(groups[0].u)+' 0%');
-    groups.forEach((g,i)=>stops.push(urgHue(g.u)+' '+((i+0.5)/N*100).toFixed(1)+'%'));
-    stops.push(urgHue(groups[N-1].u)+' 100%');
-
-    // Перегруз и опоздание — сигнал тому, кто ставит даты. Инженеру его не
-    // показываем: разложить график не в его власти.
-    const planWarn=(!o.mine&&plan.warnings.length)?(function(){
-      const nameOf=id=>{ const raw=String(id).slice(1);
-        if(String(id)[0]==='t'){ const t=tripById[raw]; return 'Выезд'+(t&&t.date_from?(' '+shortDate(t.date_from)):''); }
-        const j=list.find(x=>String(x.id)===raw); return (j&&j.clients&&j.clients.name)||'Заявка'; };
-      const wText=w=>w.kind!=='overflow'&&w.kind!=='late'?w.text:w.kind==='overflow'
-        ? (w.fixed
-            ? ('даты выставлены вручную, но работа в них не помещается — перегружено '
-               +w.days+' '+plural(w.days,'день','дня','дней')+', с '+shortDate(w.date))
-            : ('свободных дней нет — работа встала поверх занятых, с '+shortDate(w.date)))
-        : ('к сроку '+shortDate(w.sla)+' не успеваем: работа заканчивается '+shortDate(w.date));
-      const items=plan.warnings.slice(0,4).map(w=>'<li>'+esc(nameOf(w.blockId))+' — '+esc(wText(w))+'</li>').join('');
-      const more=plan.warnings.length>4?('<div class="hint">и ещё '+(plan.warnings.length-4)+'</div>'):'';
-      // Выезд — одна единица: сам график его не разрежет. Что с ним делать,
-      // решает человек, и подсказка называет ровно те два способа.
-      const tips=plan.warnings.some(w=>String(w.blockId)[0]==='t')
-        ? '<div class="hint">Выезд едет целиком — раздвинь его даты или разбей на два выезда.</div>' : '';
-      return '<div class="planwarn"><b>График не сходится</b><ul>'+items+'</ul>'+more+tips+'</div>';
-    })():'';
-
-    // Очередь проверки. Менеджер должен видеть, что внесённое инженером
-    // ждёт его, не открывая заявки по одной. Считаем ТОЛЬКО числа: список
-    // здесь был бы вторым списком заявок на экране, где уже есть один.
-    let pendParts=0,pendWorks=0,openFix=0;
-    if(!o.mine){
-      try{
-        const q=async (tbl,col,val)=>{ const r=val===null
-            ? await sb.from(tbl).select('id',{count:'exact',head:true}).is(col,null)
-            : await sb.from(tbl).select('id',{count:'exact',head:true}).eq(col,val);
-          if(r.error) throw r.error; return r.count||0; };
-        openFix  =await q('job_change_requests','status','open');
-      }catch(e){ /* миграция ещё не накатана — о ней скажет слепок сборки */ }
-    }
-    const pendNote=(pendParts+pendWorks+openFix)
-      ? ('<div class="planwarn soft"><b>Ждёт вашей проверки</b><ul>'
-         +((pendParts+pendWorks)?('<li>'+(pendParts+pendWorks)+' '
-             +plural(pendParts+pendWorks,'строка от инженера ждёт','строки от инженера ждут','строк от инженера ждут')
-             +' подтверждения'
-             +(pendParts?(' · запчастей '+pendParts):'')
-             +(pendWorks?(' · работ '+pendWorks):'')+'</li>'):'')
-         +(openFix?('<li>'+openFix+' '+plural(openFix,'предложение правки','предложения правок','предложений правок')
-             +' ждёт решения</li>'):'')
-         +'</ul></div>')
-      : '';
-
-    // Висячие связи: заявка числится в выезде, которого больше нет. Молча
-    // это выглядит как «лента развалила выезд на отдельные карточки», хотя
-    // разваливать нечего — выезд удалён, а строка связи осталась.
-    const orphanNote=(!o.mine&&orphanLinks)
-      ? ('<div class="planwarn"><b>Заявки без действующего выезда</b><ul><li>'+orphanLinks+' '
-         +plural(orphanLinks,'заявка числится','заявки числятся','заявок числятся')
-         +' в удалённых или отменённых выездах — показаны как «без выезда» '
-         +'и в графике стоят порознь. Собрать их обратно можно только новым выездом.</li></ul></div>')
-      : '';
-
-    const firstMotion=!motionPainted.has(box);
-    let h='<div class="vg-feed'+(o.mine?' vg-personal':'')+(firstMotion?' first-enter':'')+'">'+(summary?summaryActionsHTML(orphanNote):'')+(offline?offlineBanner(snapAt):'')+(summary?'':orphanNote)+pendNote;
-
-    // ── Просрочка: колода ────────────────────────────────────────────────
-    //
-    // Просроченное важно, но это ФОН, а не работа на сегодня: его нельзя
-    // сделать вовремя, оно уже опоздало. Развёрнутым списком оно занимало
-    // верх экрана и каждое утро отодвигало вниз то, что человек ещё может
-    // успеть. Поэтому просрочка лежит колодой: одна карточка со сводкой,
-    // из-под неё выглядывают края остальных — видно, что там не одна.
-    // Нажатие раскрывает её в обычные группы, те же, что ниже.
-    //
-    // Пульсация — та же, что у восклицательного знака на карте: ровно
-    // один элемент на экране имеет право двигаться, и это тот, мимо
-    // которого нельзя пройти.
-    const over=groups.filter(g=>g.left<0);
-    const rest=groups.filter(g=>g.left>=0);
-    const overN=over.reduce((a,g)=>a+g.jobs.length,0);
-    const overH=over.reduce((a,g)=>a+g.h,0);
-    const oldest=over.length?Math.max.apply(null,over.map(g=>-g.left)):0;
-
-    // ── Загрузка по рабочим неделям ──────────────────────────────────────
-    //
-    // Часы считаем так же, как карточка «Загрузка инженеров»: работы плюс
-    // дорога. Дорога берётся из снимка выезда и делится по его дням, а не
-    // приписывается одному — иначе выезд с 4 по 11 сентября отдавал бы все
-    // свои 14 часов одному дню.
-    //
-    // Ёмкость недели — пять смен. У менеджера в ленте заявки ВСЕХ
-    // инженеров, поэтому и ёмкость общая: пять смен на каждого действующего.
-    // Мерить командную неделю одной сменой значило бы показывать 400 %
-    // на ровном месте.
-    // Часы дня берём у планировщика: он уже разложил и работу, и дорогу
-    // по тем дням, в которые их делают. Прежняя раскладка делила дорогу
-    // поровну на все дни выезда и приписывала работу дню срока — то есть
-    // показывала загрузку не тех дней.
-    const dayH=dayHours(ganttPlan);
-    // Заявка считается в тот день, в который её ДОДЕЛЫВАЮТ. Раньше она
-    // считалась в каждый рабочий день своего блока, и у выезда на неделю
-    // все пять дней показывали одни и те же «2 заявки».
-    const dayJobs={};
-    ganttPlan.blocks.forEach(b=>{ const jd=b.jobDays||{};
-      (b.jobIds||[]).forEach(id=>{ const d=jd[id]||b.workTo; if(d) dayJobs[d]=(dayJobs[d]||0)+1; }); });
-    const engN=o.mine?1:engineersCount(plan);
-      // В личном графике дорожка одна, поэтому чип может честно показать
-    // порядок внутри смены (дорога → работа → дорога), а не только суммы
-    // двух цветов. Для отдела с несколькими инженерами оставляем сводную
-    // шкалу: их параллельные часы в одну временную ось складывать нельзя.
-    const dayPieces={};
-    if(engN===1){
-      ganttPlan.blocks.forEach(b=>(b.pieces||[]).forEach(p=>{
-        (dayPieces[p.iso]||(dayPieces[p.iso]=[])).push(p);
-      }));
-      Object.keys(dayPieces).forEach(d=>dayPieces[d].sort((a,b)=>a.from-b.from));
-    }
-    const rawWeeks={};
-    Object.keys(dayH).forEach(d=>{ const w=weekOf(d); if(!w) return;
-      const it=rawWeeks[w.key]||(rawWeeks[w.key]={w,h:0,n:0,days:{},spanWeeks:1,sourceKeys:[w.key]});
-      it.h+=dayH[d].h; it.days[d]=(it.days[d]||0)+dayH[d].h; });
-    Object.keys(dayJobs).forEach(d=>{ const w=weekOf(d); if(!w) return;
-      const it=rawWeeks[w.key]||(rawWeeks[w.key]={w,h:0,n:0,days:{},spanWeeks:1,sourceKeys:[w.key]});
-      it.n+=dayJobs[d]; });
-    // Если будущий выезд действительно занял выходной и пересёк границу
-    // недели, соседние недели становятся одной высокой секцией. Так
-    // воскресенье и понедельник остаются в одной временной карте.
-    const rawKeys=Object.keys(rawWeeks).sort(),weeks={};
-    for(let i=0;i<rawKeys.length;){let keys=[rawKeys[i]],end=i;
-      while(end+1<rawKeys.length){const a=rawWeeks[rawKeys[end]],z=rawWeeks[rawKeys[end+1]];if(z.w.mon-a.w.mon!==7*DAY_MS)break;
-        const dates=new Set();for(let q=a.w.mon;q<z.w.mon+7*DAY_MS;q+=DAY_MS)dates.add(isoOf(q));
-        const joins=ganttPlan.blocks.some(b=>{const ps=(b.pieces||[]).filter(p=>dates.has(p.iso)),wk=new Set(ps.map(p=>weekOf(p.iso)&&weekOf(p.iso).key));return wk.has(rawKeys[end])&&wk.has(rawKeys[end+1])&&ps.some(p=>{const d=new Date(utcOf(p.iso)).getUTCDay();return d===0||d===6;})&&utcOf(ps[0].iso)>=utcOf(todayISO());});
-        if(!joins)break;keys.push(rawKeys[++end]);}
-      const first=rawWeeks[keys[0]],id=keys.join('+'),merged={w:first.w,h:0,n:0,days:{},spanWeeks:keys.length,sourceKeys:keys};
-      keys.forEach(k=>{const x=rawWeeks[k];merged.h+=x.h;merged.n+=x.n;Object.assign(merged.days,x.days);});weeks[id]=merged;i=end+1;
-    }
-    // Визуальная сетка получает уже рассчитанные pieces/load. Здесь нет
-    // второй арифметики расписания — только группировка готовых данных по неделям.
-    feedCtx={plan:ganttPlan,weeks:weeks,dayH:dayH,engN:engN,shift:shift,mine:!!o.mine,summary,
-      nameOf:engName,recordOf:id=>String(id)[0]==='t'?tripById[String(id).slice(1)]:jobById[String(id).slice(1)],jobName:id=>{ const j=jobById[id]; return j&&j.clients?j.clients.name:''; }};
-    let weekKeys=Object.keys(weeks).sort();
-    weekKeys=weekKeys.filter(k=>{const w=weeks[k],a=isoOf(w.w.mon),z=isoOf(w.w.mon+(7*(w.spanWeeks||1)-1)*DAY_MS);return z>=scheduleRange.from&&a<=scheduleRange.to;});
-    if(weekKeys.length&&!weekKeys.some(k=>Object.prototype.hasOwnProperty.call(gtOpen,k))){
-      const current=weekOf(todayISO());
-      if(current&&weeks[current.key]) gtOpen[current.key]=true;
-    }
-    function weekHtml(key){
-      const it=weeks[key], lanes=gtWeekLanes(key), days=gtWeekDays(it);
-      const blocks=ganttPlan.blocks.filter(b=>(b.pieces||[]).some(p=>days.includes(p.iso)));
-      const total=blocks.reduce((n,b)=>n+(b.pieces||[]).filter(p=>days.includes(p.iso)).reduce((x,p)=>x+p.h,0),0);
-      const capacity=lanes.reduce((sum,l)=>sum+days.reduce((n,iso)=>{const w=dayWindow(l.id,iso,gtSettings());return n+(w?Math.max(.25,w.end-w.start):0);},0),0);
-      const pct=Math.round(total/Math.max(.25,capacity)*100), problem=o.mine?'':gtWeekProblem(key,lanes);
-      let mini='';
-      days.forEach(iso=>{
-        const maxP=Math.max(0,...lanes.map(l=>{const w=dayWindow(l.id,iso,gtSettings());return gtLaneLoad(l.id,iso)/Math.max(.25,w?w.end-w.start:gtWindowHours());}));
-        mini+='<i style="height:'+Math.max(3,Math.min(14,maxP*11))+'px;background:'+loadWash(maxP)+'"></i>';
-      });
-      const summary=blocks.length+' '+plural(blocks.length,'блок','блока','блоков')+' · '+fmtH(total);
-      const weekStyle=' style="--entry-delay:'+Math.min(3,weekKeys.indexOf(key))*50+'ms"';
-      return '<section class="wkrow'+(gtOpen[key]?' open':'')+'" data-wk="'+esc(key)+'"'+weekStyle+'>'
-        +'<button class="wk-h" type="button" data-gtoggle="'+esc(key)+'" aria-expanded="'+(gtOpen[key]?'true':'false')+'">'
-          +'<span class="wk-copy"><b>'+(it.spanWeeks>1?'Недели '+it.sourceKeys.map(k=>rawWeeks[k].w.n).join('–'):'Неделя '+it.w.n)+' · '+esc(shortDate(days[0])+'–'+shortDate(days[days.length-1]))+'</b><span>'+summary
-          +(problem?(' · <strong>'+esc(problem)+'</strong>'):'')+'</span></span>'
-          +(o.mine?'':'<span class="wk-mini" aria-label="Загрузка недели">'+mini+'</span><span class="wk-pct">'+pct+'%</span>')+'<span class="wk-chev">⌄</span>'
-        +'</button><div class="gtwrap" data-gtbox="'+esc(key)+'" '+(gtOpen[key]?'':'hidden')+'></div></section>';
-    }
-
-    // ── Группы ───────────────────────────────────────────────────────────
-    let prevLeft=0;
-    const shownTrips=new Set();
-    // Кнопки выезда достаются ближайшей ВИДИМОЙ группе, поэтому сперва
-    // собираем то, что впереди, и только потом просрочку: иначе выезд,
-    // задевающий обе части, спрятал бы свои кнопки в закрытой колоде.
-    const groupHtml=(g,gi,lead)=>{
-      let h='';
-      // Разрыв шкалы: пустые недели схлопываем в подпись, иначе ближние
-      // сроки слиплись бы в верхней трети, а дальний уехал бы в одиночестве.
-      // Пустые недели считаем только вперёд: окно между просроченной
-      // заявкой и следующим сроком частью лежит в прошлом, и писать
-      // «три недели без сроков» про уже прошедшие дни — неправда.
-      const gapW=Math.floor((g.dleft-Math.max(0,prevLeft))/7);
-      if(gapW>=3) h+='<div class="a-break"><span>'+gapW+' '+plural(gapW,'неделя','недели','недель')+' без работ</span></div>';
-      prevLeft=g.dleft;
-
-      // Первая группа — ближайшая по сроку, и ей отдаётся высота.
-      //
-      // Экран читают на ходу, одной рукой, не всегда глядя. Если все
-      // карточки одного роста, глаз каждый раз заново ищет, с чего начать,
-      // — а начинать всегда надо с верхней. Крупный кегль, техника и часы
-      // в строке, кнопки выезда прямо здесь: первое дело видно целиком,
-      // не разворачивая. Остальное ниже — теми же строками, что в сводке,
-      // и добирается прокруткой.
-      const col=urgHue(g.u);
-      const n=g.jobs.length;
-      const dia=Math.round((lead?17:13)+Math.min(1,g.h/24)*11);
-      const engs=[...new Set(g.jobs.map(j=>j.assigned_engineer).filter(Boolean))];
-      const engTxt=!engs.length ? '<span class="a-noeng">без инженера</span>'
-        : (engs.length===1 ? esc(engName(engs[0])||'—') : engs.length+' инженера');
-      const shifts=g.h/shift;
-      const load=g.h>shift
-        ? esc(g.h.toFixed(g.h%1?1:0))+' ч · '+Math.ceil(shifts)+' '+plural(Math.ceil(shifts),'смена','смены','смен')
-        : esc(g.h.toFixed(g.h%1?1:0))+' ч';
-      // Ось ленты идёт по дню работы. Срок стоит в шапке отдельной строкой:
-      // это разные вещи, и путать их — значит обещать клиенту день, в
-      // который никто не выезжает.
-      const dl=g.dleft;
-      const leftTxt=dl<0?('−'+(-dl)+' дн'):(dl+' дн');
-      const running=dl<0&&g.to>=todayISO();
-      const nearTxt=running?'идёт сейчас'
-        :(dl<0?('было '+(-dl)+' '+plural(-dl,'день','дня','дней')+' назад')
-        :(dl===0?'сегодня':('через '+dl+' '+plural(dl,'день','дня','дней'))));
-      // «план» — даты выставил диспетчер, «авто» — подобрал график.
-      // Смешанной группе метка не нужна: она соврала бы про половину строк.
-      const mode=g.fixed?'plan':'auto';
-      // День работы: один день — с днём недели («чт 10 сентября»), несколько —
-      // диапазоном в одном формате. Смешивать «10 августа – 11.09» нельзя:
-      // это читается как две разные величины.
-      const dateTxt=(g.to&&g.to!==g.date)?(shortDate(g.date)+' – '+shortDate(g.to)):dayLabel(g.date);
-      // Сроки группы: один — «срок 10.09», разные — «сроки 04.09–10.09».
-      // Один срок за всю группу врал бы про остальные строки.
-      const slaTxt=!g.sla?'':(g.slaMax&&g.slaMax!==g.sla
-        ? ('сроки '+shortDate(g.sla)+'–'+shortDate(g.slaMax))
-        : ('срок '+shortDate(g.sla)));
-      // Выезд подписан выездом, и дорога у него своя строка: это половина
-      // его дней, и прятать её за общими часами работ значит показывать
-      // выезд легче, чем он есть.
-      const isTrip=g.kind==='trip';
-      const driveTxt=g.drive>0.05?('дорога '+g.drive.toFixed(g.drive%1?1:0)+' ч'):'';
-
-      h+='<div class="agrp'+(lead?' agrp-lead':'')+'">'
-        +'<div class="a-ax"><b>'+shortDate(g.date)+'</b><i>'+leftTxt+'</i></div>'
-        +'<span class="a-dot" style="width:'+dia+'px;height:'+dia+'px;left:'+(-21-dia/2)+'px;top:'+(20-dia/2)+'px;'
-          +'background:'+col+';box-shadow:0 0 0 1px '+col+'">'+(n>1?n:'')+'</span>'
-        +'<span class="a-stem" style="left:'+(-21+dia/2)+'px;width:'+(21-dia/2)+'px"></span>'
-        +'<div class="agrp-card" style="border-left-color:'+col+'">'
-        +'<div class="agrp-h" style="background:color-mix(in srgb,'+col+' '+(lead?'14':'9')+'%,var(--panel))">'
-          +'<span class="agrp-n">'+esc(dateTxt)+'</span>'
-          +(isTrip?'<span class="a-tag trip">выезд</span>':'')
-          +('<span class="a-tag '+mode+'">'+(mode==='plan'?'план':'авто')+'</span>')
-          +(slaTxt?('<span class="agrp-hint'+(g.left<0?' bad':'')+'">'+esc(slaTxt)+'</span>'):'')
-          +(g.why&&!o.mine?('<span class="a-tag bad">'+(g.why==='overflow'?'перегруз':g.why==='overlap'?'пересечение':'не успеваем')+'</span>'):'')
-          +(lead?('<span class="agrp-hint" style="color:'+col+'">'+esc(nearTxt)+'</span>'):'')
-          +'<span class="agrp-track"><i style="width:'+Math.min(100,g.h/(shift*5)*100).toFixed(0)+'%;background:'+col+'"></i></span>'
-          +'<span class="agrp-hint">'+load+(n>1?(' · '+n+' '+plural(n,'точка','точки','точек')):'')
-            +(driveTxt?(' · '+driveTxt):'')+'</span>'
-          +(o.mine?'':('<span class="agrp-eng">'+engTxt+'</span>'))
-        +'</div>';
-      g.jobs.forEach(j=>{
-        const mdl=(j.equipment&&j.equipment.model)||'';
-        const c=j.clients||{};
-        const tel=lead?telHref(c.phone):null, nav=lead?navHref(c.lat,c.lng):null;
-        h+='<div class="arow2'+(lead?' arow2-lead':'')+'" data-ajob="'+j.id+'">'
-          +'<div class="a-main"><div class="a-name">'+esc(c.name||'—')+'</div>'
-          +(mdl?('<div class="a-sub">'+esc(mdl)+'</div>'):'')
-          +'<div class="a-tags">'+tripTagHtml(j,tripOf,tripById)
-            // Срок строки. В шапке стоит день работы, и без этой метки
-            // заявка с более поздним сроком выглядела бы как соседняя.
-            // День, в который эту заявку доделают, и её собственный срок.
-            // Внутри выезда заявки идут по порядку маршрута, поэтому «не
-            // успеваем» относится к конкретной строке, а не ко всему выезду.
-            +((g.jobDays[j.id]&&n>1)?('<span class="a-tag">делаем '+shortDate(g.jobDays[j.id])+'</span>'):'')
-            +(j.due_date?('<span class="a-tag'+(g.lateSet.has(String(j.id))?' bad':'')+'">срок '+shortDate(j.due_date)+'</span>'):'')
-            // Статус — только инженеру: на его экране это ответ на «я это
-            // уже начал?». В сводке менеджер смотрит на сроки и загрузку,
-            // и вторая пилюля в каждой строке была бы шумом.
-            +(o.mine?('<span class="a-tag st">'+esc(ST[j.status]||j.status)+'</span>'):'')+'</div></div>'
-          +'<span class="a-h">'+esc(hours(j).toFixed(hours(j)%1?1:0))+' ч</span></div>';
-        // Позвонить и проехать — только у первой, самой срочной группы:
-        // ниже это шум, а здесь ровно те две кнопки, которые нужны
-        // на подъезде.
-        if(lead&&(tel||nav)) h+='<div class="a-acts">'
-          +(tel?('<a class="btn sm" href="'+esc(tel)+'">Позвонить</a>'):'')
-          // «Проехать» ведёт в одну точку. У выезда точек несколько, и вести
-          // в первую из них — врать: маршрут там свой, с депо и порядком.
-          // Поэтому у выезда вместо неё карта и GMaps на всю поездку, как
-          // в карточке выезда у диспетчера.
-          +((nav&&!isTrip)?('<a class="btn sm" href="'+esc(nav)+'" target="_blank" rel="noopener">Проехать</a>'):'')
-          +'</div>';
-      });
-      // Кнопки выезда — в подвале группы, а не отдельной карточкой.
-      // Инженер не может открыть страницу выезда (это право менеджера),
-      // и «Начать выезд» доступно ему ТОЛЬКО отсюда: убрать эти кнопки
-      // значит отнять у смены начало и конец.
-      // Кнопки выезда — в подвале карточки. Карточка выезда одна на выезд,
-      // поэтому и кнопки ровно одни: shownTrips больше ничего не сторожит,
-      // но остаётся страховкой на случай двух карточек одного выезда.
-      if(isTrip&&g.trip&&!shownTrips.has(g.trip.id)){
-        const t=g.trip; shownTrips.add(t.id);
-        h+='<div class="a-foot"><span class="a-foot-n">выезд · '+esc(ST_TRIP[t.status]||t.status)+'</span>'
-          +'<span class="acts">'+(o.mine?tripActs(t)
-            :('<button class="btn sm" data-tmap="'+t.id+'">карта</button>'
-              +'<button class="btn sm" data-tgm="'+t.id+'">⌖ Google Maps</button>'
-              +(canWriteTrip(t)?('<button class="btn sm" data-topen="'+t.id+'">открыть</button>'):'')))
-          +'</span></div>'
-          +(o.mine?reschedBanner(t):'');
-      }
-      h+='</div></div>';
-      return h;
-    };
-
-    h+=weekKeys.map(weekHtml).join('');
-    h+='</div>';
-
-    // ── Завершённые ──────────────────────────────────────────────────────
-    // Галочка «показать завершённые» осталась при своём смысле: закрытое
-    // и отменённое не участвует в сроках и потому лежит отдельным
-    // свёрнутым списком в самом низу, а не подмешивается в ленту.
-    if(o.done){
-      const fin=list.filter(j=>j.status==='done'||j.status==='cancelled');
-      if(fin.length){
-        h+='<details class="acold"><summary><span class="achev">▸</span>'
-          +'Завершённые <span class="acount">'+fin.length+'</span></summary><div>'
-          +fin.map(j=>'<div class="arow gray" data-ajob="'+j.id+'"><span class="astripe"></span>'
-            +'<div class="amain"><div class="aname">'+esc((j.clients&&j.clients.name)||'—')+'</div>'
-            +'<div class="asub">'+esc((j.equipment&&j.equipment.model)||'')+'</div></div>'
-            +'<span class="abadge gray">'+esc(ST[j.status]||j.status)+'</span></div>').join('')
-          +'</div></details>';
-      }
-    }
-
-    // ── Холодные ─────────────────────────────────────────────────────────
-    // Только в сводке. Холодная потребность — это работа продажи, а не
-    // инженера: у него она каждый день говорила бы «у тебя ещё дела»,
-    // которых он не может ни начать, ни закрыть.
-    if(o.cold&&cold.length){
-      let ch='';
-      cold.forEach(j=>{
-        ch+='<div class="arow gray" data-ajob="'+j.id+'"><span class="astripe"></span>'
-          +'<div class="amain"><div class="aname">'+esc((j.clients&&j.clients.name)||'—')+'</div>'
-          +'<div class="asub">'+esc((j.equipment&&j.equipment.model)||'')+'</div></div>'
-          +'<span class="abadge gray">без срока</span></div>';
-      });
-      h+='<details class="acold"><summary><span class="achev">▸</span>'
-        +'Холодные потребности <span class="acount">'+cold.length+'</span></summary>'
-        +'<div>'+ch+'</div></details>';
-    }
-
-    box.innerHTML=h;
-    paintFirstMotion(box);
-    wireRangeBar(box);
-    wireSummaryActions(box);
-    // Строка ведёт в заявку; кнопки внутри строки — к себе, поэтому клик
-    // по ним до строки не доходит.
-    box.querySelectorAll('[data-ajob]').forEach(el=>el.onclick=e=>{
-      if(e.target.closest('.a-acts')||e.target.closest('.a-foot')) return;
-      openJob(el.dataset.ajob); });
-    // Колода раскрывается и закрывается на месте: перерисовывать ленту
-    // ради этого не нужно, а состояние живёт ровно до следующего
-    // обновления списка — просрочка не то, что стоит помнить открытой.
-    const deck=box.querySelector('[data-odeck]'), dbody=box.querySelector('.odeck-body');
-    if(deck&&dbody){
-      const wrap=deck.closest('.odeck-wrap');
-      const set=open=>{ dbody.hidden=!open; if(wrap) wrap.hidden=open;
-        const f=deck.querySelector('.odeck-face'); if(f) f.setAttribute('aria-expanded',open?'true':'false'); };
-      deck.onclick=()=>set(true);
-      const hide=dbody.querySelector('.odeck-hide'); if(hide) hide.onclick=()=>set(false);
-    }
-    // Кнопки выезда вешаются ОБЕИМ ролям. Раньше стояло if(o.mine), и в
-    // сводке у менеджера «карта», «GMaps» и «открыть» были нарисованы, но
-    // ни на что не отвечали: обработчики им никто не назначал.
-    wireTripActs(box,offline);
-    // Гант читает уже посчитанное: своего расчёта у него нет и быть не должно.
-    gtApply();
-  }catch(e){ box.innerHTML='<div class="err">'+esc(e.message||e)+'</div>'; }
-}
-function renderAttention(){ return renderFeed($('attnBody'),role==='engineer'?{mine:true,lead:true,done:!!$('mineDone')?.checked}:{cold:true}); }
-
-// Обработчики кнопок выезда. Отдельной функцией: их вешают и лента
-// «График», и всё, что перерисовывает её кусками.
-function wireTripActs(box,offline){
-  // Без связи гасим только то, что офлайн действительно не работает:
-  // «открыть» и «Стоянки» тянут данные с сервера, «Перенести» пишет
-  // отдельную запись мимо очереди. Старт, финиш и подтверждение теперь
-  // не падают, а становятся в очередь, поэтому остаются живыми —
-  // ради них офлайн и затевался.
-  if(offline){
-    box.querySelectorAll('[data-topen],[data-tstay],[data-tstaymap],[data-tresched]').forEach(b=>{
-      b.disabled=true;
-      b.title='Нет связи. Действие станет доступно, когда появится сеть.';
-    });
-  }
-  box.querySelectorAll('[data-tstart]').forEach(b=>b.onclick=()=>tripAction(b.dataset.tstart,'start'));
-  box.querySelectorAll('[data-tfin]').forEach(b=>b.onclick=()=>tripAction(b.dataset.tfin,'finish'));
-  box.querySelectorAll('[data-tconf]').forEach(b=>b.onclick=()=>tripAction(b.dataset.tconf,'confirm'));
-  box.querySelectorAll('[data-topen]').forEach(b=>b.onclick=()=>openTrip(b.dataset.topen));
-  box.querySelectorAll('[data-mopen]').forEach(b=>b.onclick=()=>openJob(b.dataset.mopen));
-  box.querySelectorAll('[data-tmap]').forEach(b=>b.onclick=()=>showTripOnMap(b.dataset.tmap));
-  box.querySelectorAll('[data-tgm]').forEach(b=>b.onclick=()=>tripGmaps(b.dataset.tgm));
-  box.querySelectorAll('[data-tstay]').forEach(b=>b.onclick=()=>openStaysModal(b.dataset.tstay));
-  box.querySelectorAll('[data-tstaymap]').forEach(b=>b.onclick=()=>openStayBindingMap(b.dataset.tstaymap));
-  box.querySelectorAll('[data-tkm]').forEach(b=>b.onclick=()=>remeasureTrip(b.dataset.tkm));
-  box.querySelectorAll('[data-tresched]').forEach(b=>b.onclick=()=>openReschedModal(b.dataset.tresched));
-  box.querySelectorAll('[data-rok]').forEach(b=>b.onclick=()=>reschedDecide(b.dataset.rok,true));
-  box.querySelectorAll('[data-rno]').forEach(b=>b.onclick=()=>reschedDecide(b.dataset.rno,false));
-  box.querySelectorAll('[data-rcancel]').forEach(b=>b.onclick=()=>reschedCancel(b.dataset.rcancel));
-}
 
 // ── Загрузка инженеров ──────────────────────────────────────────────────────
 // Горизонт обязателен. Без него «загрузка» — это сумма всех часов до конца
@@ -3623,92 +2414,42 @@ function wireTripActs(box,offline){
 // Периоды выбираются, а не прибиты. Готовые ступени закрывают девять
 // случаев из десяти, произвольный диапазон — десятый.
 const RANGE_META={
-  journal:{dir:'back',lengths:[]},
-  rev:{dir:'back',lengths:[[30,'месяц'],[90,'квартал'],[365,'год']]},
-  load:{dir:'ahead',lengths:[[7,'неделя'],[14,'2 недели'],[30,'месяц']]},
-  gt:{dir:'ahead',lengths:[[7,'неделя'],[14,'2 недели'],[30,'месяц']]}
+  journal:{dir:'back',lengths:[]}
 };
 function defaultRange(kind){
-  const len=kind==='rev'?30:14,t=todayISO();
-  if(kind==='rev'||kind==='journal')return {from:t.slice(0,7)+'-01',to:monthEndIso(t.slice(0,7))};
+  const len=14,t=todayISO();
+  if(kind==='journal')return {from:t.slice(0,7)+'-01',to:monthEndIso(t.slice(0,7))};
   return RANGE_META[kind].dir==='back'?{from:isoOf(utcOf(t)-(len-1)*DAY_MS),to:t}:{from:t,to:isoOf(utcOf(t)+(len-1)*DAY_MS)};
 }
 function loadRangeState(kind){try{const v=JSON.parse(localStorage.getItem('dl_range_'+kind)||'null');if(v&&v.from&&v.to){if(kind==='journal')calendarPeriodBounds(v);return v;}}catch(e){}return defaultRange(kind);}
-const dashRanges={journal:loadRangeState('journal'),rev:loadRangeState('rev'),load:loadRangeState('load'),gt:loadRangeState('gt')};
-// Summary owns one period; the engineer's personal schedule and GPS journal keep theirs.
-try{const saved=JSON.parse(localStorage.getItem('dl_range_summary')||'null');calendarPeriodBounds(saved);dashRanges.summary=saved;}catch(e){dashRanges.summary={...dashRanges.rev};}
+// Период журнала GPS — единственный общий период вне графика (у графика и статистики — свой).
+const dashRanges={journal:loadRangeState('journal')};
 function saveRange(kind){try{localStorage.setItem('dl_range_'+kind,JSON.stringify(dashRanges[kind]));}catch(e){}}
-function renderSummaryPeriod(){
- const head=document.querySelector('.view-dash .pane-head');if(!head)return;
- let bar=$('summaryPeriod');if(!bar){bar=document.createElement('div');bar.id='summaryPeriod';bar.className='summary-period';bar.setAttribute('role','group');bar.setAttribute('aria-label','Период сводки');head.append(bar);}
- renderPeriodSelector(bar,'summary');
-}
 // Presentation is shared across roles; each caller retains its own range and refresh path.
 function renderPeriodSelector(bar,kind,{compact=false}={}){
  const focused=bar.contains(document.activeElement)?document.activeElement:null;
  const focusKey=focused&&['data-summary-preset','data-summary-shift','data-summary-dates','data-summary-today'].find(key=>focused.hasAttribute(key));
  const focusValue=focusKey?focused.getAttribute(focusKey):null;
- const range=dashRanges[kind],personal=kind==='gt',length=Math.round((utcOf(range.to)-utcOf(range.from))/DAY_MS)+1;
- const unit=personal?({7:'week',14:'fortnight',30:'month'}[length]||'custom'):summaryUnit(range);
- const apply=value=>kind==='summary'?setSummaryPeriod(value):setRange(kind,value.from,value.to);
- const preset=key=>personal?{from:todayISO(),to:isoOf(utcOf(todayISO())+({week:7,fortnight:14,month:30}[key]-1)*DAY_MS)}:summaryPreset(todayISO(),key);
+ const range=dashRanges[kind],unit=summaryUnit(range);
+ const apply=value=>setRange(kind,value.from,value.to);
+ const preset=key=>summaryPreset(todayISO(),key);
  bar.innerHTML=(compact?'':'<div class="summary-period-top"><button type="button" class="summary-period-today" data-summary-today>Сегодня</button><div class="summary-period-presets" role="group" aria-label="Масштаб периода">'+[['week','Неделя'],['fortnight','2 недели'],['month','Месяц']].map(([key,label])=>'<button type="button" data-summary-preset="'+key+'" aria-pressed="'+(unit===key)+'">'+label+'</button>').join('')+'</div></div>')
   +'<div class="summary-period-range"><button type="button" data-summary-shift="-1" aria-label="Предыдущий период">←</button><button type="button" data-summary-dates aria-label="Выбрать период: '+esc(summaryPeriodLabel(range))+'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 2v6m10-6v6M3 11h18"/></svg><span>'+esc(summaryPeriodLabel(range))+'</span></button><button type="button" data-summary-shift="1" aria-label="Следующий период">→</button></div>';
  bar.querySelectorAll('[data-summary-preset]').forEach(b=>b.onclick=()=>apply(preset(b.dataset.summaryPreset)));
- bar.querySelectorAll('[data-summary-shift]').forEach(b=>b.onclick=()=>{const r=dashRanges[kind],offset=+b.dataset.summaryShift*length*DAY_MS;apply(personal?{from:isoOf(utcOf(r.from)+offset),to:isoOf(utcOf(r.to)+offset)}:shiftSummaryPeriod(r,+b.dataset.summaryShift));});
- const todayControl=bar.querySelector('[data-summary-today]');if(todayControl)todayControl.onclick=()=>{const current=dashRanges[kind];apply(personal||unit==='custom'?{from:todayISO(),to:isoOf(utcOf(todayISO())+utcOf(current.to)-utcOf(current.from))}:summaryPreset(todayISO(),unit));};
+ bar.querySelectorAll('[data-summary-shift]').forEach(b=>b.onclick=()=>apply(shiftSummaryPeriod(dashRanges[kind],+b.dataset.summaryShift)));
+ const todayControl=bar.querySelector('[data-summary-today]');if(todayControl)todayControl.onclick=()=>{const current=dashRanges[kind];apply(unit==='custom'?{from:todayISO(),to:isoOf(utcOf(todayISO())+utcOf(current.to)-utcOf(current.from))}:summaryPreset(todayISO(),unit));};
  if(focusKey)bar.querySelector('['+focusKey+'="'+focusValue+'"]')?.focus({preventScroll:true});
  bar.querySelector('[data-summary-dates]').onclick=async()=>{
-  const picked=await promptDialog(personal?'Период личного графика':kind==='journal'?'Период журнала GPS':'Период сводки',[{key:'from',label:'Начало периода',type:'date',value:dashRanges[kind].from,required:true},{key:'to',label:'Конец периода',type:'date',value:dashRanges[kind].to,required:true}],{okText:'Применить период'});
+  const picked=await promptDialog('Период журнала GPS',[{key:'from',label:'Начало периода',type:'date',value:dashRanges[kind].from,required:true},{key:'to',label:'Конец периода',type:'date',value:dashRanges[kind].to,required:true}],{okText:'Применить период'});
   if(!picked)return;if(picked.from>picked.to)[picked.from,picked.to]=[picked.to,picked.from];
   try{calendarPeriodBounds(picked);await apply(picked);bar.querySelector('[data-summary-dates]').focus({preventScroll:true});}catch(e){notify(e.message,'warn');}
  };
 }
-function setSummaryPeriod(range){dashRanges.summary={...range};saveRange('summary');Object.keys(gtOpen).forEach(k=>delete gtOpen[k]);renderDashboard();}
-function summaryActionsHTML(warning=''){
- if(!canWrite())return warning;
- return '<div class="summary-action-row'+(warning?' has-warning':'')+'"><section class="summary-quick-actions" aria-label="Быстрые действия"><h3>Быстрые действия</h3><div class="summary-quick-buttons"><button type="button" class="btn amber" data-summary-create="order"><span aria-hidden="true">＋</span>Создать и назначить задание</button><button type="button" class="btn" data-summary-create="trip"><span aria-hidden="true">↗</span>Сформировать новый выезд</button></div><p class="hint">Назначьте работу команде или соберите маршрут выезда.</p></section>'+warning+'</div>';
-}
-function wireSummaryActions(box){box.querySelectorAll('[data-summary-create]').forEach(b=>b.onclick=()=>{if(!canWrite())return;if(b.dataset.summaryCreate==='order')serviceOrders.open(null);else openTrip(null);});}
-async function setRange(kind,from,to){if(!from||!to)return;if(kind==='journal'&&!await unassignedTracks.leave())return;if(from>to){const x=from;from=to;to=x;}dashRanges[kind]={from,to};saveRange(kind);if(kind==='journal'){renderJournalPeriod();unassignedTracks.refresh();}else if(kind==='gt'){Object.keys(gtOpen).forEach(k=>delete gtOpen[k]);renderFeedAgain();}else renderDashboard();}
+async function setRange(kind,from,to){if(!from||!to)return;if(kind==='journal'&&!await unassignedTracks.leave())return;if(from>to){const x=from;from=to;to=x;}dashRanges[kind]={from,to};saveRange(kind);if(kind==='journal'){renderJournalPeriod();unassignedTracks.refresh();}}
 function renderJournalPeriod(){const box=$('tripJournalPeriod');box.className='summary-period summary-period-compact';box.setAttribute('role','group');box.setAttribute('aria-label','Период журнала GPS');renderPeriodSelector(box,'journal',{compact:true});box.title='Поездки, пересекающие выбранный период · время Киева';}
-function wireRangeBar(box){box.querySelectorAll('.rangebar').forEach(bar=>{const kind=bar.dataset.rk,read=()=>[bar.querySelector('[data-rf]').value,bar.querySelector('[data-rt]').value];
-  bar.querySelectorAll('input').forEach(i=>i.onchange=()=>setRange(kind,...read()));
-  bar.querySelectorAll('[data-rshift]').forEach(b=>b.onclick=()=>{const r=dashRanges[kind],n=Math.round((utcOf(r.to)-utcOf(r.from))/DAY_MS)+1,d=(+b.dataset.rshift)*n;setRange(kind,isoOf(utcOf(r.from)+d*DAY_MS),isoOf(utcOf(r.to)+d*DAY_MS));});
-  bar.querySelectorAll('[data-rmonth]').forEach(b=>b.onclick=()=>{const current=+b.dataset.rmonth===0?todayISO():dashRanges[kind].from;const [year,month]=current.split('-').map(Number);const start=new Date(Date.UTC(year,month-1+(+b.dataset.rmonth),1));setRange(kind,isoOf(start),isoOf(Date.UTC(start.getUTCFullYear(),start.getUTCMonth()+1,0)));});
-  const now=bar.querySelector('[data-rnow]');if(now)now.onclick=()=>{const r=dashRanges[kind],n=Math.round((utcOf(r.to)-utcOf(r.from))/DAY_MS)+1,t=todayISO();setRange(kind,RANGE_META[kind].dir==='back'?isoOf(utcOf(t)-(n-1)*DAY_MS):t,RANGE_META[kind].dir==='back'?t:isoOf(utcOf(t)+(n-1)*DAY_MS));};
-  bar.querySelectorAll('[data-rlen]').forEach(b=>b.onclick=()=>{const n=+b.dataset.rlen,t=todayISO();setRange(kind,RANGE_META[kind].dir==='back'?isoOf(utcOf(t)-(n-1)*DAY_MS):t,RANGE_META[kind].dir==='back'?t:isoOf(utcOf(t)+(n-1)*DAY_MS));});});}
-// Keep one set of controls mounted across desktop and phone layouts.
-function closeDispatcherMenu(menu){menu.open=false;menu.querySelectorAll('.planner-filter-menu').forEach(filter=>{filter.open=false;});}
-const dispatcherPhone=window.matchMedia('(max-width:760px)');
-const syncDispatcherMenus=()=>document.querySelectorAll('.dispatcher-more').forEach(menu=>{menu.open=!dispatcherPhone.matches;});
-syncDispatcherMenus();dispatcherPhone.addEventListener('change',syncDispatcherMenus);
-document.addEventListener('click',e=>{
-  if(dispatcherPhone.matches&&e.target.closest('.dispatcher-menu button'))closeDispatcherMenu(e.target.closest('.dispatcher-more'));
-  document.querySelectorAll('.planner-filter-menu[open],.dispatcher-more[open]').forEach(panel=>{if(panel.matches('.dispatcher-more')&&!dispatcherPhone.matches)return;if(!panel.contains(e.target)){if(panel.matches('.dispatcher-more'))closeDispatcherMenu(panel);else panel.open=false;}});
-});
-document.addEventListener('keydown',e=>{if(e.key!=='Escape'||document.querySelector('dialog[open],:popover-open'))return;const menu=dispatcherPhone.matches&&document.querySelector('.view.active .dispatcher-more[open]');if(menu){closeDispatcherMenu(menu);menu.querySelector('summary').focus();return;}const panel=document.querySelector('.planner-filter-menu[open]');if(panel){panel.open=false;panel.querySelector('summary').focus();}});
 
-// ── Порядок карточек сводки ─────────────────────────────────────────────
-const WORK_STATUS_META=[
-  ['open','Открыта','var(--cyan)'],['planned','Запланирована','#5b9bd5'],
-  ['in_progress','В работе','#f5b23d'],['done','Готова','var(--green)'],
-  ['cancelled','Отменена','var(--ink-faint)']
-];
-let workStatusVisible=(function(){
-  try{ const v=JSON.parse(localStorage.getItem('dl_dash_work_statuses')||'null');
-    if(Array.isArray(v)){ const valid=v.filter(x=>WORK_STATUS_META.some(s=>s[0]===x)); if(valid.length) return new Set(valid); } }catch(e){}
-  return new Set(['open','planned','in_progress','done']);
-})();
-function workStatusSave(){ try{ localStorage.setItem('dl_dash_work_statuses',JSON.stringify(Array.from(workStatusVisible))); }catch(e){} }
 let dashEngineers=new Set();
 try{const v=JSON.parse(localStorage.getItem('dl_dash_engineers')||'[]');if(Array.isArray(v))dashEngineers=new Set(v);}catch(e){}
-function dashEngineersSave(){try{localStorage.setItem('dl_dash_engineers',JSON.stringify(Array.from(dashEngineers)));}catch(e){}}
-function dashEngineerList(){return (profilesList||[]).filter(p=>p&&p.role==='engineer'&&p.active!==false&&String(p.full_name||'').trim());}
-function dashEnsureEngineers(){const all=dashEngineerList();if(!dashEngineers.size)all.forEach(p=>dashEngineers.add(String(p.id)));else{const valid=new Set(all.map(p=>String(p.id)));dashEngineers=new Set(Array.from(dashEngineers).filter(id=>valid.has(String(id))));if(!dashEngineers.size)all.forEach(p=>dashEngineers.add(String(p.id)));}return all;}
-function dashTripInScope(t){const ids=[t.lead_engineer].concat(t.engineer_ids||[]).filter(Boolean).map(String);return ids.some(id=>dashEngineers.has(id));}
-function engineerScopeHtml(){const all=dashEnsureEngineers(),on=all.length&&dashEngineers.size===all.length;if(all.length<=5)return '<div class="echips"><span class="scope-label">Команда статистики</span><button class="echip all'+(on?' on':'')+'" data-eall>все инженеры</button>'+all.map(p=>'<button class="echip'+(dashEngineers.has(String(p.id))?'':' off')+'" aria-pressed="'+dashEngineers.has(String(p.id))+'" data-eng="'+p.id+'"><i class="dot" style="background:'+esc(p.color||'var(--cyan)')+'"></i>'+esc(p.full_name)+'</button>').join('')+'</div>';
-  return '<div class="echips"><span class="scope-label">Команда статистики</span><button class="echip all" data-epop>Инженеры <span class="ui-count">'+dashEngineers.size+'</span> из '+all.length+'</button><div class="ctxmenu engineer-pop" hidden><button data-eall>Все</button>'+all.map(p=>'<button class="'+(dashEngineers.has(String(p.id))?'':'off')+'" aria-pressed="'+dashEngineers.has(String(p.id))+'" data-eng="'+p.id+'">'+esc(p.full_name)+'</button>').join('')+'</div></div>';}
 
 // ── Свёртывание кусков карточки ─────────────────────────────────────────
 document.addEventListener('click',e=>{
@@ -3720,215 +2461,13 @@ document.addEventListener('click',e=>{
   else { folded.add(k); b.classList.add('off'); if(box) box.hidden=true; }
 });
 
-// ── Календарь периода ───────────────────────────────────────────────────
-function workDaysBetween(fromIso,toIso){
-  let n=0; const a=utcOf(fromIso), b=utcOf(toIso);
-  if(!(a<=b)) return 0;
-  for(let x=a;x<=b;x+=DAY_MS){ const d=new Date(x).getUTCDay(); if(d!==0&&d!==6) n++; }
-  return n;
-}
 function monthEndIso(key){ const a=String(key).split('-').map(Number);
   return isoOf(Date.UTC(a[0],a[1],0)); }
 
 // ── Финансы ─────────────────────────────────────────────────────────────
 
-// ── Загрузка отдела ─────────────────────────────────────────────────────
-//
-// Считается тем же планировщиком, что рисует ленту: часы лежат в тех днях,
-// в которые их будут делать, вместе с дорогой по плечам. Пока эта карточка
-// считала по-своему — по датам сроков и дороге, размазанной на все дни
-// выезда, — она показывала одни числа, а лента рядом другие.
-//
-// Фонд отдела — все действующие инженеры: смена × рабочие дни периода ×
-// число инженеров. Отдельной строкой сверху, потому что вопрос «можем ли
-// мы взять ещё работу» задаётся отделу, а не человеку.
-function dashboardLoad(trips,tasks,tracks=[],links=[]){
-  if(!canWrite()) return '';
-  const shift=gtWindowHours();
-  const fromIso=dashRanges.summary.from,toIso=dashRanges.summary.to;
-  const tripById=Object.fromEntries(trips.filter(t=>t.status!=='cancelled').map(t=>[t.id,t]));
-  const input=statisticsPlanBlocks(trips.filter(dashTripInScope),tasks.filter(dashTripInScope),dashRanges.summary,links);
-  const plan=planSchedule(input.blocks,gtSettings(input.blocks),{today:todayISO()});
-  const engs=dashEnsureEngineers().filter(p=>dashEngineers.has(String(p.id)));
-  const engIds=new Set(engs.map(p=>p.id));
-  const capByEngineer={},dayCapacity={};
-  const capacitySettings=gtSettings(plan.blocks);
-  engs.forEach(e=>{capByEngineer[e.id]=0;for(let x=utcOf(fromIso);x<=utcOf(toIso);x+=DAY_MS){const iso=isoOf(x),w=dayWindow(e.id,iso,capacitySettings);const cap=w?Math.max(0,w.end-w.start):0;capByEngineer[e.id]+=cap;dayCapacity[iso]=(dayCapacity[iso]||0)+cap;}});
-  const capEach=shift*Math.max(1,workDaysBetween(fromIso,toIso));
-  const lane={}, day={},factDay={};
-  Object.keys(plan.load).forEach(k=>{ const l=plan.load[k];
-    if(l.date<fromIso||l.date>toIso) return;
-    if(l.engineer!==' free'&&!engIds.has(l.engineer)) return;
-    const r=lane[l.engineer]||(lane[l.engineer]={w:0,d:0,n:0,f:0,fKnown:0});
-    r.w+=l.workH; r.d+=l.driveH;
-    day[l.date]=(day[l.date]||0)+l.workH+l.driveH; });
-  plan.blocks.forEach(b=>{ const k=b.engineer||' free';
-    if(b.to<fromIso||b.from>toIso) return;
-    if(k!==' free'&&!engIds.has(k)) return;
-    const r=lane[k]||(lane[k]={w:0,d:0,n:0,f:0,fKnown:0}); r.n+=b.jobIds.length; });
 
-  // Присутствие относится к реальным участникам и календарным дням.
-  // План не определяет дату факта и не присваивает всю команду ведущему.
-  presenceDaily(factPresenceRows.filter(s=>tripById[s.trip_id]),fromIso,toIso,engIds).forEach(p=>{
-    const r=lane[p.engineer]||(lane[p.engineer]={w:0,d:0,n:0,f:0,fKnown:0});
-    r.f+=p.hours;r.fKnown=1;factDay[p.date]=(factDay[p.date]||0)+p.hours;
-  });
 
-  const road=roadPersonHours({trips:Object.values(tripById).filter(t=>dashTripInScope(t)),tracks,presence:factPresenceRows,period:dashRanges.summary,engineerIds:[...engIds]});
-  road.daily.forEach(p=>{const r=lane[p.engineer]||(lane[p.engineer]={w:0,d:0,n:0,f:0,fKnown:0});r.f+=p.hours;r.fKnown=1;factDay[p.date]=(factDay[p.date]||0)+p.hours;});
-  const num=v=>v.toFixed(v%1?1:0);
-  const name=id=>{ const p=(profilesList||[]).find(x=>x.id===id); return p?(p.full_name||p.role||'без имени'):'—'; };
-  const rowHtml=(nm,r,cap,cls)=>{
-    const t=r.w+r.d, p=cap>0?t/cap:0, pct=p*100;
-    const col=p>1?'var(--red)':'var(--ink)', fillPct=Math.min(100,p/1.75*100);
-    const parts=[num(r.w)+' ч работ']; if(r.d) parts.push(num(r.d)+' ч дороги');
-    if(r.fKnown)parts.push('занятость '+num(r.f)+' чел.-ч');
-    parts.push(r.n+' '+plural(r.n,'запись плана','записи плана','записей плана'));
-    return '<div class="elrow'+(cls?(' '+cls):'')+'">'
-      +'<div class="el-n">'+esc(nm)+'</div>'
-      +'<div class="el-v" style="color:'+col+'">'+num(t)+' / '+num(cap)+' ч · '+Math.round(pct)+'%</div>'
-      +'<div class="el-t"><i class="data-fill" style="width:'+fillPct.toFixed(1)+'%;background:'+(p>1?'var(--red)':'var(--cyan)')+'"></i></div>'
-      +'<div class="el-s">'+esc(parts.join(' · '))+'</div></div>';
-  };
-
-  // Фонд отдела — по инженерам из справочника. Если ролей ещё не расставили,
-  // берём тех, на ком реально висит работа: иначе карточка показывала бы
-  // загрузку отдела из нуля человек.
-  let people=engs.map(p=>({id:p.id,name:p.full_name||'без имени'}));
-  if(!people.length) people=Object.keys(lane).filter(k=>k!==' free')
-    .map(id=>({id:id,name:name(id)}));
-  // Знаменатель — тот же, что у полоски недель в ленте.
-  const engN=engs.length;
-  if(!engs.length)for(let x=utcOf(fromIso);x<=utcOf(toIso);x+=DAY_MS){const iso=isoOf(x),d=new Date(x).getUTCDay();dayCapacity[iso]=(d===0||d===6)?0:shift*engN;}
-  const fund=engs.length?people.reduce((n,p)=>n+(capByEngineer[p.id]||0),0):0;
-  const tot={w:0,d:0,n:0,f:0,fKnown:0};
-  Object.keys(lane).forEach(k=>{ tot.w+=lane[k].w; tot.d+=lane[k].d; tot.n+=lane[k].n;tot.f+=lane[k].f||0;tot.fKnown+=lane[k].fKnown||0; });
-  let body=rowHtml('Отдел · '+engN+' '+plural(engN,'инженер','инженера','инженеров'),
-    tot,fund,'el-dep');
-  people.slice().sort((a,b)=>{ const ra=lane[a.id]||{w:0,d:0}, rb=lane[b.id]||{w:0,d:0};
-    return (rb.w+rb.d)-(ra.w+ra.d); })
-    .forEach(p=>{ body+=rowHtml(p.name,lane[p.id]||{w:0,d:0,n:0},capByEngineer[p.id]||capEach); });
-  if(lane[' free']) body+=rowHtml('Без инженера',lane[' free'],capEach,'none');
-
-  // График загрузки по дням периода. Длинный период рисуется неделями:
-  // сорок столбиков шириной в волос не читаются.
-  // Днями рисуем до полутора месяцев, дальше — неделями: сорок столбиков
-  // шириной в волос не читаются. Числа над столбиками убираем раньше — они
-  // начинают переноситься в две строки и превращаются в кашу; значение
-  // остаётся в подсказке.
-  const spanD=Math.round((utcOf(toIso)-utcOf(fromIso))/DAY_MS)+1;
-  const cells=[]; const long=spanD>45;
-  if(long){
-    let cur=null;
-    for(let x=utcOf(fromIso);x<=utcOf(toIso);x+=DAY_MS){ const iso=isoOf(x);
-      const w=weekOf(iso); if(!w) continue;
-      if(!cur||cur.key!==w.key){ cur={key:w.key,label:'н'+w.n,v:0,f:0,cap:0,known:false,periodLabel:'Неделя '+w.n,from:iso,to:iso}; cells.push(cur); }
-      cur.to=iso;cur.periodLabel='Неделя '+w.n+' · '+cur.from+'–'+cur.to;cur.cap+=dayCapacity[iso]||0;
-      cur.v+=day[iso]||0;cur.f+=factDay[iso]||0;cur.known=cur.known||Object.hasOwn(factDay,iso); }
-  } else {
-    for(let x=utcOf(fromIso);x<=utcOf(toIso);x+=DAY_MS){ const iso=isoOf(x);
-      const d=new Date(x).getUTCDay();
-      cells.push({key:iso,label:String(iso.slice(8)),v:day[iso]||0,f:factDay[iso]||0,known:Object.hasOwn(factDay,iso),cap:dayCapacity[iso]||0,we:(d===0||d===6)}); }
-  }
-  const chart=loadChartHTML(cells,{weekly:long,withDriving:true});
-  const nonFieldUnknown=tasks.filter(o=>o.status==='completed'&&['depot','remote'].includes(o.work_mode)&&o.date_from>=fromIso&&o.date_from<=toIso&&dashTripInScope(o)&&((o.fin_summary?.done_works_count||0)>0||(o.fin_summary?.works||[]).some(w=>w.status==='done'))).length;
-  const presenceUnknown=Object.values(tripById).filter(t=>t.status==='done'&&dashTripInScope(t)&&t.date_from>=fromIso&&t.date_from<=toIso&&!(tripPlannedWorkHours(t,tasks,links)===0)&&factHByTrip[t.id]==null).length;
-  return {fund,body,chart,nonFieldUnknown,presenceUnknown,totalPlan:tot.w+tot.d,totalPlanPercent:fund>0?(tot.w+tot.d)/fund*100:null,
-    planUnknown:input.unknown,planPercent:fund>0&&!input.unknown?(tot.w+tot.d)/fund*100:null,factPercent:fund>0&&tot.fKnown&&road.complete&&!nonFieldUnknown&&!presenceUnknown?tot.f/fund*100:null,roadKnown:road.known,roadUnknown:road.unknown};
-}
-
-async function dashboardRead(table,columns,tripIds){
-  const rows=[];
-  for(let start=0;;start+=1000){
-    let query=sb.from(table).select(columns).order(['service_orders','jobs','trips'].includes(table)?'id':'trip_id');
-    if(tripIds)query=query.in('trip_id',tripIds);
-    const {data,error}=await query.range(start,start+999);if(error)throw error;
-    rows.push(...(data||[]));if(!data||data.length<1000)return rows;
-  }
-}
-
-let dashboardRenderVersion=0;
-let summaryMode=localStorage.getItem('dlight-summary-mode')==='tables'?'tables':'charts';
-async function renderDashboard(){ const version=++dashboardRenderVersion,box=$('dashBody'); if(!box) return;
-  renderSummaryPeriod();renderAttention();
-  // Ролевая раскладка. Инженер видит только «График» — ленту на всю ширину,
-  // без денег и без правой колонки. Менеджер и админ — двухколоночно.
-  const grid=document.querySelector('.dash-grid');
-  const attnCaps=document.querySelector('.dash-attn .acaps');
-  const seg=$('dashSeg');
-  if(role==='engineer'){
-    if(grid) grid.classList.add('one-col');
-    if(box) box.style.display='none';
-    if(seg) seg.style.display='none';
-    if(attnCaps) attnCaps.textContent='График';
-    return;   // правую колонку инженеру не строим вовсе
-  }
-  // Через класс, а не инлайном: инлайновый grid-template-columns перебивал
-  // медиазапрос, и на телефоне сводка оставалась в две колонки по 190 px.
-  if(grid) grid.classList.remove('one-col');
-  if(box) box.style.display='';
-  if(seg) seg.style.display='';
-  if(attnCaps) attnCaps.textContent='График и внимание';
-  box.innerHTML='<div class="shim" role="status" aria-label="Загрузка данных"></div>';
-  try{
-    await ensureRefs(); await loadStaffDays(); await loadFactHours();
-    const trips=(await dashboardRead('trips','id,route_plan,route_stops,date_from,date_to,lead_engineer,engineer_ids,owner_id,curator_id,status,day_plan,started_at,finished_at,fact_km,fact_km_source,deleted_at')).filter(t=>!t.deleted_at);
-    // Initialise the selected team before computing totals, including first load.
-    dashEnsureEngineers();
-    const [tasks,taskLinks] = await Promise.all([
-      dashboardRead('service_orders','id,status,work_mode,date_from,lead_engineer,engineer_ids'),
-      dashboardRead('trip_service_orders','trip_id,order_id')
-    ]);
-    await attachOrderSummaries(tasks);
-    const scopedIds=trips.filter(t=>['done','finished','in_progress'].includes(t.status)&&t.date_from>=dashRanges.summary.from&&t.date_from<=dashRanges.summary.to&&dashTripInScope(t)).map(t=>t.id);
-    let tracks=[],trackUnavailable=false;
-    if(scopedIds.length)try{tracks=await dashboardRead('trip_tracks','trip_id,segments:data->segments',scopedIds);}catch(e){trackUnavailable=true;}
-    const metrics=dashboardMetrics({trips,orders:tasks,links:taskLinks,tracks,period:dashRanges.summary,engineerIds:[...dashEngineers],factHours:factHByTrip});
-    if(version!==dashboardRenderVersion)return;
-    const teamCount=dashEngineers.size;
-    box.innerHTML='<div class="summary-controls"><h2>Результаты отдела</h2><div class="summary-view-switch" role="group" aria-label="Представление статистики"><button type="button" data-summary-view="charts">Диаграммы</button><button type="button" data-summary-view="tables">Таблицы</button></div><details class="summary-team"><summary>Команда · '+teamCount+' '+plural(teamCount,'инженер','инженера','инженеров')+'</summary>'+engineerScopeHtml()+'</details></div>'
-      +dashboardSummaryHTML(metrics,dashboardLoad(trips,tasks,tracks,taskLinks),{currency:appSettings.currency||'грн',mode:summaryMode,finReview:role==='admin'})
-      +(trackUnavailable?'<p class="summary-note" role="status">Не удалось загрузить GPS-участки; средняя скорость недоступна.</p>':'');
-    const paintSummaryMode=()=>{box.querySelectorAll('[data-summary-mode]').forEach(p=>p.hidden=p.dataset.summaryMode!==summaryMode);box.querySelectorAll('[data-summary-view]').forEach(b=>{b.classList.toggle('on',b.dataset.summaryView===summaryMode);b.setAttribute('aria-pressed',String(b.dataset.summaryView===summaryMode));});};
-    if(role==='admin'&&$('finReviewHost')){
-      const host=$('finReviewHost');
-      const failed=()=>{if(host.isConnected)host.textContent='Не удалось загрузить очередь перепроверки.';};
-      Promise.resolve(sb.rpc('fin_review_queue')).then(({data,error})=>{
-        if(!host.isConnected)return;
-        if(error)return failed();
-        host.innerHTML=reviewSummaryHTML(data);
-        host.querySelector('[data-review-open-queue]')?.addEventListener('click',()=>switchTab('planner','queue'));
-      }).catch(failed);
-    }
-    paintSummaryMode();box.querySelectorAll('[data-summary-view]').forEach(b=>b.onclick=()=>{summaryMode=b.dataset.summaryView;localStorage.setItem('dlight-summary-mode',summaryMode);paintSummaryMode();});
-    paintFirstMotion(box);
-    wireRangeBar(box);box.querySelectorAll('[data-review-trips]').forEach(b=>b.onclick=()=>{for(const status of TRIP_STATUS_ORDER)tripVisible[status]=status!=='cancelled';$('tripSearch').value='';$('tripEngFilter').value='';switchTab('planner','trips');});
-    box.querySelectorAll('[data-epop]').forEach(b=>b.onclick=e=>{e.stopPropagation();const p=b.parentElement.querySelector('.engineer-pop');if(!p)return;if(p.matches(':popover-open')){p.hidePopover();p.hidden=true;return;}p.hidden=false;const r=b.getBoundingClientRect();p.style.left=Math.max(16,Math.min(r.left,window.innerWidth-296))+'px';p.style.top=Math.max(16,Math.min(r.bottom+8,window.innerHeight-336))+'px';openContextPanel(p,{trigger:b,label:'Команда статистики',onClose:()=>{p.hidden=true;}});});
-    box.querySelectorAll('[data-eall]').forEach(b=>b.onclick=()=>{const all=dashEngineerList();dashEngineers=new Set(all.map(p=>String(p.id)));dashEngineersSave();renderDashboard();});
-    box.querySelectorAll('[data-eng]').forEach(b=>b.onclick=()=>{const id=String(b.dataset.eng);if(dashEngineers.has(id)){if(dashEngineers.size===1){notify('Оставь хотя бы одного инженера.','warn');return;}dashEngineers.delete(id);}else dashEngineers.add(id);dashEngineersSave();renderDashboard();});
-    foldApply();
-    box.querySelectorAll('[data-nav]').forEach(el=>el.onclick=()=>dashNav(el.dataset.nav));
-    box.querySelectorAll('[data-work-status]').forEach(el=>el.onclick=()=>{
-      const status=el.dataset.workStatus;
-      if(workStatusVisible.has(status)){
-        if(workStatusVisible.size===1){ notify('Оставь хотя бы один статус.','warn'); return; }
-        workStatusVisible.delete(status);
-      } else workStatusVisible.add(status);
-      workStatusSave(); renderDashboard();
-    });
-  }catch(e){if(version===dashboardRenderVersion)listLoadError(box,e,renderDashboard);} }
-// Чипы сводки на узком экране: две колонки туда не помещаются, и вместо
-// того чтобы гнать инфокарты в подвал ленты, показываем одну из двух.
-(function(){
-  const seg=$('dashSeg'); if(!seg) return;
-  seg.addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return;
-    const grid=document.querySelector('.dash-grid'); if(!grid) return;
-    seg.querySelectorAll('button').forEach(x=>{x.classList.toggle('on',x===b);x.setAttribute('aria-pressed',String(x===b));});
-    grid.classList.toggle('show-feed',b.dataset.dv==='feed');
-    grid.classList.toggle('show-cards',b.dataset.dv==='cards');
-  });
-})();
-async function dashNav(k){ if(k==='points'){ await switchTab('map'); return; } if(k==='trips'){ await switchTab('planner','trips'); return; } if(k==='vehicles'){ if(await switchTab('settings')) settingsNav('fleet'); return; } if(!await switchTab('planner','jobs')) return; if(k==='jobs-done'){ jobVisible={open:false,planned:false,in_progress:false,done:true,cancelled:false}; } else { jobVisible={open:true,planned:true,in_progress:true,done:false,cancelled:false}; } renderJobs(); }
 // ---------- Мой день ----------
 // Инженер живёт выездами, а не заявками: выезд — это его день, машина,
 // маршрут и точки. Заявки показываем ВНУТРИ выезда, а не вместо него.
@@ -3936,47 +2475,7 @@ async function dashNav(k){ if(k==='points'){ await switchTab('map'); return; } i
 // но ещё не спланированная работа просто исчезла бы с глаз.
 
 
-function tripActs(t){
-  let a='';
-  if(t.status==='planned'||t.status==='assigned'){
-    a+='<button class="btn sm amber" data-tstart="'+t.id+'">▶ Начать выезд</button>';
-    if(!reschedByTrip[t.id]) a+='<button class="btn sm" data-tresched="'+t.id+'">Перенести</button>';
-  }
-  if(t.status==='in_progress') a+='<button class="btn sm amber" data-tfin="'+t.id+'">■ Завершить</button>';
-  if(t.status==='finished' && canWriteTrip(t)) a+='<button class="btn sm amber" data-tconf="'+t.id+'">✓ Подтвердить</button>';
-  if(t.status==='finished' && !canWriteTrip(t)) a+='<span class="pill">ждёт менеджера</span>';
-  if(t.status==='finished'||t.status==='done') a+='<button class="btn sm" data-tstay="'+t.id+'">⏱ Стоянки</button>';
-  if((t.status==='finished'||t.status==='done')&&canWriteTrip(t)) a+='<button class="btn sm amber" data-tstaymap="'+t.id+'">Привязка факта на карте</button>';
-  // Ручной пересчёт. Нужен, когда ORS в момент подтверждения был недоступен
-  // или отвечал ошибками: тогда часть точек осудили по кругу или по отказу
-  // маршрутизатора, а не по дорогам. Повторный запуск считает всё заново
-  // с чистого листа — никакой прошлый результат не подмешивается.
-  if((t.status==='finished'||t.status==='done')&&canWriteTrip(t))
-    a+='<button class="btn sm" data-tkm="'+t.id+'" title="Пересчитать факт-пробег по треку">↻ Пробег</button>';
-  if(canWriteTrip(t)) a+='<button class="btn sm" data-topen="'+t.id+'">открыть</button>';
-  a+='<button class="btn sm ghost" data-tmap="'+t.id+'">на карте</button>';
-  a+='<button class="btn sm ghost" data-tgm="'+t.id+'">Google Maps</button>';
-  return a;
-}
 
-// «График» у инженера — та же лента, что «Требует внимания» у менеджера.
-//
-// Раньше здесь был свой экран: карточка текущего выезда, свёрнутые строки
-// «просрочено / ещё сегодня / дальше», отдельная карточка «в депо» и
-// отдельная — «заявки без выезда». Пять разных способов показать одно и то
-// же, и порядок в них задавал не срок, а то, собрал ли уже диспетчер
-// маршрут. Заявка, которая горит сегодня, оказывалась ниже той, что через
-// неделю, — просто потому что её ещё не положили в выезд.
-//
-// Теперь порядок один и он тот же, что у менеджера: срок. Признак
-// «с выездом / без выезда / в депо» стал меткой в строке. Первая группа —
-// самая срочная — крупная, с телефоном, проездом и кнопками выезда;
-// остальное добирается прокруткой.
-async function renderMine(){
-  const box=$('mineList'); if(!box) return;
-  renderPeriodSelector($('minePeriod'),'gt');
-  await renderFeed(box,{mine:true,lead:true,done:!!($('mineDone')&&$('mineDone').checked)});
-}
 
 
 function delegatedOwnerIntervenes(row){
@@ -4026,9 +2525,7 @@ function paintJobCustomer(){ const el=$('jbCustomer'); if(!el) return; const c=c
 // Тогда берём строку из снимка — она там полная, вместе с работами.
 async function snapFindJob(id){
   const full=await snapGet('job:'+session?.user?.id+':'+id);
-  if(full?.val) return full.val;
-  const s=await snapGet('mine'); if(!s||!s.val||!s.val.list) return null;
-  return s.val.list.find(j=>j&&j.id===id)||null;
+  return full?.val||null;
 }
 // Полная строка заявки из базы.
 //
@@ -4041,11 +2538,11 @@ async function snapFindJob(id){
 async function fetchJobFull(id,known){
   try{
     const {data,error}=await sb.from('jobs')
-      .select('*, clients(name), equipment(model,kind),'+JOB_FINANCE_SELECT)
+      .select('*, clients(name), equipment(model,kind),'+JOB_LINKS_SELECT)
       .eq('id',id).is('deleted_at',null).maybeSingle();
     if(error) throw error;
     const [full]=data?(await attachJobOrderSummaries([data],known)):[null];
-    if(full)rememberNumbers([full]);
+    if(full)rememberCodes([full]);
     if(full) await snapSet('job:'+session?.user?.id+':'+id,full);
     return full;
   }catch(e){ console.warn('Заявка не дочитана:',e); return null; }
@@ -4082,7 +2579,7 @@ async function recordEntityResult(kind,id,job=null){
   const rows=(await eligibleEntityResults(kind,id)).filter(order=>!job||order.job_id===job);if(!rows.length){notify('Нет заданий, для которых сейчас можно зафиксировать результат. Начни работу в задании.','warn');return;}
   if(rows.length===1){await serviceOrders.openResult(rows[0].id,kind==='job'?id:job,kind==='trip'?id:null);return;}
   if(kind==='trip'){await openTrip(id,{pane:'plan',resultRequest:job});return;}
-  const dialog=document.createElement('dialog');dialog.className='entity-panel-dialog';dialog.setAttribute('aria-label','Выбери задание');dialog.innerHTML='<div class="entity-dialog-head"><h3>Результат какого задания?</h3><form method="dialog"><button class="btn" aria-label="Закрыть">×</button></form></div><div class="entity-dialog-body entity-menu-list">'+rows.map((r,i)=>`<button class="entity-menu-item" type="button" data-result-order="${i}">№${r.number} · ${esc(r.title)}</button>`).join('')+'</div>';
+  const dialog=document.createElement('dialog');dialog.className='entity-panel-dialog';dialog.setAttribute('aria-label','Выбери задание');dialog.innerHTML='<div class="entity-dialog-head"><h3>Результат какого задания?</h3><form method="dialog"><button class="btn" aria-label="Закрыть">×</button></form></div><div class="entity-dialog-body entity-menu-list">'+rows.map((r,i)=>`<button class="entity-menu-item" type="button" data-result-order="${i}">${esc(orderCode(r))} · ${esc(r.title)}</button>`).join('')+'</div>';
   dialog.querySelectorAll('[data-result-order]').forEach(b=>b.onclick=()=>{dialog.close();serviceOrders.openResult(rows[Number(b.dataset.resultOrder)].id,kind==='job'?id:job,kind==='trip'?id:null);});document.body.append(dialog);protectNativeForm(dialog,{trigger:document.activeElement,confirmDiscard:async()=>true});dialog.addEventListener('close',()=>dialog.remove());dialog.showModal();
  }catch(e){notify(e.message||'Не удалось загрузить задания.','err');}
 }
@@ -4129,6 +2626,10 @@ function configureEntityActions(kind,record){
    {label:'Редактировать маршрут на карте',hidden:!id||!canWriteTrip(record)||!['planned','assigned','in_progress'].includes(record?.status),onSelect:()=>showTripOnMap(id,{editing:true})},
    {label:$('tpKmCalc')?.textContent||'Свести пробег по треку',hidden:!id||!canWriteTrip(record),onSelect:()=>$('tpKmCalc')?.click()},
    {label:'Журнал GPS',hidden:!id,onSelect:()=>openJournalTrip(id)},
+   {label:'Вернуть на проверку',hidden:role!=='admin'||record?.status!=='done'||!canWriteTrip(record),onSelect:async()=>{
+     if(!await leaveTripEditor())return;
+     if(await reopenTripFin(id,()=>tripEditId===id))await openJournalTrip(id,{pane:'settlement',reload:true});
+   }},
    {label:'Отменить выезд',danger:true,hidden:!id||!canWriteTrip(record)||['done','cancelled'].includes(record?.status),onSelect:async()=>{if(!await leaveTripEditor())return;if(!await confirmDialog('Отменить этот выезд?',{title:'Отмена выезда',okText:'Отменить выезд',danger:true}))return;try{if(await changeEntityStatus('trip',record,'cancelled')){showToast('Выезд отменён');await renderTrips();await openTrip(id);}}catch(e){notify(e.message||'Не удалось отменить выезд','err');}}}
   ]});
   let datesAction=$('tripDatesAction');if(!datesAction){datesAction=document.createElement('button');datesAction.id='tripDatesAction';datesAction.type='button';datesAction.className='btn sm ghost';$('tpFrom').closest('.row').before(datesAction);}
@@ -4189,7 +2690,7 @@ function jobOverview(id,view,{tasks,remaining,pendingGPS,planFact}){
  const paused=status==='in_progress'&&view.tasks?.find(task=>task.status==='paused');
  let situation;
  if(paused){
-   situation={stage:'paused',caption:'Требует внимания',title:'Приостановлено задание №'+paused.number,
+   situation={stage:'paused',caption:'Требует внимания',title:'Приостановлено задание '+orderCode(paused),
      hint:paused.title,action:{label:'Проверить задание',key:'task',value:paused.id}};
  }else if(role==='admin'&&planFact){
    situation=requestSituation({status,planFact});
@@ -4308,7 +2809,7 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
   // с карты, из канбана, из выезда, — и возвращать всегда в канбан значит
   // выкидывать человека из того места, где он работал.
   const origin=cardOrigin();if(!returning&&origin.name!=='job')jobBack=origin;
-  $('jobCancel').ariaLabel=jobBack.name==='trip'?'Назад к выезду':jobBack.name==='order'?'Назад к заданию':jobBack.name==='map'?'Назад к карте':jobBack.name==='dash'?'Назад к сводке':'Заявки';
+  $('jobCancel').ariaLabel=jobBack.name==='trip'?'Назад к выезду':jobBack.name==='order'?'Назад к заданию':jobBack.name==='map'?'Назад к карте':'Заявки';
   configureRequestTabs(!!id,requestedPane,{writeRoute:false});
   await switchTab('job');
   if(jobEditId!==id)return;
@@ -4332,7 +2833,7 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
     $('jobEstimatePane').prepend(host);
   }
   jobFlow(id,full?.service_orders);
-  if(id) mountEntityActivity({root:$('jobActivity'),db:sb,entity:'job',id,userId:()=>session?.user?.id,people:()=>profilesList,canPin:()=>canWriteJob(),onOpenPhoto:openActivityPhoto,onOpenResult:()=>requestTabs.select('estimate'),label:'Заявка №'+(j?.number??''),related:()=>jobRelatedRecords(id)});
+  if(id) mountEntityActivity({root:$('jobActivity'),db:sb,entity:'job',id,userId:()=>session?.user?.id,people:()=>profilesList,canPin:()=>canWriteJob(),onOpenPhoto:openActivityPhoto,onOpenResult:()=>requestTabs.select('estimate'),label:requestLabel(j,id),related:()=>jobRelatedRecords(id)});
   placeActivity($('jobActivitySection'),document.querySelector('.view-job [data-entity-panel="'+requestTabs.value+'"]'));
   if(id&&j)mountEntityResponsibility({root:$('jobResponsibilitySection'),db:sb,kind:'job',id,record:j,people:()=>profilesList,userId:()=>session?.user?.id,role:()=>role,showHistory:false,beforeAssign:async()=>{const saved=!!(jobEditorDirty||jobSaveT||jobSaveFlight||Object.keys(partT).length);if(!await leaveJobEditor())return false;if((await qAll()).some(x=>x.payload?.jobId===id)){notify('Сначала дождитесь отправки изменений заявки на сервер.','warn');return false;}return {saved};},onChange:data=>canWrite()||[data.owner_id,data.curator_id].includes(session?.user?.id)?openJob(id):switchTab('planner','jobs'),onError:e=>notify(e.message,'err')});
   configureEntityActions('job',j);
@@ -4342,23 +2843,23 @@ async function openJob(id,presetClient,presetEquip,{pane:requestedPane,returning
 
 // Связанные записи для ленты комментариев (фильтры «Все связанные / …»).
 async function jobRelatedRecords(id){
-  const {data:tasks}=await sb.from('service_orders').select('id,number,status').eq('job_id',id);
-  const list=(tasks||[]).filter(t=>t.status!=='cancelled').map(t=>({entity:'order',id:t.id,label:'Задание №'+t.number}));
+  const {data:tasks}=await sb.from('service_orders').select('id,number,code,status').eq('job_id',id);
+  const list=(tasks||[]).filter(t=>t.status!=='cancelled').map(t=>({entity:'order',id:t.id,label:orderLabel(t)}));
   const ids=list.map(t=>t.id);
   if(ids.length){
-    const {data:links}=await sb.from('trip_service_orders').select('trip_id,trips(number,deleted_at)').in('order_id',ids);
+    const {data:links}=await sb.from('trip_service_orders').select('trip_id,trips(number,code,deleted_at)').in('order_id',ids);
     const seen=new Set();
-    for(const l of links||[]){if(!l.trips||l.trips.deleted_at||seen.has(l.trip_id))continue;seen.add(l.trip_id);list.push({entity:'trip',id:l.trip_id,label:'Выезд №'+(l.trips.number??'')});}
+    for(const l of links||[]){if(!l.trips||l.trips.deleted_at||seen.has(l.trip_id))continue;seen.add(l.trip_id);list.push({entity:'trip',id:l.trip_id,label:tripLabel(l.trips,l.trip_id)});}
   }
   return list;
 }
 async function tripRelatedRecords(){
   const tasks=tripOrdersAll.filter(o=>curTripOrders.has(o.id));
-  const jobIds=[...new Set(tasks.map(o=>o.job_id).filter(Boolean))],numbers=new Map(jobs.filter(j=>jobIds.includes(j.id)).map(j=>[j.id,j.number]));
-  // Заявка может быть не загружена в список: номер берём из базы, а не оставляем пустым «Заявка №».
-  const missing=jobIds.filter(jid=>numbers.get(jid)==null);
-  if(missing.length){try{const {data}=await sb.from('jobs').select('id,number').in('id',missing);for(const j of data||[])numbers.set(j.id,j.number);}catch{}}
-  return [...jobIds.map(jid=>({entity:'job',id:jid,label:numbers.get(jid)!=null?'Заявка №'+numbers.get(jid):'Заявка'})),...tasks.map(o=>({entity:'order',id:o.id,label:'Задание №'+o.number}))];
+  const jobIds=[...new Set(tasks.map(o=>o.job_id).filter(Boolean))],known=new Map(jobs.filter(j=>jobIds.includes(j.id)).map(j=>[j.id,j]));
+  // Заявка может быть не загружена в список: номер берём из базы, а не оставляем пустым «Заявка».
+  const missing=jobIds.filter(jid=>!known.has(jid));
+  if(missing.length){try{const {data}=await sb.from('jobs').select('id,number,code').in('id',missing);rememberCodes(data);for(const j of data||[])known.set(j.id,j);}catch{}}
+  return [...jobIds.map(jid=>({entity:'job',id:jid,label:requestLabel(known.get(jid),jid)})),...tasks.map(o=>({entity:'order',id:o.id,label:orderLabel(o)}))];
 }
 let jobBack={name:'planner',sub:'jobs'};
 
@@ -4539,17 +3040,6 @@ function snapAge(at){
   const hh=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
   const sameDay=d.toDateString()===now.toDateString();
   return sameDay?('данные на '+hh):('данные от '+d.getDate()+' '+MON_GEN[d.getMonth()]+', '+hh);
-}
-// Признак связи: navigator.onLine врёт в одну сторону (говорит «есть»,
-// когда есть только Wi-Fi без интернета), поэтому опираемся на факт
-// провала запроса, а onLine используем лишь для быстрой подсказки.
-function offlineBanner(at){
-  const n=qCount;
-  return '<div class="offbar">Нет связи · '+esc(snapAge(at))
-    +'<span class="offbar-h">'
-    +(n?('показываю сохранённое · '+n+' '+plural(n,'изменение ждёт','изменения ждут','изменений ждут')+' отправки')
-       :'показываю сохранённое, изменения уйдут, когда появится связь')
-    +'</span></div>';
 }
 
 // ---------- очередь записи ----------
@@ -4931,19 +3421,6 @@ function jobPartRow(p,index){
     qty:partQty(p),unit:p.unit||'шт',billable:p.billable!==false,
     ...(canWriteJob()?{price:+p.price||0,cost:+p.cost||0}:{})};
 }
-// Правка местного снимка после постановки в очередь: заявка внутри
-// «График» должен показывать то, что инженер только что ввёл.
-async function snapJobPatch(jobId,rec,works,parts){
-  const s=await snapGet('mine'); if(!s||!s.val||!s.val.byTrip) return;
-  let touched=false;
-  Object.values(s.val.byTrip).forEach(arr=>(arr||[]).forEach(j=>{
-    if(j.id!==jobId) return;
-    Object.assign(j,rec); if(Array.isArray(works)) j.job_works=mergeLocalRows(j.job_works,works);
-    if(Array.isArray(parts))j.job_parts=mergeLocalRows(j.job_parts,parts);
-    touched=true;
-  }));
-  if(touched) await snapSet('mine',s.val,s.at);
-}
 // Запись без навигации и без тостов: её зовёт и кнопка, и автосохранение.
 async function persistJob(rec){
   let jobId=jobEditId;
@@ -5036,7 +3513,6 @@ async function queueCurrentJobSnapshot(){
   const parts=canEditParts()&&jobPartsComplete?editableParts.map(({row,index})=>({...jobPartRow(row,index),index})):null;
   const payload={jobId:jobEditId,canonical_generation:1,rec,works,works_complete:Array.isArray(works),parts,parts_complete:Array.isArray(parts)};
   if(!await qReplaceJob(jobEditId,payload,Array.isArray(parts)))return null;
-  await snapJobPatch(jobEditId,rec,works,parts);
   return payload;
 }
 function saveJobNow(){
@@ -5231,9 +3707,9 @@ function tripOverview(trip,view,fact){
    return {situation:{stage:'trip',title:accepted?'Выезд принят':trip.status==='done'?'Выезд ожидает сверки':'Задания выезда',
      hint:view.info.vehicle||'',action:{label:'Открыть задания',key:'tab',tab:'plan'}},onAction:()=>setTripPane('plan')};
  }
- const {id,status,number}=trip;
+ const {id,status,number,code}=trip;
  const openTasks=(fact?.tasks||[]).filter(task=>!task.closed).map(task=>({id:task.task_id,number:task.number}));
- const situation=tripSituation({status,number,openTasks,role,accepted:fact?.accepted===true});
+ const situation=tripSituation({id,status,number,code,openTasks,role,accepted:fact?.accepted===true});
  if(situation.native){
    const start=situation.stage==='plan';
    const draft=view.tasks?.find(task=>task.status==='draft'||task.missing);
@@ -5241,7 +3717,7 @@ function tripOverview(trip,view,fact){
    const button=$('tripRecordResult');
    if(start&&(departed||draft)){
      situation.caption=departed?'GPS · '+departureTime(departed):'Требует внимания';
-     situation.title=departed?'Автомобиль покинул базу':'Подтвердите задание №'+draft.number;
+     situation.title=departed?'Автомобиль покинул базу':'Подтвердите задание '+orderCode(draft);
      situation.hint=departed?'Согласуйте начало выезда и связанных заданий.':draft.title;
      button.textContent='Проверить состав';
    }else button.textContent=start?'Начать выезд':'Завершить поездку';
@@ -5345,7 +3821,7 @@ $('rRebuildRemaining').onclick=async()=>{
   finally{rBusy=false;button.disabled=false;updateRouteActions();}
 };
 async function loadTripJobs(){ const {data}=await sb.from('jobs').select('id,status,scheduled_date,equipment_id,at_depot, clients(name,lat,lng), equipment(model,lat,lng), '+JOB_FINANCE_SELECT).is('deleted_at',null).or('at_depot.is.null,at_depot.eq.false').order('created_at',{ascending:false}); tripJobsAll=await attachJobOrderSummaries(data||[]); }
-async function loadTripOrders(){const {data,error}=await sb.from('service_orders').select('id,number,title,status,work_mode,job_id,seed_request_id,lead_engineer,engineer_ids,owner_id,curator_id,date_from,date_to,jobs!service_orders_job_id_fkey(due_date)').not('job_id','is',null).eq('work_mode','onsite').order('created_at',{ascending:false});if(error)throw error;tripOrdersAll=await attachOrderSummaries(data||[]);}
+async function loadTripOrders(){const {data,error}=await sb.from('service_orders').select('id,number,code,title,status,work_mode,job_id,seed_request_id,lead_engineer,engineer_ids,owner_id,curator_id,date_from,date_to,jobs!service_orders_job_id_fkey(due_date)').not('job_id','is',null).eq('work_mode','onsite').order('created_at',{ascending:false});if(error)throw error;tripOrdersAll=await attachOrderSummaries(data||[]);}
 function syncTripJobsFromOrders(){curTripJobs=new Set(tripOrdersAll.filter(o=>curTripOrders.has(o.id)).map(o=>o.job_id));}
 function tripStops(){ const stops=[]; const seen=new Set(); tripJobsAll.filter(j=>curTripJobs.has(j.id)).forEach(j=>{ const eq=j.equipment; const lat=(eq&&eq.lat!=null)?eq.lat:(j.clients?j.clients.lat:null); const lng=(eq&&eq.lng!=null)?eq.lng:(j.clients?j.clients.lng:null); if(lat==null) return; const nm=(eq&&eq.lat!=null)?((j.clients?j.clients.name:'')+' · '+(eq.model||'')):(j.clients?j.clients.name:''); const key=(+lat).toFixed(5)+','+(+lng).toFixed(5); if(seen.has(key)) return; seen.add(key); stops.push({name:nm,lat,lng}); }); return stops; }
 const keyOf=s=>(+s.lat).toFixed(5)+','+(+s.lng).toFixed(5);
@@ -5462,45 +3938,48 @@ async function dropTrip(id,st){ const t=trips.find(x=>x.id==id); if(!t||t.status
   if(TRIP_KIND[old]){ showToast('Выезд → «'+(ST_TRIP[st]||st)+'»'); return; }
   undoToast('Выезд → «'+(ST_TRIP[st]||st)+'»', async ()=>{ try{if(!await changeEntityStatus('trip',t,old))return;}catch(e){notify(e.message,'err');return;} await renderTrips(); showToast('Статус возвращён'); }); }
 const TRIP_STATUS_ORDER=['planned','assigned','in_progress','finished','done','cancelled'];
-let tripLayout='kanban';
-let tripVisible={planned:true,assigned:true,in_progress:true,finished:true,done:false,cancelled:false};
-function renderTripChips(){ const box=$('tripStatusChips'); if(!box) return; box.innerHTML=TRIP_STATUS_ORDER.map(s=>'<button type="button" aria-pressed="'+tripVisible[s]+'" class="chip'+(tripVisible[s]?' on':'')+'" data-ts="'+s+'">'+esc(capLabel(ST_TRIP[s]))+'</button>').join('');
-  box.querySelectorAll('[data-ts]').forEach(c=>c.onclick=()=>{ tripVisible[c.dataset.ts]=!tripVisible[c.dataset.ts]; renderTripChips(); renderTrips(); }); }
-// Имя выезда — это КУДА он едет, а не КОГДА. Человек опознаёт выезд по
-// клиенту; диапазон дат в ISO не опознаётся вообще, а на телефоне он ещё
-// и занимает всю строку заголовка. Даты уходят в подпись.
-// Порядок источников: заявки выезда → именованные остановки маршрута →
-// период (когда ехать известно, а к кому — ещё нет).
-function tripTitle(t,jobs){
-  const names=[];
-  (jobs||[]).forEach(j=>{ const n=j.clients&&j.clients.name; if(n&&names.indexOf(n)<0) names.push(n); });
-  if(!names.length){
-    (t.route_stops||[]).filter(s=>s&&s.name&&s.type!=='start'&&s.type!=='place'&&s.type!=='wp'&&!/^точка\s*\d+$/i.test(String(s.name).trim()))
-      .forEach(s=>{ const n=String(s.name).split(' · ')[0].trim(); if(n&&names.indexOf(n)<0) names.push(n); });
-  }
-  if(!names.length) return tripPeriod(t.date_from,t.date_to);
-  return names.slice(0,2).join(', ')+(names.length>2?(' +'+(names.length-2)):'');
+// ---------- Выезды: список и канбан по шаблону раздела (src/dispatcher) ----------
+const TRIP_STATUSES=[
+  {key:'planned',label:'План',empty:'Запланированных выездов нет',emptyCol:'Запланированных выездов нет'},
+  {key:'assigned',label:'Назначен',empty:'Назначенных выездов нет',emptyCol:'Назначенных нет'},
+  {key:'in_progress',label:'В работе',tone:'info',empty:'Выездов в пути нет',emptyCol:'Никто не в пути'},
+  {key:'finished',label:'На проверке',tone:'warning',chipTone:'warning',empty:'Выездов на проверке нет',emptyCol:'Проверять нечего'},
+  {key:'done',label:'Завершён',tone:'success',final:true,limit:2,empty:'Завершённых выездов нет',emptyCol:'Завершённых нет'},
+  {key:'cancelled',label:'Отменён',final:true,limit:0,empty:'Отменённых выездов нет',emptyCol:'Отменённых нет'}
+];
+const TRIP_FORMS=['выезд','выезда','выездов'];
+// Имя выезда — КУДА он едет: названные остановки маршрута, иначе заметка, иначе даты.
+const tripStopNames=t=>[...new Set((t.route_stops||[]).filter(s=>s&&s.name&&s.type!=='start'&&s.type!=='place'&&s.type!=='wp'&&!/^точка\s*\d+$/i.test(String(s.name).trim())).map(s=>String(s.name).split(' · ')[0].trim()).filter(Boolean))];
+function tripName(t){
+  const stops=tripStopNames(t);if(stops.length)return stops.slice(0,2).join(' · ')+(stops.length>2?' +'+(stops.length-2):'');
+  const note=String(t.notes||'').split('\n')[0].trim();return note?note.slice(0,80):rangeText(t.date_from,t.date_to)||'Выезд без маршрута';
 }
-function tripCard(t){ const mayManage=canWriteTrip(t); const rp=t.route_plan||{}; const engs=engineerNames(tripEngineerIds(t));
-  const pts=(t.route_stops||[]).filter(s=>s&&s.name&&s.type!=='start'&&s.type!=='place'&&s.type!=='wp'&&!/^точка\s*\d+$/i.test(String(s.name).trim())).map(s=>String(s.name).split(' · ')[0].trim()).filter(Boolean);
-  // Даты по-человечески: «10 августа–11 сентября», а не «2026-08-10 → 2026-09-11».
-  // ISO нужен базе, а не тому, кто смотрит на карточку.
-  const uniq=[...new Set(pts)]; const dates=tripPeriod(t.date_from,t.date_to);
-  const title=uniq.length?(uniq.slice(0,2).join(', ')+(uniq.length>2?(' +'+(uniq.length-2)):'')):dates;
-  const mb=[]; if(uniq.length) mb.push(dates); if(t.vehicle_label) mb.push(t.vehicle_label);
-  const head='<h4>'+esc(title)+(role==='admin'?reviewBadgeHTML('trip',t.id):'')+'</h4>'+(mb.length?'<div class="meta">'+esc(mb.join(' · '))+'</div>':'');
-  const km=rp.km!=null?(+rp.km).toFixed(0)+' км':'';
-  const h=rp.drive_h!=null?(+rp.drive_h).toFixed(1)+' ч':'';
-  const meta='<div class="meta">'+((t.trip_jobs||[]).length)+' заявок'+(km?' · '+km:'')+(h?' · '+h:'')+(engs.length?' · '+esc(engs.join(', ')):'')+'</div>';
-  const mv=mayManage?('<select class="kmove" data-tstat="'+t.id+'" title="Сменить статус">'+TRIP_STATUS_ORDER.map(s=>'<option value="'+s+'"'+(s===t.status?' selected':'')+'>'+esc(ST_TRIP[s])+'</option>').join('')+'</select>'):'';
-  const acts=mayManage
-    ? '<div class="acts">'+mv+'<button class="btn sm" data-tedit="'+t.id+'">открыть</button><button class="btn sm" data-tmap="'+t.id+'" title="На карте">карта</button>'
-      +((t.status==='finished'||t.status==='done')?('<button class="btn sm" data-tkm="'+t.id+'" title="Пересчитать факт-пробег по треку">↻ км</button>'):'')
-      +'<button class="btn sm" data-tgm="'+t.id+'" title="Google Maps">⌖</button><button class="btn sm ghost" data-tdel="'+t.id+'" title="Удалить выезд">×</button></div>'
-    : '<div class="acts"><button class="btn sm" data-tedit="'+t.id+'">Открыть выезд</button><button class="btn sm" data-tmap="'+t.id+'">карта</button><button class="btn sm" data-tgm="'+t.id+'">⌖ Google Maps</button></div>';
-  return '<div class="kcard" data-kid="'+t.id+'"><div class="workspace-record-id">ВЫЕЗД · '+esc(ST_TRIP[t.status]||t.status)+'</div>'+head+meta+'<footer class="workspace-card-footer"><button class="btn sm" data-tedit="'+t.id+'">Открыть выезд →</button><details class="workspace-card-details"><summary aria-label="Действия с выездом">⋯</summary>'+acts+'</details></footer></div>'; }
+function tripSpan(t){const days=spanText(t.date_from,t.date_to),n=daysBetween(t.date_from,t.date_to||t.date_from);return n>0?days+', '+counted(n,['ночь','ночи','ночей']):days;}
+const tripKm=t=>t.fact_km!=null?[Math.round(+t.fact_km).toLocaleString('ru-RU')+' км','']:t.route_plan?.km!=null?[Math.round(+t.route_plan.km).toLocaleString('ru-RU')+' км','план']:['—',''];
+function tripNote(t){
+  if(role==='admin'&&isUnderReview('trip',t.id))return ['на перепроверке','warning'];
+  if(t.status==='finished')return [t.fact_km==null?'пробег не записан':'ждёт приёмки','warning'];
+  if((t.status==='planned'||t.status==='assigned')&&!tripEngineerIds(t).length)return ['команда не назначена','warning'];
+  if(t.status==='assigned'&&!t.vehicle_id&&!t.vehicle_label)return ['машина не выбрана','warning'];
+  return ['',''];
+}
+function tripRow(t){
+  const status=TRIP_STATUSES.find(s=>s.key===t.status)||{label:capLabel(ST_TRIP[t.status]||t.status)},[note,tone]=tripNote(t),[km,kmSub]=tripKm(t);
+  return {id:t.id,
+    cells:[recHTML({no:tripCode(t),title:tripName(t),open:'data-tedit="'+t.id+'"'}),stateHTML(status.label,status.tone,note,tone),
+      t.date_from?valueHTML(rangeText(t.date_from,t.date_to),tripSpan(t)):'—',valueHTML(t.vehicle_label||'Машина не выбрана',teamText(tripEngineerIds(t))),valueHTML(km,kmSub)],
+    meta:[rangeText(t.date_from,t.date_to),km!=='—'?km:'',t.vehicle_label].filter(Boolean).join(' · ')};
+}
+function tripCard(t){
+  const mayManage=canWriteTrip(t),[note,tone]=tripNote(t),[km]=tripKm(t);
+  const items=(mayManage?'<label class="dp-field">Статус<select data-tstat="'+t.id+'" aria-label="Статус выезда '+esc(tripCode(t))+'">'+TRIP_STATUS_ORDER.map(s=>'<option value="'+s+'"'+(s===t.status?' selected':'')+'>'+esc(capLabel(ST_TRIP[s]))+'</option>').join('')+'</select></label>':'')
+    +menuItem('На карте','data-tmap="'+t.id+'"')+menuItem('Маршрут в Google Maps','data-tgm="'+t.id+'"')
+    +(mayManage&&(t.status==='finished'||t.status==='done')?menuItem('Пересчитать пробег по треку','data-tkm="'+t.id+'"'):'')+(mayManage?menuItem('Удалить','data-tdel="'+t.id+'"'):'');
+  return cardHTML({id:t.id,no:tripCode(t),title:tripName(t),open:'data-tedit="'+t.id+'"',note,noteTone:tone,
+    lines:[[rangeText(t.date_from,t.date_to),km!=='—'?km:''].filter(Boolean).join(' · '),[t.vehicle_label,tripEngineerIds(t).length?teamText(tripEngineerIds(t)):''].filter(Boolean).join(' · ')],
+    menu:menuHTML({label:'Действия с выездом '+tripCode(t),items})});
+}
 function wireTripCards(box){
-  box.querySelectorAll('[data-tedit]').forEach(b=>b.onclick=()=>openTrip(b.dataset.tedit));
   box.querySelectorAll('[data-tmap]').forEach(b=>b.onclick=()=>showTripOnMap(b.dataset.tmap));
   box.querySelectorAll('[data-tgm]').forEach(b=>b.onclick=()=>tripGmaps(b.dataset.tgm));
   box.querySelectorAll('[data-tkm]').forEach(b=>b.onclick=()=>remeasureTrip(b.dataset.tkm));
@@ -5509,35 +3988,36 @@ function wireTripCards(box){
     const kind=TRIP_KIND[st];
     if(kind){ await tripAction(id,kind); renderTrips(); return; }
     try{if(!await changeEntityStatus('trip',trips.find(x=>x.id==id),st)){renderTrips();return;}}catch(e){notify(e.message,'err');renderTrips();return;} const t=trips.find(x=>x.id==id); if(t) t.status=st; showToast('Статус: '+(ST_TRIP[st]||st)); renderTrips(); }); }
-async function renderTrips(){ await ensureRefs(); renderTripChips();
+let tripList=null;
+const tripsList=()=>tripList||=createStatusList({section:$('plTrips'),key:'trips',label:'Выезды',statuses:TRIP_STATUSES,forms:TRIP_FORMS,filtersLabel:'Фильтры выездов',
+  columns:[{label:'Выезд'},{label:'Статус',cls:'dp-c-state'},{label:'Даты',cls:'dp-c-nowrap'},{label:'Машина и команда'},{label:'Пробег',cls:'dp-c-num'}],
+  status:t=>t.status,sortKey:t=>t.status==='done'||t.status==='cancelled'?(t.date_from||t.created_at||''):(t.date_from||''),
+  row:tripRow,card:tripCard,open:id=>openTrip(id),
+  none:()=>({title:'Выездов пока нет',text:canWrite()?'Соберите первый выезд из заявок на карте или кнопкой «Создать выезд».':'На вас пока не назначены выезды.'}),
+  reset:()=>{$('tripSearch').value='';$('tripEngFilter').value='';paintTrips();},
+  after:(box,{board})=>{wireTripCards(box);if(board)wireKanbanDrag(box,dropTrip,id=>canWriteTrip(getTrip(id)||tripCache[id]||null),TRIP_STATUS_ORDER.map(s=>[s,ST_TRIP[s]]));}});
+function paintTrips(){
+  const list=tripsList(),filter=$('tripEngFilter'),ef=filter?.value||'',query=$('tripSearch').value.trim(),q=query.toLowerCase();
+  const own=trips.filter(t=>role!=='engineer'||assignedTo(t,session.user.id,'lead_engineer')||canWriteTrip(t));
+  const text=t=>[codeSearchText('trip',t),t.vehicle_label,t.date_from,t.date_to,rangeText(t.date_from,t.date_to),t.notes,...(t.route_stops||[]).map(s=>s.name)].filter(Boolean).join(' ').toLowerCase();
+  const records=own.filter(t=>(!ef||assignedTo(t,ef,'lead_engineer'))&&(!q||text(t).includes(q)));
+  const review=own.filter(t=>t.status==='finished').length,moving=own.filter(t=>t.status==='in_progress').length;
+  list.render({records,total:own.length,query,filters:ef?['инженер «'+(filter.selectedOptions[0]?.textContent||'')+'»']:[],
+    summary:[counted(own.length,TRIP_FORMS),moving?moving+' в пути':'',review?counted(review,['ждёт приёмки','ждут приёмки','ждут приёмки']):''].filter(Boolean).join(' · ')});
+}
+async function renderTrips(){ await ensureRefs(); const list=tripsList();
   const {data,error}=await sb.from('trips').select('*, trip_jobs(job_id)').is('deleted_at',null).order('created_at',{ascending:false});
-  const box=$('tripList'); if(error){listLoadError(box,error,renderTrips);return;}
-  trips=data||[];rememberNumbers(trips); const q=$('tripSearch').value.trim().toLowerCase();
+  if(error){listLoadError($('tripList'),error,renderTrips);return;}
+  trips=data||[];rememberCodes(trips);
   const filter=$('tripEngFilter');
   if(filter&&filter.dataset.filled!=='1'){
-    filter.innerHTML='<option value="">все инженеры</option>'+profilesList.filter(p=>p.role==='engineer'&&p.active!==false).map(p=>'<option value="'+p.id+'">'+esc(p.full_name||'инженер')+'</option>').join('');
+    filter.innerHTML='<option value="">Все инженеры</option>'+profilesList.filter(p=>p.role==='engineer'&&p.active!==false).map(p=>'<option value="'+p.id+'">'+esc(p.full_name||'инженер')+'</option>').join('');
     filter.dataset.filled='1';
   }
-  const ef=filter?filter.value:'';
-  const match=t=>(role!=='engineer'||assignedTo(t,session.user.id,'lead_engineer')||canWriteTrip(t))&&(!ef||assignedTo(t,ef,'lead_engineer'))&&(!q||((t.vehicle_label||'')+' '+(t.date_from||'')+' '+(t.date_to||'')+' '+(t.notes||'')+' '+(t.route_stops||[]).map(s=>s.name||'').join(' ')).toLowerCase().includes(q));
-  const cols=TRIP_STATUS_ORDER.filter(s=>tripVisible[s]);
-  if(!cols.length){ box.className=''; box.innerHTML='<div class="hint">Выберите хотя бы один статус выше.</div>'; return; }
-  if(!trips.length){ box.className=''; box.innerHTML='<div class="hint">'+(canWrite()?'Выездов нет. Собери первый из заявок на карте.':'На тебя пока не назначены выезды.')+'</div>'; return; }
-  const tpool=trips.filter(match);
-  chipCounts($('tripStatusChips'),'ts',tpool);
-  if(tripLayout==='list'){ box.className='klist'; box.innerHTML=flatList(tpool,tripVisible,t=>t.date_from,tripCard,'По выбранным статусам выездов нет.'); wireTripCards(box); return; }
-  box.className='kanban';
-  box.innerHTML=cols.map(s=>{ const items=trips.filter(t=>t.status===s&&match(t));
-    const TEMPTY={planned:'Запланированных выездов нет',assigned:'Назначенных нет',
-      in_progress:'Никто не в пути',finished:'Завершённых нет',done:'Подтверждённых нет',
-      cancelled:'Отменённых нет'};
-    const cards=items.map(t=>tripCard(t)).join('')
-      ||'<div class="kempty">'+esc(TEMPTY[s]||'Пусто')+'</div>';
-    return '<div class="kcol" data-kst="'+s+'"><div class="kcol-h"><span>'+esc(capLabel(ST_TRIP[s]))+'</span><span class="cnt">'+items.length+'</span></div><div class="kcol-b">'+cards+'</div></div>'; }).join('');
-  wireTripCards(box); wireKanbanDrag(box,dropTrip,id=>canWriteTrip(getTrip(id)||tripCache[id]||null),TRIP_STATUS_ORDER.map(s=>[s,ST_TRIP[s]])); }
-$('jobLayout').onchange=e=>{jobLayout=e.target.value;renderJobs();};$('tripLayout').onchange=e=>{tripLayout=e.target.value;renderTrips();};
-$('tripSearch').oninput=renderTrips; $('tripAdd').onclick=()=>{ if(canWrite()) openTrip(null); };
-if($('tripEngFilter')) $('tripEngFilter').onchange=renderTrips;
+  if(!list)return;
+  paintTrips(); }
+$('tripSearch').oninput=()=>paintTrips(); $('tripAdd').onclick=()=>{ if(canWrite()) openTrip(null); };
+if($('tripEngFilter')) $('tripEngFilter').onchange=()=>paintTrips();
 function canWriteTrip(t=getTrip(tripEditId)){return canWrite()||!!(t?.id&&[t.owner_id,t.curator_id].includes(session?.user?.id));}
 let tripBack={name:'planner',sub:'trips',id:null};
 async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderIds=[],seedOrder=null,gpsSource=null,newPlan=false,pane:requestedPane,resultRequest=null,returning=false,focus=null}={}){ if(!await leaveSettingsEditor())return;if(!await leaveJobEditor())return;if(!await leaveTripEditor())return;if(serviceOrders.isDirty()&&!await serviceOrders.leave())return;
@@ -5545,7 +4025,7 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
   await ensureTurf().catch(()=>{});
   if(id!==tripEditId||resultRequest!==tripResultRequest)$('tpLinkedOrders').replaceChildren();
   tripEditId=id;tripResultRequest=resultRequest;tripGpsSource=gpsSource;
-  if(id){ const {data,error}=await sb.from('trips').select('*').eq('id',id).single(); if(tripEditId!==id)return; if(error){notify(error.message,'err');return;} rememberNumbers([data]);const i=trips.findIndex(x=>x.id===id);if(i<0)trips.push(data);else trips[i]=data; }
+  if(id){ const {data,error}=await sb.from('trips').select('*').eq('id',id).single(); if(tripEditId!==id)return; if(error){notify(error.message,'err');return;} rememberCodes([data]);const i=trips.findIndex(x=>x.id===id);if(i<0)trips.push(data);else trips[i]=data; }
   const t=id?getTrip(id):null; tripNewPlanId=newPlan&&t?.status==='planned'&&!t.started_at?id:null; tripMainJobId=(t&&t.main_job_id)||null;
   prepareFlow($('tpOverviewPane'),id);
   $('tripActivitySection').hidden=!id;
@@ -5621,7 +4101,7 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
     tpPlanner.append(tpFinHost);
     ($('tpTaskPicker')||$('tpLinkedOrders'))?.after(tpPlanner);
     void loadTripCircles(id);
-    tripFact=mountTripPlanFact({root:tpPfHost,db:sb,userId:session?.user?.id,tripId:id,tripLabel:'Выезд №'+(t?.number??''),currency:appSettings.currency||'грн',
+    tripFact=mountTripPlanFact({root:tpPfHost,db:sb,userId:session?.user?.id,tripId:id,tripLabel:tripLabel(t,id),currency:appSettings.currency||'грн',
       ...focus,path:saved.map(point=>point.name).filter(Boolean),
       onSaved:()=>{if(tripEditId===id)tripFlow(id);},
       onOpenGps:()=>openJournalTrip(id),
@@ -5669,7 +4149,7 @@ async function openTrip(id,{includeOrderId=null,includeOrderIds=[],plannedOrderI
   if(tripEditId!==id)return;
   await loadWorkbench(id);
   if(tripEditId!==id)return;
-  if(id)mountEntityActivity({root:$('tripActivity'),db:sb,entity:'trip',id,userId:()=>session?.user?.id,people:()=>profilesList,canPin:()=>canWriteTrip(t),onOpenResult:()=>setTripPane('economy'),label:'Выезд №'+(t?.number??''),related:()=>tripRelatedRecords()});placeActivity($('tripActivitySection'),document.querySelector('.view-trip [data-entity-panel="'+tripTabs.value+'"]')); if(id&&t)mountEntityResponsibility({root:$('tripResponsibilitySection'),db:sb,kind:'trip',id,record:t,people:()=>profilesList,userId:()=>session?.user?.id,role:()=>role,showHistory:false,beforeAssign:()=>settleTripDraft(id),onChange:data=>canWrite()||[data.owner_id,data.curator_id].includes(session?.user?.id)?openTrip(id):switchTab('planner','trips'),onError:e=>notify(e.message,'err')}); await serviceOrders.tripParent(t);syncTripSave();
+  if(id)mountEntityActivity({root:$('tripActivity'),db:sb,entity:'trip',id,userId:()=>session?.user?.id,people:()=>profilesList,canPin:()=>canWriteTrip(t),onOpenResult:()=>setTripPane('economy'),label:tripLabel(t,id),related:()=>tripRelatedRecords()});placeActivity($('tripActivitySection'),document.querySelector('.view-trip [data-entity-panel="'+tripTabs.value+'"]')); if(id&&t)mountEntityResponsibility({root:$('tripResponsibilitySection'),db:sb,kind:'trip',id,record:t,people:()=>profilesList,userId:()=>session?.user?.id,role:()=>role,showHistory:false,beforeAssign:()=>settleTripDraft(id),onChange:data=>canWrite()||[data.owner_id,data.curator_id].includes(session?.user?.id)?openTrip(id):switchTab('planner','trips'),onError:e=>notify(e.message,'err')}); await serviceOrders.tripParent(t);syncTripSave();
   let edit=$('tripEditData');
   if(!edit){
     edit=document.createElement('button');edit.id='tripEditData';edit.type='button';edit.className='btn workflow-edit';edit.innerHTML=journalIcon('edit')+'<span>Изменить</span>';edit.setAttribute('aria-label','Изменить данные');
@@ -5802,8 +4282,8 @@ function openTripOrderPicker(trip,trigger){
     const request=tripJobsAll.find(job=>job.id===order.job_id);
     const client=request?.clients?.name||'';
     const label=document.createElement('label');label.className='trip-task-option';
-    label.innerHTML=`<input type="radio" name="trip-order-choice" value="${index}"><span><b>№${order.number} · ${esc(order.title)}</b><small>${esc(client)}</small></span>`;
-    label.dataset.search=`${order.number} ${order.title} ${String(order.job_id).slice(0,8)} ${client}`.toLocaleLowerCase('ru');
+    label.innerHTML=`<input type="radio" name="trip-order-choice" value="${index}"><span><b>${esc(orderCode(order))} · ${esc(order.title)}</b><small>${esc(client)}</small></span>`;
+    label.dataset.search=`${codeSearchText('order',order)} ${order.title} ${codeSearchText('job',request||{id:order.job_id})} ${client}`.toLocaleLowerCase('ru');
     options.append(label);
   }
   panel.querySelector('[data-trip-order-search]').oninput=event=>{
@@ -5834,7 +4314,7 @@ function renderTripJobs(){ const box=$('tpJobs');
     const hasSelected=rows.some(o=>curTripOrders.has(o.id));
     const mainRadio=hasSelected?'<input type="radio" name="tpMain" data-tjmain="'+j.id+'" '+(tripMainJobId===j.id?'checked':'')+' title="Плательщик основной части дороги" style="width:auto">':'<span></span>';
     d.innerHTML='<div class="trip-task-request">'+mainRadio+'<button type="button" class="trip-job-open" data-tjopen="'+j.id+'"><b>'+esc(j.clients?j.clients.name:'—')+'</b><span>'+esc((j.equipment&&j.equipment.model)||ST[j.status]||j.status)+(j.scheduled_date?' · '+esc(j.scheduled_date):'')+'</span></button></div>'+
-      '<div class="trip-task-options">'+rows.map(o=>'<label class="trip-task-option"><input type="checkbox" data-torder="'+o.id+'" '+(curTripOrders.has(o.id)?'checked':'')+' '+(['review','completed','cancelled'].includes(o.status)?'disabled':'')+'><span><b>№'+o.number+' · '+esc(o.title)+'</b><small>'+esc(SERVICE_ORDER_STATUS[o.status]||o.status)+'</small></span></label>').join('')+'</div>';
+      '<div class="trip-task-options">'+rows.map(o=>'<label class="trip-task-option"><input type="checkbox" data-torder="'+o.id+'" '+(curTripOrders.has(o.id)?'checked':'')+' '+(['review','completed','cancelled'].includes(o.status)?'disabled':'')+'><span><b>'+esc(orderCode(o))+' · '+esc(o.title)+'</b><small>'+esc(SERVICE_ORDER_STATUS[o.status]||o.status)+'</small></span></label>').join('')+'</div>';
     box.appendChild(d);
   });
   if(useFilter&&hidden>0){const h=document.createElement('div');h.className='hint';h.style.marginTop='6px';h.textContent='Скрыто '+hidden+' заданий вне маршрута.';box.appendChild(h);}
@@ -5953,12 +4433,6 @@ async function loadFinTariffs(){
     console.warn('fin_tariffs_list:',e);
   }
 }
-let staffDayMap={};
-async function loadStaffDays(){
-  try{ const {data,error}=await sb.from('staff_day').select('*'); if(error) throw error;
-    staffDayMap={}; (data||[]).forEach(x=>{staffDayMap[x.engineer+'|'+x.date]=x;});
-  }catch(e){ staffDayMap={}; console.warn('staff_day недоступен',e); }
-}
 let vehicles=[];
 const fleetAdmin=createFleetAdmin({
   db:()=>sb,$,esc,vehicles:()=>vehicles,setVehicles:list=>{vehicles=list;},
@@ -6042,9 +4516,12 @@ const tariffProfilesAdmin=createTariffProfilesAdmin({
 tariffProfilesAdmin.bind();
 const renderProfiles=()=>tariffProfilesAdmin.render();
 const profileResetForm=()=>tariffProfilesAdmin.resetForm();
+const showAiSettings=setupAiSettings($('aiSettings'),()=>sb,()=>confirmDialog('Удалить ваш ключ OpenAI с сервера?',{okText:'Удалить',danger:true}),()=>session?.user?.id);
+window.addEventListener('pagehide',()=>showAiSettings(false));
 function settingsNav(sec){
- if(role!=='admin')sec='theme';setSettingsWorkspace(sec);const parameter=['day','tariffs','gps','diagnostics'].includes(sec);
+ if(role!=='admin')sec='theme';showAiSettings(sec==='ai');setSettingsWorkspace(sec);const parameter=['day','tariffs','gps','diagnostics'].includes(sec);
  document.querySelectorAll('#settingsNav .son').forEach(button=>{button.classList.toggle('on',button.dataset.sec===sec);button.setAttribute('aria-current',button.dataset.sec===sec?'page':'false');});
+ if(sec==='ai')document.querySelector('#settingsNav .son.on')?.scrollIntoView?.({block:'nearest',inline:'nearest'});
  document.querySelectorAll('.settings-body [data-sec-panel]').forEach(panel=>panel.style.display=panel.dataset.secPanel===(parameter?'tariffs':sec)&&(!panel.dataset.settingsOnly||panel.dataset.settingsOnly===sec)?'':'none');
  document.querySelectorAll('[data-settings-section]').forEach(section=>section.hidden=section.dataset.settingsSection!==sec);
  if(document.querySelector('.view-settings.active')) routeSet('settings/'+sec);
@@ -6214,9 +4691,8 @@ if($('pushOff')) $('pushOff').onclick=async ()=>{
 // Даты двигают суточные, то есть выручку. Поэтому инженер только просит,
 // а меняет их менеджер — см. trip_reschedule_decide на сервере.
 let reschedByTrip={};
-// renderMine грузит выезды сам и в глобальный trips их не кладёт (там другая
-// форма — с trip_jobs). Инженер канбан может не открывать вообще, поэтому
-// trips.find() у него пустой. Отдельный кэш, который наполняют оба списка.
+// Выезды, загруженные поштучно: по ссылке, из «Графика», для карты техники.
+// Инженер канбан выездов может не открывать вообще, и trips у него пустой.
 let tripCache={};
 function getTrip(id){ return (trips||[]).find(x=>x.id==id) || tripCache[id] || null; }
 
@@ -6225,15 +4701,12 @@ const rescheduleUI=createRescheduleUI({
   db:()=>sb,$,esc,byTrip:()=>reschedByTrip,setByTrip:m=>{reschedByTrip=m;},
   getTrip,canWriteTrip,tripEditId:()=>tripEditId,openTrip,openTripPlanFields,
   loadFail,notify,showToast,promptDialog,loadAll,
-  onAfterEngineerMutation:()=>{if(plannerCur==='mine')renderMine();},
-  onAfterDecision:()=>{if(plannerCur==='mine')renderMine();else renderTripsView();}
+  onAfterEngineerMutation:()=>{},
+  onAfterDecision:()=>{renderTripsView();}
 });
 rescheduleUI.bind();
 const loadRescheds=()=>rescheduleUI.load();
 const openReschedModal=tid=>rescheduleUI.open(tid);
-const reschedDecide=(rid,ok)=>rescheduleUI.decide(rid,ok);
-const reschedCancel=rid=>rescheduleUI.cancel(rid);
-const reschedBanner=t=>rescheduleUI.banner(t);
 
 // ---------- стоянки -> факт-часы ----------
 // Факт-часы кэшируем на клиенте, а не храним в trips: единственный источник
@@ -6243,11 +4716,12 @@ let staysModalTripId=null;
 
 async function loadFactHours(tripId=null){
   try{
-    let query=sb.from('trip_stays').select('trip_id,stay_from,stay_to,minutes_mgr,minutes_raw,status,job_id,crew_ids,crew_source,presence_evidence,recovery_acceptance,accepted_intervals');
+    let query=sb.from('trip_stays').select(presenceColumns);
     if(tripId)query=query.eq('trip_id',tripId);
     const {data,error}=await query;
     if(error) throw error;
-    factPresenceRows=tripId?[...factPresenceRows.filter(s=>s.trip_id!==tripId),...(data||[])]:data||[];
+    const visits=journalStays(data||[]);
+    factPresenceRows=tripId?[...factPresenceRows.filter(s=>s.trip_id!==tripId),...visits]:visits;
     const m={}; factPresenceRows.forEach(r=>{ (m[r.trip_id]||(m[r.trip_id]=[])).push(r); });
     factHByTrip={}; Object.keys(m).forEach(k=>{const s=presenceSummary(m[k]);if(s.complete||s.confirmedKnown)factHByTrip[k]=s.approved;});
   }catch(e){ factHByTrip={};factPresenceRows=[]; loadFail('фактические часы по выездам',e); }
@@ -6267,22 +4741,53 @@ if($('staysMap')) $('staysMap').onclick=async()=>{
 };
 
 // ---------- выезд: старт / финиш / подтверждение ----------
-// Приёмка выезда: сначала фиксируем факт пробега (он уходит в расход и
-// одометр), затем сервер собирает часы по заданиям, дни, ночи и расход.
+// Принимаем сохранённый результат сверки. Повторная достройка может
+// изменить границы уже подтверждённых стоянок и запускается отдельно.
 let reviewQueue=null;
-async function acceptTripFin(id){
+const pendingTripReturns=new Set();
+async function reopenTripFin(id,isCurrent=()=>true){
+  if(role!=='admin'||pendingTripReturns.has(id))return false;
+  const uid=session?.user?.id;
+  const current=()=>!!uid&&uid===session?.user?.id&&isCurrent();
+  pendingTripReturns.add(id);
+  try{
+    if(!await openTripReopen({db:sb,tripId:id,current})||!current())return false;
+    const refreshed=await Promise.allSettled([refreshReviewIds(sb),loadAll(),loadFactHours()]);
+    if(!current())return false;
+    if(refreshed.some(r=>r.status==='rejected'))notify('Выезд возвращён. Обновите сводку.','warn');
+    else showToast('Выезд возвращён на проверку');
+    notifications.refreshBadge();
+    return true;
+  }catch(error){
+    if(current())notify(error.message||'Не удалось проверить возврат выезда.','err');
+    return false;
+  }finally{pendingTripReturns.delete(id);}
+}
+async function acceptTripFin(id,{zeroConfirmed=[]}={}){
   const row=trips.find(t=>t.id===id)||getTrip(id)||tripCache[id];
   if(!canWriteTrip(row||null)){ notify('Принимает менеджер выезда.','err'); return {ok:false}; }
-  if(!await settleFactKm(id)) return {ok:false,cancelled:true};
+  let initialPreview;
+  try{
+    busy('Проверяю факт выезда…');
+    initialPreview=await readTripAcceptance(sb,id);
+  }catch(error){
+    notify(error.message||'Не удалось проверить факт выезда.','err');
+    return {ok:false,error};
+  }finally{busyDone();}
+  if(initialPreview.mileage_state==='missing'&&initialPreview.can_manage&&!initialPreview.accepted
+    &&['finished','done'].includes(initialPreview.status)&&!initialPreview.issues.some(i=>i.kind?.startsWith('gps_'))){
+    if(!await settleFactKm(id))return {ok:false,cancelled:true};
+    initialPreview=null; // После записи пробега нужны новые часы, сумма и версия сверки.
+  }
   const outcome=await openTripAcceptance({
-    db:sb,tripId:id,tripNumber:row?.number,currency:appSettings.currency||'грн',
+    db:sb,tripId:id,initialPreview,tripNumber:row?.number,currency:appSettings.currency||'грн',zeroConfirmed,
     onOpenTask:taskId=>serviceOrders.openFact(taskId),
     onReviewStays:()=>openJournalTrip(id,{pane:'settlement'}),
     onAccepted:async()=>{
       showToast('Выезд принят');
       if(role==='admin') await refreshReviewIds(sb);
       await loadAll(); await loadVehicles(); await loadFactHours();
-      if(plannerCur==='mine') renderMine(); else if(dispCur!=='tracking') renderTripsView();
+      if(dispCur!=='tracking') renderTripsView();
       notifications.refreshBadge();
     }
   });
@@ -6293,7 +4798,7 @@ async function acceptTripFin(id){
 const TRIP_RPC={start:'trip_start',finish:'trip_finish',confirm:'trip_confirm'};
 const TRIP_ASK={
   start:{q:'Начать выезд? С этого момента пишется фактический трек.',ok:'Начать'},
-  finish:{q:'Завершить выезд? Трек перестанет писаться, факт-пробег зафиксируется. Дальше выезд уйдёт менеджеру на проверку.',ok:'Завершить'},
+  finish:{q:'Завершить выезд? Запись GPS остановится. Система проверит трек, достроит дорогу и стоянки и передаст выезд менеджеру на проверку.',ok:'Завершить'},
   confirm:{q:'Подтвердить выезд? Фактический пробег уйдёт в одометр машины.',ok:'Подтвердить'}
 };
 const TRIP_SAY={started:'Выезд начат',finished:'Выезд закрыт, ждёт менеджера',done:'Выезд подтверждён'};
@@ -6325,7 +4830,7 @@ async function remeasureTrip(tid){
   try{
     busy('Обновляю карточку…',1);
     await loadAll();
-    if(plannerCur==='mine') renderMine(); else renderTripsView();
+    renderTripsView();
     renderTrips();
     if(tripEditId===tid) renderTpFactKm();
   } finally { busyDone(); }
@@ -6389,15 +4894,20 @@ async function tripAction(id,kind,engineerName){
   const question=noVehicle?'У выезда не указана машина. GPS машины не попадёт в выезд: поездка запишется в журнал GPS отдельной записью, и её придётся привязать вручную. Всё равно начать выезд?'
     :kind==='start'?`Начать выезд${engineerName?' '+engineerName:''} на выбранном автомобиле? План связанных заданий будет зафиксирован.`
     :engineerName?a.q.replace('выезд?', 'выезд '+engineerName+'?'):a.q;
-  if(!group&&!await confirmDialog(question,noVehicle?{okText:'Начать без машины',danger:true}:{okText:a.ok})) return {ok:false,cancelled:true};
+  // Завершение: сначала задания выезда без результата — внести его сейчас или завершить и вернуться позже.
+  let finishTasks=null,finishTrip=row;
+  if(kind==='finish'){
+    try{const {data:links,error:linkError}=await sb.from('trip_service_orders').select('order_id,ordinal,service_orders(id,number,code,title,status,job_id)').eq('trip_id',id).order('ordinal');if(linkError)throw linkError;finishTasks=tripFinishTasks(links);if(finishTasks.length&&!row?.number){const {data:head}=await sb.from('trips').select('id,number,code').eq('id',id).maybeSingle();finishTrip=head;}}
+    catch{finishTasks=null;}
+  }
+  if(finishTasks?.length){
+    const choice=await openTripFinishDialog({trip:finishTrip,tasks:finishTasks,question:question.replace(/^Завершить выезд[^?]*\?\s*/,''),esc,protect:dialog=>protectNativeForm(dialog,{trigger:document.activeElement,confirmDiscard:async()=>true})});
+    if(!choice) return {ok:false,cancelled:true};
+    if(choice.action==='result'){await serviceOrders.openResult(choice.order.id,choice.order.job_id,id);return {ok:false,cancelled:true};}
+  }
+  else if(!group&&!await confirmDialog(question,noVehicle?{okText:'Начать без машины',danger:true}:{okText:a.ok})) return {ok:false,cancelled:true};
   const reason=!group&&delegatedOwnerIntervenes(row)?await askInterventionReason():'';
   if(reason===null)return {ok:false,cancelled:true};
-  // Подтверждение — последняя точка, где пробег ещё можно поправить: сразу
-  // после него число уходит в одометр машины и в себестоимость. Поэтому
-  // считаем факт ЗДЕСЬ, до RPC, и своими руками.
-  if(kind==='confirm'&&canWriteTrip(row||null)){
-    if(!await settleFactKm(id)) return {ok:false,cancelled:true};
-  }
   try{
     const { data:reply, error }=group?await sb.rpc('fin_launch_group',group):reason?await sb.rpc('entity_status_intervene',{p_kind:'trip',p_id:id,p_status:TRIP_NEXT_STATUS[kind],p_reason:reason}):await sb.rpc(TRIP_RPC[kind],{p_trip:id});
     if(error) throw error;
@@ -6408,13 +4918,11 @@ async function tripAction(id,kind,engineerName){
     if(data==='not_found'){ notify('Выезд не найден.','err'); return {ok:false,status:data}; }
     showToast(TRIP_SAY[data]||String(data));
     await loadAll(); await loadVehicles(); await loadFactHours();
-    if(plannerCur==='mine') renderMine();
-    else if(dispCur!=='tracking') renderTripsView();
+    if(dispCur!=='tracking') renderTripsView();
     loadVehState();
     notifications.refreshBadge();
-    // Детектор отработал внутри trip_finish — показываем сразу, пока инженер
-    // ещё помнит день. Через сутки он уже не вспомнит, стоял он у клиента
-    // два часа или полтора.
+    // The server schedules the build on finish, even for an offline replay.
+    // An open journal follows its progress independently of this screen.
     if(data==='finished'&&!document.querySelector('.view-schedule.active')) setTimeout(()=>openStaysModal(id),200);
     return {ok:true,status:data};
   }catch(e){
@@ -6422,9 +4930,7 @@ async function tripAction(id,kind,engineerName){
     // статус в местном снимке: инженер должен видеть, что нажатие
     // засчитано, иначе он нажмёт ещё раз и ещё.
     if(isNetErr(e) && await qPush('trip',{tripId:id,action:kind,reason,group})){
-      if(!group)await snapTripStatus(id,TRIP_NEXT_STATUS[kind]);
       showToast('Нет связи — отправлю, когда появится');
-      if(plannerCur==='mine') renderMine();
       return {ok:false,queued:true};
     }
     notify('Ошибка: '+(e.message||e),'err');
@@ -6438,17 +4944,9 @@ async function tripVehicleKnown(id,row){
   try{ const {data,error}=await sb.from('trips').select('vehicle_id').eq('id',id).maybeSingle(); return error||!data?true:!!data.vehicle_id; }
   catch(e){ return true; }
 }
-// Куда переходит выезд по каждому действию. Нужен, чтобы в офлайне
-// показать результат до того, как сервер его подтвердит. Сервер остаётся
-// последним словом: при отправке guard_trip_status всё равно проверит.
+// Куда переходит выезд по каждому действию: статус для вмешательства владельца
+// (entity_status_intervene). Сервер остаётся последним словом: guard_trip_status проверит.
 const TRIP_NEXT_STATUS={start:'in_progress',finish:'finished',confirm:'done'};
-async function snapTripStatus(id,st){
-  if(!st) return;
-  const s=await snapGet('mine'); if(!s||!s.val||!s.val.list) return;
-  const t=s.val.list.find(x=>x.id===id); if(!t) return;
-  t.status=st;
-  await snapSet('mine',s.val,s.at);
-}
 
 // ---------- модалка «сегодня выезд» (delegated to ./app/today-trip-modal.js) ----------
 const todayTripModal=createTodayTripModal({
@@ -6788,7 +5286,7 @@ async function showRecordOnMap(id,{title,sub,back}={}){
     const points=[]; for(let offset=0;;offset+=1000){ const {data,error}=await sb.rpc('unassigned_track_points',{p_track:id,p_offset:offset,p_limit:1000}); if(error) throw error; points.push(...(data||[])); if((data||[]).length<1000) break; }
     if(!points.length){ notify('В записи нет точек.','warn'); return; }
     tripLayer.clearLayers(); mapTripPlan=null; routeLayer.clearLayers(); sideTab('points');
-    const m=await measureTrip(points,trackOpts(),{},null);
+    const m=await measureTrip(points,trackOpts(appSettings),{},null);
     if(!paintFactMeasure(m,points,null,null,{quiet:true})) return;
     routeSet('map');
     enterTrackView({kindTitle:'Трек записи',title:title||'GPS-запись',sub,back:back||'#/journal/record/'+encodeURIComponent(id),backLabel:backLabelFor(back||'#/journal/record/')});
@@ -7202,7 +5700,7 @@ function factWindow(m){
 async function loadTripPositions(tid,afterTs,toTs){
   const out=[]; let cursor=afterTs||null;
   for(;;){
-    let q=sb.from('vehicle_positions').select('lat,lng,ts,status')
+    let q=sb.from('vehicle_positions').select('lat,lng,ts,status,speed,moving')
       .eq('trip_id',tid).order('ts',{ascending:true}).limit(1000);
     if(cursor) q=q.gt('ts',cursor);if(toTs)q=q.lte('ts',toTs);
     const {data,error}=await q; if(error) throw error;
@@ -7244,8 +5742,8 @@ async function refreshFactLive(){
 function loadFactTrack(tid,trip,stored=undefined,raw=undefined){
  return resolveFactTrack({trip,cached:stored===undefined?lastMeasure[tid]:normalizedTrack(stored),
   readStored:()=>stored===undefined?readFactTrack(tid):null,
-  readPositions:()=>raw??loadTripPositions(tid),measure:raw=>measureTrip(raw,trackOpts(),tripEnds(trip),null),
-  measureTail:raw=>measureTrip(raw,trackOpts(),{},null)});
+  readPositions:()=>raw??loadTripPositions(tid),measure:raw=>measureTrip(raw,trackOpts(appSettings),tripEnds(trip),null),
+  measureTail:raw=>measureTrip(raw,trackOpts(appSettings),{},null)});
 }
 // Точки для мини-карты в журнале: тот же разбор, что рисует большая карта.
 // У сохранённого разбора сырых точек может не быть — тогда берём опоры отрезков.
@@ -7317,44 +5815,6 @@ let lastMeasure={};
 // Ответы маршрутизатора за сессию: повторный пересчёт после обрыва или
 // пересчёт соседнего выезда по тем же местам не тратит запросы заново.
 const routeReachCache=new Map();
-function makeReach(budget=Infinity,onRequest=null){
-  if(orsKeyMissing()) throw new Error('Маршрутизация не настроена. Прежний разбор трека сохранён.');
-  const slack=+appSettings.track_slack>0?+appSettings.track_slack:1.5;
-  return createRouteReach({slack,budget,onRequest,cache:routeReachCache,fetchRoute:async(a,b)=>{
-    // Радиус привязки шире стандартных 350 м: техника стоит в поле и во
-    // дворах, и «рядом нет дороги» не должно решать судьбу точки.
-    const gj=await orsPost(ORS_DIR,{coordinates:[[a.lng,a.lat],[b.lng,b.lat]],radiuses:[SNAP_RADIUS_M,SNAP_RADIUS_M]});
-    const f=(gj.features||[])[0];
-    const sm=(f&&f.properties&&f.properties.summary)||{};
-    const sec=+sm.duration, km=(+sm.distance||0)/1000;
-    if(!(km>0)||!Number.isFinite(sec)||!Array.isArray(f?.geometry?.coordinates)||f.geometry.coordinates.length<2)throw new Error('Маршрутизатор вернул неполный ответ. Повторите проверку позже.');
-    return {km,sec,line:f.geometry.coordinates};
-  }});
-}
-
-// Откуда выезд начался и где закончился. Стартовая остановка помечена
-// типом, финишная — просто последняя остановка маршрута: кнопка «финиш»
-// в карточке точки кладёт её в конец списка. Путевые точки без клиента
-// опорой быть не могут — у них нет смысла «мы тут были».
-function tripEnds(t){
-  const stops=(t&&t.route_stops)||[];
-  const start=stops.find(x=>x&&x.type==='start'&&x.lat!=null)||null;
-  const real=stops.filter(x=>x&&x.lat!=null&&x.type!=='wp'&&x.type!=='start');
-  const finish=real.length?real[real.length-1]:null;
-  return {
-    start:start?{lat:+start.lat,lng:+start.lng,name:start.name||'старт'}:null,
-    finish:finish?{lat:+finish.lat,lng:+finish.lng,name:finish.name||'финиш'}:null
-  };
-}
-
-// Пороги проверки из настроек.
-function trackOpts(){
-  const o={};
-  if(+appSettings.track_max_kmh>0) o.hardSpeedKmh=+appSettings.track_max_kmh;
-  if(+appSettings.track_slack>0) o.slack=+appSettings.track_slack;
-  return o;
-}
-
 // Полный расчёт факта по выезду: один проход по точкам. Он же вырезает
 // аномалии, он же меряет километры, он же строит отрезки для карты.
 //
@@ -7372,7 +5832,7 @@ async function recalculateFactTrack(tid,{replaceOdometer=false}={}){
   const stored=lastMeasure[tid],fact=validatedTrackFact(stored);
   if(!fact||written.gps_conflict){
    if(replaceOdometer)throw Error('Сначала проверьте ручные правки в журнале GPS.');
-   return {...measured,measure:stored,km:null,note:'Требуется сверка GPS'};
+   return {...measured,measure:stored,km:null,reviewNotice:'Расчёт расходится с подтверждёнными часами или правками GPS. Сохранён прежний вариант.'};
   }
   return {...measured,measure:stored,km:fact.km,note:fact.note};
  }
@@ -7385,39 +5845,22 @@ async function measureTripKm(tid){
   return measureTrackSnapshot(context,raw,requestedUser);
 }
 async function measureTrackSnapshot(context,points,requestedUser){
-  const raw=points.filter(p=>p.lat!=null&&p.lng!=null);
-  if(raw.length<2) return {ok:false,why:'трека нет'};
-
-  const t=context.trip;
-  // Ход прохода наружу: точки идут быстро, а вот запрос к дорогам занимает
-  // секунды, и именно на нём кажется, что всё зависло. Поэтому в подписи
-  // видно, сколько маршрутов спросили из скольких, а пауза под лимит ORS
-  // объявляется словами — иначе она выглядит как обрыв.
-  const estimate=estimateRouteChecks(raw,{sites:(context.stops||[]).length}),budget=routeBudget(estimate);
-  let step='Считаю пробег',asked=0,fraction=null;
+  let step='Считаю пробег',asked=0,estimate=0,fraction=null;
   const show=extra=>busy(step+' · проверено маршрутов: '+asked+' из ~'+Math.max(estimate,asked)+(extra?' · '+extra:''),fraction);
-  const reach=makeReach(budget,n=>{asked=n;show();});
-  const opts=Object.assign(trackOpts(),{maxOrsCalls:Infinity,onStep:(st)=>{
-    step='Считаю пробег: точка '+st.i+' из '+st.total;fraction=st.total?st.i/st.total:null;show();
-  }});
   const prevProgress=orsProgress;orsProgress=m=>show(m);
-  let m;
+  let result;
   try{
-    m=await rebuildTripTrack(raw,{...opts,stayRadiusM:appSettings.stay_radius_m,stayMinMinutes:appSettings.stay_min_minutes},{...tripEnds(t),stops:context.stops,started_at:t.started_at,finished_at:t.finished_at},reach);
+    result=await buildSnapshot(context,points,appSettings,{
+      post:orsKeyMissing()?null:body=>orsPost(ORS_DIR,body),cache:routeReachCache,
+      onRequest:(n,total)=>{asked=n;estimate=total;show();},
+      onStep:st=>{step='Считаю пробег: точка '+st.i+' из '+st.total;fraction=st.total?st.i/st.total:null;show();}
+    });
   }finally{orsProgress=prevProgress;}
-  const usage=reach.stats();
-  m.routeUsage=usage;
+  if(!result.measure)return result;
+  const m=result.measure,usage=m.routeUsage;
   if(usage.refused)notify('Лимит проверок на один пересчёт ('+usage.budget+') исчерпан: '+usage.refused+' '+plural(usage.refused,'участок посчитан','участка посчитаны','участков посчитаны')+' по прямой. Повторный пересчёт продолжит — уже проверенные участки запомнены.','warn');
   m.rebuildContext=context;m.rebuildUser=requestedUser;
-  Object.assign(m.presence,{source_digest:context.source_digest,source_from:context.source_from,source_to:context.source_to});
-  if(m.verdict.indexOf('трек недостоверен')===0){
-    const by=Object.keys(m.reasons||{}).map(k=>k+': '+m.reasons[k]).join('; ');
-    return {ok:false,why:m.verdict+(by?('. Причины — '+by):''),measure:m};
-  }
-
-  const fact=validatedTrackFact(m);
-  if(!fact)return {ok:false,why:'Некорректный итог проверки пробега',measure:m};
-  return {ok:true,...fact,measure:m};
+  return result;
 }
 
 async function applyGpsSupplement(trackId,tripId){
@@ -7479,40 +5922,6 @@ async function writeFactKm(tid,km,src,note){
     fact_km:km, fact_km_source:src, fact_km_note:note||null
   }).eq('id',tid);
   if(error) throw error;
-}
-
-// РАЗБОР СОХРАНЯЕМ ЦЕЛИКОМ, а не только итог.
-//
-// Пересчёт вырезает аномалии и достраивает куски по дорогам — и всё это
-// жило в памяти вкладки. Обновил страницу: число в карточке осталось, а
-// карта пересобралась заново и без маршрутизатора, достроенные отрезки
-// превратились обратно в прямые, и километраж на карте разошёлся с
-// записанным. Тот самый разрыв «карта про одно, деньги про другое»,
-// зашедший с другой стороны.
-//
-// Линии маршрутов прореживаем: ORS отдаёт их с шагом в единицы метров,
-// а на карте разница неразличима. Иначе один выезд с четырьмя достройками
-// весит сотни килобайт.
-function slimMeasure(m){
-  return {
-    km:m.km, trackKm:m.trackKm, roadKm:m.roadKm, lineKm:m.lineKm, jitterKm:m.jitterKm,
-    checks:m.checks, weakChecks:m.weakChecks, verdict:m.verdict, reasons:m.reasons,
-    at:new Date().toISOString(),
-    // Соседние GPS-отрезки и интервалы движения склеиваются: многодневный
-    // трек иначе весит мегабайты и не успевает сохраниться (см. track-compact).
-    ...(m.presence?{presence:{...m.presence,input_points:undefined,motion_intervals:compactIntervals(m.presence.motion_intervals)}}:{}),
-    segments:compactTrackSegments(m.segments||[]).map(g=>({
-      kind:g.kind, km:g.km, minutes:g.minutes, ms:g.ms,driveSeconds:g.driveSeconds,driveSource:g.driveSource,gapFromTs:g.gapFromTs,gapToTs:g.gapToTs, why:g.why||null,
-      fromTs:g.fromTs, toTs:g.toTs, fromPt:g.fromPt, toPt:g.toPt,
-      line:(g.line&&g.line.length>2)?simplifyLine(g.line,0.0002):(g.line||null)
-    })),
-    // Выброшенные нужны на карте красными кружками. Их может быть много —
-    // держим потолок: сотня точек показывает картину, тысяча только весит.
-    dropped:(m.dropped||[]).slice(0,200).map(p=>({lat:p.lat,lng:p.lng,ts:p.ts,why:p.why})),
-    droppedTotal:(m.dropped||[]).length,
-    points:(m.points||[]).filter(p=>p.anchor||p.status==='idle')
-      .map(p=>({lat:p.lat,lng:p.lng,ts:p.ts,anchor:p.anchor||null,status:p.status||null}))
-  };
 }
 
 async function writeFactTrack(tid,m,fact=null){
@@ -7703,7 +6112,7 @@ function showVehModal(vid){
   const trip=(tracking&&tracking.trip)||vehActiveTrips[linkedTripId]
     ||((trips||[]).find(t=>String(t.id)===String(linkedTripId))||tripCache[linkedTripId]||null);
   const canRunTrip=!!trip&&(canWriteTrip(trip)||assignedTo(trip,session?.user?.id,'lead_engineer'));
-  h+='<section class="vehicle-trip"><h4>'+(trip?esc(trip.number?'Выезд №'+trip.number:'Выезд'):'Выезд')+'</h4>';
+  h+='<section class="vehicle-trip"><h4>'+(trip?esc(tripLabel(trip)):'Выезд')+'</h4>';
   if(trip){
     if(trip.date_from) h+=vehRow('Дата', esc(shortDate(trip.date_from))+(trip.date_to&&trip.date_to!==trip.date_from?(' — '+esc(shortDate(trip.date_to))):''));
     const crew=[trip.lead_engineer,...(trip.engineer_ids||[])].filter((x,i,a)=>x&&a.indexOf(x)===i).map(id=>personShort(id)).filter(Boolean);
@@ -7829,8 +6238,8 @@ window.addClientToRoute=function(cid){ const c=clients.find(x=>x.id==cid); if(!c
 async function offerClientTasks(c){
   if(!plannerTripId||!plannerOrders) return;
   const cand=mapTasks.filter(r=>r.clientId===c.id&&!r.trip&&!plannerOrders.some(o=>o.id===r.id)); if(!cand.length) return;
-  const trip=plannerRouteTrip, label=trip?.number!=null?(' №'+trip.number):'';
-  if(!await confirmDialog('У «'+c.name+'» есть '+(cand.length>1?'задания':'задание')+' без выезда: '+cand.map(r=>'№'+r.number+(r.hours?(' · '+hoursText(r.hours)):'')).join(', ')+'. Добавить в выезд'+label+'?',{title:'Добавить работу по объекту в выезд?',okText:cand.length>1?'Добавить задания':'Добавить задание',cancelText:'Только остановку'})) return;
+  const trip=plannerRouteTrip, label=trip?' '+tripCode(trip):'';
+  if(!await confirmDialog('У «'+c.name+'» есть '+(cand.length>1?'задания':'задание')+' без выезда: '+cand.map(r=>orderCode(r)+(r.hours?(' · '+hoursText(r.hours)):'')).join(', ')+'. Добавить в выезд'+label+'?',{title:'Добавить работу по объекту в выезд?',okText:cand.length>1?'Добавить задания':'Добавить задание',cancelText:'Только остановку'})) return;
   cand.forEach(r=>addPlannerOrder(r.id)); renderRoutePanel();
 }
 window.addEquipToRoute=function(cid,eid){ const c=clients.find(x=>x.id==cid); const e=(eqByClient[cid]||[]).find(x=>x.id==eid); if(!c||!e||!canWrite()) return; map.closePopup(); switchTab('map');
@@ -7889,12 +6298,12 @@ function stopWorkHTML(s){
   const open=mapTasks.filter(r=>r.clientId===cid&&!r.trip);
   if(plannerTripId&&plannerOrders){
     const here=plannerOrders.filter(o=>o.clientId===cid);
-    if(here.length) return '<div class="route-pt-work">'+here.map(o=>'<span>№'+esc(o.number)+' · '+esc(o.title)+(o.hours?(' · '+hoursText(o.hours)):'')+'</span>').join('')+'</div>';
+    if(here.length) return '<div class="route-pt-work">'+here.map(o=>'<span>'+esc(orderCode(o))+' · '+esc(o.title)+(o.hours?(' · '+hoursText(o.hours)):'')+'</span>').join('')+'</div>';
     const cand=open.filter(r=>!plannerOrders.some(o=>o.id===r.id));
     return '<div class="route-pt-work warn"><span>Остановка без задания — в графике будет только дорога.</span>'
-      +cand.map(r=>'<button type="button" class="btn sm" data-stop-add-task="'+esc(r.id)+'">Добавить №'+esc(r.number)+'</button>').join('')+'</div>';
+      +cand.map(r=>'<button type="button" class="btn sm" data-stop-add-task="'+esc(r.id)+'">Добавить '+esc(orderCode(r))+'</button>').join('')+'</div>';
   }
-  if(open.length) return '<div class="route-pt-work"><span>Ждут плана: '+esc(open.map(r=>'№'+r.number).join(', '))+'</span></div>';
+  if(open.length) return '<div class="route-pt-work"><span>Ждут плана: '+esc(open.map(r=>orderCode(r)).join(', '))+'</span></div>';
   return '<div class="route-pt-work muted"><span>Нет заданий без выезда.</span><button type="button" class="btn sm ghost" data-stop-new-job="'+esc(cid)+'">Создать заявку</button></div>';
 }
 function addPlannerOrder(id){
@@ -7910,8 +6319,8 @@ async function releaseStopTasks(idx){
   if(rStops.some((x,i)=>i!==idx&&stopClientId(x)===cid)) return true;
   const here=plannerOrders.filter(o=>o.clientId===cid); if(!here.length) return true;
   const locked=here.filter(o=>['review','completed'].includes(o.status));
-  if(locked.length){ notify('Остановку не убрать: '+locked.map(o=>'№'+o.number).join(', ')+' уже на проверке или закрыты.','warn'); return false; }
-  const list=here.map(o=>'№'+o.number).join(', ');
+  if(locked.length){ notify('Остановку не убрать: '+locked.map(o=>orderCode(o)).join(', ')+' уже на проверке или закрыты.','warn'); return false; }
+  const list=here.map(o=>orderCode(o)).join(', ');
   if(!await confirmDialog('Убрать «'+(s.name||'точку')+'» из маршрута? У остановки '+(here.length>1?'задания ':'задание ')+list+' — '+(here.length>1?'они вернутся':'оно вернётся')+' в незапланированные.',{title:'Убрать остановку?',okText:here.length>1?'Убрать и вернуть задания':'Убрать и вернуть задание',cancelText:'Оставить'})) return false;
   plannerOrders=plannerOrders.filter(o=>o.clientId!==cid); routeEditRevision++; plannerRouteDirty=true;
   return true;
@@ -7919,7 +6328,7 @@ async function releaseStopTasks(idx){
 async function loadPlannerOrders(tid){
   plannerOrders=null; plannerOrdersInitial=[];
   if(!canWrite()) return;
-  const {data,error}=await sb.from('trip_service_orders').select('order_id,ordinal,service_orders(id,number,title,status,job_id)').eq('trip_id',tid).order('ordinal');
+  const {data,error}=await sb.from('trip_service_orders').select('order_id,ordinal,service_orders(id,number,code,title,status,job_id)').eq('trip_id',tid).order('ordinal');
   if(error){ notify('Задания выезда не загрузились: '+error.message,'warn'); return; }
   await attachOrderSummaries((data||[]).map(link=>link.service_orders).filter(Boolean));
   plannerOrders=(data||[]).map(link=>{ const o=link.service_orders||{id:link.order_id}; const row=mapTasks.find(r=>r.id===o.id); if(row) return plannerOrderOfRow(row);
@@ -7950,7 +6359,7 @@ function routePtCard(tag,s,idx,num,movable,role){
 }
 function renderRoutePanel(){
  const trip=plannerRouteTrip,context=$('rTripRouteContext');
- context.hidden=!trip;context.textContent=trip?'Выезд '+(trip.number?'№'+trip.number:'')+(trip.vehicle_label?' · '+trip.vehicle_label:''):'';
+ context.hidden=!trip;context.textContent=trip?tripLabel(trip)+(trip.vehicle_label?' · '+trip.vehicle_label:''):'';
  $('rSaveTrip').textContent=trip?'Сохранить маршрут':'Сохранить выезд';
  $('rRebuildRemaining').hidden=trip?.status!=='in_progress'||!trip.started_at;
  $('rCount').textContent=routeStopsAll().length; const box=$('rStops'); box.innerHTML='';
@@ -8149,7 +6558,7 @@ $('rSaveTrip').onclick=async()=>{
         // Состав выезда меняется вместе с остановками: причина подставляется
         // списком изменений, его можно дополнить.
         const now=new Set((plannerOrders||[]).map(o=>o.id)),was=new Set(plannerOrdersInitial);
-        const num=id=>'№'+((plannerOrders||[]).find(o=>o.id===id)?.number??mapTasks.find(r=>r.id===id)?.number??'');
+        const num=id=>orderCode((plannerOrders||[]).find(o=>o.id===id)||mapTasks.find(r=>r.id===id),id);
         const added=[...now].filter(id=>!was.has(id)).map(num),removed=[...was].filter(id=>!now.has(id)).map(num);
         const diff=plannerOrders?[added.length?'Добавлены задания '+added.join(', ')+'.':'',removed.length?'Убраны задания '+removed.join(', ')+'.':''].filter(Boolean).join(' '):'';
         const answer=await promptDialog('Изменение маршрута',[{key:'reason',label:'Причина изменения',type:'textarea',required:true,value:diff}],{okText:'Продолжить'});
@@ -8247,6 +6656,5 @@ const renderVersionLine=()=>buildVersionUI.renderLine();
   const { data:{ session:s } }=await sb.auth.getSession(); if(s){ await onSignedIn(); } else { $('authOverlay').classList.add('on'); } })();
 
 // Expose everyday controls after the existing screen handlers have been installed.
-installOperationsUI();
 installWorkspaceStructure();
 installApplicationDesignSystem();

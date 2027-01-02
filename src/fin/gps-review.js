@@ -2,7 +2,6 @@ import {segmentKey} from '../core/gps-edit.js';
 // Сверка GPS-записи (этап 6): решение по стоянке — задание, достройка, состав.
 // Чистые функции: лента «стоянки и дорога», расчёт присутствия, разметка решения.
 
-const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const round3 = v => Math.round((Number(v) || 0) * 1000) / 1000;
 const num = v => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
@@ -85,6 +84,8 @@ export function initialChoice(row, tasks = []) {
     for (const r of rows) choice.split[r.task_id] = round3(r.hours);
   } else if (rows.length === 1) {
     choice.task = rows[0].task_id;
+  } else if (row?.automatic && decided === 'ignore') {
+    choice.task = '';
   } else if (tasks.length === 1) {
     choice.task = tasks[0].task_id;
   } else if (row?.job_id) {
@@ -131,101 +132,67 @@ export function decidePayload(row, choice, crew = null) {
   return { p_stay_id: row.id, p_decision: decision, p_task_hours: taskHours, p_recovery: recovery, p_crew: crew && crew.length ? crew : null };
 }
 
-// A leg belongs to exactly one row. A crossing is marked, never silently
-// dropped just because its midpoint is inside a stop. Keys survive sorting.
+// A road editor operates on one source segment. Preserve its exact timestamps
+// and original array index. Only adjacent, measured GPS samples may be grouped.
 export function buildReviewFeed({trip,track,stays=[],name=s=>s.id}){
  const segments=track?.data?.segments||track?.segments||[];
  const ordered=stays.slice().sort((a,b)=>Date.parse(a.stay_from)-Date.parse(b.stay_from));
- const items=[],roads=[];
- let prevName='Старт',prev='start',prevTo=Date.parse(trip?.started_at);
- const road=(from,to,title,id)=>{
-  const item={kind:'road',id,title,from:new Date(from).toISOString(),to:new Date(to).toISOString(),
-   km:0,lineKm:0,measured:false,gap:false,legs:[],start:from,end:to};
-  items.push(item);roads.push(item);
-  return item;
- };
- const append=(end,label,id)=>{
-  if(Number.isFinite(prevTo)&&Number.isFinite(end)&&end>prevTo)
-    road(prevTo,end,prevName+' → '+label,'road-'+prev+'~'+id);
+ const items=[],windows=[];
+ const start=Date.parse(trip?.started_at);
+ const end=Date.parse(trip?.finished_at||segments.at(-1)?.toTs);
+ let prevName='Старт',prevTo=start;
+ const section=(until,label)=>{
+  if(prevTo<until)windows.push({start:prevTo,end:until,title:prevName+' → '+label});
  };
  for(const [index,stay] of ordered.entries()){
   const label=name(stay,index);
-  append(Date.parse(stay.stay_from),label,stay.id);
-  items.push({kind:'stay',id:stay.id,stay,title:label,index});
-  prev=stay.id;prevName=label;prevTo=Date.parse(stay.stay_to);
+  const a=Date.parse(stay.stay_from),b=Date.parse(stay.stay_to);
+  section(a,label);
+  items.push({kind:'stay',id:stay.id,stay,title:label,index,start:a,end:b});
+  prevName=label;prevTo=Math.max(prevTo||0,b);
  }
- const end=Date.parse(trip?.finished_at||segments.at(-1)?.toTs);
- if(ordered.length||segments.length)append(end,'Финиш','finish');
+ if(ordered.length||segments.length)section(end,'Финиш');
+ function road(a,b,title,id,source){
+  return {kind:'road',source,id,title,start:a,end:b,from:new Date(a).toISOString(),to:new Date(b).toISOString(),
+   km:0,lineKm:0,measured:false,gap:false,legs:[]};
+ }
  segments.forEach((s,index)=>{
-  const from=Date.parse(s.fromTs||s.from),to=Date.parse(s.toTs||s.to);
-  if(!Number.isFinite(from)||!Number.isFinite(to)||to<from)return;
+  const a=Date.parse(s.fromTs||s.from),b=Date.parse(s.toTs||s.to);
+  if(!Number.isFinite(a)||!Number.isFinite(b)||b<a||!['track','road','line'].includes(s.kind))return;
   let best=null,overlap=0;
-  for(const r of roads){
-   const dt=Math.min(r.end,to)-Math.max(r.start,from);
-   if(dt>overlap||(!best&&to===from&&r.start<=from&&r.end>=to)){overlap=dt;best=r;}
+  for(const w of windows){
+   const dt=Math.min(w.end,b)-Math.max(w.start,a);
+   if(dt>overlap||(!best&&a===b&&w.start<=a&&w.end>=b)){overlap=dt;best=w;}
   }
-  if(!best){
-   if(s.kind==='track')return; // GPS jitter inside a visit is not a proposed road.
-   best=road(from,to,'Участок внутри стоянки','road-'+segmentKey(s));
-   best.conflict=true;
+  if(!best&&s.kind==='track')return; // GPS jitter inside a visit.
+  const row=road(a,b,best?.title||'Участок внутри стоянки','road-'+segmentKey(s)+'-'+index,s.kind);
+  if(s.kind!=='track'){
+   row.legs.push(index);
+   if(!best||overlap<b-a)row.conflict=true;
   }
-  if(s.kind!=='track'&&overlap<to-from)best.conflict=true;
-  if(['road','line'].includes(s.kind))best.legs.push(index);
-  if(s.kind==='line'){best.lineKm+=Number(s.km)||0;best.gap=true;}
-  else if(!['track','road'].includes(s.kind)||s.gps_mode==='defer')best.gap=true;
-  else{best.km+=Number(s.km)||0;best.measured=true;}
+  if(s.kind==='line'){row.lineKm=Number(s.km)||0;row.gap=true;}
+  else if(s.gps_mode==='defer')row.gap=true;
+  else{row.km=Number(s.km)||0;row.measured=true;}
+  items.push(row);
  });
- for(const r of roads)r.km=Math.round(r.km*100)/100;
- return items.sort((a,b)=>(a.start??Date.parse(a.stay.stay_from))-(b.start??Date.parse(b.stay.stay_from)));
-}
-
-export function unmeasuredRoads(items){
- return items.filter(i=>i.kind==='road'&&(!i.measured||i.gap)).length;
-}
-
-// Разметка панели решения по стоянке.
-export function decisionHTML(row, choice, { tasks = [], error = '', saving = false, blocked = false } = {}) {
-  const { gps, recovery, parts } = stayParts(row);
-  const total = gps + recovery;
-  const gpsPct = total > 0 ? Math.round((gps / total) * 100) : 100;
-  const minutes = acceptedMinutes(row, choice);
-  const recoveryChoice = parts.length ? `
-    <div class="fin-stay-recovery">
-      <p class="fin-stay-parts"><span>По GPS · ${esc(durationText(gps))}</span><span class="is-recovery">Достройка · ${esc(durationText(recovery))}</span></p>
-      ${parts.map((part, index) => {
-        const selected = parts.length > 1 ? choice.intervals?.[index] || {} : choice;
-        const label = parts.length > 1 ? `Участок ${index + 1} · ${durationText(part.minutes)}` : 'Решение по достройке';
-        return `<div class="fin-recovery-interval" data-fin-interval="${index}">
-          ${parts.length > 1 ? `<b>${esc(label)}</b>` : ''}
-          <div class="seg fin-stay-recovery-choice" role="group" aria-label="${esc(label)}">
-            ${[['full', 'Целиком'], ['partial', 'Частично'], ['reject', 'Отклонить']].map(([key, text]) =>
-              `<button type="button" class="btn ghost sm" data-fin-recovery="${key}" aria-pressed="${selected.recovery === key}">${text}</button>`).join('')}
-          </div>
-          ${selected.recovery === 'partial' ? `<label class="fin-stay-partial">Принять из достройки, мин <input type="number" min="0" max="${esc(part.minutes)}" step="0.001" inputmode="decimal" data-fin-partial value="${esc(selected.partial ?? '')}"></label>` : ''}
-        </div>`;
-      }).join('')}
-    </div>` : '';
-  const split = choice.decision === 'split';
-  const taskSelect = `<label class="fin-stay-task">Задание
-      <select data-fin-task>
-        <option value="" ${!split && !choice.task ? 'selected' : ''}>Выберите задание</option>
-        ${tasks.map(t => `<option value="${esc(t.task_id)}" ${!split && choice.task === t.task_id ? 'selected' : ''}>№${esc(t.number)} · ${esc(t.title || 'Задание')}</option>`).join('')}
-        ${tasks.length > 1 ? `<option value="__split" ${split ? 'selected' : ''}>Несколько заданий…</option>` : ''}
-      </select></label>`;
-  const splitRows = split ? `<div class="fin-stay-split">${tasks.map(t => `<label><span>№${esc(t.number)} · ${esc(t.title || 'Задание')} · мин</span><input type="number" min="0" step="0.001" inputmode="decimal" data-fin-split="${esc(t.task_id)}" value="${choice.split?.[t.task_id] == null ? '' : esc(round3(choice.split[t.task_id] * 60))}" aria-label="Минуты по заданию №${esc(t.number)}"></label>`).join('')}
-      <p class="fin-stay-hint" data-fin-minute-total>Время стоянки: ${minutes == null ? '—' : esc(round3(minutes)) + ' мин'}</p></div>` : '';
-  return `
-    <div class="fin-stay-bar" aria-hidden="true"><span class="is-recovery" style="width:${100 - gpsPct}%"></span><span class="is-gps" style="width:${gpsPct}%"></span></div>
-    ${recoveryChoice}
-    ${taskSelect}${splitRows}
-    <p class="fin-stay-hint" data-fin-accepted aria-live="polite"${minutes == null ? ' hidden' : ''}>${minutes == null ? '' : 'В учёт: '+esc(durationText(minutes))}</p>
-    ${error ? `<p class="fin-stay-hint is-error" role="alert">${esc(error)}</p>` : ''}
-    <div class="settlement-issue-actions">
-      <button type="button" class="btn" data-fin-save ${saving || blocked ? 'disabled' : ''}>${saving ? 'Сохраняем…' : 'Сохранить решение'}</button>
-      <button type="button" class="btn ghost" data-fin-ignore ${saving || blocked ? 'disabled' : ''}>Не учитывать</button>
-      <details class="journal-actions fin-stay-menu"><summary>Действия со стоянкой</summary><div class="fin-stay-menu-list">
-        <button type="button" class="btn ghost sm" data-settlement-dissect-stop="${esc(row.id)}">Изменить границы и время</button>
-        <button type="button" class="btn ghost sm" data-settlement-route-stop="${esc(row.id)}">Показать на маршруте</button>
-      </div></details>
-    </div>`;
+ // Measure uncovered time against the union of actual samples, routes and
+ // stays. A short silence can be GPS jitter. Longer holes are never driving.
+ const feed=[];
+ let cursor=start;
+ const missing=until=>{
+  if(until-cursor<=5*60000||!Number.isFinite(until-cursor))return;
+  const title=windows.find(w=>w.start<=cursor&&w.end>=until)?.title||'Нет данных';
+  feed.push({...road(cursor,until,title,'gap-'+cursor+'-'+until,'unknown'),gap:true});
+ };
+ for(const item of items.sort((a,b)=>a.start-b.start)){
+  missing(item.start);
+  const last=feed.at(-1);
+  if(item.source==='track'&&last?.source==='track'&&last.end<=item.start){
+   last.end=item.end;last.to=item.to;last.km+=item.km;
+  }else feed.push(item);
+  cursor=Math.max(cursor||0,item.end);
+ }
+ if(items.length||segments.length)missing(end);
+ for(const row of feed)if(row.kind==='road')row.km=Math.round(row.km*100)/100;
+ return feed;
 }

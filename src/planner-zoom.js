@@ -27,7 +27,7 @@ export function resizePlannerTimeline(root,state){
   }
   for(const lane of lanes){
    lane.zones.forEach(({node,offset,span})=>position(node,offset*px,span==null?null:span*px));
-   for(const {node,row} of [...lane.plans,...lane.facts]){const h=Math.max(1,(row.end-row.start)*px);position(node,(row.start-frame.start)*px,h);if(node.classList.contains('pw-plan')){const next=density(h);if(!node.classList.contains(next)){node.classList.remove('short','compact','medium','roomy');node.classList.add(next);}}}
+   for(const {node,row} of [...lane.plans,...lane.facts]){const h=Math.max(1,(row.end-row.start)*px);position(node,(row.start-frame.start)*px,h);if(node.classList.contains('pw-plan')){const next=density(h);if(!node.classList.contains(next)){node.classList.remove('short','compact','medium','roomy');node.classList.add(next);}node.classList.toggle('pw-tall',h>=150);}}
    if(state.mobile){const rows=lane.plans.map(p=>p.row),clusters=plannerHitClusters(rows,frame,px);hitGeometry(lane,'planHits',clusters,()=>plannerPlanHitsHTML(rows,frame,px,clusters));}
    if(state.showFact&&lane.facts.length){const rows=lane.facts.map(f=>f.row),clusters=plannerHitClusters(rows,frame,px,state.mobile?44:18);hitGeometry(lane,'factHits',clusters,()=>plannerFactHitsHTML(rows,lane.lane.dataset.person,frame,px,state,clusters));}
   }

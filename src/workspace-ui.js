@@ -1,8 +1,7 @@
-import {wireBoardCompact} from './kanban-drag.js';
 import {journalIcon} from './journal-icons.js';
-import {metaDate,metaPeriod,metadataList,requestLabel} from './workflow-meta.js';
+import {metaDate,metaPeriod,metadataList} from './workflow-meta.js';
+import {orderLabel,requestLabel} from './entity-codes.js';
 import {openEntityPanel} from './entity-actions.js';
-import {presenceBounds} from './core/trip-presence-recovery.js';
 
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const element=(doc,tag,className)=>{const node=doc.createElement(tag);node.className=className;return node;};
@@ -30,27 +29,9 @@ export function frameGpsResolutionPrompt(overlay,context,onSwitch){
   aside.innerHTML=`<h3>Что будет сохранено</h3><dl><div><dt>Операция</dt><dd>${escape(choices.find(x=>x[0]===context.action)[1])}</dd></div><div><dt>GPS-запись</dt><dd>${escape(context.km)} км · ${escape(context.points)} точек</dd></div><div><dt>Разрывы GPS</dt><dd>${escape(context.gaps)}</dd></div><div><dt>${context.action==='link'?'Выезд':context.action==='create'?'Задания':'Инженер'}</dt><dd>${escape(context.action==='create'?'Выбираются в форме выезда':selected(context.action==='link'?'trip':'engineer'))}</dd></div>${context.action==='charge'?'<div><dt>Ставка</dt><dd>'+escape(context.rate)+'</dd></div>':''}${amount?'<div><dt>Сумма после проверки</dt><dd>'+escape(amount)+'</dd></div>':''}</dl>${linkEffect}<p class="hint">При ошибке сохранения решение можно повторить после исправления данных.</p>`;
  };
  workspace.querySelectorAll('[data-gps-choice]').forEach(button=>button.onclick=()=>{if(button.dataset.gpsChoice!==context.action)onSwitch(button.dataset.gpsChoice);});fields.addEventListener('input',paint);fields.addEventListener('change',paint);paint();
- const target=doc.querySelector('.gps-journal-detail .gps-resolution-entry');if(target&&doc.defaultView.matchMedia('(min-width: 1100px)').matches){const anchor=doc.createComment('GPS form return');overlay.before(anchor);overlay._gpsReturnAnchor=anchor;overlay.classList.add('gps-inline-overlay');target.closest('.gps-journal-detail').append(overlay);overlay._gpsInert=[];let child=overlay;while(child.parentElement&&child.parentElement!==doc.body){for(const sibling of child.parentElement.children)if(sibling!==child){overlay._gpsInert.push([sibling,sibling.inert]);sibling.inert=true;}child=child.parentElement;}overlay.scrollIntoView?.({block:'nearest'});}
+ const target=doc.querySelector('.gj-detail .gps-resolution-entry');if(target&&doc.defaultView.matchMedia('(min-width: 1100px)').matches){const anchor=doc.createComment('GPS form return');overlay.before(anchor);overlay._gpsReturnAnchor=anchor;overlay.classList.add('gps-inline-overlay');target.closest('.gps-journal-detail').append(overlay);overlay._gpsInert=[];let child=overlay;while(child.parentElement&&child.parentElement!==doc.body){for(const sibling of child.parentElement.children)if(sibling!==child){overlay._gpsInert.push([sibling,sibling.inert]);sibling.inert=true;}child=child.parentElement;}overlay.scrollIntoView?.({block:'nearest'});}
 }
 
-export function framePresenceWorkspace(dialog,stay){
- const row=dialog.querySelector('[data-presence-id]'),table=row?.closest('.wb-table-scroll');if(!row||!table)return;
- const doc=dialog.ownerDocument,workspace=element(doc,'div','presence-workspace');workspace.dataset.presenceId=row.dataset.presenceId;
- const evidence=element(doc,'section','presence-evidence-panel'),decision=element(doc,'section','presence-decision-panel');
- evidence.innerHTML='<h3>Интервалы присутствия</h3>';decision.innerHTML='<h3>Команда и доли</h3>';
- for(const [index,cell] of [...row.children].entries()){
-  const field=element(doc,'div','presence-workspace-field'),label=element(doc,'p','presence-field-label');label.textContent=cell.dataset.label;field.append(label);while(cell.firstChild)field.append(cell.firstChild);
-  (index===0||index===4?evidence:decision).append(field);
- }
- workspace.append(evidence,decision);table.replaceWith(workspace);
- const metrics=element(doc,'div','presence-review-metrics'),bounds=presenceBounds(stay),calendar=stay.stay_from&&stay.stay_to?(Date.parse(stay.stay_to)-Date.parse(stay.stay_from))/60000:null;
- const amount=value=>value==null?'—':Number(value).toLocaleString('ru-RU',{maximumFractionDigits:1})+' мин';
- metrics.innerHTML=[['Календарная длительность',amount(calendar)],['Наблюдено GPS',amount(bounds?.gps??stay.minutes_raw)],['Предложено дополнительно',amount(bounds?bounds.extra:stay.minutes_raw!=null?0:null)],['Итог к подтверждению','']].map(([label,value],i)=>`<div><span>${label}</span><b ${i===3?'data-presence-review-total':''}>${value}</b></div>`).join('');workspace.before(metrics);
- const paint=()=>{const input=workspace.querySelector('[data-presence="minutes_mgr"]');metrics.querySelector('[data-presence-review-total]').textContent=amount(input.value===''?null:Number(input.value));};paint();dialog.addEventListener('input',()=>doc.defaultView.queueMicrotask(paint));
- const title=dialog.querySelector('#presenceEditorTitle');if(title)title.textContent='Проверка присутствия';
- const footer=dialog.querySelector('.presence-editor-foot'),later=element(doc,'button','btn ghost');later.type='button';later.textContent='Проверить позже';later.onclick=()=>dialog.querySelector('.presence-editor-head button').click();footer.prepend(later);
- const body=element(doc,'div','presence-editor-body');for(const child of [...dialog.children])if(child.tagName!=='FORM'&&child!==footer)body.append(child);dialog.insertBefore(body,footer);
-}
 
 // Screen structure is separate from record ownership and save handlers.
 // Existing inputs are moved, never copied, so drafts and listeners survive.
@@ -129,36 +110,10 @@ export function installWorkspaceStructure(root=document){
   frameRecordActions(trip);
   framePane(trip,[trip.querySelector('.crumbs'),trip.querySelector('.trip-head'),toolbar]);
  }
- for(const [id,title,description,prefix] of [
-  ['plJobs','Заявки','Потребности клиентов и задания на исполнение','job'],
-  ['plOrders','Задания','Назначение, выполнение и проверка заданий','order'],
-  ['plTrips','Выезды','Планы поездок, маршруты и журнал GPS','trip']
- ]){
-  const section=root.getElementById(id);if(!section)continue;
-  const sticky=section.querySelector('.stickyhead'),header=element(root,'header','workspace-dispatcher-head workspace-section-rail'),line=element(root,'div','workspace-heading-row');
-  line.innerHTML=`<div><h1>${escape(title)}</h1><p class="workspace-subtitle">${escape(description)}</p></div>`;
-  const add=root.getElementById(prefix+'Add');if(add){const label=add.querySelector('.dispatcher-add-label');if(label)label.textContent='Создать';line.append(add);}
-  const tabs=sticky.querySelector('.subtabs');tabs.classList.add('workspace-page-tabs');header.append(line,tabs);sticky.prepend(header);
-  const toolbar=sticky.querySelector('.dispatcher-toolbar');toolbar.classList.add('workspace-filterbar');
-  const chips=sticky.querySelector('.chips');if(chips)toolbar.after(chips);
-  const board=element(root,'div','workspace-board-heading');board.innerHTML='<h2>Рабочая очередь</h2><span class="hint" data-board-count></span>';sticky.after(board);
-  const list=root.getElementById(prefix+'List');
-  const update=()=>{board.querySelector('h2').textContent=list.classList.contains('klist')?'Список':'Канбан';board.querySelector('[data-board-count]').textContent='Записей: '+list.querySelectorAll('.kcard').length;};
-  const Observer=root.defaultView?.MutationObserver;if(Observer)new Observer(update).observe(list,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});update();
-  wireBoardCompact(section,list);
- }
- // «Пора на ТО» — та же шапка диспетчера, но вместо канбана таблица техники.
- const service=root.getElementById('plService');
- if(service){
-  const sticky=service.querySelector('.stickyhead'),header=element(root,'header','workspace-dispatcher-head workspace-section-rail'),line=element(root,'div','workspace-heading-row');
-  line.innerHTML='<div><h1>Пора на ТО</h1><p class="workspace-subtitle">ТО просрочено или наступит в ближайшие 30 дней</p></div>';
-  const tabs=sticky.querySelector('.subtabs');tabs.classList.add('workspace-page-tabs');header.append(line,tabs);sticky.prepend(header);
-  const toolbar=sticky.querySelector('.dispatcher-toolbar');toolbar.classList.add('workspace-filterbar');toolbar.querySelector('.queue-title')?.remove();
- }
  for(const selector of ['.view-catalog','.view-settings']){
   const view=root.querySelector(selector);if(view)framePane(view,[view.querySelector('.design-page-head')]);
  }
- for(const button of root.querySelectorAll('#settingsNav [data-sec]')){const icon=({day:'clock',tariffs:'file',gps:'route',fleet:'car',users:'crew',theme:'person',diagnostics:'tasks'})[button.dataset.sec];button.insertAdjacentHTML('afterbegin',journalIcon(icon));}
+ for(const button of root.querySelectorAll('#settingsNav [data-sec]')){const icon=({day:'clock',tariffs:'file',gps:'route',fleet:'car',users:'crew',theme:'person',ai:'tasks',diagnostics:'tasks'})[button.dataset.sec];button.insertAdjacentHTML('afterbegin',journalIcon(icon));}
  const catalog=root.querySelector('.view-catalog'),catalogHead=catalog?.querySelector('.workspace-header-inner');
  if(catalogHead){
   catalogHead.closest('.workspace-masthead').classList.add('workspace-section-rail');
@@ -174,31 +129,7 @@ export function installWorkspaceStructure(root=document){
   while(list.nextSibling)editor.append(list.nextSibling);fleet.append(editor);
   fleet.addEventListener('click',e=>{if(e.target.closest('[data-vhedit]')){editor.open=true;root.defaultView.requestAnimationFrame(()=>editor.scrollIntoView({block:'nearest'}));}},true);
  }
- const dash=root.querySelector('.view-dash');
- if(dash){const title=dash.querySelector('.pane-head h2');if(title)title.textContent='График и работа';framePane(dash,[dash.querySelector('.stickyhead')]);}
  root.getElementById('appShell')?.classList.add('workspace-shell');
- const dismissCardMenus=event=>{for(const menu of root.querySelectorAll('.workspace-card-details[open]'))if(!menu.contains(event.target))menu.open=false;};
- root.addEventListener('click',dismissCardMenus);
- root.addEventListener('pointerdown',dismissCardMenus);
- root.addEventListener('wheel',dismissCardMenus,{passive:true});
- root.addEventListener('keydown',event=>{
-  if(event.key!=='Escape'||root.querySelector('dialog[open],:popover-open'))return;
-  const menu=[...root.querySelectorAll('.workspace-card-details[open]')].at(-1);if(menu){event.preventDefault();menu.open=false;menu.querySelector('summary').focus();}
- });
- root.addEventListener('toggle',event=>{
-  const menu=event.target;if(!menu.matches?.('.workspace-card-details')||!menu.open)return;
-  const place=()=>{
-   const panel=menu.querySelector('.acts,.order-status-label');if(!panel)return;
-   panel.style.top='100%';panel.style.bottom='auto';panel.style.right='';
-   const win=root.defaultView,rail=root.querySelector('.rail'),board=menu.closest('.kanban')?.getBoundingClientRect();
-   const viewportLimit=win.innerWidth<=760&&rail?rail.getBoundingClientRect().top-8:win.innerHeight-8;
-   if(panel.getBoundingClientRect().bottom>Math.min(viewportLimit,board?board.bottom-8:viewportLimit)){panel.style.top='auto';panel.style.bottom='100%';}
-   const bounds=panel.getBoundingClientRect(),left=Math.max(8,board?.left??8),right=Math.min(win.innerWidth-8,board?.right??win.innerWidth-8);
-   const offset=bounds.left<left?left-bounds.left:bounds.right>right?right-bounds.right:0;
-   if(offset)panel.style.right=((parseFloat(win.getComputedStyle(panel).right)||0)-offset)+'px';
-  };
-  root.defaultView.requestAnimationFrame(place);
- },true);
 }
 
 // Keep the map's actual controls and their handlers. Each tab is a workspace,
@@ -228,7 +159,7 @@ export function frameMapWorkspace(root=document){
   const directory=mode==='directory';head.hidden=!directory;filter.closest('.chiprow').hidden=!directory;head.querySelector('[data-map-heading]').textContent=directory?'Объекты':'Задания';
   head.querySelector('[data-map-description]').textContent=directory?'Объекты, техника и депо.':'';
   label.textContent=directory?'Все объекты и депо':'';listHead.hidden=!directory;
-  const input=root.getElementById('search');input.placeholder=directory?'Найти объект или депо':'Клиент, заявка или задание №';
+  const input=root.getElementById('search');input.placeholder=directory?'Найти объект или депо':'Клиент, номер заявки или задания';
  };
  paint();const Observer=root.defaultView?.MutationObserver;if(Observer)new Observer(paint).observe(tabs,{attributes:true,childList:true,characterData:true,subtree:true,attributeFilter:['class','style']});
 }
@@ -244,12 +175,6 @@ export function setSettingsWorkspace(name,root=document){
  const heading=root.querySelector('.view-settings .design-page-head h2');if(heading)heading.textContent='Настройки';
  const description=root.querySelector('.view-settings .design-description');if(description)description.hidden=true;
  root.querySelector('.view-settings')?.setAttribute('data-settings-current',name);
-}
-
-export function presentDispatcherSection(journal,root=document){
- const section=root.getElementById('plTrips'),title=section?.querySelector('.workspace-heading-row h1'),description=section?.querySelector('.workspace-subtitle');
- if(title)title.textContent=journal?'Журнал GPS':'Выезды';if(description)description.textContent=journal?'Поездки, проверка трека и оформление факта':'Планы поездок, маршруты и журнал GPS';
- const board=section?.querySelector('.workspace-board-heading');if(board)board.hidden=journal;
 }
 
 export function frameNotifications(host){
@@ -293,7 +218,7 @@ export function frameOrderWorkspace({record,people},root=document){
  breadcrumb.textContent='Диспетчер / Задания';
  back.after(breadcrumb);
  if(record.id){
-  title.textContent='Задание №'+record.number;
+  title.textContent=orderLabel(record);
   const subject=title.nextElementSibling;subject.className='workflow-subject';subject.textContent=record.title||'';
   const status=editor.querySelector('.entity-head-meta .design-status');status.classList.add('workflow-stage');if(record.closed_with_remainder_at)status.textContent='Закрыто с остатком';title.after(status);
   const meta=editor.querySelector('.entity-head-meta'),saveState=root.getElementById('orderSaveState'),crew=(record.engineer_ids||[]).map(id=>(people||[]).find(p=>p.id===id)?.full_name||'Инженер');

@@ -9,6 +9,7 @@
 
 import { jobUrgency, urgencyRank } from './sla.js';
 
+import {codeMatches} from '../entity-codes.js';
 const CLOSED_TASK = new Set(['review', 'completed', 'cancelled']);
 const CLOSED_TRIP = new Set(['done', 'cancelled']);
 const HOUR_UNIT = /^(?:ч|н-ч|час(?:а|ов)?|год(?:ина|ини|ин)?)$/i;
@@ -53,10 +54,12 @@ export function mapTaskRows(orders, jobsById, clientsById, now = new Date()) {
     rows.push({
       id: order.id,
       number: order.number,
+      code: order.code,
       title: order.title || '',
       status: order.status,
       jobId: order.job_id,
       jobNumber: job.number ?? null,
+      jobCode: job.code ?? null,
       clientId: client.id,
       clientName: client.name || '',
       lat: client.lat,
@@ -92,12 +95,13 @@ const byUrgency = (a, b) => {
 };
 
 // Незапланированные задания по группам срочности, в каждой — от острого.
-// query ищет по клиенту, номеру задания и номеру заявки.
+// query ищет по клиенту, номеру задания и номеру заявки (новому «DLS-TSK-…» и прежнему).
 export function matchesTask(row, query) {
-  const q = String(query || '').trim().toLowerCase().replace(/^№\s*/, '');
+  const q = String(query || '').trim().toLowerCase();
   if (!q) return true;
   return row.clientName.toLowerCase().includes(q) || row.title.toLowerCase().includes(q)
-    || String(row.number ?? '') === q || String(row.jobNumber ?? '') === q;
+    || codeMatches('order', { id: row.id, number: row.number, code: row.code }, q)
+    || codeMatches('job', { id: row.jobId, number: row.jobNumber, code: row.jobCode }, q);
 }
 
 export function groupUnplanned(rows, query = '') {

@@ -1014,6 +1014,17 @@ dialog.fin-accept-dialog > .modal-actions {
 .fin-accept-dialog .fin-link-btn { white-space: normal; text-align: left; height: auto; }
 [data-fin-trip-fact] .fin-card,
 dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
+.fin-accept-dialog[data-fin-surface] .fin-trip-kpi-grid { grid-template-columns: minmax(0, 1.55fr) repeat(2, minmax(0, 1fr)); }
+@media (max-width: 540px) {
+  .fin-accept-dialog[data-fin-surface] .fin-trip-kpi-grid { gap: 5px; }
+  .fin-accept-dialog[data-fin-surface] .fin-trip-kpi-grid .fin-kpi-card { padding: 10px 6px; }
+}
+.fin-accept-dialog .fin-return { display: grid; gap: 5px; min-width: 0; }
+.fin-accept-dialog .fin-return-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fin-accept-dialog .fin-return .fin-field { margin: 4px 0; }
+.fin-accept-dialog .fin-return input { box-sizing: border-box; width: 100%; min-width: 0; }
+.fin-accept-dialog .fin-return .fin-btn-row { flex-wrap: wrap; }
+.fin-accept-dialog .fin-return [data-accept-reset-return] { justify-self: start; }
 .fin-fact-task-link { font-weight: 600; overflow-wrap: anywhere; }
 
 /* Этап 7: приёмка факта задания */
@@ -1055,34 +1066,7 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
   vertical-align: middle;
   white-space: nowrap;
 }
-[data-fin-surface].fin-review { grid-template-columns: minmax(0, 1fr); }
 [data-fin-surface] .fin-muted { color: var(--ink-dim, #666); font-weight: 400; }
-[data-fin-surface] .fin-review-filters { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
-[data-fin-surface] .fin-review-empty { margin: 0; }
-[data-fin-surface].fin-review-summary .fin-card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-[data-fin-surface] .fin-review-section { display: grid; gap: 8px; min-width: 0; }
-[data-fin-surface] .fin-review-section > h4 { margin: 0; font-size: 14px; }
-[data-fin-surface] .fin-review-section > p { margin: 0; font-size: 12px; }
-[data-fin-surface] .fin-review-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-[data-fin-surface] .fin-review-item {
-  display: grid;
-  gap: 8px;
-  min-width: 0;
-  padding: 12px;
-  border: 1px solid var(--line, rgba(0, 0, 0, .12));
-  border-radius: var(--r-sm, 8px);
-  background: var(--panel-2, transparent);
-}
-[data-fin-surface] .fin-review-reason { margin: 2px 0 0; font-size: 12px; color: var(--ink-dim, #666); }
-[data-fin-surface] .fin-review-money { display: grid; gap: 6px; margin: 0; }
-[data-fin-surface] .fin-review-money-row { display: grid; gap: 2px; min-width: 0; }
-[data-fin-surface] .fin-review-money-row dt { font-size: 12px; color: var(--ink-dim, #666); }
-[data-fin-surface] .fin-review-money-row dd { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; font-variant-numeric: tabular-nums; }
-[data-fin-surface] .fin-review-diff { font-size: 12px; color: var(--ink-dim, #666); }
-[data-fin-surface] .fin-review-diff.is-up { color: var(--good, #1a7f37); }
-[data-fin-surface] .fin-review-diff.is-down { color: var(--bad, #b42318); }
-[data-fin-surface] .fin-review-notes { margin: 0; padding-left: 18px; font-size: 12px; color: var(--amber, #8a5a00); }
-[data-fin-surface] .fin-review-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 
 /* План/факт по макету v17 (общие компоненты fin/plan-fact-ui.js). */
 .fin-pf { --fin-inset: 16px; display: grid; gap: 12px; min-width: 0; }
@@ -1132,11 +1116,6 @@ dialog.fin-accept-dialog .fin-card { grid-template-columns: minmax(0, 1fr); }
   .fin-pf-stat-table :is(th, td) { padding-inline: 4px; }
   .fin-pf-stat-table .fin-pf-stat-delta { font-size: 11px; }
 }
-
-#plQueue .queue-toolbar { padding: 12px var(--sp-4, 16px) 0; }
-#plQueue .queue-title { margin: 0; font-size: var(--fs-5, 18px); }
-#queueHost { padding: 16px var(--sp-4, 16px); }
-.kcard h4 .fin-review-badge, .workspace-record-id .fin-review-badge { margin-left: 6px; vertical-align: middle; }
 /* Платёжные условия одной строкой (макет v17). */
 [data-fin-surface] .fin-terms-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; font-size: 14px; }
 [data-fin-surface] .fin-terms-line > * { overflow-wrap: anywhere; }

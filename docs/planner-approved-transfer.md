@@ -1,5 +1,7 @@
 # Перенос утверждённого макета графика и статистики
 
+**25.12.2026: генерация отменена.** Слой `src/planner-approved.css` больше не генерируется: вместе с `planner-workspace.css` и `planner-integration.css` он сведён в один файл `src/planner-graph.css` (п. 13 оценки «Графика»), в прежнем порядке каскада, без правил для классов только из демо-страницы и без объявлений, перекрытых тем же селектором. Токены темы — в начале файла. Скрипт `scripts/extract-approved-planner.mjs` удалён; эталон `tests/visual/fixtures/approved-planner-v13.html.gz` остаётся для `approved-planner-reference` и `planner-approved-fidelity`. Ниже — история переноса.
+
 **Статус 27.10.2026: опубликована сборка `77eaa78`, включая кнопку календаря в компактной шапке.** Рабочий адрес: https://dlightknd.github.io/route-planner/#/schedule. [PR #208](https://github.com/DlightKND/route-planner/pull/208) объединён и опубликован. Данные, права, RPC и финансовые вычисления сохранены.
 
 Ветка `fix/planner-approved-mockup`, PR #206. Источник — сохранённый побайтно HTML v13 в `tests/visual/fixtures/approved-planner-v13.html.gz` (SHA-256 `bbd769d237187217d9a991b60918c2503a1a6a7e0db39cf24f8b4b999ad6dfcd`). Демонстрационные вычисления/данные не используются.

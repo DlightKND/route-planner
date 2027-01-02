@@ -103,7 +103,9 @@ export function presenceDaily(stays, from, to, engineers = null, timeZone = 'Eur
       const day=iso(cursor),limit=Math.min(end,midnight(nextDay(day)));
       if(limit<=cursor)break;
       const hours=minutes/60*(limit-cursor)/(b-a);
-      crew.forEach(engineer=>entries.push({engineer,date:day,hours,tripId:s.trip_id,orderId:s.service_order_id??null}));cursor=limit;
+      const hour=ts=>{const parts=Object.fromEntries(partsFmt.formatToParts(ts).map(x=>[x.type,x.value]));return +parts.hour+(+parts.minute)/60+(+parts.second)/3600;};
+      const start=hour(cursor),finish=iso(limit)===day?hour(limit):24;
+      crew.forEach(engineer=>entries.push({engineer,date:day,hours,start,end:finish>start?finish:start+(limit-cursor)/3600000,tripId:s.trip_id,orderId:s.service_order_id??null,jobId:s.job_id??null,...(s.roadSource?{roadSource:s.roadSource}:{})}));cursor=limit;
     }
   }
   return entries;

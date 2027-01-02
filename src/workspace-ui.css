@@ -1,7 +1,7 @@
 /* Workspace composition: page header / task context / working surface. */
 html:root { --workspace-width:none; }
 .workspace-shell [hidden] { display:none!important; }
-.view:not(.view-map) :is(.card,.kcard,.notice-row,.wkrow,.emtree-manu,.eqitem,.staff-row,.stat) { box-shadow:none; }
+.view:not(.view-map) :is(.card,.notice-row,.wkrow,.emtree-manu,.eqitem,.staff-row,.stat) { box-shadow:none; }
 .view.workspace-page>.pane { display:block;max-width:none;width:100%;padding:0;margin:0; }
 .workspace-masthead { background:var(--panel);border-bottom:1px solid var(--line);padding:20px 32px 0; }
 .workspace-header-inner { max-width:var(--workspace-width);margin:auto; }
@@ -12,7 +12,7 @@ html:root { --workspace-width:none; }
 .workspace-masthead :is(.th-sub,.entity-meta) { font-size:13px;line-height:1.5; }
 .workspace-masthead .entity-meta { margin-top:8px; }
 .workspace-page .entity-toolbar { position:static;top:auto;padding:0;margin:0 0 20px;background:transparent;border:0;box-shadow:none; }
-.workspace-page .stickyhead::before,.workspace-page .stickyhead::after,.view-planner .stickyhead::before,.view-planner .stickyhead::after { content:none; }
+.workspace-page .stickyhead::before,.workspace-page .stickyhead::after { content:none; }
 .workspace-masthead .entity-toolbar { margin:0; }
 .workspace-page .entity-tabs { gap:24px;min-height:48px;align-items:stretch;border-bottom:1px solid var(--line); }
 .workspace-masthead .entity-tabs { border-bottom:0; }
@@ -32,9 +32,6 @@ html:root { --workspace-width:none; }
 .request-workspace-stage { margin-top:12px; }
 .view-job.request-saved #jobOverviewPane>.trip-grid { display:none; }
 .view-job #jobRefRead { display:none; }
-.workspace-record-id { font:500 11px/1.5 var(--mono);letter-spacing:.05em;color:var(--ink-dim); }
-.workspace-task-footer { display:flex;justify-content:space-between;gap:12px;margin-top:16px;color:var(--ink-dim);font-size:12px; }
-.workspace-task-footer b { font-weight:500;color:var(--ink); }
 
 /* Assignment briefing remains above the tabs; the result is the main table. */
 .order-team-card h3 { font-size:13px!important;color:var(--ink-dim);font-weight:400; }
@@ -82,50 +79,7 @@ html:root { --workspace-width:none; }
 .workspace-page .trip-toolbar .entity-savebar { margin:0; }
 
 /* Dispatcher: page-level creation, a filter surface, then the board. */
-.view.view-planner>.pane.scrollp { display:block;overflow-x:hidden;overflow-y:auto;padding:0; }
-.view-planner :is(#plJobs,#plOrders,#plTrips,#plService) { --workspace-gutter:32px;padding:24px var(--workspace-gutter) 32px;display:block;flex:none;overflow:visible; }
-.workspace-dispatcher-head { padding:24px var(--workspace-gutter) 0;margin:-24px calc(-1 * var(--workspace-gutter)) 24px;background:var(--panel);border-bottom:1px solid var(--line); }
-.workspace-dispatcher-head .subtabs { margin:20px 0 0;gap:28px;border:0; }
-.workspace-dispatcher-head .subtab { padding:12px 0;border-radius:0;border-bottom:3px solid transparent; }
-.workspace-dispatcher-head .subtab:is(.on,.active),.workspace-page .catalog-main-nav .subtab.active { border-bottom:3px solid var(--accent);background:transparent;box-shadow:none;color:var(--ink); }
-.view-planner .stickyhead { position:static;background:transparent;padding:0;border:0;box-shadow:none; }
-.workspace-dispatcher-head :is(#jobAdd,#orderAdd,#tripAdd) { min-width:126px;gap:8px;white-space:nowrap;flex:none; }
-.view-planner .dispatcher-toolbar.workspace-filterbar { display:grid;grid-template-columns:minmax(0,1fr) 400px;align-items:center;gap:16px;border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:16px;margin-bottom:12px; }
-.view-planner .workspace-filterbar>.searchbox { grid-column:1;grid-row:1;max-width:none; }
-.view-planner .workspace-filterbar>.dispatcher-actions { grid-column:2;grid-row:1;width:auto;justify-content:flex-end;flex-wrap:nowrap; }
-.view-planner .workspace-filterbar>.dispatcher-period { grid-column:1;grid-row:1; }
-.view-planner .workspace-filterbar input[type=search] { background:var(--bg); }
-.workspace-board-heading { display:flex;justify-content:space-between;align-items:end;gap:16px;margin:28px 0 16px; }
-.workspace-board-heading h2 { font:600 20px/1.4 var(--sans);margin:0; }
-.view-planner .chips { gap:8px; }
-.view-planner .chips .chip { border:1px solid transparent;border-radius:999px;min-height:36px;padding:6px 12px;background:transparent;font:400 12px/1.5 var(--sans); }
-.view-planner .chips .chip.on { border-color:var(--line);background:var(--panel);box-shadow:none; }
-.view-planner .kanban { display:grid;grid-auto-flow:column;grid-auto-columns:minmax(min(260px,100%),1fr);grid-template-columns:none;gap:20px;align-items:start; }
-.view-planner :is(#jobList,#orderList,#tripList) { flex:none;overflow:visible; }
-.view-planner :is(#jobList,#orderList,#tripList).kanban { overflow:auto;scrollbar-gutter:auto;overscroll-behavior-x:contain;padding-bottom:16px; }
-.view-planner .kanban>.kcol { width:auto;min-width:0;max-width:none;background:var(--panel-2);border:1px solid var(--line);border-radius:12px;padding:16px; }
-.view-planner .kcol-h { margin:0;padding:0 0 16px;align-items:center;font-size:14px; }
-.view-planner .kcol-h>span:first-child { display:flex;align-items:center;gap:8px; }
-.view-planner .kcol-h>span:first-child::before { content:'';width:7px;height:7px;border-radius:50%;background:var(--ink-dim); }
-.view-planner .kcol[data-kst=in_progress] .kcol-h>span:first-child::before { background:var(--accent);outline:1px solid var(--ink-dim); }
-.view-planner .kcol[data-kst=review] .kcol-h>span:first-child::before,.view-planner .kcol[data-kst=finished] .kcol-h>span:first-child::before { background:var(--warning); }
-.view-planner .kcol-b { padding:0;gap:12px; }
-.view-planner .kcard { padding:20px;background:var(--panel);border:1px solid var(--line);box-shadow:none;border-radius:var(--r-md); }
-.view-planner .kcard h4,.view-planner .kcard .order-card-title { font:500 16px/1.4 var(--sans);margin:8px 0; }
-.view-planner .kcard h4 .crumb { font:inherit;text-align:left; }
-.view-planner .kcard>.meta,.view-planner .kcard>.hint { margin-top:10px;font-size:12px;line-height:1.6; }
-.workspace-card-footer { display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:20px;border-top:1px solid var(--line);padding-top:12px; }
-.workspace-card-footer>:last-child:not(:first-child) { margin-left:auto; }
-.workspace-card-footer>.btn { padding:8px 0!important;border:0;background:transparent; }
-.workspace-card-details { position:relative; }
-.workspace-card-details>summary { min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;list-style:none;cursor:pointer;font-size:22px; }
-.workspace-card-details .acts,.workspace-card-details .order-status-label { position:absolute;z-index:20;right:-20px;top:100%;width:240px;max-width:calc(100vw - 64px);margin:0;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--panel); }
-.workspace-card-details:not([open])>:not(summary) { display:none; }
-.workspace-card-details .acts { display:flex;flex-wrap:wrap;gap:8px; }
-.workspace-card-details select { width:100%;flex-basis:100%; }
-.workspace-card-progress { margin:16px 0;font-size:12px;color:var(--ink-dim); }
-.workspace-card-progress meter { width:100%;height:5px;display:block;margin-top:8px;accent-color:var(--green); }
-.workspace-card-warning { background:var(--warning-bg);padding:12px;border-radius:8px;font-size:12px;line-height:1.5; }
+.workspace-page .catalog-main-nav .subtab.active { border-bottom:3px solid var(--accent);background:transparent;box-shadow:none;color:var(--ink); }
 .workspace-page .settings-layout { max-width:none;grid-template-columns:210px minmax(0,1fr);gap:32px; }
 .workspace-page .settings-navwrap { background:transparent;border:0; }
 .workspace-page .settings-nav .son { border-radius:8px; }
@@ -142,14 +96,6 @@ html:root { --workspace-width:none; }
 .workspace-page .settings-record-editor { margin-top:24px;border-top:1px solid var(--line);padding-top:16px; }
 .workspace-page .settings-record-editor>summary { min-height:44px;cursor:pointer;font-weight:500; }
 .workspace-page .settings-record-editor:not([open])>:not(summary) { display:none; }
-.view-dash.workspace-page .pane.scrollp { display:block;overflow:auto; }
-.view-dash.workspace-page .workspace-masthead { padding-bottom:20px; }
-.view-dash.workspace-page .stickyhead { padding:0;position:static;border:0;box-shadow:none; }
-.view-dash.workspace-page .pane-head { margin:0; }
-.view-dash.workspace-page .dash-grid { display:grid;grid-template-columns:minmax(0,1.7fr) minmax(300px,1fr);gap:28px;max-height:none; }
-.view-dash.workspace-page .dash-grid.one-col { grid-template-columns:minmax(0,1fr); }
-.view-dash.workspace-page .dash-grid>* { overflow:visible;max-height:none; }
-.view-dash.workspace-page .dash-attn>.acaps { display:none; }
 .view.workspace-inbox>.pane { padding:0; }
 .workspace-inbox .notice-host { max-width:none;margin:0; }
 .workspace-inbox .notice-header { margin:0;align-items:flex-start; }
@@ -192,24 +138,11 @@ html:root { --workspace-width:none; }
  .workspace-shell .nav-i.active::before { top:auto;bottom:0;left:10px;right:10px;width:auto;height:3px; }
 }
 /* Constrain the grid through its new wrapper so each column owns its scroll. */
-@media(min-width:1181px){
- .view-dash.workspace-page .pane.scrollp { display:flex;flex-direction:column;overflow:hidden; }
- .view-dash.workspace-page .workspace-masthead { flex:none; }
- .view-dash.workspace-page .workspace-main { flex:1;min-height:0;display:flex;flex-direction:column;margin-block:0;padding-bottom:24px;overflow:hidden; }
- .view-dash.workspace-page .dash-grid { flex:1;min-height:0;grid-template-rows:minmax(0,1fr);align-items:stretch; }
- .view-dash.workspace-page .dash-grid>* { min-height:0;overflow:auto;overscroll-behavior-y:contain;scrollbar-gutter:stable; }
-}
-@media(min-width:761px) and (max-width:1180px){
- .view-dash.workspace-page .dash-grid { grid-template-columns:minmax(0,1fr); }
-}
 @media(min-width:761px) and (max-width:1100px){
- .view-planner .dispatcher-toolbar.workspace-filterbar { grid-template-columns:minmax(0,1fr); }
- .view-planner .workspace-filterbar>.dispatcher-actions { grid-column:1;grid-row:2;width:100%; }
  .view-trip.workspace-page #tpPlanPane .trip-grid { grid-template-columns:minmax(0,1fr); }
  .workspace-page .trip-review-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
  .workspace-masthead .trip-head { flex-wrap:wrap; }
  .workspace-page .order-result-line { grid-template-columns:minmax(0,1fr) 280px; }
- .view-dash.workspace-page .dash-grid { grid-template-columns:minmax(0,1fr); }
 }
 @media(max-width:760px){
  .workspace-masthead { padding:16px 16px 0; }
@@ -236,32 +169,13 @@ html:root { --workspace-width:none; }
  .workspace-page .trip-review-grid { grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
  .workspace-page button.trip-review-item { min-height:112px;padding:12px; }
  .workspace-page .trip-review-item>strong { font-size:14px; }
- .view-planner :is(#plJobs,#plOrders,#plTrips,#plService) { --workspace-gutter:16px;padding-top:16px;padding-bottom:calc(24px + var(--rail-h)); }
- .workspace-dispatcher-head { margin-top:-16px;padding-top:20px; }
  .workspace-heading-row { gap:12px;align-items:flex-start; }
  .workspace-heading-row .workspace-subtitle { font-size:12px; }
  .workspace-heading-row .design-eyebrow { font-size:10px; }
- .workspace-dispatcher-head :is(#jobAdd,#orderAdd,#tripAdd) { min-width:94px;padding:10px 12px;min-height:44px;font-size:13px; }
- .workspace-dispatcher-head .dispatcher-add-label { display:inline;white-space:nowrap;margin:0; }
- .workspace-dispatcher-head .subtabs { margin-top:20px;gap:24px; }
- .view-planner .dispatcher-toolbar.workspace-filterbar { grid-template-columns:minmax(0,1fr);gap:12px;padding:12px; }
- .view-planner .workspace-filterbar>.dispatcher-actions { grid-column:1;grid-row:2;width:100%;justify-content:flex-start;gap:8px; }
- .view-planner .workspace-filterbar>.searchbox,.view-planner .workspace-filterbar>.dispatcher-period { grid-column:1;grid-row:1; }
- .view-planner .workspace-filterbar .dispatcher-view-mode select { min-width:110px;max-width:130px;width:auto; }
- .view-planner .workspace-filterbar .dispatcher-more { margin-left:auto; }
- .view-planner .workspace-filterbar .planner-filter-panel { max-width:calc(100vw - 56px); }
- .workspace-board-heading { margin-top:24px; }
- .view-planner .kanban { gap:16px; }
- .view-planner .kanban>.kcol { padding:16px;min-height:0; }
- .view-planner .kcol:has(.kempty) .kcol-b { display:none; }
- .view-planner .kcol:has(.kempty) .kcol-h { padding-bottom:0; }
- .view-planner .kcard { padding:18px; }
  .workspace-page .settings-layout { grid-template-columns:minmax(0,1fr);gap:20px; }
  .workspace-page .settings-navwrap { margin:0;padding:0;position:static; }
  .workspace-page .settings-nav { padding:0; }
  .workspace-page .settings-body>[data-sec-panel] { padding:20px; }
- .view-dash.workspace-page .dash-grid { display:block; }
- .view-dash.workspace-page .workspace-masthead { padding-bottom:16px; }
  .workspace-inbox .notice-header { flex-direction:row;gap:16px; }
  .workspace-inbox .notice-header>div { min-width:0; }
  .workspace-inbox .notice-header>.btn { flex:none;max-width:110px;padding:10px 12px;font-size:12px; }
@@ -275,46 +189,8 @@ html:root { --workspace-width:none; }
 }
 
 /* A direct schedule gesture owns the surface until release. */
-body:has(.vg-dragging) #undoToast { visibility:hidden; }
-.workspace-shell .vg-piece { user-select:none;-webkit-user-select:none; }
 
 /* Schedule overflow opens the time workspace from the supplied modal reference. */
-.gpop.gpop-workspace { width:480px;max-width:calc(100vw - 32px);max-height:calc(100dvh - 24px);padding:0;overflow:auto;border-radius:16px; }
-.gpop-workspace .gp-record-head { display:flex;justify-content:space-between;gap:20px;padding:24px 24px 0; }
-.gpop-workspace .gp-record-head>div:first-child { min-width:0; }
-.gpop-workspace h3 { margin:8px 0 0;font:600 22px/1.25 var(--sans);letter-spacing:-.02em;overflow-wrap:anywhere; }
-.gpop-workspace .gp-head-actions { display:flex;flex:none;gap:4px;align-items:flex-start; }
-.gpop-workspace .gp-head-actions>button { width:44px;height:44px;min-width:44px; }
-.gpop-workspace .gp-caption { margin:12px 24px 20px;font:12px/1.5 var(--mono); }
-.gpop-workspace .gp-trip-tools { display:block;margin:0 24px 12px; }
-.gpop-workspace .gp-trip-tools>[data-pop-action] { display:flex;justify-content:center;align-items:center;gap:8px;width:100%;min-height:48px;font-size:14px; }
-.gpop-workspace .gp-navigation { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:0 24px 24px; }
-.gpop-workspace .gp-navigation>.btn { min-height:44px;font-size:13px;white-space:normal; }
-.gpop-workspace .gp-navigation>.btn:only-child { grid-column:1/-1; }
-.gpop-workspace .gp-secondary { margin:0 24px 16px;padding:12px;background:var(--panel-2);border-radius:8px;border:0; }
-.gpop-workspace .gp-layout { margin:0;padding:12px 24px 24px;border-top:1px solid var(--line); }
-.gpop-workspace .gp-layout>summary { display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:44px;cursor:pointer;list-style:none;font-size:16px; }
-.gp-section-count { padding:3px 8px;border:1px solid var(--line);border-radius:99px;font:11px/1.5 var(--mono); }
-.gpop-workspace .gp-layout .gp-s { padding:0;margin:8px 0 16px;background:transparent;color:var(--ink-dim);font-size:12px;line-height:1.6; }
-.gpop-workspace [data-pop-divide] { width:100%;min-height:44px;margin-bottom:8px;border-style:dashed; }
-.gpop-workspace .gp-days { display:grid;gap:8px;padding:0;border:0; }
-.gpop-workspace .gp-r { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px;padding:16px;margin:0;border-radius:10px;background:var(--panel-2); }
-.gpop-workspace .gp-k { display:flex;gap:12px;justify-content:space-between;font:500 13px/1.5 var(--sans); }
-.gpop-workspace .gp-k small { font:11px/1.5 var(--mono); }
-.gpop-workspace .gp-v { grid-column:1;font:12px/1.5 var(--mono);color:var(--ink-dim); }
-.gpop-workspace .gp-b { grid-column:2;grid-row:1/3;width:44px;height:44px; }
-.gp-time-footer { position:sticky;bottom:0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 24px;border-top:1px solid var(--line);background:var(--panel); }
-.gp-time-footer .hint { font-size:11px; }
-@media(max-width:760px) {
- .gpop.gpop-workspace { width:auto;left:16px;right:16px;bottom:calc(78px + env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 104px);border-radius:16px; }
- .gpop-workspace .gp-record-head { gap:12px;padding:20px 20px 0; }
- .gpop-workspace h3 { font-size:19px; }
- .gpop-workspace .gp-caption { margin-inline:20px; }
- .gpop-workspace .gp-trip-tools { margin-inline:20px; }
- .gpop-workspace .gp-navigation { padding-inline:20px; }
- .gpop-workspace .gp-layout { padding:12px 20px 20px; }
- .gpop-workspace .gp-secondary { margin-inline:20px; }
-}
 
 /* Each assignment section owns a distinct workspace. */
 .view-order #orderPane-travel { min-width:0; }
@@ -347,8 +223,6 @@ body:has(.vg-dragging) #undoToast { visibility:hidden; }
 .review-blocker p { margin:8px 0 0;font-size:13px;line-height:1.5;color:var(--ink-dim); }
 .review-blocker>.btn { flex:none;align-self:start; }
 .review-ready { padding:16px;background:var(--success-bg);border-radius:8px;font-size:14px; }
-@media(max-width:1100px) {
-}
 @media(max-width:760px) {
  .entity-result-dialog .result-final-fields { grid-template-columns:minmax(0,1fr); }
  .entity-result-dialog .entity-dialog-foot { gap:8px; }
@@ -359,7 +233,6 @@ body:has(.vg-dragging) #undoToast { visibility:hidden; }
 }
 
 /* Presence evidence and the manager's decision occupy separate columns. */
-dialog.presence-editor { width:960px;max-width:calc(100vw - 32px);padding:24px; }
 .presence-review-metrics { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:20px 0 24px; }
 .presence-review-metrics>div { min-width:0;padding:16px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2); }
 .presence-review-metrics span { display:block;font-size:11px;color:var(--ink-dim);line-height:1.5; }
@@ -371,9 +244,7 @@ dialog.presence-editor { width:960px;max-width:calc(100vw - 32px);padding:24px; 
 .presence-workspace-field:last-child { margin-bottom:0; }
 .presence-field-label { font-size:12px;color:var(--ink-dim);margin:0 0 8px; }
 .presence-workspace-field select { max-width:100%; }
-.presence-editor>.presence-reason,.presence-editor>label { display:block;margin-top:24px; }
 @media(max-width:760px) {
- dialog.presence-editor { padding:16px; }
  .presence-review-metrics { grid-template-columns:repeat(2,minmax(0,1fr));gap:8px; }
  .presence-review-metrics>div { padding:12px; }
  .presence-workspace { grid-template-columns:minmax(0,1fr);gap:16px; }
@@ -418,16 +289,8 @@ dialog.presence-editor { width:960px;max-width:calc(100vw - 32px);padding:24px; 
 .gps-resolution-summary dd { font-size:14px;line-height:1.5;margin:0;overflow-wrap:anywhere; }
 .gps-resolution-summary>.hint { font-size:12px;line-height:1.6;margin-top:24px; }
 @media(max-width:760px) { .gps-resolution-workspace { grid-template-columns:minmax(0,1fr);gap:20px; }.gps-resolution-summary { padding:20px; } }
-.vg-group .vg-plan-tools { pointer-events:auto;right:4px;top:0;width:32px;height:32px; }
-.vg-group.has-act .vg-plan-tools { right:48px; }
-.vg-group.has-act .vg-gtitle { right:84px; }
-@container (max-width:131px){
- .vg-group.has-act .vg-plan-tools { right:4px; }
- .vg-group.has-act .vg-gtitle { right:42px; }
-}
 /* One period above both Summary columns; the compact phone card keeps arrows
    and dates on one line instead of wrapping native date fields and shortcuts. */
-.view-dash.workspace-page .pane-head { display:flex;align-items:center;flex-wrap:wrap;gap:16px; }
 .summary-period { margin-left:auto;display:flex;align-items:center;gap:12px;min-width:0; }
 .summary-period-top { display:flex;align-items:center;gap:12px;order:2; }
 .summary-period button { min-height:40px;border:1px solid transparent;background:transparent;color:var(--ink);font:500 12px/1.2 var(--sans);cursor:pointer;border-radius:8px; }
@@ -441,28 +304,10 @@ dialog.presence-editor { width:960px;max-width:calc(100vw - 32px);padding:24px; 
 .summary-period-range>[data-summary-shift] { flex:none;width:36px;font-size:18px;color:var(--ink-dim); }
 .summary-period-range>[data-summary-dates] { display:flex;align-items:center;justify-content:center;gap:8px;padding:8px;min-width:0;font:600 12px/1.3 var(--mono);white-space:nowrap; }
 .summary-period-range svg { width:16px;height:16px;flex:none;color:var(--accent-line); }
-.personal-schedule-head { padding:20px 32px;background:var(--panel);border-bottom:1px solid var(--line); }
-.personal-schedule-head .pane-head { display:flex;flex-wrap:wrap;align-items:center;gap:16px;margin:0; }
-.personal-schedule-options { padding:20px 32px 0; }
-#mineList { padding:24px 32px 48px; }
-.summary-action-row { display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-bottom:24px; }
-.summary-action-row.has-warning { grid-template-columns:minmax(0,1.1fr) minmax(0,1fr); }
 .summary-quick-actions { min-width:0;padding:20px;border:1px solid var(--line);border-radius:var(--r-lg);background:var(--panel); }
 .summary-quick-actions h3 { margin:0 0 16px;font:600 16px/1.3 var(--sans); }
-.summary-quick-buttons { display:flex;flex-wrap:wrap;gap:10px; }
-.summary-quick-buttons>.btn { display:flex;align-items:center;justify-content:center;gap:8px;flex:1 1 220px;min-height:44px;padding:12px;white-space:normal;text-align:center;line-height:1.4; }
-.summary-quick-buttons>.btn>span { font-size:18px;flex:none; }
 .summary-quick-actions .hint { margin:14px 0 0;line-height:1.5; }
-.summary-action-row>.planwarn { margin:0;padding:20px;min-width:0; }
-.summary-action-row>.planwarn>b { display:block;line-height:1.4; }
-.summary-action-row>.planwarn ul { margin-bottom:0;padding-left:18px; }
 @media(max-width:760px){
- .personal-schedule-head { padding:16px; }
- .personal-schedule-options { padding:20px 16px 0; }
- #mineList { padding:24px 16px 48px; }
- .view-dash.workspace-page .pane-head { gap:16px 12px; }
- .view-dash.workspace-page .pane-head h2 { margin-right:auto; }
- .view-dash.workspace-page .dashseg { margin-left:0; }
  .summary-period { width:100%;margin:0;display:flex;flex-direction:column;gap:12px;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--panel); }
  .summary-period-top { order:0;width:100%;justify-content:space-between;gap:8px; }
  .summary-period-presets button { padding:8px;min-height:36px;font-size:12px; }
@@ -470,17 +315,13 @@ dialog.presence-editor { width:960px;max-width:calc(100vw - 32px);padding:24px; 
  .summary-period-range { width:100%;justify-content:space-between;background:var(--panel-2); }
  .summary-period-range>[data-summary-dates] { flex:1;font-size:14px;gap:6px; }
  .summary-period-range>[data-summary-shift] { width:30px; }
- .summary-action-row.has-warning { grid-template-columns:minmax(0,1fr); }
- .summary-quick-actions,.summary-action-row>.planwarn { padding:16px; }
+ .summary-quick-actions { padding:16px; }
 }
 dialog.entity-panel-dialog.entity-review-dialog { width:820px; }
 dialog.entity-panel-dialog.entity-trip-picker-dialog { width:860px; }
-dialog.presence-editor.presence-editor { width:960px; }
-dialog.presence-editor[open] { display:flex;flex-direction:column;overflow:hidden; }
-.presence-editor>form,.presence-editor-foot { flex:none; }
+.presence-editor-foot { flex:none; }
 .presence-editor-body { min-height:0;overflow:auto;overscroll-behavior:contain;padding-right:4px; }
 .presence-editor-body>label { display:block;margin-top:24px; }
-.presence-editor .presence-editor-foot { padding-top:16px;margin-top:16px;border-top:1px solid var(--line);background:var(--panel); }
 .workspace-page :is(#jobActivitySection,#tripActivitySection) { padding:0;border:0;background:transparent; }
 .workspace-page :is(#jobActivitySection,#tripActivitySection)>h3 { display:none; }
 #jobEstimatePane>.workspace-section-head { margin-bottom:24px; }
@@ -597,11 +438,6 @@ body *,body *::before,body *::after { box-shadow:none!important;text-shadow:none
 .workspace-page .settings-navwrap::before,.workspace-page .settings-navwrap::after { content:none!important; }
 .workspace-page .settings-body .settings-advanced { padding:20px;border:1px solid var(--line);border-radius:10px; }
 .workspace-page .settings-body .settings-advanced>summary { margin:0; }
-.view-dash.workspace-page #dashBody>.card { margin-top:20px; }
-.view-dash.workspace-page #dashBody>.card+.card { margin-top:24px; }
-[data-theme=light] :is(.view-dash,#plMine) .vg-block:not(.sliver) { background:var(--panel); }
-[data-theme=light] :is(.view-dash,#plMine) .vg-request { background:color-mix(in srgb,var(--warning) 4%,var(--panel)); }
-[data-theme=light] .vg-seg.road { background-image:linear-gradient(135deg,color-mix(in srgb,var(--block-tone,var(--ink-faint)) 8%,transparent) 25%,transparent 25% 50%,color-mix(in srgb,var(--block-tone,var(--ink-faint)) 8%,transparent) 50% 75%,transparent 75%); }
 @media(min-width:761px){
  .workspace-shell .rail { padding-inline:0; }
  .workspace-shell .rail .nav-i { width:100%;padding-inline:10px;border-radius:0; }
@@ -611,8 +447,6 @@ body *,body *::before,body *::after { box-shadow:none!important;text-shadow:none
 }
 
 .veh-ico,.veh-dir { filter:none!important; }
-
-@media(max-width:760px){ .workspace-card-details .acts,.workspace-card-details .order-status-label { right:-18px; } }
 
 /* Track parameters are docked to the map on desktop and share the map's
    existing workspace on narrow screens. One DOM instance keeps layer state. */
@@ -697,9 +531,7 @@ html#dlight-ui[data-ui-system] .map-workspace #sideTabs>button { flex:1 1 0!impo
 }
 @media(min-width:761px){#promptOverlay.gps-inline-overlay{position:static;inset:auto;z-index:auto;background:transparent;backdrop-filter:none;padding:0;min-height:0;align-items:stretch;justify-content:stretch}#promptOverlay.gps-inline-overlay.on{display:block}#promptOverlay.gps-inline-overlay .modal.gps-resolution-modal{width:100%;max-width:none;height:100%;max-height:100%;min-height:0;margin:0;box-shadow:none;border-radius:var(--r-md)}#promptOverlay.gps-inline-overlay .gps-resolution-workspace{grid-template-columns:minmax(0,1fr);overflow:auto}#promptOverlay.gps-inline-overlay .gps-resolution-summary{margin-top:16px}#promptOverlay.gps-inline-overlay .gps-resolution-choices{grid-template-columns:1fr}}
 
-@media(min-width:761px){.gps-journal-detail:has(>.gps-inline-overlay){overflow:hidden;display:flex;flex-direction:column}.gps-journal-detail:has(>.gps-inline-overlay)>:not(.gps-inline-overlay){display:none}#promptOverlay.gps-inline-overlay.on{display:flex;flex:1;min-height:0;height:100%}#promptOverlay.gps-inline-overlay .modal-actions{background:var(--panel);padding-top:16px;border-top:1px solid var(--line)}}
-/* The journal alone fills the available dispatcher pane; its two columns scroll independently. */
-@media(min-width:761px){.view.view-planner>.pane.scrollp:has(#plUnassigned:not([style*="none"])){display:flex;flex-direction:column;overflow:hidden;min-height:0}.view-planner #plTrips:has(#plUnassigned:not([style*="none"])){display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden;padding-bottom:24px}.view-planner #plTrips:has(#plUnassigned:not([style*="none"]))>.stickyhead{flex:none}.view-planner #plTrips #plUnassigned:has(.gps-journal-workspace){display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}.view-planner #unassignedHost.gps-journal-workspace{height:auto;flex:1;min-height:0}}
+@media(min-width:761px){#promptOverlay.gps-inline-overlay.on{display:flex;flex:1;min-height:0;height:100%}#promptOverlay.gps-inline-overlay .modal-actions{background:var(--panel);padding-top:16px;border-top:1px solid var(--line)}}
 
 .view-trip #tpPresence>.retained-trip-fact{margin:20px 0 0}.retained-trip-fact>summary{cursor:pointer;font-weight:500}.view-trip #tpPresence>.wb-metrics{margin-top:0}
 @media(max-width:760px){.view-trip #tpPresence>.wb-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:20px}.view-trip #tpPresence>.wb-metrics>div{padding:10px;min-width:0}.view-trip #tpPresence>.wb-metrics span{font-size:10px;line-height:1.35;overflow-wrap:normal}.view-trip #tpPresence>.wb-metrics b{font-size:16px;margin-top:8px}.view-trip .retained-trip-fact .trip-time-metrics{grid-template-columns:1fr}.view-trip .retained-trip-fact .trip-time-metrics>div{display:flex;justify-content:space-between;gap:16px;align-items:center}}
@@ -762,7 +594,6 @@ html#dlight-ui[data-ui-system] .map-workspace #sideTabs>button { flex:1 1 0!impo
 .view .workspace-section-rail .workspace-heading-row{display:contents}
 .view .workspace-section-rail .workspace-heading-row>:is(div:not(.catalog-page-actions),.design-page-head){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .view .workspace-section-rail .workspace-header-inner{display:flex;align-items:stretch;gap:24px;max-width:none;padding:0}
-.view .workspace-dispatcher-head{display:flex;align-items:stretch;gap:24px}
 .view .workspace-section-rail .workspace-page-tabs{order:0;flex:1;min-width:0;min-height:64px;margin:0 0 -1px;padding:0}
 .view .workspace-section-rail .workspace-page-tabs .subtab{min-height:64px}
 .view .workspace-section-rail .workspace-page-tabs{box-sizing:border-box;height:64px;max-height:64px}
@@ -789,7 +620,7 @@ html#dlight-ui[data-ui-system] .map-workspace #sideTabs>button { flex:1 1 0!impo
 .view-settings .settings-savebar>.btn{flex:none}
 @media(max-width:760px){
  .view .workspace-section-rail{padding:0 16px}
- .view .workspace-section-rail .workspace-header-inner,.view .workspace-dispatcher-head{gap:12px;flex-wrap:wrap}
+ .view .workspace-section-rail .workspace-header-inner{gap:12px;flex-wrap:wrap}
  .view .workspace-section-rail .workspace-page-tabs{flex-basis:100%;order:1;gap:8px}
  .view .workspace-section-rail .workspace-page-tabs{height:48px;min-height:48px;max-height:48px}
  .view .workspace-section-rail .workspace-page-tabs .subtab{min-height:48px;padding:12px 8px}
@@ -1162,8 +993,9 @@ html#dlight-ui[data-ui-system] .view-settings .settings-body>.card>h3::after{con
 .client-popup-head .client-popup-customer { font-size:13px;color:var(--ink); }
 .client-popup-work { display:flex;flex-direction:column;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line); }
 .client-popup-label { font-size:11px;color:var(--ink-dim);margin-top:2px; }
-.client-popup-task { display:flex;align-items:center;gap:8px;font-size:13px;line-height:1.35; }
-.client-popup-task>span { flex:1;min-width:0; }
+.client-popup-task { display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px;line-height:1.35; }
+/* Номер и название — не уже 12em: кнопка выезда с длинным номером уходит строкой ниже, а не сжимает название. */
+.client-popup-task>span { flex:1 1 12em;min-width:0; }
 .client-popup-task input { width:18px;height:18px;margin:0;accent-color:var(--accent);flex:none; }
 .client-popup-task b { flex:none;font:500 12px/1.3 var(--mono);color:var(--ink-dim); }
 .client-popup-task b.urg-overdue { color:var(--red); }
@@ -1463,7 +1295,6 @@ html#dlight-ui[data-ui-system] .workspace-masthead .entity-toolbar>.entity-tabs 
 html#dlight-ui[data-ui-system] .workspace-masthead .entity-toolbar>:is(.entity-savebar,.order-savebar) { padding-bottom:12px!important; }
 @media (max-width:760px){ html#dlight-ui[data-ui-system] .workspace-masthead .entity-toolbar>.entity-tabs { order:9; } }
 html#dlight-ui[data-ui-system] .workspace-masthead .entity-toolbar { row-gap:0!important; }
-html#dlight-ui[data-ui-system] .view .journal-trip-head>.journal-trip-tabs.workflow-gps-tabs>button { margin-bottom:-1px!important; }
 /* The map side tabs scroll sideways (overflow hidden on Y), so a negative margin would
    add a pixel of vertical overflow. Their divider is an inset shadow instead: the
    tab marker paints over it and the strip keeps its exact height. */
@@ -1616,33 +1447,11 @@ html#dlight-ui[data-ui-system] .view-trip .wb-route-actions>.btn:not(#_) { width
 /* Dispatcher boards (desktop): the board scrolls on its own under a header that shrinks to the
    tabs, column headings stay on top, and every column runs to the bottom of the board, so a card
    can be dropped into any status without scrolling back up. */
-@media(min-width:761px){
- .view.view-planner>.pane.scrollp:has(>:is(#plJobs,#plOrders,#plTrips,#plService):not([style*="none"])) { display:flex;flex-direction:column;overflow:hidden;min-height:0; }
- .view-planner :is(#plJobs,#plOrders,#plTrips,#plService):not([style*="none"]) { display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;padding-bottom:0; }
- .view-planner :is(#plJobs,#plOrders,#plTrips,#plService)>.stickyhead { flex:none; }
- .view-planner :is(#plJobs,#plOrders,#plTrips,#plService)>.workspace-board-heading { flex:none; }
- .view-planner #tripBoard:not([style*="none"]) { display:flex;flex-direction:column;flex:1;min-height:0;min-width:0; }
- .view-planner :is(#jobList,#orderList,#tripList) { flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding-bottom:24px; }
- .view-planner :is(#jobList,#orderList,#tripList).kanban { align-items:stretch;align-content:stretch;padding-bottom:24px; }
- .view-planner .kanban .kcol-h { position:sticky;top:0;z-index:2;margin:-16px -16px 0;padding:16px;background:var(--panel-2);border-radius:12px 12px 0 0; }
- .view-planner .is-compact .workspace-dispatcher-head { display:flex;align-items:center;justify-content:space-between;gap:16px;padding-top:8px;margin-bottom:12px; }
- .view-planner .is-compact .workspace-dispatcher-head>.subtabs { order:1; }
- .view-planner .is-compact .workspace-heading-row,.view-planner .is-compact .workspace-heading-row>:is(#jobAdd,#orderAdd,#tripAdd) { order:2;flex:none;margin-left:auto; }
- .view-planner .is-compact .workspace-heading-row>div:first-child,
- .view-planner .is-compact :is(.workspace-filterbar,.chips),
- .view-planner .is-compact>.workspace-board-heading { display:none!important; }
- .view-planner .is-compact .workspace-dispatcher-head .subtabs { margin:0; }
- .view-planner .is-compact .workspace-dispatcher-head .subtab { padding:8px 0; }
-}
 /* While a card is dragged, every status is a drop target at the bottom of the screen. */
-.kanban-drop-bar { position:fixed;left:var(--rail-w,64px);right:0;bottom:0;z-index:60;display:flex;gap:2px;padding:0;background:var(--line); }
-.kanban-drop-bar[hidden] { display:none; }
-.kanban-drop-target { flex:1 1 0;min-width:0;display:flex;align-items:center;justify-content:center;min-height:64px;padding:8px 12px;background:var(--panel);color:var(--ink);font:500 14px/1.3 var(--sans);text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:background .12s; }
-.kanban-drop-target[aria-current] { color:var(--ink-dim);background:var(--panel-2); }
-.kanban-drop-target.over { background:var(--accent);color:var(--on-accent,#1b1b1b); }
-@media(max-width:760px){ .kanban-drop-bar { left:0; } }
 
 /* «Пора на ТО»: фильтры слева, ссылка на весь парк справа. */
-.view-planner #plService .service-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.view-planner #plService .service-fleet-hint{margin:0}
-.view-planner #plService #serviceList{margin-top:16px}
+
+/* Общие правила, которые жили в стилях старого журнала GPS. */
+.journal-icon { width:22px;height:22px;display:inline-block;flex:none;vertical-align:middle;stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round; }
+.view .btn.amber:disabled,dialog .btn.amber:disabled { background:var(--panel-2);color:var(--ink-dim);border-color:var(--line);opacity:1;filter:none;box-shadow:none;cursor:not-allowed; }
+

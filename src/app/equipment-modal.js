@@ -88,7 +88,7 @@ export function createEquipmentModal(ctx) {
   async function loadEqClientJobs(cid) {
     const { data, error } = await ctx.db()
       .from('jobs')
-      .select('id,number,status,equipment_id,equipment_ids,scheduled_date,created_at,client_id,deleted_at')
+      .select('id,number,code,status,equipment_id,equipment_ids,scheduled_date,created_at,client_id,deleted_at')
       .eq('client_id', cid)
       .is('deleted_at', null)
       .not('equipment_id', 'is', null);

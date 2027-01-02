@@ -1,8 +1,10 @@
 import {beforeAll,afterAll,beforeEach,afterEach,it,expect} from 'vitest';
+import {createWorker} from '../supabase/functions/gps-on-finish/worker.js';
 import {PGlite} from '@electric-sql/pglite';
 import {readFileSync} from 'node:fs';
 import {rebuildTripTrack} from '../src/core/trip-presence-recovery.js';
 const file=p=>readFileSync(new URL(p,import.meta.url),'utf8'),id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+const parkedMigration=file('../supabase/migrations/20261230123950_gps_parked_resume.sql');
 let db;
 const q=async(sql,args=[])=>(await db.query(sql,args)).rows;
 const as=async(n,role='authenticated')=>{await q("select set_config('test.uid',$1,true)",[n?id(n):'']);await db.exec('set local role '+role);};
@@ -45,6 +47,33 @@ beforeAll(async()=>{
    select jsonb_build_object('sections',jsonb_build_array(data->'km')) from public.trip_tracks where trip_id=$1$$;
   grant select on vehicle_positions,unassigned_tracks,gps_road_cut_drafts to authenticated;`);
  await db.exec(file('../supabase/migrations/20261123152046_gps_supplement_accounting.sql'));
+ await db.exec(`alter table public.settings add column track_max_kmh numeric default 300;
+  alter table public.trip_stays add column manual_origin boolean, add column eng_by uuid, add column eng_at timestamptz;
+  create schema fin;
+  create table fin.stay_decisions(stay_id uuid);
+  create table fin.stay_task_hours(stay_id uuid);
+  create table fin.trip_settlements(trip_id uuid);`);
+ await db.exec(file('../supabase/migrations/20261229081014_gps_reconstruction.sql').split('-- Finance review')[0]);
+ // Real finish, queue, worker and write RPC. Stub only the hosted extensions.
+ await db.exec(`
+   create role service_role;
+   grant usage on schema public to service_role;
+   alter table settings add column track_slack numeric default 1.5;
+   create function public.trips_autoclose_stale() returns void language sql as $$
+    update public.trips set status='finished', finished_at=now(), fact_km = public.trip_fact_km(id)
+     where status='in_progress' $$;
+   create schema net; create schema vault; create schema cron;
+   create table vault.decrypted_secrets(name text,decrypted_secret text);
+   create table net.deliveries(url text,headers jsonb);
+   create function net.http_post(url text,body jsonb,headers jsonb,timeout_milliseconds integer)
+    returns bigint language sql as $$insert into net.deliveries values($1,$3) returning 1::bigint$$;
+   create function cron.schedule(text,text,text) returns bigint language sql as $$select 1::bigint$$;
+ `);
+ await db.exec(file('../supabase/migrations/20261229121542_gps_on_finish.sql'));
+ await db.exec(file('../supabase/migrations/20261229121805_gps_queue_private.sql'));
+ const editor=file('../supabase/migrations/20261215054123_gps_interval_editor.sql');
+ await db.exec(editor.slice(editor.indexOf('create table fin.gps_edit_state'),editor.indexOf('create function fin.gps_leg_id')));
+ await db.exec(parkedMigration);
 },30000);
 afterAll(async()=>await db?.close());
 beforeEach(async()=>{
@@ -55,6 +84,81 @@ beforeEach(async()=>{
  for(const [i,p]of raw().entries())await q('insert into vehicle_positions(id,trip_id,ts,lat,lng) values($1,$2,$3,$4,$5)',[i+1,id(10),p.ts,p.lat,p.lng]);
 });
 afterEach(async()=>await db.exec('rollback'));
+async function delayedResume(){
+ const pts=[{...point(98.94,-1),status:'moving',speed:14},{...point(99,0),status:'idle',speed:0}, {...point(99.01,400),speed:6},
+   {...point(99.06,406),speed:6},point(99.16,407)];
+ await db.exec('delete from vehicle_positions;update settings set stay_radius_m=2500');
+ for(const [i,p] of pts.entries())await q(`insert into vehicle_positions(id,trip_id,ts,lat,lng,status,speed,moving)
+    values($1,$2,$3,$4,$5,$6,$7,$8)`,[i+1,id(10),p.ts,p.lat,p.lng,p.status||'moving',p.speed??15,p.status!=='idle']);
+ await as(1);
+ const c=await context();
+ const m=await rebuildTripTrack(pts,{stayRadiusM:2500},{...c.trip,stops:c.stops},async()=>({ok:true,km:.05,sec:50}));
+ Object.assign(m.presence,{source_digest:c.source_digest,source_to:c.source_to,source_from:c.source_from});
+ expect(m.presence.stays[0]).toMatchObject({gps_minutes:0,recovered_minutes:400,job_id:id(20)});
+ return {c,m};
+}
+it('allows a verified delayed GPS restart as a proposal and rejects the same input without raw evidence',async()=>{
+ const {c,m}=await delayedResume();
+ await db.exec('reset role');
+ const job=async cutoff=>(await q('select dlight_private.gps_parked_job($1,$2,$3,$4) job',
+   [id(10),m.presence.stays[0].stay_from,m.presence.stays[0].stay_to,cutoff]))[0].job;
+ expect(await job(c.source_to)).toBe(id(20));
+ expect(await job(m.presence.stays[0].stay_to)).toBeNull();
+ await as(1);
+ await save(c,m);
+ const s=await stay();
+ expect(s.status).toBe('detected');
+ expect(s.presence_evidence.recovery_parts[0].basis).toBe('parked');
+ await db.exec('reset role');
+ const validate=()=>q('select dlight_private.validate_presence_evidence($1,$2,$3,$4,$5)',
+   [id(10),c.source_to,s.lat,s.lng,s.presence_evidence]);
+ await validate();
+ await db.exec('update vehicle_positions set speed=35 where id=3');
+ await deny(validate,/Опоры/);
+ await db.exec('update vehicle_positions set speed=6 where id=3;delete from vehicle_positions where id=5');
+ await deny(validate,/Опоры/);
+});
+it('adds a missed draft once, preserving manual road geometry, its base and all approved decisions',async()=>{
+ const {m}=await delayedResume();
+ const [proposal]=m.presence.stays;
+ const first={...proposal,key:'existing',stay_from:point(99,-1).ts,
+  stay_to:new Date(Date.parse(proposal.stay_from)-30000).toISOString()};
+ const part=proposal.presence_evidence.recovery_parts[0];
+ const track=structuredClone(m);
+ track.presence.stays=[first];
+ track.presence.skipped.unshift({from:part.gap_from,to:part.gap_to,reason:'Недостаточно соседних GPS-точек для проверки опор'});
+ track.presence.quality.recovered=0;
+ const before=track.segments.at(-1);
+ const edited={...before,km:1.75,gps_original:before,gps_mode:'route',gps_checked:true};
+ track.segments[track.segments.length-1]=edited;
+ await db.exec('reset role');
+ await q('insert into trip_tracks(trip_id,km,data) values($1,80,$2)',[id(10),track]);
+ const original={...track,segments:[...track.segments.slice(0,-1),before]};
+ await q('insert into fin.gps_edit_state(trip_id,basis) values($1,fin.gps_basis($2))',[id(10),original]);
+ await q(`insert into trip_stays(trip_id,lat,lng,job_id,stay_from,stay_to,minutes_raw,status)
+   values($1,50,30,$2,$3,$4,1,'approved')`,[id(10),id(20),first.stay_from,first.stay_to]);
+ const fill=parkedMigration.slice(parkedMigration.indexOf('-- Existing drafts'));
+ await q('insert into fin.trip_settlements values($1)',[id(10)]);
+ await db.exec(fill);
+ expect(await q('select status from trip_stays')).toEqual([{status:'approved'}]);
+ await db.exec('delete from fin.trip_settlements;update fin.gps_edit_state set conflict=true');
+ await db.exec(fill);
+ expect(await q('select status from trip_stays')).toEqual([{status:'approved'}]);
+ await db.exec('update fin.gps_edit_state set conflict=false');
+ await db.exec(fill);
+ await db.exec(fill);
+ expect(await q('select status from trip_stays order by stay_from')).toEqual([{status:'approved'},{status:'detected'}]);
+ const [row]=await q('select data,km::int,basis=fin.gps_basis($1) matches from trip_tracks join fin.gps_edit_state using(trip_id)',
+   [{...original,presence:{...m.presence,stays:[first,proposal]}}]);
+ expect(row.data.segments).toEqual(track.segments);
+ expect(row.data.presence.stays[1]).toEqual(proposal);
+ expect(row.data.presence.skipped).toEqual(m.presence.skipped);
+ expect(row.data.presence.stays).toEqual([first,proposal]);
+ expect(row.data.presence.motion_intervals).toEqual(m.presence.motion_intervals);
+ expect(row.data.presence.drive_complete).toEqual(m.presence.drive_complete);
+ expect(row.km).toBe(80);
+ expect(row.matches).toBe(true);
+});
 it('stores observed GPS and proposed time atomically, before confirmation',async()=>{
  await as(1);const {c,m}=await calculate();await save(c,m);const s=await stay();expect(s.minutes_raw).toBe(180);expect(s.minutes_mgr).toBeNull();expect(s.status).toBe('detected');expect(s.presence_evidence.recovery_parts[0].minutes).toBe(180);expect(await q('select * from trip_tracks')).toHaveLength(1);
 });
@@ -178,12 +282,12 @@ it.each(['anchor_from','anchor_to'])('still rejects a changed %s coordinate and 
  expect((await q('select fact_km from trips where id=$1',[id(10)]))[0].fact_km).toBeNull();
 });
 
-async function unbound(){
+async function unbound(extra=[],gap=137,eta=1800){
  await db.exec('reset role');await q('delete from vehicle_positions where trip_id=$1',[id(10)]);
- const pts=[point(0,-1),{...point(1,0),status:'idle'},{...point(26,137),status:'moving'},point(27,138)];
+ const pts=[point(0,-1),{...point(1,0),status:'idle'},...extra,{...point(26,gap),status:'moving'},point(27,gap+1)];
  await q('update trips set started_at=$2,finished_at=$3 where id=$1',[id(10),pts[0].ts,pts.at(-1).ts]);
  for(const [i,p] of pts.entries())await q('insert into vehicle_positions(id,trip_id,ts,lat,lng,status) values($1,$2,$3,$4,$5,$6)',[i+1,id(10),p.ts,p.lat,p.lng,p.status||'moving']);
- await as(1);const c=await context(),m=await rebuildTripTrack(pts,{maxOrsCalls:1},{...c.trip,stops:c.stops},async(a,b)=>({ok:true,sec:1800,km:28,line:[[a.lng,a.lat],[b.lng,b.lat]]}));
+ await as(1);const c=await context(),m=await rebuildTripTrack(pts,{maxOrsCalls:1},{...c.trip,stops:c.stops},async(a,b)=>({ok:true,sec:eta,km:28,line:[[a.lng,a.lat],[b.lng,b.lat]]}));
  Object.assign(m.presence,{source_digest:c.source_digest,source_to:c.source_to,source_from:c.source_from});delete m.presence.input_points;return {c,m};
 }
 it('persists an unassigned idle-stop proposal with zero locked GPS time and separate road time',async()=>{
@@ -275,4 +379,213 @@ it('honors resolved road splits, protects the odometer and excludes anonymous me
  expect(await apply()).toMatchObject([{receipt:{km_before:205,km_after:205,fact_updated:false}}]);
  await as(null,'anon');
  await deny(()=>q('select gps_supplement_preview($1,$2)',[track,trip]),/permission denied/);
+});
+
+it('reconstructs past three impossible fixes without trusting a client drop list',async()=>{
+ const {c,m}=await unbound([point(1000,1),point(1000,2),point(1000,3)]);
+ expect(m.dropped).toHaveLength(3);delete m.dropped;
+ await save(c,m);expect((await stay()).presence_evidence.recovery_parts[0].minutes).toBe(107);
+ expect((await save(c,m)).repeated).toBe(true);
+ expect(await q('select id from vehicle_positions')).toHaveLength(7);
+});
+it('refuses to skip even one plausible raw fix despite a claimed GPS drop',async()=>{
+ const {c,m}=await unbound();await db.exec('reset role');const p=point(1.05,1);
+ await q('insert into vehicle_positions(id,trip_id,ts,lat,lng) values(91,$1,$2,$3,$4)',[id(10),p.ts,p.lat,p.lng]);
+ await as(1);m.dropped=[p];m.presence.source_digest=c.source_digest=(await context()).source_digest;
+ await deny(()=>save(c,m),/Координаты остановки|наблюдаемые/);
+ expect(await q('select * from trip_tracks')).toHaveLength(0);
+});
+it('preserves reviewed time and mileage even if a revised ETA removes the hypothesis',async()=>{
+ const {c,m}=await unbound([],41,1800);await save(c,m);await approve(10,10);
+ const previous=await stay(),revision=await rev();
+ const updated=structuredClone(m);updated.presence.stays=[];updated.segments[0].km+=2;updated.km+=2;
+ expect(await save(c,updated,revision)).toMatchObject({gps_conflict:true,gps_preserved:true});
+ expect(await stay()).toEqual(previous);expect(await rev()).toBe(revision);
+ expect((await q('select data from trip_tracks'))[0].data).toEqual(m);
+});
+it('refuses stale speed data, a moving GPS cluster and changes after settlement',async()=>{
+ const {c,m}=await calculate();await q('update vehicle_positions set speed=25 where id=11');
+ await as(1);await deny(()=>save(c,m),/GPS-данные обновились/);
+ m.presence.source_digest=c.source_digest=(await context()).source_digest;
+ await deny(()=>save(c,m),/неподвижность/);
+ await db.exec('reset role');await q('insert into fin.trip_settlements values($1)',[id(10)]);await as(1);
+ await deny(()=>save(c,m),/Выезд принят/);
+});
+it('saves a gap at a customer past an impossible neighbour inside the customer radius',async()=>{
+ const pts=[point(100,-1),{...point(100,0),status:'idle'},
+  {...point(100.2,0),ts:'2026-10-12T06:00:01.000Z'},point(125,60),point(126,61)];
+ await q('delete from vehicle_positions');
+ for(const [i,p] of pts.entries())await q('insert into vehicle_positions(id,trip_id,ts,lat,lng,status) values($1,$2,$3,$4,$5,$6)',[i+1,id(10),p.ts,p.lat,p.lng,p.status]);
+ await as(1);const c=await context(),m=await rebuildTripTrack(pts,{}, {...c.trip,stops:c.stops},async()=>({ok:true,km:30,sec:1800}));
+ Object.assign(m.presence,{source_digest:c.source_digest,source_to:c.source_to,source_from:c.source_from});
+ expect(m.dropped).toHaveLength(1);
+ await save(c,m);const s=await stay();
+ expect(s.presence_evidence.recovery_parts[0].minutes).toBe(30);
+ expect(s.minutes_raw).toBe(1);
+});
+it('keeps an approved stay when the new track only changes motion across it',async()=>{
+ await as(1);const {c,m}=await calculate();await save(c,m);await approve(60);const previous=await stay();
+ m.presence.motion_intervals.push({from:point(100,420).ts,to:point(100,425).ts,source:'gps'});
+ const revision=await rev();
+ await deny(()=>save(c,m,revision),/подтверждённое присутствие/);
+ expect(await stay()).toEqual(previous);expect(await rev()).toBe(revision);
+});
+it('checks an isolated bounce with the next raw fix before confirming a stationary interval',async()=>{
+ await q('delete from vehicle_positions');
+ const pts=Array.from({length:15},(_,i)=>point(i===7?104:100,i));
+ for(const [i,p] of pts.entries())await q('insert into vehicle_positions(id,trip_id,ts,lat,lng) values($1,$2,$3,$4,$5)',[i+1,id(10),p.ts,p.lat,p.lng]);
+ await as(1);const c=await context(),m=await rebuildTripTrack(pts,{}, {...c.trip,stops:c.stops});
+ Object.assign(m.presence,{source_digest:c.source_digest,source_to:c.source_to,source_from:c.source_from});
+ expect(m.dropped[0].code).toBe('bounce');
+ await save(c,m);expect((await stay()).minutes_raw).toBe(14);
+});
+it('saves a single idle message followed by movement at the same client with no zero-length route',async()=>{
+ const pts=[point(99,-1),{...point(100,0),status:'idle'},{...point(100,75),status:'moving'},point(101,76)];
+ await q('delete from vehicle_positions');
+ for(const [i,p] of pts.entries())await q('insert into vehicle_positions(id,trip_id,ts,lat,lng,status) values($1,$2,$3,$4,$5,$6)',[i+1,id(10),p.ts,p.lat,p.lng,p.status]);
+ await as(1);const c=await context(),m=await rebuildTripTrack(pts,{}, {...c.trip,stops:c.stops},async()=>{throw Error('Zero-length route');});
+ Object.assign(m.presence,{source_digest:c.source_digest,source_to:c.source_to,source_from:c.source_from});
+ await save(c,m);
+ const s=await stay();expect(s.job_id).toBe(id(20));expect(s.minutes_raw).toBe(0);
+ expect(s.presence_evidence.recovery_parts[0].minutes).toBe(75);
+ expect((await save(c,m)).repeated).toBe(true);
+});
+
+const finishForBuild=async()=>{
+ await db.exec("select set_config('dlight.via_rpc','1',true); update trips set status='in_progress',finished_at=null");
+ await as(3);
+ expect((await q('select trip_finish($1) result',[id(10)]))[0].result).toBe('finished');
+ await db.exec('reset role');
+ return (await q('select * from gps_worker.jobs'))[0]?.ticket;
+};
+const jobStep=async(ticket,action,payload={})=>{
+ await as(null,'service_role');
+ const row=await q('select trip_gps_build_step($1,$2,$3) result',[ticket,action,payload]);
+ await db.exec('reset role');
+ return row[0].result;
+};
+const workerFor=(routeStatus=200,beforeSave=null)=>createWorker({url:'https://test',key:'server',ors:'routing',
+ request:async(url,{body})=>{
+  const data=JSON.parse(body);
+  if(url.startsWith('https://test/')){
+   if(data.p_action==='save')await beforeSave?.();
+   const result=await jobStep(data.p_ticket,data.p_action,data.p_payload);
+   return Response.json(result);
+  }
+  return Response.json({features:[{properties:{summary:{duration:10800,distance:120000}},
+    geometry:{type:'LineString',coordinates:data.coordinates}}]},{status:routeStatus});
+ }});
+const deliver=async(ticket,...args)=>workerFor(...args)(new Request('https://test',{method:'POST',headers:{'x-gps-job':ticket}}));
+
+it('enqueues only on finish, then builds mileage, road and presence once without a manager',async()=>{
+ expect(await q('select * from gps_worker.jobs')).toHaveLength(0);
+ await q("insert into trip_stays_raw values($1,$2,$3,50,30)",[id(10),point(1,0).ts,point(1,20).ts]);
+ const ticket=await finishForBuild();
+ expect(await q('select * from net.deliveries')).toEqual([{url:expect.stringMatching(/\/gps-on-finish$/),headers:{'Content-Type':'application/json','x-gps-job':ticket}}]);
+ expect(await q('select * from trip_stays')).toHaveLength(0);
+ await as(3);expect((await q('select trip_finish($1) result',[id(10)]))[0].result).toBe('wrong_status');
+ expect((await q('select trip_gps_build_status($1) s',[id(10)]))[0].s).toBe('building');
+ await db.exec("reset role; update trips set status='finished';select gps_worker.dispatch()");
+ expect(await q('select * from net.deliveries')).toHaveLength(1);
+ expect((await deliver(ticket)).status).toBe(204);
+ const [t]=await q('select status,fact_km,fact_km_source from trips');
+ expect(t).toMatchObject({status:'finished',fact_km_source:'track'});
+ expect(+t.fact_km).toBe(121);
+ const [track]=await q('select data from trip_tracks');
+ expect(track.data.roadKm).toBe(120);
+ expect(track.data.presence.algorithm).toBe(2);
+ expect((await stay()).presence_evidence.recovery_parts[0].minutes).toBe(180);
+ expect((await stay()).status).toBe('detected');
+ expect(await q('select * from fin.trip_settlements')).toHaveLength(0);
+ const revision=await rev();
+ expect((await deliver(ticket)).status).toBe(403);
+ expect(await rev()).toBe(revision);
+ expect(await q('select * from trip_stays')).toHaveLength(1);
+ await as(1);expect((await q('select trip_gps_build_status($1) s',[id(10)]))[0].s).toBe('saved');
+});
+
+it('does not expose the queue, auto-save, tickets or a foreign build status',async()=>{
+ const ticket=await finishForBuild();
+ for(const [role,n] of [['anon',null],['authenticated',1],['authenticated',3],['authenticated',4]]){
+  await as(n,role);
+  await deny(()=>q('select * from gps_worker.jobs'),/permission denied/);
+  await deny(()=>q('select trip_gps_build_step($1,\'claim\')',[ticket]),/permission denied/);
+  await deny(()=>q('select gps_worker.track_rebuild_context($1)',[id(10)]),/permission denied/);
+ }
+ expect((await q('select trip_gps_build_status($1) s',[id(10)]))[0].s).toBeNull();
+ await as(3);await deny(()=>context(),/менеджер/);
+ await as(null,'service_role');await deny(()=>q('select gps_worker.track_rebuild_context($1)',[id(10)]),/permission denied/);
+ await db.exec('reset role; grant usage on schema gps_worker to authenticated; grant select on gps_worker.jobs to authenticated');
+ await as(1);expect(await q('select ticket from gps_worker.jobs')).toEqual([]);
+});
+
+const advanceJob=async()=>{
+ await db.exec("reset role; update gps_worker.jobs set due_at=now()-interval '1 minute' where due_at is not null;select gps_worker.dispatch()");
+ return (await q('select ticket from gps_worker.jobs'))[0]?.ticket;
+};
+it('keeps the finish successful on a quota error and retries with a fresh ticket, retaining odometer',async()=>{
+ await db.exec("update trips set fact_km=1700,fact_km_source='odometer'");
+ const first=await finishForBuild();
+ expect((await deliver(first,429)).status).toBe(202);
+ expect((await q('select status from trips'))[0].status).toBe('finished');
+ expect((await q('select state from gps_worker.jobs'))[0].state).toBe('waiting');
+ expect(await q('select * from trip_tracks')).toHaveLength(0);
+ const fresh=await advanceJob();
+ expect(fresh).not.toBe(first);
+ expect(await jobStep(first,'claim')).toBeNull();
+ expect((await deliver(fresh)).status).toBe(204);
+ const [t]=await q('select fact_km,fact_km_source from trips');
+ expect(+t.fact_km).toBe(1700);expect(t.fact_km_source).toBe('odometer');
+ expect(await q('select * from trip_tracks')).toHaveLength(1);
+});
+it('does not save a stale result after late telemetry, including a new last message',async()=>{
+ const ticket=await finishForBuild();
+ await deliver(ticket,200,()=>q('insert into vehicle_positions(id,trip_id,ts,lat,lng) values(900,$1,$2,50,31)',[id(10),point(100,541).ts]));
+ expect(await q('select * from trip_tracks')).toHaveLength(0);
+ expect((await q('select state,issue from gps_worker.jobs'))[0]).toEqual({state:'waiting',issue:'changed'});
+ const next=await advanceJob();
+ expect((await jobStep(next,'claim')).points).toHaveLength(184);
+});
+it('does not replace a route a manager saved while routing was in flight',async()=>{
+ const ticket=await finishForBuild();
+ await deliver(ticket,200,async()=>{await as(1);const {c,m}=await calculate();m.manualTest=true;await save(c,m);});
+ expect((await q('select state from gps_worker.jobs'))[0].state).toBe('skipped');
+ expect((await q('select data from trip_tracks'))[0].data.manualTest).toBe(true);
+ expect(await q('select * from trip_stays')).toHaveLength(1);
+});
+it('does not auto-accept, rebuild an existing track or enqueue a cancellation',async()=>{
+ await as(1);const {c,m}=await calculate();await save(c,m);
+ await db.exec("reset role; update trips set status='in_progress'; update trips set status='cancelled'");
+ expect(await q('select * from gps_worker.jobs')).toHaveLength(0);
+ expect(await finishForBuild()).toBeUndefined();
+ expect(await q('select * from net.deliveries')).toHaveLength(0);
+});
+it('limits retries for missing GPS and never writes an invented zero',async()=>{
+ await db.exec("delete from vehicle_positions;update trips set vehicle_id=gen_random_uuid()");
+ let ticket=await finishForBuild();
+ for(let i=0;i<3;i++){
+  expect((await deliver(ticket)).status).toBe(204);
+  ticket=await advanceJob();
+ }
+ expect(ticket).toBeNull();
+ expect((await q('select state,issue from gps_worker.jobs'))[0]).toEqual({state:'review',issue:'no_gps'});
+ expect((await q('select fact_km from trips'))[0].fact_km).toBeNull();
+ expect(await q('select * from trip_tracks')).toHaveLength(0);
+});
+it('handles unattended close and a lost worker lease, rejects old tickets and a settled trip',async()=>{
+ await db.exec("select set_config('test.uid','',true); update trips set status='in_progress',fact_km=1700,fact_km_source='odometer';select trips_autoclose_stale()");
+ expect(+(await q('select fact_km from trips'))[0].fact_km).toBe(1700);
+ const [{ticket}]=await q('select ticket from gps_worker.jobs');
+ expect((await jobStep(ticket,'claim')).state).toBe('running');
+ expect(await jobStep(ticket,'claim')).toBeNull();
+ const next=await advanceJob();
+ expect(await jobStep(ticket,'save')).toBeNull();
+ await q('insert into fin.trip_settlements values($1)',[id(10)]);
+ expect((await jobStep(next,'claim')).state).toBe('skipped');
+ expect(await q('select * from trip_tracks')).toHaveLength(0);
+});
+it('keeps a recoverable job when the HTTP extension fails at dispatch',async()=>{
+ await db.exec('drop function net.http_post(text,jsonb,jsonb,integer)');
+ expect(await finishForBuild()).toBeNull();
+ expect((await q('select state,issue from gps_worker.jobs'))[0]).toEqual({state:'waiting',issue:'dispatch'});
 });

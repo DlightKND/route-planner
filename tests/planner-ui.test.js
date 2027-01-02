@@ -6,12 +6,14 @@ import * as plannerCore from '../src/core/planner-workspace.js';
 import {plannerOverlapRows} from '../src/planner-view.js';
 let win;
 
-it('discloses one working-day strip at a time without changing assignments or hours',async()=>{
- const f=await mount(actor,{from:day,to:'2026-11-01'}),days=[...f.root.querySelectorAll('.pw-day')];
- expect(days[0].querySelector('.pw-day-window-row').hidden).toBe(true);
- click(days[0],'[data-pw=day-toggle]');expect(days[0].querySelector('.pw-day-window-row').hidden).toBe(false);
- click(days[1],'[data-pw=day-toggle]');expect(days[0].querySelector('.pw-day-window-row').hidden).toBe(true);expect(days[1].querySelector('.pw-day-window-row').hidden).toBe(false);
- expect(f.workspace.state.dayControlsDate).toBe(days[1].dataset.date);expect(f.calls.some(c=>c.name==='planner_apply')).toBe(false);
+it('shows every lane\'s hours in the day bar and unfolds the night of one day without writes',async()=>{
+ const f=await mount(actor,{from:day,to:'2026-11-01'}),days=()=>[...f.root.querySelectorAll('.pw-day')];
+ expect(f.root.querySelector('.pw-day-window-row')).toBeNull();
+ for(const d of days())expect([...d.querySelectorAll('.pw-day-bar [data-pw=workday-edit]')].map(b=>b.dataset.person)).toEqual(['a','b']);
+ const first=days()[0];expect(first.querySelector('.pw-day-bar [data-pw=workday-edit]').textContent).toContain('07:00–16:00');expect(first.dataset.night).toBe('folded');expect(Number(first.dataset.start)).toBeGreaterThan(0);
+ click(first,'[data-pw=night]');
+ expect(days()[0].dataset.night).toBe('open');expect(days()[0].dataset.start).toBe('0');expect(days()[1].dataset.night).toBe('folded');expect(f.workspace.state.openNights).toEqual([day]);
+ click(days()[0],'[data-pw=night]');expect(days()[0].dataset.night).toBe('folded');expect(f.calls.some(c=>c.name==='planner_apply')).toBe(false);
 });
 
 it('removes the displayed chronological multi-selection rather than insertion-order neighbour',async()=>{
@@ -32,7 +34,7 @@ it('keeps many selected blocks in a bounded rail and exposes the complete select
  click(win.document,'.pw-selection-list-row [data-pw=selection-remove]');expect(f.workspace.state.multiParts).toHaveLength(6);expect(f.calls.some(c=>c.name==='planner_apply')).toBe(false);
 });
 afterEach(async()=>{vi.unstubAllGlobals();vi.restoreAllMocks();await win?.happyDOM.close();});
-async function mount(person=actor,view={}){win=new Window({width:1200,height:900,url:'https://test.invalid'});for(const key of ['window','document','requestAnimationFrame'])vi.stubGlobal(key,typeof win[key]==='function'?win[key].bind(win):win[key]);vi.spyOn(globalThis,'setInterval').mockImplementation(()=>0);const f=plannerFixture();win.localStorage.setItem('dlight:planner-view:test-project:'+person.id,JSON.stringify({from:day,to:day,people:['a','b'],...view}));win.document.body.innerHTML='<section class="view view-schedule active"><div id="canonicalPlannerHost"></div></section>';const notify=vi.fn(),workspace=createPlannerWorkspace({host:()=>win.document.getElementById('canonicalPlannerHost'),db:()=>f.db,actor:()=>person,project:()=>f.db.supabaseUrl,profiles:()=>f.profiles,settings:()=>f.settings,notify,confirm:async()=>true});await workspace.open();return {...f,workspace,notify,root:win.document.getElementById('canonicalPlannerHost')};}
+async function mount(person=actor,view={},{width=1200}={}){win=new Window({width,height:900,url:'https://test.invalid'});for(const key of ['window','document','requestAnimationFrame'])vi.stubGlobal(key,typeof win[key]==='function'?win[key].bind(win):win[key]);vi.spyOn(globalThis,'setInterval').mockImplementation(()=>0);const f=plannerFixture();win.localStorage.setItem('dlight:planner-view:test-project:'+person.id,JSON.stringify({from:day,to:day,people:['a','b'],...view}));win.document.body.innerHTML='<section class="view view-schedule active"><div id="canonicalPlannerHost"></div></section>';const notify=vi.fn(),workspace=createPlannerWorkspace({host:()=>win.document.getElementById('canonicalPlannerHost'),db:()=>f.db,actor:()=>person,project:()=>f.db.supabaseUrl,profiles:()=>f.profiles,settings:()=>f.settings,notify,confirm:async()=>true});await workspace.open();return {...f,workspace,notify,root:win.document.getElementById('canonicalPlannerHost')};}
 const click=(root,selector)=>root.querySelector(selector).click();
 it('closes a floating filter with Escape while preserving the selected bar and overview state',async()=>{
  const f=await mount();click(f.root,'.pw-plan');click(f.root,'[data-pw=overview]');const selected=structuredClone(f.workspace.state.selection);click(f.root,'[data-pw=filters]');
@@ -43,10 +45,38 @@ it('closes a floating filter with Escape while preserving the selected bar and o
  expect(f.workspace.state.selection).toEqual(selected);expect(f.root.querySelector('.pw-context').hidden).toBe(false);expect(f.root.querySelector('[data-pw=overview]').getAttribute('aria-expanded')).toBe('true');
 });
 it('associates reversed filter bounds with both fields and clears the error on correction',async()=>{
- const f=await mount();click(f.root,'[data-pw=filters]');const form=win.document.querySelector('#pw-dialog-form');form.querySelector('[name=durationMin]').value='5';form.querySelector('[name=durationMax]').value='2';form.dispatchEvent(new win.Event('submit',{bubbles:true,cancelable:true}));
+ const f=await mount();click(f.root,'[data-pw=filters]');const form=win.document.querySelector('#pw-dialog-form');form.querySelector('[name=duration][value=custom]').checked=true;form.querySelector('[name=durationMin]').value='5';form.querySelector('[name=durationMax]').value='2';form.dispatchEvent(new win.Event('submit',{bubbles:true,cancelable:true}));
  await vi.waitFor(()=>expect(form.querySelector('[name=durationMax]').getAttribute('aria-invalid')).toBe('true'));
  expect(form.querySelector('[name=durationMin]').getAttribute('aria-describedby')).toBe('pw-dialog-error');expect(form.querySelector('[type=submit]').disabled).toBe(false);expect(f.workspace.state.durationMin).toBeNull();
  form.querySelector('[name=durationMax]').dispatchEvent(new win.Event('input',{bubbles:true}));expect(form.querySelector('[aria-invalid]')).toBeNull();expect(form.querySelector('.pw-form-error').textContent).toBe('');
+});
+it('shows active filters as chips under the header and removes them one by one or all at once',async()=>{
+ const f=await mount(actor,{people:['a'],workMode:'depot',durationMin:2,durationMax:8});
+ const chips=()=>[...f.root.querySelectorAll('.pw-filter-chip')].map(c=>c.textContent);
+ expect(chips()).toEqual(['Команда: 1 из 2','В депо','2–8 ч']);expect(f.root.querySelector('[data-pw=filters] .badge').textContent).toBe('3');
+ click(f.root,'[data-pw=filter-remove][data-chip=workMode]');expect(f.workspace.state.workMode).toBe('');expect(chips()).toEqual(['Команда: 1 из 2','2–8 ч']);
+ expect(win.document.activeElement.dataset.chip).toBe('duration');
+ click(f.root,'[data-pw=filters-reset]');expect(f.workspace.state.people).toEqual(['a','b']);expect(f.workspace.state.durationMax).toBeNull();
+ expect(f.root.querySelector('.pw-filter-row')).toBeNull();expect(f.root.querySelector('[data-pw=filters] .badge').hidden).toBe(true);
+ expect(f.calls.some(c=>c.name==='planner_apply')).toBe(false);
+});
+it('applies a duration preset from the filter draft and keeps at least one engineer',async()=>{
+ const f=await mount();click(f.root,'[data-pw=filters]');const panel=win.document.querySelector('#pw-filter-panel'),form=panel.querySelector('form');
+ expect(panel.querySelector('.filter-group,details')).toBeNull();expect(panel.querySelector('[type=submit]').textContent).toBe('Показать 1 задание');
+ form.querySelector('[name=duration][value=long]').checked=true;form.dispatchEvent(new win.Event('change',{bubbles:true}));expect(panel.querySelector('[type=submit]').textContent).toBe('Показать 0 заданий');
+ click(panel,'[data-pw=people-none]');expect(panel.querySelector('[data-pw-people-count]').textContent).toBe('0 из 2 инженеров');
+ form.dispatchEvent(new win.Event('submit',{bubbles:true,cancelable:true}));await vi.waitFor(()=>expect(panel.querySelector('.pw-form-error').textContent).toBe('Выберите хотя бы одного инженера.'));
+ click(panel,'[data-pw=people-all]');form.dispatchEvent(new win.Event('submit',{bubbles:true,cancelable:true}));
+ await vi.waitFor(()=>expect(f.workspace.state.durationMin).toBe(8));expect(f.workspace.state.durationMax).toBeNull();expect(f.root.querySelector('.pw-filter-chip').textContent).toBe('от 8 ч');
+});
+it('keeps the chart view out of filters: «Вид» switches apply at once and Escape closes the menu',async()=>{
+ const f=await mount();click(f.root,'[data-pw=view-menu]');expect(f.root.querySelector('[data-pw=view-menu]').getAttribute('aria-expanded')).toBe('true');
+ const legend=f.root.querySelector('[data-pw-view=showLegend]');expect(legend.getAttribute('role')).toBe('switch');legend.checked=true;legend.dispatchEvent(new win.Event('change',{bubbles:true}));
+ await vi.waitFor(()=>expect(f.workspace.state.showLegend).toBe(true));expect(f.root.querySelector('.calendar-window-legend')).not.toBeNull();
+ expect(f.root.querySelector('#pw-view-menu')).not.toBeNull();expect(win.document.activeElement.dataset.pwView).toBe('showLegend');expect(f.root.querySelector('.pw-filter-row')).toBeNull();
+ win.document.activeElement.dispatchEvent(new win.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+ expect(f.root.querySelector('#pw-view-menu')).toBeNull();expect(win.document.activeElement.dataset.pw).toBe('view-menu');
+ expect(JSON.parse(win.localStorage.getItem('dlight:planner-view:'+f.db.supabaseUrl+':'+actor.id)).showLegend).toBe(true);
 });
 it('selects one physical bar, its joint copy and opens the canonical task context',async()=>{const f=await mount();expect(f.root.querySelectorAll('.pw-plan')).toHaveLength(2);click(f.root,'.pw-plan');expect(f.root.querySelector('.pw-context').hidden).toBe(false);expect(f.root.querySelector('.focusbar').hidden).toBe(false);expect(f.root.querySelector('.focus-name').textContent).toBe('Задание №42');expect(f.notify).not.toHaveBeenCalled();expect(f.root.querySelectorAll('[data-state=primary]')).toHaveLength(1);expect(f.root.querySelectorAll('[data-state=shared]')).toHaveLength(1);click(f.root,'[data-pw=part-menu]');click(win.document,'[data-pw=part-details]');expect(f.root.querySelector('.pw-context-body').textContent).toContain('Задание №42');});
 it('previews and cancels a road/work split without any server write',async()=>{const f=await mount();click(f.root,'.pw-plan');click(f.root,'[data-pw=part-menu]');click(win.document,'[data-pw=edit-split]');expect(f.root.querySelectorAll('.pw-cut-line')).toHaveLength(2);expect(f.workspace.isDirty()).toBe(true);click(f.root,'[data-pw=edit-cancel]');expect(f.root.querySelector('.pw-editor')).toBeNull();expect(f.calls.some(c=>c.name==='planner_apply')).toBe(false);});
@@ -60,8 +90,9 @@ it('selects separate road/work bars, previews a shared move, cancels, then saves
  click(f.root,'[data-pw=part-menu]');click(f.root,'[data-pw=edit-move]');const next=f.root.querySelector('.pw-editor [name=start]');next.value='09:00';next.dispatchEvent(new win.Event('input',{bubbles:true}));f.root.querySelector('.pw-editor').dispatchEvent(new win.Event('submit',{bubbles:true,cancelable:true}));await vi.waitFor(()=>expect(f.calls.filter(c=>c.name==='planner_apply')).toHaveLength(1));expect(f.calls.find(c=>c.name==='planner_apply').args.p_changes).toHaveLength(2);expect(f.notify).not.toHaveBeenCalled();
 });
 
+// Сводка факта дня — у списка недели, он остаётся на телефоне.
 it('opens one compact trip/day chronology for 200 GPS pieces without changing scale or writing data',async()=>{
- const f=await mount(actor,{from:day,to:'2026-11-01',zoom:100});const start=Date.parse(day+'T06:00:00Z');f.tables.trip_tracks.push({trip_id:'t',data:{segments:Array.from({length:200},(_,i)=>({kind:'track',km:1,fromTs:new Date(start+i*60000).toISOString(),toTs:new Date(start+(i+1)*60000).toISOString()}))}});await f.workspace.refresh();
+ const f=await mount(actor,{from:day,to:'2026-11-01',zoom:100},{width:390});const start=Date.parse(day+'T06:00:00Z');f.tables.trip_tracks.push({trip_id:'t',data:{segments:Array.from({length:200},(_,i)=>({kind:'track',km:1,fromTs:new Date(start+i*60000).toISOString(),toTs:new Date(start+(i+1)*60000).toISOString()}))}});await f.workspace.refresh();
  expect(f.root.querySelectorAll('.pw-week-day')).toHaveLength(7);expect(f.root.querySelectorAll('.pw-week-fact-summary')).toHaveLength(2);expect(f.root.querySelector('.pw-week-fact-summary').textContent).toContain('3:20');
  click(f.root,'.pw-week-fact-summary');expect(f.workspace.state.selection).toMatchObject({kind:'fact',fact_day:true,trip_id:'t',date:day,person:'a'});expect(f.workspace.state.viewDays).toBeGreaterThanOrEqual(7);expect(f.root.querySelector('.pw-context').hidden).toBe(false);expect(f.root.querySelectorAll('.pw-week-episode')).toHaveLength(1);expect(f.root.querySelector('.pw-week-episode').textContent).toContain('Дорога');expect(f.root.querySelector('.pw-week-fact-summary').getAttribute('aria-expanded')).toBe('true');
  click(f.root,'[data-pw=context-close]');expect(f.root.querySelector('.pw-context').hidden).toBe(true);expect(f.root.querySelector('.pw-fact-popover')).toBeNull();click(f.root,'.pw-week-fact-summary');expect(f.root.querySelector('.pw-context').hidden).toBe(false);expect(f.calls.some(c=>c.name==='planner_apply')).toBe(false);
@@ -69,7 +100,7 @@ it('opens one compact trip/day chronology for 200 GPS pieces without changing sc
 
 it('moves the scale toward hours with Right/+ and preserves saved zoom preferences',async()=>{
  const f=await mount(actor,{zoom:70}),slider=f.root.querySelector('[data-pw-scale]');expect(slider.value).toBe('30');expect(f.workspace.state.viewDays).toBeGreaterThanOrEqual(7);
- slider.value='100';slider.dispatchEvent(new win.Event('input',{bubbles:true}));expect(f.workspace.state.zoom).toBe(0);expect(f.workspace.state.viewDays).toBeLessThan(1);expect(slider.getAttribute('aria-valuetext')).toBe('8 ч');
+ slider.value='100';slider.dispatchEvent(new win.Event('input',{bubbles:true}));expect(f.workspace.state.zoom).toBe(0);expect(f.workspace.state.viewDays).toBeLessThan(1);expect(slider.getAttribute('aria-valuetext')).toBe('3 ч');
  click(f.root,'[data-pw=zoom-out]');await vi.waitFor(()=>expect(f.workspace.state.zoom).toBe(7));click(f.root,'[data-pw=zoom-in]');await vi.waitFor(()=>expect(f.workspace.state.zoom).toBe(0));
  expect(JSON.parse(win.localStorage.getItem('dlight:planner-view:test-project:'+actor.id)).zoom).toBe(0);expect(f.calls.some(c=>c.name==='planner_apply')).toBe(false);
 });

@@ -1,5 +1,5 @@
 // Synthetic company. Never reuse real sessions, credentials, or customer data.
-export function installMockBackend({ offlinePreview = false, maintenancePlanJourney = false, maintenanceJourney = false, depotJourney = false, role = "admin", theme = "light", legacyCrewMissing = false, unassignedJourney = false, unassignedCount = 1, preserveRanges = false, scheduleJourney = false, tinySchedulePiece = false, roadSliverJourney = false, lateScheduleCut = false, signedOut = false, financeJourney = false, entityAudit = false, entityJourney = false, presenceRecoveryJourney = false, unifiedJournalJourney = false, decisionQueue = false, reviewOrder = false, designTripChoices = false, mapTrackDesign = false, summaryOrphans = false, runningSchedule = false, managerJourney = false, canonicalPlanner = false, staffDayDelay = 0, staffDayFailures = 0, catalogueJourney = false, remainderJourney = false, mapWork = false, directoryJourney = false, finGolden = false, stage6AcceptJourney = false, reviewQueueJourney = false, trashJourney = false, foldersJourney = false } = {}) {
+export function installMockBackend({ statsAnalysis = false, offlinePreview = false, maintenancePlanJourney = false, maintenanceJourney = false, depotJourney = false, role = "admin", theme = "light", legacyCrewMissing = false, unassignedJourney = false, unassignedCount = 1, preserveRanges = false, preserveDispatcher = false, scheduleJourney = false, tinySchedulePiece = false, roadSliverJourney = false, lateScheduleCut = false, signedOut = false, financeJourney = false, entityAudit = false, entityJourney = false, presenceRecoveryJourney = false, unifiedJournalJourney = false, decisionQueue = false, reviewOrder = false, designTripChoices = false, mapTrackDesign = false, summaryOrphans = false, runningSchedule = false, managerJourney = false, canonicalPlanner = false, staffDayDelay = 0, staffDayFailures = 0, catalogueJourney = false, remainderJourney = false, mapWork = false, directoryJourney = false, finGolden = false, stage6AcceptJourney = false, reviewQueueJourney = false, trashJourney = false, foldersJourney = false } = {}) {
   if(managerJourney){financeJourney=true;entityAudit=true;}
   const manager = "00000000-0000-4000-8000-000000000001",
     engineer = "00000000-0000-4000-8000-000000000002",
@@ -51,6 +51,7 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
       color: "#8069b6",
     },
   ];
+  if(canonicalPlanner==='transfer')people.push({id:'00000000-0000-4000-8000-000000000004',full_name:'Олег Петренко',role:'engineer',active:true,color:'#8a5cc2',theme:{mode:theme}});
   const client = {
     id: "client-a",
     name: "Коммунальное предприятие · обслуживание насосной станции на удалённом объекте",
@@ -237,6 +238,30 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
     stay_min_minutes: 10,
   };
   if(roadSliverJourney)Object.assign(settings,{day_start:7.5,day_end:17,tolerance_h:2});
+  // Единая нумерация: база выдаёт code при создании записи. В макете номер выводится из прежнего:
+  // «DLS-TSK-01/10/26-101» — задание №101 (отдел DLS, условная дата 01.10.26). GPS-записи: у выезда —
+  // «DLS-GPS-01/10/26-<номер выезда>», у записи без выезда — «DLS-GPS-02/10/26-<порядок в таблице>».
+  const CODE_LETTER = { jobs: 'REQ', service_orders: 'TSK', trips: 'TRP' };
+  const mockCode = (letter, number) => `DLS-${letter}-01/10/26-${String(number).padStart(2, '0')}`;
+  const gpsCodes = () => {
+    (tables.unassigned_tracks || []).forEach((row, i) => { if (row && row.code == null) row.code = `DLS-GPS-02/10/26-${String(i + 1).padStart(2, '0')}`; });
+    for (const trip of tables.trips || []) if (trip?.started_at && trip.number != null && trip.gps_code == null) trip.gps_code = mockCode('GPS', trip.number);
+  };
+  // Встроенные строки ссылаются друг на друга (задание → заявка → задания): обход помнит пройденное.
+  const withCodes = (value, letter = null, seen = new WeakSet()) => {
+    if (!value || typeof value !== 'object') return value;
+    if (Array.isArray(value)) {
+      if (seen.has(value)) return value;
+      seen.add(value);
+      for (const item of value) withCodes(item, letter, seen);
+      return value;
+    }
+    if (letter && value.number != null && value.code == null) value.code = mockCode(letter, value.number);
+    if (seen.has(value)) return value;
+    seen.add(value);
+    for (const [key, item] of Object.entries(value)) if (item && typeof item === 'object') withCodes(item, CODE_LETTER[key] ?? null, seen);
+    return value;
+  };
   const tables = {
     profiles: people,
     settings: [settings],
@@ -576,7 +601,7 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
       inhWarranty = !!parent.warranty;
       inhPayer = finProfiles.find(p => p.id === parent.payer_profile_id) || null;
       inhSpecial = parent.special_rate ?? null;
-      originLabel = 'Из заявки №' + (jobRow.number ?? taskRow.number ?? '—');
+      originLabel = 'Из заявки ' + (jobRow.number != null ? mockCode('REQ', jobRow.number) : taskRow.number != null ? mockCode('TSK', taskRow.number) : '—');
     } else if (scopeKind === 'work') {
       workRow = finTaskWorks.find(w => w.id === scopeId);
       if (!workRow) return null;
@@ -589,7 +614,7 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
       inhWarranty = !!parent.warranty;
       inhPayer = finProfiles.find(p => p.id === parent.payer_profile_id) || null;
       inhSpecial = parent.special_rate ?? null;
-      originLabel = 'Из задания №' + (taskRow.number ?? '—');
+      originLabel = 'Из задания ' + (taskRow.number != null ? mockCode('TSK', taskRow.number) : '—');
     } else if (scopeKind === 'circle') {
       circleRow = finTripCircles.find(c => c.id === scopeId);
       if (!circleRow) return null;
@@ -610,7 +635,7 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
         inhWarranty = !!parent.warranty;
         inhPayer = finProfiles.find(p => p.id === parent.payer_profile_id) || null;
         inhSpecial = null;
-        originLabel = 'Из задания №' + (taskRow.number ?? '—');
+        originLabel = 'Из задания ' + (taskRow.number != null ? mockCode('TSK', taskRow.number) : '—');
       }
     } else {
       return null;
@@ -708,7 +733,7 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
           exceptions.push({
             scope_kind: 'task',
             scope_id: ord.id,
-            label: 'Задание №' + ord.number,
+            label: 'Задание ' + mockCode('TSK', ord.number),
             warranty: child.warranty,
             payer_name: child.payer_name,
           });
@@ -858,11 +883,35 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
     ]);tables.trip_stays=stays;
     const second={...task,seed_request_id:null,id:'journal-second-task',number:472,title:'Настройка сети'};tables.service_orders.push(second);tables.trip_service_orders.push({trip_id:trip,order_id:second.id,service_orders:second});
     tables.trip_stay_task_allocations=[{stay_id:'journal-stay-3',service_order_id:task.id,share:.5},{stay_id:'journal-stay-3',service_order_id:second.id,share:.3}];
-    if(stage6AcceptJourney){const s3=stays.find(x=>x.id==='journal-stay-3');Object.assign(s3,{status:'approved',minutes_mgr:180,presence_evidence:null});ride.fact_km=87.4;ride.fact_km_source='track';}
+    if(stage6AcceptJourney){
+      const s3=stays.find(x=>x.id==='journal-stay-3');
+      Object.assign(s3,{status:'approved',minutes_mgr:180,presence_evidence:null});
+      const missing=stage6AcceptJourney==='missing';
+      ride.fact_km=missing?null:87.4;
+      ride.fact_km_source=missing?null:'track';
+    }
     const segments=[{kind:'track',km:74.2,fromTs:ride.started_at,toTs:'2026-10-05T07:50:00Z',line:[[36.2,49.98],[36.23,49.99],[36.25,50.01]],fromPt:{lat:49.98,lng:36.2},toPt:{lat:50.01,lng:36.25}},{kind:'road',km:13.2,fromTs:'2026-10-05T07:50:00Z',toTs:'2026-10-05T08:20:00Z',line:[[36.25,50.01],[36.24,50.015],[36.23,50.01]],fromPt:{lat:50.01,lng:36.25},toPt:{lat:50.01,lng:36.23}}];
     tables.trip_tracks.push({trip_id:trip,km:87.4,updated_at:stamp,data:{trackKm:74.2,roadKm:13.2,segments,presence:{source_to:ride.finished_at,motion_intervals:[{...span('07:50','08:20'),source:'ors'}]}}});
   }
-  if(unifiedJournalJourney==='gps-edit'){
+  const suggestedReturn=ride.finished_at;
+  if(stage6AcceptJourney==='late')ride.finished_at='2026-10-08T01:30:00Z';
+  const tripPeriod=(tripId,local)=>{
+    if(local==='auto')local=null;
+    if(!stage6AcceptJourney||tripId!==ride.id)return null;
+    const posted=globalThis.__finStage6?.settlements.get(tripId)?.period;
+    if(posted)return posted;
+    return {timezone:'Europe/Kyiv',started_at:ride.started_at,recorded_at:ride.finished_at,
+      earliest_at:'2026-10-05T14:42:00Z',suggested_at:suggestedReturn,
+      returned_at:local?local+':00+03:00':suggestedReturn,source:local?'manual':'gps'};
+  };
+  if(unifiedJournalJourney==='automatic'){
+    stays.splice(0,2);
+    Object.assign(ride,{fact_km:87.4,fact_km_source:'track'});
+    tables.trip_service_orders=tables.trip_service_orders.filter(r=>r.order_id!=='journal-second-task');
+    for(const s of stays.slice(1))Object.assign(s,{status:'detected',minutes_mgr:null});
+    tables.trip_tracks.at(-1).data.presence.quality={accepted:156,rejected:3,coverage:.42,recovered:1,unresolved:1};
+  }
+  if(['gps-edit','gps-gap'].includes(unifiedJournalJourney)){
     settings.ors_proxy='https://anqfbljgfimoaziztdxe.supabase.co/functions/v1/ors';
     const ts=h=>'2026-10-05T'+h+':00Z';
     const stop=stays[2],track=tables.trip_tracks.find(t=>t.trip_id===trip);
@@ -877,6 +926,18 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
        fromPt:point,toPt:end,line:[[36.23,50.01],[36.11,49.73],[36.61,49.8],[36.23,50.03]]}];
     Object.assign(track,{km:300.4,data:{km:300.4,trackKm:81.4,roadKm:219,lineKm:0,segments,
       presence:{version:1,usable:true,source_to:ride.finished_at,motion_intervals:[{source:'ors',from:ts('12:20'),to:ts('13:05')}]}}});
+    if(unifiedJournalJourney==='gps-gap'){
+      const ts=h=>'2026-10-05T'+h+'Z';
+      const leg=(kind,km,a,b)=>({kind,km,fromTs:ts(a),toTs:ts(b),fromPt:point,toPt:end,line:[[36.23,50.01],[36.23,50.03]]});
+      segments.splice(0,segments.length,leg('road',1.7054,'07:00:07.700','07:05:39'),
+        leg('track',.404,'07:05:39','07:07:52'),leg('road',.0674,'13:50:36','13:56:11'));
+      Object.assign(segments[0],{gps_original:structuredClone(segments[0]),gps_mode:'route',gps_checked:true});
+      stays.splice(0,stays.length);
+      Object.assign(ride,{started_at:segments[0].fromTs,finished_at:segments[2].toTs,fact_km:2.18});
+      track.km=2.18;
+      Object.assign(track.data,{km:2.18,trackKm:.404,roadKm:1.7728});
+      Object.assign(track.data.presence,{source_to:ride.finished_at,motion_intervals:segments.map(s=>({from:s.fromTs,to:s.toTs,source:s.kind==='track'?'gps':'ors'}))});
+    }
     audit.editFixture={track,stop,ride};
   }
   if(unifiedJournalJourney==='long'){
@@ -990,15 +1051,22 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
     audit.entityWrites=[];
   }
   const plannerGroups=[
-    {source_key:'road:'+trip+':0',kind:'road',trip_id:trip,order_id:null,people:[engineer,other],parts:[{id:'road-first',date:'2026-10-05',start:7,end:9,offset:0}]},
+    {source_key:'road:'+trip+':0',kind:'road',trip_id:trip,order_id:null,people:[engineer,other],route_key:'49.98,36.2>'+client.lat+','+client.lng,parts:[{id:'road-first',date:'2026-10-05',start:7,end:9,offset:0}]},
     {source_key:'work:'+order+':'+trip,kind:'work',trip_id:trip,order_id:order,people:[engineer,other],parts:[{id:'work-first',date:'2026-10-05',start:9,end:15,offset:0}]},
-    {source_key:'road:'+trip+':1',kind:'road',trip_id:trip,order_id:null,people:[engineer,other],parts:[{id:'road-last',date:'2026-10-05',start:15,end:17,offset:0}]}
+    {source_key:'road:'+trip+':1',kind:'road',trip_id:trip,order_id:null,people:[engineer,other],route_key:client.lat+','+client.lng+'>49.98,36.2',parts:[{id:'road-last',date:'2026-10-05',start:15,end:17,offset:0}]}
   ].filter(g=>canonicalPlanner!=='carryover'||g.kind==='work').map(g=>canonicalPlanner==='carryover'?{...g,parts:[{id:'work-first',date:'2026-10-05',start:12,end:17,offset:0}]}:g).map(g=>({...g,revision:0,order_revision:g.order_id?task.revision:null,trip_revision:ride.workbench_revision,manual:false,stale:false,basis:'synthetic',auto_parts:structuredClone(g.parts),auto_people:[...g.people]}));
   if(canonicalPlanner==='conflicts'){
     // Overflow past the task end date and a route-order booking on the next day.
     task.date_from='2026-10-05';task.date_to='2026-10-05';
     const work=plannerGroups.find(g=>g.kind==='work');work.parts=[{id:'work-first',date:'2026-10-05',start:9,end:15,offset:0},{id:'work-late',date:'2026-10-06',start:7,end:9,offset:6}];work.auto_parts=structuredClone(work.parts);
     plannerGroups.push({...structuredClone(work),source_key:'work:'+order+':booking',booking:true,conflict:'order',parts:[{id:'booking',date:'2026-10-06',start:11,end:14,offset:0}],auto_parts:[{id:'booking',date:'2026-10-06',start:11,end:14,offset:0}]});
+  }
+  if(canonicalPlanner==='transfer'){
+    // Этап 3б: работа на два дня командой Анна + Иван; Олег — инженер вне команды задания (ему часть не передаётся).
+    task.date_to='2026-10-07';
+    const work=plannerGroups.find(g=>g.kind==='work'),back=plannerGroups.find(g=>g.source_key==='road:'+trip+':1');
+    work.parts=[{id:'work-first',date:'2026-10-05',start:9,end:15,offset:0},{id:'work-next',date:'2026-10-06',start:9,end:12,offset:6}];work.auto_parts=structuredClone(work.parts);
+    back.parts=[{id:'road-last',date:'2026-10-06',start:12,end:14,offset:0}];back.auto_parts=structuredClone(back.parts);
   }
   if(canonicalPlanner==='resources'){
     // The same engineers are booked by a standalone block in the middle of the trip work.
@@ -1014,6 +1082,33 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
     // The whole trip was planned for last week and is still not started; one stop lost its task.
     for(const g of plannerGroups){g.parts=g.parts.map(p=>({...p,date:'2026-10-02'}));g.auto_parts=structuredClone(g.parts);if(g.kind==='road')g.route_stale=true;}
   }
+  if(canonicalPlanner==='finishing'){
+    // П. 2 плана: выезд №58 идёт, №101 в работе, №114 привязано, но не начато — так завершают выезд.
+    Object.assign(ride,{status:'in_progress',started_at:'2026-10-05T04:00:00Z'});task.status='in_progress';
+    const pending='20000000-0000-4000-8000-000000000114';
+    tables.service_orders.push({...structuredClone(task),id:pending,number:114,title:'Поверка счётчика воды',status:'assigned',revision:1,lead_engineer:engineer,engineer_ids:[engineer],trip_service_orders:[],service_order_items:[]});
+    tables.trip_service_orders.push({trip_id:trip,order_id:pending,ordinal:1,service_orders:tables.service_orders.at(-1),trips:ride});
+    audit.tripFinish=[];
+  }
+  if(canonicalPlanner==='edges'){
+    // П. 1–2 плана: у выезда №58 нет экипажа — сервер поставил его по команде заданий; №114 привязано к выезду,
+    // но его точки нет в маршруте — работа стоит перед обратной дорогой; №115 — черновик в выезде №59,
+    // завершённом 01.10: сервер ещё отдаёт его в просроченных, а клиент показывает «Результат не внесён».
+    Object.assign(ride,{lead_engineer:null,engineer_ids:[]});
+    const work=plannerGroups.find(g=>g.kind==='work'),back=plannerGroups.find(g=>g.source_key==='road:'+trip+':1');
+    work.parts=[{id:'work-first',date:'2026-10-05',start:9,end:13,offset:0}];work.auto_parts=structuredClone(work.parts);
+    const offTask='20000000-0000-4000-8000-000000000114',doneTask='20000000-0000-4000-8000-000000000115',doneTrip=trip.slice(0,-1)+'9';
+    tables.service_orders.push({...structuredClone(task),id:offTask,number:114,title:'Поверка счётчика воды',status:'assigned',revision:1,lead_engineer:engineer,engineer_ids:[engineer],trip_service_orders:[],service_order_items:[]});
+    tables.trip_service_orders.push({trip_id:trip,order_id:offTask,service_orders:tables.service_orders.at(-1),trips:ride});
+    const offParts=[{id:'off-route',date:'2026-10-05',start:13,end:15,offset:0}];
+    plannerGroups.splice(plannerGroups.indexOf(back),0,{...structuredClone(work),source_key:'work:'+offTask+':'+trip,order_id:offTask,people:[engineer],auto_people:[engineer],off_route:true,parts:offParts,auto_parts:structuredClone(offParts),order_revision:1});
+    for(const g of plannerGroups)if(g.trip_id===trip)g.crew_missing=true;
+    tables.trips.push({...structuredClone(ride),id:doneTrip,number:59,status:'finished',lead_engineer:other,engineer_ids:[other],date_from:'2026-10-01',date_to:'2026-10-01',deleted_at:null});
+    tables.service_orders.push({...structuredClone(task),id:doneTask,number:115,title:'Замена датчика давления',status:'draft',date_from:'2026-10-01',date_to:'2026-10-01',lead_engineer:other,engineer_ids:[other],revision:1,trip_service_orders:[],service_order_items:[]});
+    tables.trip_service_orders.push({trip_id:doneTrip,order_id:doneTask,service_orders:tables.service_orders.at(-1),trips:tables.trips.at(-1)});
+    const doneParts=[{id:'done-work',date:'2026-10-01',start:9,end:12,offset:0}];
+    plannerGroups.push({...structuredClone(work),source_key:'work:'+doneTask+':'+doneTrip,order_id:doneTask,trip_id:doneTrip,people:[other],auto_people:[other],crew_missing:false,parts:doneParts,auto_parts:structuredClone(doneParts),order_revision:1});
+  }
   if(maintenancePlanJourney){
     // План ТО модели: ТО-1 каждые 250 мч, ТО-2 — 500, ТО-3 — 1000 или раз в 24 месяца.
     tables.maintenance_levels=[
@@ -1026,11 +1121,75 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
     audit.maintenanceWrites=[];audit.serviceWrites=[];
   }
   const plannerReceipts=new Map();audit.plannerWrites=[];tables.planner_layout_history=[];
+  // События графика (п. 19–22): офис, совещание и обучение; обучение пересекается с работой второго инженера.
+  const plannerEvents=[];audit.eventWrites=[];
+  const eventGroup=e=>({source_key:'event:'+e.id,kind:'event',event_id:e.id,order_id:null,trip_id:null,people:[...e.people],revision:e.revision,manual:true,deleted:!!e.deleted_at,parts:[{id:'event',date:e.date,start:e.start_h,end:e.end_h,offset:0}],event:{kind:e.kind,title:e.title,job_id:e.job_id,note:e.note,created_by:e.created_by,updated_at:e.updated_at,series_id:e.series_id||null,series:e.series||null}});
+  if(['events','absence','menu'].includes(canonicalPlanner))plannerEvents.push(
+    {id:'40000000-0000-4000-8000-000000000001',kind:'office',title:'Отчёт по выезду',people:[engineer],date:'2026-10-06',start_h:9,end_h:10.5,job_id:job,note:'Акт и фотографии — в карточку заявки',revision:1,created_by:engineer,updated_at:stamp,deleted_at:null},
+    {id:'40000000-0000-4000-8000-000000000002',kind:'meeting',title:'Планёрка отдела',people:[engineer,other],date:'2026-10-06',start_h:11,end_h:12,job_id:null,note:null,revision:1,created_by:manager,updated_at:stamp,deleted_at:null},
+    {id:'40000000-0000-4000-8000-000000000003',kind:'training',title:'Обучение: новый контроллер',people:[other],date:'2026-10-05',start_h:10,end_h:11.5,job_id:null,note:null,revision:1,created_by:manager,updated_at:stamp,deleted_at:null});
+  // Плановые часы заданий без размещения (fin_task_summaries.chain_hours): без часов график задание не ставит.
+  const trayHours={};
+  if(canonicalPlanner==='menu'){
+    // Этап 2b: еженедельная пятиминутка по вторникам (серия) и задание №108 без размещения для меню правой кнопкой.
+    const series='41000000-0000-4000-8000-000000000001',rule={freq:'weekly',until:'2026-11-03'};
+    ['2026-10-06','2026-10-13','2026-10-20','2026-10-27','2026-11-03'].forEach((date,i)=>plannerEvents.push({id:`41000000-0000-4000-8000-00000000001${i}`,kind:'meeting',title:'Пятиминутка',people:[engineer,other],date,start_h:8.5,end_h:9,job_id:null,note:null,revision:1,created_by:manager,updated_at:stamp,deleted_at:null,series_id:series,series:rule}));
+    tables.service_orders.push({...structuredClone(task),id:'20000000-0000-4000-8000-000000000008',number:108,title:'Профилактика насосной станции',status:'assigned',date_from:'2026-10-05',date_to:'2026-10-16',engineer_ids:[],lead_engineer:null,revision:3,trip_service_orders:[],service_order_items:[]});trayHours['20000000-0000-4000-8000-000000000008']=3;
+  }
+  // П. 16: лоток «Без размещения». №108 и №111 — без команды, №109 — только Иван и до 06.10, №112 — до 09.10,
+  // №113 — в выезде (время задаёт выезд), №110 — без плановых часов. №102 стоит у Ивана в среду, чтобы не мешать.
+  if(canonicalPlanner==='tray'){
+    const add=(n,extra,hours)=>{const id='20000000-0000-4000-8000-000000000'+n;tables.service_orders.push({...structuredClone(task),id,number:n,status:'draft',date_from:null,date_to:null,engineer_ids:[],lead_engineer:null,revision:1,trip_service_orders:[],service_order_items:[],...extra});trayHours[id]=hours;return id;};
+    add(108,{title:'Профилактика насосной станции',status:'assigned',date_from:'2026-10-05',date_to:'2026-10-16'},3);
+    add(109,{title:'Замена фильтров',date_to:'2026-10-06',engineer_ids:[other],lead_engineer:other},2);
+    add(110,{title:'Осмотр после аварии'},0);
+    add(111,{title:'Диагностика компрессора'},2.5);
+    add(112,{title:'Ремонт задвижки',date_to:'2026-10-09'},4);
+    const inTrip=add(113,{title:'Замена манометра'},1);tables.trip_service_orders.push({trip_id:trip,order_id:inTrip,service_orders:tables.service_orders.at(-1),trips:ride});
+    Object.assign(activeTask,{date_from:'2026-10-07',date_to:'2026-10-07',engineer_ids:[other],lead_engineer:other});
+    const work=plannerGroups.find(g=>g.kind==='work'),parts=[{id:'wed',date:'2026-10-07',start:9,end:12,offset:0}];
+    plannerGroups.push({...structuredClone(work),source_key:'work:'+activeTask.id+':base',order_id:activeTask.id,trip_id:null,people:[other],auto_people:[other],manual:false,parts,auto_parts:structuredClone(parts),order_revision:activeTask.revision});
+  }
   if(canonicalPlanner==='historical'){task.status='completed';ride.status='done';}
+  if(canonicalPlanner==='absence'){
+    // №102 у Ивана в четверг 8.10 стоит вручную — на его отпуск: строка «Работа в день отсутствия».
+    Object.assign(activeTask,{date_from:'2026-10-07',date_to:'2026-10-08',engineer_ids:[other],lead_engineer:other});
+    const work=plannerGroups.find(g=>g.kind==='work'),parts=[{id:'thu',date:'2026-10-08',start:10,end:14,offset:0}];
+    plannerGroups.push({...structuredClone(work),source_key:'work:'+activeTask.id+':depot',order_id:activeTask.id,trip_id:null,people:[other],auto_people:[other],manual:true,parts,auto_parts:structuredClone(parts),order_revision:activeTask.revision});
+  }
+  // Спокойный период: всё размещено и проверено, очередь обзора пуста.
+  if(canonicalPlanner==='calm')activeTask.status='completed';
+  if(canonicalPlanner==='overview'){
+    // «Рабочий обзор» со всеми видами строк: пересечение, просрочка, проверки, пересчёт и маршрут.
+    const work=plannerGroups.find(g=>g.kind==='work');
+    for(const g of plannerGroups)if(g.kind==='road')Object.assign(g,{route_stale:true,manual:true,stale:true});
+    plannerGroups.push({...structuredClone(work),source_key:'work:'+order+':base',trip_id:null,people:[engineer],auto_people:[engineer],parts:[{id:'busy',date:'2026-10-05',start:9,end:10,offset:0}],auto_parts:[{id:'busy',date:'2026-10-05',start:9,end:10,offset:0}]});
+    tables.service_orders.push({...structuredClone(task),id:order.slice(0,-1)+'7',number:107,title:'Замена уплотнений насоса',status:'review',date_from:'2026-10-01',date_to:'2026-10-02',trip_service_orders:[],service_order_items:[]});
+    tables.trips.push({...structuredClone(ride),id:trip.slice(0,-1)+'7',number:12,status:'finished',date_from:'2026-10-01',date_to:'2026-10-01',deleted_at:null});
+  }
   if(canonicalPlanner){
     tables.staff_day=JSON.parse(localStorage.getItem('qa:planner-staff-days')||'[]');audit.staffDayRows=tables.staff_day;audit.staffDayWrites=[];
+    // Отсутствие (этап 2): отпуск Ивана ср–пт и запрос Анны на отгул в пятницу с 14:00.
+    if(canonicalPlanner==='absence'&&!localStorage.getItem('qa:planner-staff-days')){
+     const prev={row:false,start_h:null,end_h:null,tol_h:null};
+     for(const date of ['2026-10-07','2026-10-08','2026-10-09'])tables.staff_day.push({engineer:other,date,start_h:0,end_h:0,tol_h:0,absence:'vacation',absence_prev:{...prev},proposed_end_h:null,proposed_absence:null,proposed_by:null,proposed_at:null});
+     tables.staff_day.push({engineer,date:'2026-10-09',start_h:null,end_h:null,tol_h:null,absence:null,absence_prev:null,proposed_end_h:14,proposed_absence:'dayoff',proposed_by:engineer,proposed_at:stamp});
+    }
     if(canonicalPlanner==='palette')tables.trip_tracks.push({trip_id:trip,data:{segments:[{kind:'track',km:20,fromTs:'2026-10-05T04:00Z',toTs:'2026-10-05T05:00Z'},{kind:'road',km:20,fromTs:'2026-10-05T05:00Z',toTs:'2026-10-05T06:00Z'},{kind:'line',km:20,fromTs:'2026-10-05T06:00Z',toTs:'2026-10-05T07:00Z'}]}});
     stays.splice(0,stays.length);stays.push({id:'planner-stay',trip_id:trip,job_id:job,service_order_id:order,status:'detected',crew_source:'snapshot',crew_ids:[engineer,other],minutes_raw:120,stay_from:'2026-10-05T07:30:00Z',stay_to:'2026-10-05T10:30:00Z',presence_evidence:{gps_intervals:[{from:'2026-10-05T07:30:00Z',to:'2026-10-05T09:30:00Z'}],recovery_parts:[{key:'extension',from:'2026-10-05T09:30:00Z',to:'2026-10-05T10:30:00Z',side:'after',minutes:60}]}});
+  }
+
+  if(canonicalPlanner==='stats-bullets'){
+    // Один экипаж, 14 ч выезда, 9 ч на объекте, 4,5 ч в пути, 0,5 ч ожидания.
+    task.status='completed';
+    const time=h=>'2026-10-05T'+h+':00Z';
+    Object.assign(ride,{status:'done',fact_km:220,started_at:time('05:00'),finished_at:time('19:00')});
+    stays.splice(0,stays.length,{id:'stats-stay',trip_id:trip,job_id:job,service_order_id:order,status:'approved',
+      crew_source:'snapshot',crew_ids:[engineer,other],minutes_mgr:540,stay_from:time('07:00'),stay_to:time('16:00')});
+    const segments=[['05:00','07:00'],['16:30','19:00']].map(([from,to])=>({kind:'track',km:110,fromTs:time(from),toTs:time(to)}));
+    const presence={version:1,usable:true,drive_complete:true,drive_minutes:270,
+      motion_intervals:segments.map(x=>({from:x.fromTs,to:x.toTs,source:'gps'}))};
+    tables.trip_tracks.push({trip_id:trip,segments,presence,data:{segments,presence}});
   }
 
   const task202Id = '20000000-0000-4000-8000-000000000202';
@@ -2225,15 +2384,24 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
       const rows = st7 ? [...st7.facts.entries()].filter(([k]) => k.startsWith(tid + '|')).flatMap(([, list]) => list).filter(f => !wid || f.work_id === wid) : [];
       return rows.length ? r3(rows.reduce((a, f) => a + Object.values(f.hours || {}).reduce((x, y) => x + Number(y), 0), 0)) : null;
     };
+    const factByPersonOf = tid => {
+      const rows = st7 ? [...st7.facts.entries()].filter(([k]) => k.startsWith(tid + '|')).flatMap(([, list]) => list) : [];
+      const acc = {};
+      for (const f of rows) for (const [pid, h] of Object.entries(f.hours || {})) acc[pid] = r3((acc[pid] || 0) + Number(h || 0));
+      return acc;
+    };
     const presenceOf = tid => st6 ? [...st6.settlements.entries()].flatMap(([trip, settled]) => (settled.tasks || []).filter(t => t.task_id === tid).map(t => ({ trip_id: trip, hours: r3(t.hours) }))) : [];
     for (const tid of ids) {
       const v = buildMockTaskView(tid);
       if (!v) continue;
+      const byPerson = factByPersonOf(tid);
       items[tid] = {
         fact_man_hours: factOf(tid),
+        depot_accepted: !!st7?.depotAccepted?.has(tid) || !!st7?.facts?.has(tid + '|null'),
+        fact_hours_by_person: byPerson,
         presence: presenceOf(tid),
         task_id: tid,
-        chain_hours: v.chain.hours,
+        chain_hours: trayHours[tid] ?? v.chain.hours,
         chain_person_name: v.chain.person_name,
         works_count: v.totals.works_count,
         done_works_count: v.totals.done_works_count,
@@ -2316,6 +2484,7 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
     };}},
     from(table) {
       audit.reads.push(table);
+      if (table === 'unassigned_tracks' || table === 'trips') gpsCodes();
       if(/^equipment_(models|families|manufacturers)$/.test(table))ensureFolders();
       let rows = structuredClone(tables[table] || []), queryError = null,
         single = false,
@@ -2326,7 +2495,7 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
       }
       if(legacyCrewMissing&&role==='engineer'&&table==='trips')rows=rows.filter(t=>t.id!==trip);
       const result = () => ({
-        data: queryError || head ? null : single ? rows[0] || null : rows,
+        data: queryError || head ? null : withCodes(single ? rows[0] || null : rows, CODE_LETTER[table] ?? null),
         count: rows.length,
         error: queryError,
       });
@@ -2334,8 +2503,13 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
         select: (_cols, opts) => {
           head = !!opts?.head;
           if(table==='jobs'&&_cols?.includes('service_orders!service_orders_job_id_fkey(')){
+            // Список заявок читает и задания с их выездами (JOB_LINKS_SELECT).
+            const links=_cols.includes('trip_service_orders(');
+            const tripRow=id=>{const t=tables.trips.find(x=>x.id===id);return t?{id:t.id,number:t.number,code:t.code,status:t.status,date_from:t.date_from,date_to:t.date_to,deleted_at:t.deleted_at??null}:null;};
+            const taskTrips=o=>[...new Set([...(tables.trip_service_orders||[]).filter(l=>l.order_id===o.id).map(l=>l.trip_id),...(o.trip_service_orders||[]).map(l=>l.trip_id)])].map(trip_id=>({trip_id,trips:tripRow(trip_id)}));
             rows=rows.map(job=>({...job,service_orders:tables.service_orders.filter(o=>o.job_id===job.id)
-              .map(({id,job_id,seed_request_id,status})=>({id,job_id,seed_request_id,status}))}));
+              .map(o=>({id:o.id,job_id:o.job_id,seed_request_id:o.seed_request_id,status:o.status,
+                ...(links?{number:o.number,code:o.code,title:o.title,date_from:o.date_from,date_to:o.date_to,trip_service_orders:taskTrips(o)}:{})}))}));
           }
           if(_cols&&/\bservice_order_items\s*\(/.test(_cols)){
             audit.blockedWrites.push({table,action:'select',embed:'service_order_items'});
@@ -2350,7 +2524,7 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
           if(table==='service_orders'&&_cols){
             // Canonical task columns, verified against production schema.
             // Embedded relationships have their own fields; do not treat them as task columns.
-            const columns=new Set('id,number,title,status,closed_with_remainder_at,work_mode,date_from,date_to,lead_engineer,engineer_ids,instructions,result_note,revision,legacy_trip_id,legacy_snapshot,created_by,created_at,updated_at,job_id,seed_request_id,curator_id,owner_id'.split(','));
+            const columns=new Set('id,number,code,department_code,title,status,closed_with_remainder_at,work_mode,date_from,date_to,lead_engineer,engineer_ids,instructions,result_note,revision,legacy_trip_id,legacy_snapshot,created_by,created_at,updated_at,job_id,seed_request_id,curator_id,owner_id'.split(','));
             let depth=0,part='',parts=[];
             for(const char of _cols){if(char==='(')depth++;if(char===')')depth--;if(char===','&&!depth){parts.push(part);part='';}else part+=char;}parts.push(part);
             const missing=parts.filter(p=>!p.includes('(')).map(p=>p.trim().split(':').at(-1).split('->')[0]).find(p=>p!=='*'&&!columns.has(p));
@@ -2506,7 +2680,9 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
     },
     async rpc(name,args={}) {
       audit.reads.push("rpc:" + name);
-      const admin=['fin_request_view','fin_task_economics_view','fin_period_finance'];
+      if(name==='entity_code_directory'){gpsCodes();return {data:[...Object.entries(CODE_LETTER).flatMap(([table,letter])=>(tables[table]||[]).filter(r=>r.number!=null).map(r=>({id:r.id,kind:{jobs:'job',service_orders:'order',trips:'trip'}[table],number:r.number,code:r.code??mockCode(letter,r.number)}))),...(tables.trips||[]).filter(t=>t.gps_code).map(t=>({id:'trip:'+t.id,kind:'gps',number:null,code:t.gps_code})),...(tables.unassigned_tracks||[]).map(u=>({id:u.id,kind:'gps',number:null,code:u.code}))],error:null};}
+      if(canonicalPlanner==='finishing'&&name==='trip_finish'){const row=tables.trips.find(t=>t.id===args.p_trip);if(row)row.status='finished';audit.tripFinish.push(structuredClone(args));return {data:'finished',error:null};}
+      const admin=['fin_request_view','fin_task_economics_view','fin_period_finance','fin_event_costs'];
       const staff=['fin_task_summaries','fin_task_view','fin_task_fact_view','fin_terms_read','fin_catalog_list','fin_trip_view','fin_trip_fact_view'];
       if((role!=='admin'&&admin.includes(name))||(role==='logist'&&staff.includes(name))){
         (audit.denied??=[]).push(name);
@@ -2515,6 +2691,16 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
       return db.dispatch(name,args);
     },
     async dispatch(name,args){
+      if(name==='trip_effective_periods')return {data:Object.fromEntries(args.p_trips.map(id=>[id,tripPeriod(id)])),error:null};
+      if(name==='trip_gps_build_status'){
+        if(presenceRecoveryJourney!=='automatic')return {data:null,error:null};
+        if(!audit.gpsReady)return {data:'building',error:null};
+        const [,a,b]=tables.vehicle_positions;
+        const segment={kind:'road',km:120,fromTs:a.ts,toTs:b.ts,fromPt:a,toPt:b,line:[[a.lng,a.lat],[b.lng,b.lat]]};
+        tables.trip_tracks.push({trip_id:trip,km:120,updated_at:stamp,data:{km:120,trackKm:0,roadKm:120,segments:[segment]}});
+        ride.workbench_revision++;ride.fact_km=120;ride.fact_km_source='track';
+        return {data:'saved',error:null};
+      }
       if(name==='trash_orders')return {data:trashJourney?[{id:'90000000-0000-4000-8000-000000000003',number:103,title:'Замена уплотнения насоса',deleted_at:'2026-10-05T11:15:00Z',deleted_status:'draft',job_number:101,client_name:'Коммунальное предприятие'}]:[],error:null};
       if([
         'entity_finance_read','entity_finance_adjust',
@@ -2533,6 +2719,25 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
         return {data:null,error:{code:'PGRST202',message:'Dropped in Stage 2/4: '+name}};
       }
       if(name==="fin_carry_list")return {data:{items:[]},error:null};
+      // Этап 3а: время событий графика по заявке в её расходе — как public.fin_event_costs (ставка часа 700).
+      if(name==='fin_event_costs'){
+        const at=Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Kyiv',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
+        const today=`${at.year}-${at.month}-${at.day}`,hour=Number(at.hour)+Number(at.minute)/60,rate=700,r2=v=>Math.round(v*100)/100;
+        const pick=args.p_people||null;
+        const events=plannerEvents.filter(e=>!e.deleted_at&&e.kind!=='absence'&&e.job_id&&(!args.p_job_id||e.job_id===args.p_job_id)
+          &&(!args.p_from||e.date>=args.p_from)&&(!args.p_to||e.date<=args.p_to)&&(!pick||e.people.some(x=>pick.includes(x))))
+          .sort((a,b)=>a.date.localeCompare(b.date)||a.start_h-b.start_h||a.id.localeCompare(b.id)).map(e=>{
+            const people=pick?e.people.filter(x=>pick.includes(x)):e.people;
+            const state=e.date<today||e.date===today&&e.end_h<=hour?'done':e.date===today&&e.start_h<=hour?'now':'ahead';
+            const hours=r2((e.end_h-e.start_h)*people.length),past_hours=state==='done'?hours:0;
+            return {id:e.id,job_id:e.job_id,job_number:tables.jobs.find(j=>j.id===e.job_id)?.number??null,kind:e.kind,title:e.title,date:e.date,start_h:e.start_h,end_h:e.end_h,series_id:e.series_id||null,state,
+              people:people.map(x=>({id:x,name:tables.profiles?.find(p=>p.id===x)?.full_name||'Сотрудник'})).sort((a,b)=>a.name.localeCompare(b.name)),
+              hours,past_hours,rate,plan_cost:r2(hours*rate),fact_cost:r2(past_hours*rate)};
+          });
+        const total=k=>r2(events.reduce((a,e)=>a+e[k],0));
+        return {data:{job_id:args.p_job_id||null,from:args.p_from||null,to:args.p_to||null,events,
+          plan:{hours:total('hours'),cost:total('plan_cost')},fact:{hours:total('past_hours'),cost:total('fact_cost')},pending_hours:r2(total('hours')-total('past_hours'))},error:null};
+      }
       if(name==='fin_task_view'){
         const view=buildMockTaskView(args.p_task_id);
         if(!view)return finError('not_found','Задание не найдено.','task_id','P0002');
@@ -3069,11 +3274,15 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
         }
       }
       // ---- Этап 6: сверка и приёмка выезда ----
-      if(['fin_trip_accept_preview','fin_trip_accept','fin_stay_tasks_set','fin_trip_fact_view','fin_trip_income_correct','fin_gps_review_view','fin_stay_decide'].includes(name)){
+      if(['fin_trip_reopen_preview','fin_trip_reopen','fin_trip_accept_preview','fin_trip_accept','fin_stay_tasks_set','fin_trip_fact_view','fin_trip_income_correct','fin_gps_review_view','fin_stay_decide'].includes(name)){
         const stage6=globalThis.__finStage6||(globalThis.__finStage6={hours:new Map(),settlements:new Map()});
         const tripTasks=tripId=>tables.trip_service_orders.filter(r=>r.trip_id===tripId).map(r=>tables.service_orders.find(o=>o.id===r.order_id)).filter(Boolean);
         const r3=v=>Math.round(Number(v||0)*1000)/1000;
         const split=stay=>{
+          if(unifiedJournalJourney==='automatic'&&stay.status==='detected'){
+            return stay.job_id?{state:'ok',automatic:true,hours:4,rows:[{task_id:tripTasks(stay.trip_id)[0].id,hours:4}]}:
+              {state:'rejected',automatic:true,hours:0,rows:[]};
+          }
           if(stay.status==='rejected')return {state:'rejected',hours:0,rows:[]};
           if(stay.status!=='approved')return {state:'undecided',hours:0,rows:[]};
           const hours=r3(Number(stay.minutes_mgr||0)/60);
@@ -3085,35 +3294,46 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
           if(!cands.length&&all.length===1)return {state:'ok',hours,rows:[{task_id:all[0].id,hours}]};
           return {state:cands.length>1?'needs_split':'no_task',hours,rows:[],candidates:(cands.length>1?cands:all).map(o=>o.id)};
         };
-        const draft=(tripId,nights)=>{
+        const draft=(tripId,nights,local)=>{
+          const period=tripPeriod(tripId,local);
           const trip=tables.trips.find(t=>t.id===tripId);
           const stays=(tables.trip_stays||[]).filter(x=>x.trip_id===tripId);
           const issues=[],byTask=new Map();let undecided=0;
           for(const stay of stays){const sp=split(stay);if(sp.state==='undecided'){undecided++;continue;}
             if(['needs_split','no_task'].includes(sp.state)){issues.push({kind:sp.state,stay_id:stay.id,hours:sp.hours,candidates:sp.candidates,text:sp.state==='needs_split'?'Стоянку нужно распределить между заданиями заявки.':'Заявка стоянки не входит в задания выезда — выберите задание.'});continue;}
             for(const row of sp.rows)byTask.set(row.task_id,r3((byTask.get(row.task_id)||0)+Number(row.hours)));}
-          const days=Math.max(1,Math.round((Date.parse(String(trip.finished_at||trip.started_at).slice(0,10))-Date.parse(String(trip.started_at).slice(0,10)))/864e5)+1);
+          const days=Math.max(1,Math.round((Date.parse(String(period?.returned_at||trip.finished_at||trip.started_at).slice(0,10))-Date.parse(String(trip.started_at).slice(0,10)))/864e5)+1);
           const n=nights??Math.max(0,days-1),people=2,km=Number(trip.fact_km??87.4);
           const cost={km:Math.round(km*12.5*100)/100,per_diem:days*people*500,lodging:n*people*1500};cost.total=Math.round((cost.km+cost.per_diem+cost.lodging)*100)/100;
           const tasks=tripTasks(tripId).map(o=>({task_id:o.id,number:o.number,title:o.title||'',hours:byTask.get(o.id)||0,plan_income:1500}));
           const income=tasks.reduce((a,t)=>a+t.plan_income,0);
-          return {trip_id:tripId,status:trip.status,fact_km:km,fact_km_source:trip.fact_km_source||'track',fact_days:days,fact_nights:n,default_nights:Math.max(0,days-1),people_count:people,fact_cost:cost,plan_income:income,cost_exceeds_income:cost.total>income,stays_undecided:undecided,issues,tasks,task_count:tasks.length,can_manage:role==='admin'};
+          return {period,trip_id:tripId,status:trip.status,fact_km:trip.fact_km??null,fact_km_source:trip.fact_km_source??null,
+            mileage_state:trip.fact_km==null?'missing':'ready',fact_days:days,fact_nights:n,default_nights:Math.max(0,days-1),people_count:people,fact_cost:cost,plan_income:income,cost_exceeds_income:cost.total>income,stays_undecided:undecided,issues,tasks,task_count:tasks.length,can_manage:role==='admin'};
         };
         audit.stage6=audit.stage6||[];audit.stage6.push({name,args:structuredClone(args)});
         const decisions=stage6.decisions||(stage6.decisions=new Map());
         const gpsMinutes=stay=>{const ev=stay.presence_evidence;if(!ev)return null;return r3((ev.gps_intervals||[]).reduce((a,i)=>a+(Date.parse(i.to)-Date.parse(i.from))/60000,0));};
         const parts=stay=>(stay.presence_evidence?.recovery_parts||[]).map(p=>({key:p.key,from:p.from,to:p.to,minutes:Number(p.minutes)||0,accepted:stay.recovery_acceptance?.[p.key]??null}));
         if(name==='fin_gps_review_view'){
+          // Сверку видят администратор и менеджер выезда (логист, владелец, куратор); суммы — только администратор.
+          if(!['admin','logist'].includes(role))return finError('forbidden','Сверку видит менеджер выезда.','trip_id','42501');
           const trip=tables.trips.find(t=>t.id===args.p_trip_id);
           const stays=(tables.trip_stays||[]).filter(x=>x.trip_id===args.p_trip_id).sort((a,b)=>Date.parse(a.stay_from)-Date.parse(b.stay_from));
           const tasks=tripTasks(args.p_trip_id).map(o=>({task_id:o.id,job_id:o.job_id,number:o.number,title:o.title||'',hours:r3(stays.filter(x=>x.status==='approved').reduce((a,x)=>a+Number((split(x).rows.find(r=>r.task_id===o.id)||{}).hours||0),0))}));
           const rows=stays.map(x=>{const d=decisions.get(x.id);const gm=gpsMinutes(x);return {id:x.id,stay_from:x.stay_from,stay_to:x.stay_to,lat:x.lat,lng:x.lng,status:x.status,job_id:x.job_id,crew_ids:x.crew_ids||[],manual:!!x.manual_origin,gps_minutes:gm,minutes:x.status==='approved'?Number(x.minutes_mgr):gm??Number(x.minutes_raw||Math.round((Date.parse(x.stay_to)-Date.parse(x.stay_from))/60000)),recovery_parts:parts(x),decision:d?.decision||null,recovery:d?.recovery||null,presence_hours:d?.presence_hours??r3(Number(x.minutes_mgr||0)/60),split:split(x),open:!(x.status==='rejected'||(x.status==='approved'&&split(x).state==='ok'))};});
+          for(const row of rows.filter(r=>r.split.automatic)){
+            Object.assign(row,{automatic:true,decision:row.job_id?'task':'ignore',open:false,recovery:'full'});
+            if(row.job_id){
+              row.minutes=240;
+              Object.assign(row.recovery_parts[0],{basis:'departure',accepted:60});
+            }
+          }
           const decided=rows.filter(r=>!r.open).length,settled=stage6.settlements.has(args.p_trip_id);
           const d=draft(args.p_trip_id,null);
-          return {data:{review_version:'gps-v1',trip:{id:trip.id,number:trip.number,status:trip.status,started_at:trip.started_at,finished_at:trip.finished_at,fact_km:trip.fact_km,workbench_revision:trip.workbench_revision},settled,editable:!settled&&['in_progress','finished','done'].includes(trip.status)&&role==='admin',can_accept:!settled&&['finished','done'].includes(trip.status),counts:{total:rows.length,decided,open:rows.length-decided},tasks,tasks_without_hours:tasks.filter(t=>!t.hours),stays:rows,money:{plan_income:d.plan_income,fact_cost:d.fact_cost,cost_exceeds_income:d.cost_exceeds_income,issues:d.issues}},error:null};
+          return {data:{review_version:'gps-v1',trip:{id:trip.id,number:trip.number,status:trip.status,started_at:trip.started_at,finished_at:trip.finished_at,fact_km:trip.fact_km,workbench_revision:trip.workbench_revision},settled,editable:!settled&&['in_progress','finished','done'].includes(trip.status)&&['admin','logist'].includes(role),can_accept:!settled&&['finished','done'].includes(trip.status),counts:{total:rows.length,decided,open:rows.length-decided},tasks,tasks_without_hours:tasks.filter(t=>!t.hours),stays:rows,money:role==='admin'?{plan_income:d.plan_income,fact_cost:d.fact_cost,cost_exceeds_income:d.cost_exceeds_income,issues:d.issues}:null},error:null};
         }
         if(name==='fin_stay_decide'){
-          if(role!=='admin')return finError('forbidden','Сверяет только менеджер выезда.','stay_id','42501');
+          if(!['admin','logist'].includes(role))return finError('forbidden','Сверяет только менеджер выезда.','stay_id','42501');
           const stay=(tables.trip_stays||[]).find(x=>x.id===args.p_stay_id);if(!stay)return finError('not_found','Стоянка не найдена.','stay_id','P0002');
           if(stage6.settlements.has(stay.trip_id))return finError('trip_accepted','Выезд уже принят — сверка закрыта.','trip_id','55000');
           const ps=parts(stay),gm=gpsMinutes(stay),mode=args.p_recovery?.mode||'full';
@@ -3132,7 +3352,7 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
           if(trip)trip.workbench_revision=(trip.workbench_revision||0)+1;
           return {data:{stay_id:stay.id,decision:args.p_decision,presence_hours:hours,minutes,trip_revision:trip?.workbench_revision,rows:rowsOut},error:null};
         }
-        if(name==='fin_trip_accept_preview')return {data:{...draft(args.p_trip_id,args.p_fact_nights),review_version:'preview-v1',accepted:stage6.settlements.has(args.p_trip_id)},error:null};
+        if(name==='fin_trip_accept_preview')return {data:{...draft(args.p_trip_id,args.p_fact_nights,args.p_return_local),review_version:'preview-v1',accepted:stage6.settlements.has(args.p_trip_id)},error:null};
         if(name==='fin_stay_tasks_set'){
           const stay=(tables.trip_stays||[]).find(x=>x.id===args.p_stay_id);const hours=r3(Number(stay?.minutes_mgr||0)/60);
           const sum=r3((args.p_task_hours||[]).reduce((a,r)=>a+Number(r.hours),0));
@@ -3140,14 +3360,29 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
           stage6.hours.set(stay.id,(args.p_task_hours||[]).map(r=>({task_id:r.task_id,hours:r3(r.hours)})));
           return {data:{stay_id:stay.id,split:split(stay)},error:null};
         }
+        if(name==='fin_trip_reopen_preview')return {data:{trip_id:ride.id,number:ride.number,review_version:'return-preview',
+          has_work:true,tasks:[{id:task.id,number:task.number,closed:true,status:'completed'}],jobs:[{id:job,number:tables.jobs.find(j=>j.id===job)?.number??99,status:'cancelled'}]},error:null};
+        if(name==='fin_trip_reopen'){
+          if(args.p_expected?.review_version!=='return-preview'||args.p_reason.trim().length<5)return finError('invalid','Проверьте возврат.');
+          if(!stage6.settlements.delete(args.p_trip_id))return finError('state','Выезд уже возвращён.');
+          ride.status='finished';
+          return {data:{trip_id:args.p_trip_id,status:ride.status},error:null};
+        }
         if(name==='fin_trip_accept'){
           if(stage6.settlements.has(args.p_trip_id))return finError('trip_accepted','Выезд уже принят.','trip_id','55000');
-          const d=draft(args.p_trip_id,args.p_fact_nights);
+          const d=draft(args.p_trip_id,args.p_fact_nights,args.p_return_local);
           if(d.stays_undecided)return finError('stays_undecided',`Не решено стоянок: ${d.stays_undecided}.`,'stays','55000');
           if(d.issues.length)return finError('stays_unsplit',`Стоянок без распределения по заданиям: ${d.issues.length}.`,'stays','55000');
           const zero=new Set(args.p_zero_tasks_confirmed||[]);
           const missing=d.tasks.find(t=>!t.hours&&!zero.has(t.task_id));
-          if(missing)return finError('zero_task_unconfirmed',`Задание №${missing.number} без часов: подтвердите, что работ по нему не было.`,'zero_tasks_confirmed','55000');
+          if(missing)return finError('zero_task_unconfirmed',`Задание ${mockCode('TSK',missing.number)} без часов: подтвердите, что работ по нему не было.`,'zero_tasks_confirmed','55000');
+          for(const s of tables.trip_stays.filter(x=>x.trip_id===args.p_trip_id)){
+            const picked=split(s);
+            if(!picked.automatic)continue;
+            s.status=picked.state==='ok'?'approved':'rejected';s.minutes_mgr=picked.hours*60;
+            stage6.hours.set(s.id,picked.rows);
+            decisions.set(s.id,{decision:picked.hours?'task':'ignore',recovery:'full',presence_hours:picked.hours});
+          }
           stage6.settlements.set(args.p_trip_id,{...d,revision:1,income_delta:{},accepted_at:'2026-10-05T17:00:00Z'});
           const trip=tables.trips.find(t=>t.id===args.p_trip_id);if(trip)trip.status='done';
           return {data:{trip_id:args.p_trip_id,status:'done',fact_days:d.fact_days,fact_nights:d.fact_nights,fact_cost:d.fact_cost,tasks:d.tasks.map(t=>({task_id:t.task_id,number:t.number,title:t.title,hours:t.hours}))},error:null};
@@ -3479,7 +3714,86 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
               plan:{income:i===0?1750:3000,cost:i===0?1050:2000},fact:i===0?{income:1600,cost:1150}:null}))})),
           plan:side(18000,9500,2400,12000,6100,1500),fact:side(6000,3200,800,4100,2300,500)},error:null};
       }
-      if(name==='planner_snapshot')return {data:{overdue:canonicalPlanner==='progress'?[{kind:'order',id:order,type:'overdue',date:'2026-10-02'},{kind:'trip',id:trip,type:'late',date:'2026-10-02'}]:[],groups:structuredClone(plannerGroups.filter(g=>g.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to)||g.trip_id&&plannerGroups.some(h=>h.trip_id===g.trip_id&&h.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to))))},error:null};
+      if(name==='planner_calendar_apply'&&canonicalPlanner){
+        if(role!=='admin')return reject(name);
+        const plan=JSON.parse(localStorage.getItem('qa:planner-calendar')||'{"calendar":{},"overtime":[]}');
+        const reverse_actions=[];
+        for(const c of args.p_actions){
+          if(c.action==='calendar'){
+            if((plan.calendar[c.date]??null)!==c.expected)return {error:{message:'Дата уже изменена'}};
+            if(c.working==null)delete plan.calendar[c.date];else plan.calendar[c.date]=c.working;
+            reverse_actions.unshift({...c,working:c.expected,expected:c.working});
+          }else if(c.action==='approve'){
+            const id=crypto.randomUUID();
+            plan.overtime.push({...c,id});reverse_actions.unshift({action:'revoke',id});
+          }else{
+            reverse_actions.unshift(plan.overtime.find(x=>x.id===c.id));
+            plan.overtime=plan.overtime.filter(x=>x.id!==c.id);
+          }
+        }
+        let receipt={};
+        if(args.p_move){
+          const result=await db.rpc(args.p_move.kind==='event'?'planner_event_apply':'planner_apply',{p_operation:args.p_operation,p_changes:args.p_move.changes,p_windows:args.p_move.windows,p_reason:args.p_reason});
+          if(result.error)return result;
+          receipt=result.data;
+        }
+        localStorage.setItem('qa:planner-calendar',JSON.stringify(plan));audit.calendar=plan;
+        return {data:{...receipt,reverse_actions},error:null};
+      }
+      if(name==='planner_snapshot')return {data:{...JSON.parse(localStorage.getItem('qa:planner-calendar')||'{}'),overdue:canonicalPlanner==='progress'?[{kind:'order',id:order,type:'overdue',date:'2026-10-02'},{kind:'trip',id:trip,type:'late',date:'2026-10-02'}]:canonicalPlanner==='overview'?[{kind:'order',id:'20000000-0000-4000-8000-000000000002',type:'overrun',date:'2026-10-04'}]:canonicalPlanner==='edges'?[{kind:'order',id:'20000000-0000-4000-8000-000000000115',type:'overdue',date:'2026-10-01'}]:[],groups:structuredClone(plannerGroups.filter(g=>g.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to)||g.trip_id&&plannerGroups.some(h=>h.trip_id===g.trip_id&&h.parts.some(p=>p.date>=args.p_from&&p.date<=args.p_to)))),events:plannerEvents.filter(e=>!e.deleted_at&&e.date>=args.p_from&&e.date<=args.p_to&&(role!=='engineer'||e.people.includes(engineer)||e.created_by===engineer)).map(eventGroup)},error:null};
+      // Как public.planner_event_apply: ревизии, права автора и участника, мягкое удаление, повтор операции.
+      if(name==='planner_absence_apply'&&canonicalPlanner){
+        // Как public.planner_absence_apply, упрощённо: рабочие дни, закрытие с причиной, запрос, решение, возврат.
+        audit.absenceWrites=audit.absenceWrites||[];audit.absenceWrites.push(structuredClone(args));
+        const rows=tables.staff_day,find=(p,d)=>rows.find(r=>r.engineer===p&&r.date===d),view=r=>r?(({engineer:x,date:y,...rest})=>(void x,void y,structuredClone(rest)))(r):null;
+        const put=(p,d,v)=>{const i=rows.findIndex(r=>r.engineer===p&&r.date===d);if(v==null){if(i>=0)rows.splice(i,1);return null;}const row={engineer:p,date:d,...v};if(i>=0)rows[i]=row;else rows.push(row);return row;};
+        const next=d=>new Date(Date.parse(d+'T00:00:00Z')+864e5).toISOString().slice(0,10),days=[];
+        for(const c of args.p_changes)for(let d=c.from;d<=(c.to||c.from);d=next(d)){
+          const cur=find(c.engineer,d),before=view(cur),weekend=[0,6].includes(new Date(d+'T12:00:00Z').getUTCDay())&&cur?.start_h==null;let after;
+          if(c.action==='restore'){if(Object.keys(before||c.expected||{}).some(k=>JSON.stringify(before?.[k]??null)!==JSON.stringify(c.expected?.[k]??null)))return {data:null,error:{message:'День уже изменился. Отмена недоступна'}};after=put(c.engineer,d,c.row);}
+          else if(weekend&&c.from_h!=null&&!JSON.parse(localStorage.getItem('qa:planner-calendar')||'{}').calendar?.[d])continue;
+          else if(c.action==='set'||c.action==='accept'){if(role!=='admin')return {data:null,error:{message:'Отсутствие отмечает администратор'}};const reason=c.action==='accept'?cur?.proposed_absence:c.absence;if(!reason)continue;const from=c.action==='accept'?cur?.proposed_end_h??null:c.from_h??null;
+            after=put(c.engineer,d,{start_h:from!=null?7:0,end_h:from??0,tol_h:0,absence:reason,absence_prev:cur?.absence_prev||{row:!!cur&&cur.start_h!=null,start_h:cur?.start_h??null,end_h:cur?.end_h??null,tol_h:cur?.tol_h??null},proposed_end_h:null,proposed_absence:null,proposed_by:null,proposed_at:null});}
+          else if(c.action==='clear'){if(!cur?.absence)continue;const p=cur.absence_prev||{};after=put(c.engineer,d,p.row?{...cur,start_h:p.start_h,end_h:p.end_h,tol_h:p.tol_h,absence:null,absence_prev:null}:null);}
+          else if(c.action==='request'){after=put(c.engineer,d,{start_h:null,end_h:null,tol_h:null,absence:null,absence_prev:null,...(cur||{}),proposed_end_h:c.from_h??null,proposed_absence:c.absence,proposed_by:session.user.id,proposed_at:stamp});}
+          else if(c.action==='cancel'||c.action==='decline'){if(!cur?.proposed_absence)continue;after=put(c.engineer,d,cur.start_h==null&&!cur.absence?null:{...cur,proposed_end_h:null,proposed_absence:null,proposed_by:null,proposed_at:null});}
+          days.push({engineer:c.engineer,date:d,before,after:view(after)});
+        }
+        localStorage.setItem('qa:planner-staff-days',JSON.stringify(rows));
+        return {data:{days},error:null};
+      }
+      if(name==='planner_event_apply'&&canonicalPlanner){
+        if(plannerReceipts.has(args.p_operation))return {data:structuredClone(plannerReceipts.get(args.p_operation)),error:null};
+        const me=session.user.id,admin=role==='admin',fail=message=>({data:null,error:{message}}),layouts=[],before=[];
+        if(args.p_changes.length>200)return fail('Некорректное изменение графика');
+        if(args.p_changes.length>1&&args.p_changes.some(c=>c.scope==='following'))return fail('Изменение серии — отдельной операцией');
+        for(const c of args.p_changes){
+          const id=String(c.source_key).replace(/^event:/,''),row=plannerEvents.find(e=>e.id===id);
+          if(row){if(row.revision!==c.expected_revision)return fail('Событие изменено другим пользователем. Обновите график');if(!admin&&(row.created_by!==me||row.people.length!==1||row.people[0]!==me))return fail('Изменять это событие может администратор или автор');}
+          else if(c.delete||c.expected_revision)return fail('Событие уже удалено или изменено');
+          if(c.scope==='following'&&!row?.series_id)return fail('Событие не входит в серию. Обновите график');
+        }
+        // Как public.planner_event_apply (этап 2b): серия — series_id и правило; «это и следующие» — тем же сдвигом даты.
+        for(const c of [...args.p_changes].sort((a,b)=>a.source_key.localeCompare(b.source_key))){
+          const id=String(c.source_key).replace(/^event:/,''),row=plannerEvents.find(e=>e.id===id),prev=row?structuredClone(row):null;
+          const following=c.scope==='following'?plannerEvents.filter(e=>e.series_id===row.series_id&&!e.deleted_at&&e.id!==row.id&&e.date>row.date).sort((a,b)=>a.date.localeCompare(b.date)):[];
+          if(c.delete){if(row.deleted_at)return fail('Событие уже удалено');Object.assign(row,{deleted_at:stamp,revision:row.revision+1});layouts.push(eventGroup(row));before.push(eventGroup(prev));
+            for(const e of following){before.push(eventGroup(structuredClone(e)));Object.assign(e,{deleted_at:stamp,revision:e.revision+1});layouts.push(eventGroup(e));}continue;}
+          const ev=c.event||{},part=c.parts?.[0];
+          if(!admin&&(c.people.length!==1||c.people[0]!==me))return fail('Событие можно поставить только себе');
+          if(ev.kind==='absence'&&!admin)return fail('Отсутствие отмечает администратор');
+          if(!String(ev.title||'').trim())return fail('Укажите название события');
+          if(!part||c.parts.length!==1)return fail('У события одна часть на одну дату');
+          if(!!ev.series_id!==!!ev.series)return fail('Некорректная серия событий');
+          const series='series_id' in ev?{series_id:ev.series_id||null,series:ev.series_id?{freq:ev.series.freq,until:ev.series.until}:null}:{series_id:row?.series_id||null,series:row?.series||null};
+          const fields={kind:ev.kind,title:String(ev.title).trim(),people:[...c.people],date:part.date,start_h:part.start,end_h:part.end,job_id:ev.job_id||null,note:ev.note||null,updated_at:stamp,deleted_at:null,...series};
+          if(row)Object.assign(row,fields,{revision:row.revision+1});else plannerEvents.push({id,...fields,revision:1,created_by:me});
+          const saved=plannerEvents.find(e=>e.id===id);layouts.push(eventGroup(saved));before.push(prev?eventGroup(prev):null);tables.planner_layout_history.push({source_key:'event:'+id,reason:args.p_reason,actor_id:me,created_at:stamp});
+          const shift=prev?Math.round((Date.parse(part.date)-Date.parse(prev.date))/864e5):0;
+          for(const e of following){before.push(eventGroup(structuredClone(e)));Object.assign(e,{...fields,date:new Date(Date.parse(e.date+'T00:00:00Z')+shift*864e5).toISOString().slice(0,10),revision:e.revision+1});layouts.push(eventGroup(e));}
+        }
+        audit.eventWrites.push(structuredClone(args));const receipt={layouts,before};plannerReceipts.set(args.p_operation,receipt);return {data:structuredClone(receipt),error:null};
+      }
       if(name==='planner_apply'&&canonicalPlanner){
         if(plannerReceipts.has(args.p_operation))return {data:structuredClone(plannerReceipts.get(args.p_operation)),error:null};
         if(role==='engineer')return {data:null,error:{message:'Нет права изменять это задание'}};
@@ -3535,6 +3849,22 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
         tables.service_orders.push({...task,...args.p_data,id,number:109,status:'draft',revision:0,seed_request_id:null,trip_service_orders:[],service_order_items:rows});
         audit.remainderWrites.push({name,args:structuredClone(args)});
         return {data:id,error:null};
+      }
+      // П. 10: «Мой день» инженера — «Начать работу» переводит задание в работу.
+      if(canonicalPlanner==='myday'&&name==='service_order_transition'){
+        const o=tables.service_orders.find(x=>x.id===args.p_id);if(!o)return {data:null,error:{message:'Задание не найдено'}};
+        if(o.revision!==args.p_expected)return {data:null,error:{message:'Задание изменено. Обновите страницу.'}};
+        (audit.orderTransitions||=[]).push(structuredClone(args));o.status=args.p_status;o.revision++;return {data:structuredClone(o),error:null};
+      }
+      if(['menu','tray'].includes(canonicalPlanner)&&name==='service_order_organization_save'){
+        // «Разместить задание на этот день»: начало и команда; брусок — первое свободное окно дня (как автоматика).
+        const o=tables.service_orders.find(x=>x.id===args.p_id);if(!o||o.revision!==args.p_expected)return {data:null,error:{message:'Задание изменено другим пользователем'}};
+        Object.assign(o,{date_from:args.p_date_from,date_to:args.p_date_to,engineer_ids:[...args.p_engineer_ids],lead_engineer:args.p_lead_engineer});o.revision++;(audit.placeWrites||(audit.placeWrites=[])).push(structuredClone(args));
+        const day=args.p_date_from,people=[...args.p_engineer_ids],busy=[...plannerGroups.flatMap(g=>g.people.some(p=>people.includes(p))?g.parts.filter(p=>p.date===day).map(p=>[p.start,p.end]):[]),...plannerEvents.filter(e=>!e.deleted_at&&e.date===day&&e.people.some(p=>people.includes(p))).map(e=>[e.start_h,e.end_h])].sort((a,b)=>a[0]-b[0]);
+        let start=7;for(const [a,b] of busy){if(a>=start+(trayHours[o.id]||3))break;start=Math.max(start,b);}
+        const length=trayHours[o.id]||3,work=plannerGroups.find(g=>g.kind==='work'),parts=[{id:'placed',date:day,start,end:start+length,offset:0}];
+        plannerGroups.push({...structuredClone(work),source_key:'work:'+o.id+':base',order_id:o.id,trip_id:null,people,auto_people:people,manual:false,parts,auto_parts:structuredClone(parts),order_revision:o.revision,revision:0});
+        return {data:o.revision,error:null};
       }
       if(canonicalPlanner==='conflicts'&&name==='service_order_organization_save'){
         if(args.p_id!==task.id||args.p_expected!==task.revision)return {data:null,error:{message:'Задание изменено другим пользователем',code:'QA'}};
@@ -3782,9 +4112,18 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
       return c;
     },
     removeChannel: async () => {},
-    functions: { invoke: async (name) => reject("function:" + name) },
+    functions: { invoke: async (name,{body}={}) => {
+      if(!statsAnalysis||name!=="stats-ai")return reject("function:" + name);
+      if(body.action==="status")return {data:{configured:true,version:body.version}};
+      if(body.action!=="analyze")return reject("function:" + name);
+      audit.analyses=(audit.analyses||0)+1;
+      const section="## Ключевые наблюдения\nНа двух выездах **12 чел.-ч** ушло на дорогу. Проверьте состав экипажа и время на объектах перед изменением маршрута.\n";
+      // Billed tokens as the function returns them: 0,04 $ for the analysis, 0,01 $ for a follow-up on GPT-5.4 mini.
+      const usage=body.question?{input:24000,cached:16000,output:900,reasoning:300}:{input:18400,cached:0,output:6200,reasoning:4800};
+      return {data:{answer:body.question?"Ответ на уточнение":"## Главный вывод\nРасходы на транспорт ниже плана на **20 тыс. грн**.\n"+section.repeat(24),usage}};
+    } },
   };
-  if(unifiedJournalJourney==='gps-edit'){
+  if(['gps-edit','gps-gap'].includes(unifiedJournalJourney)){
     const rpc=db.rpc.bind(db);
     const {track,ride,stop}=audit.editFixture;
     audit.writes=[];
@@ -3792,7 +4131,8 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
       const leg=track.data.segments[2];
       if(name==='fin_gps_review_view'){
         const response=await rpc(name,args);
-        response.data.editor={legs:[{index:2,key:'leg',from:leg.fromTs,to:leg.toTs,risk:!leg.gps_mode,pending:!leg.gps_mode}],issues:[]};
+        const legs=track.data.segments.flatMap((s,index)=>s.kind==='road'?[{index,key:index===2?'leg':'first',from:s.fromTs,to:s.toTs,risk:!s.gps_mode,pending:!s.gps_mode}]:[]);
+        response.data.editor={legs,issues:[]};
         return response;
       }
       if(name.startsWith('gps_edit_')){
@@ -3826,9 +4166,11 @@ export function installMockBackend({ offlinePreview = false, maintenancePlanJour
     tables.trip_tracks.push({trip_id:extra.id,data:{segments:[{kind:'track',km:1,fromTs:'2026-10-05T12:00:00Z',toTs:'2026-10-05T13:00:00Z'}]}});
   }
   const savedPlanner=canonicalPlanner?Object.fromEntries(['dlight:planner-view:https://anqfbljgfimoaziztdxe.supabase.co:'+session.user.id,'qa:planner-staff-days'].map(k=>[k,localStorage.getItem(k)])):{};
+  // Вид и выбранные колонки диспетчера переживают перезагрузку, если тест это проверяет.
+  const savedDispatcher=preserveDispatcher?Object.keys(localStorage).filter(k=>k.startsWith('dlight.dispatcher.')).map(k=>[k,localStorage.getItem(k)]):[];
   localStorage.clear();
-  for(const [key,value] of Object.entries(savedPlanner))if(value!==null)localStorage.setItem(key,value);
-  if(!canonicalPlanner||!localStorage.getItem('dlight:planner-view:https://anqfbljgfimoaziztdxe.supabase.co:'+session.user.id))localStorage.setItem('dlight:planner-view:https://anqfbljgfimoaziztdxe.supabase.co:'+session.user.id,JSON.stringify({from:'2026-10-05',to:'2026-10-06',people:[engineer,other]}));
+  for(const [key,value] of [...Object.entries(savedPlanner),...savedDispatcher])if(value!==null)localStorage.setItem(key,value);
+  if(!canonicalPlanner||!localStorage.getItem('dlight:planner-view:https://anqfbljgfimoaziztdxe.supabase.co:'+session.user.id))localStorage.setItem('dlight:planner-view:https://anqfbljgfimoaziztdxe.supabase.co:'+session.user.id,JSON.stringify({from:'2026-10-05',to:canonicalPlanner==='tray'?'2026-10-11':'2026-10-06',people:[engineer,other,...(canonicalPlanner==='transfer'?['00000000-0000-4000-8000-000000000004']:[])]}));
   localStorage.setItem(
     "dl_range_gt",
     JSON.stringify({ from: "2026-10-05", to: "2026-10-18" }),

@@ -100,7 +100,9 @@ describe('plan/fact tree · server snapshots',()=>{
 });
 
 describe('warranty in volumes',()=>{
- it('splits trip kilometres by circles flagged as warranty and shows rings for plan and fact',()=>{
+ const text=html=>html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
+ const card=(html,key)=>html.split(`data-stat-bullet="${key}"`)[1]?.split('data-stat-bullet=')[0]||'';
+ it('splits trip kilometres by circles flagged as warranty and draws plan and fact as statistics bullets',()=>{
   const {plan,fact}=shared();
   plan.circles[1].warranty=true;
   const v=buildTripPlanFact(plan,fact);
@@ -108,8 +110,34 @@ describe('warranty in volumes',()=>{
   const row=html.split('pg-vol-row war')[1].split('</div>')[0].replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
   // Круг №13 — 16 из 40 км по плану, 18 из 45 по факту.
   expect(row).toContain('Из них по гарантии 16 18 +2 40% → 40%');
-  expect(html).toContain('aria-label="План: гарантия 40%, 16 из 40 км"');
-  expect(html).toContain('aria-label="Факт: гарантия 40%, 18 из 45 км"');
+  // Кольца заменены буллетами статистики: одна карточка выезда на всю ширину.
+  expect(html).not.toContain('class="pg-ring"');
+  const km=card(html,'km');
+  expect(html).toContain('pg-ring-card pg-b-card pg-b-wide" data-stat-bullet="km"');
+  expect(km).toContain('aria-label="План: платные 24 км · 60% плана"');
+  expect(km).toContain('aria-label="План: гарантия 16 км · 40% плана"');
+  expect(km).toContain('aria-label="Факт: гарантия 18 км · 40% факта"');
+  expect(text(km)).toContain('Перерасход +5 км');
+  expect(text(km)).toContain('гарантия 16 (40%) → 18 (40%) км');
+  expect(text(km)).toContain('платные гарантия');
+ });
+ it('draws task hours before the work terms load and splits warranty once they do',()=>{
+  const p={man_hours:4,labor_revenue:400,labor_cost:200,income:400,cost:200};
+  const works=[{work_id:'a',title:'A',plan:{...p,man_hours:3},fact:{...p,man_hours:3}},{work_id:'b',title:'B',plan:{...p,man_hours:1},fact:null}];
+  const m=buildTaskPlanFact({task_id:'t-1',economics:{plan:p,fact:{...p,man_hours:3}},plan_fact:{works}});
+  const state=treeAction(initialGridState(m),'more:volume');
+  const before=card(renderPlanFact(m,state),'hours');
+  expect(text(before)).toContain('Трудозатраты чел·ч Частично');
+  expect(text(before)).toContain('гарантия: загружаем…');
+  expect(before).not.toContain('war-plan');
+  // Без выездов нет и карточки километров.
+  expect(renderPlanFact(m,state)).not.toContain('data-stat-bullet="km"');
+  m.jobs[0].warranty=true;m.warrantyKnown=true;
+  const after=card(renderPlanFact(m,state),'hours');
+  expect(after).toContain('aria-label="План: гарантия 3 чел·ч · 75% плана"');
+  expect(after).toContain('aria-label="Измерено: гарантия 3 чел·ч · 100% факта"');
+  expect(text(after)).toContain('гарантия 3 (75%) → 3 (100%) чел·ч');
+  expect(text(after)).toContain('Измерено 75% плана');
  });
  it('waits for work terms before counting warranty hours in a task',()=>{
   const p={man_hours:4,labor_revenue:400,labor_cost:200,income:400,cost:200};

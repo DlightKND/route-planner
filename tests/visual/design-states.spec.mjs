@@ -1,6 +1,5 @@
-import {openOrphanOverview,openJournalDissection} from './journal-actions.mjs';
+import {openOrphanOverview,openJournalRecord,openJournalStay} from './journal-actions.mjs';
 import {test,expect} from '@playwright/test';
-import {clickDispatcherControl} from './dispatcher-controls.mjs';
 import {mkdirSync} from 'node:fs';
 import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
 async function start(page,info,route,options={}){
@@ -45,65 +44,12 @@ test('design state: assignment travel and crew-aware trip selection',async({page
  await capture(page,info,'trip-selection',errors);await dialog.locator('[data-trip-choice-crew]').check();await expect(dialog.locator('.trip-choice-card')).toHaveCount(1);
  expect(await page.evaluate(()=>window.__visualQA.entityWrites)).toEqual([]);
 });
-test('design state: schedule trip workspace exposes time parts and direct navigation',async({page},info)=>{
- const errors=await start(page,info,'dash',{lateScheduleCut:true});
- const block=page.locator('.vg-group[data-gb="t'+fixtureIDs.trip+'"]').first();await block.locator('[data-gtools]').click();
- const panel=page.locator('.gpop-workspace');await expect(panel).toBeVisible();await expect(panel.locator('.gp-days')).toBeVisible();
- await expect(panel.locator('[data-pop-map]')).toBeVisible();await expect(panel.locator('[data-pop-open]')).toBeVisible();
- expect(await panel.locator('.gp-layout').evaluate(el=>el.open)).toBe(true);await capture(page,info,'schedule-trip-workspace',errors);
-});
-test('design state: summary shares its header period and opens real quick actions',async({page},info)=>{
- const errors=await start(page,info,'dash',{preserveRanges:true});const period=page.locator('#summaryPeriod');
- await expect(period).toBeVisible();await expect(page.locator('.view-dash .rangebar')).toHaveCount(0);
- await expect(page.locator('#attnBody .summary-quick-actions')).toBeVisible();
- const fill=await page.locator('.summary-action-row').evaluate(el=>({outer:el.clientWidth,card:el.firstElementChild.getBoundingClientRect().width}));expect(Math.abs(fill.outer-fill.card)).toBeLessThanOrEqual(2);
- await capture(page,info,'summary-header-actions',errors);
- await period.locator('[data-summary-preset=week]').click();await expect(period.locator('[data-summary-dates]')).toContainText('05.10 — 11.10.2026');
- await capture(page,info,'summary-period-week',errors);
- await period.locator('[data-summary-shift="1"]').focus();await page.keyboard.press('Enter');await expect(period.locator('[data-summary-dates]')).toContainText('12.10 — 18.10.2026');await expect(period.locator('[data-summary-shift="1"]')).toBeFocused();
- await period.locator('[data-summary-dates]').click();await page.locator('[data-pf=from]').fill('2026-09-01');await page.locator('[data-pf=to]').fill('2026-09-30');await page.locator('#promptYes').click();
- await expect(period.locator('[data-summary-preset=month]')).toHaveAttribute('aria-pressed','true');
- await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('dl_range_summary')))).toEqual({from:'2026-09-01',to:'2026-09-30'});
- await expect(page.locator('#attnBody .wkrow[data-wk="2026-41"]')).toHaveCount(0);
- if(page.viewportSize().width<=1180)await page.locator('#dashSeg [data-dv=cards]').click();
- await expect(page.locator('#dashBody .summary-controls')).toBeVisible();await expect(page.locator('#dashBody [data-dcard=fin]')).toContainText('Перепроверка');await expect(period.locator('[data-summary-dates]')).toContainText('01.09 — 30.09.2026');
- if(page.viewportSize().width<=1180)await page.locator('#dashSeg [data-dv=feed]').click();
- await page.locator('[data-summary-create=order]').click();await expect(page.locator('#orderTitle')).toBeVisible();await expect(page.locator('#orderSave')).toBeVisible();
- await page.goto('/#/dash');await expect(period.locator('[data-summary-dates]')).toContainText('01.09 — 30.09.2026');await expect(page.locator('[data-summary-create=trip]')).toBeVisible();await page.locator('[data-summary-create=trip]').click();await expect(page.locator('#tpFrom')).toBeVisible();
- expect(errors).toEqual([]);expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
-});
-for(const role of ['engineer','admin'])test('design state: shared period respects '+role+' access',async({page},info)=>{
- const errors=await start(page,info,'dash',{role});const engineer=role==='engineer',period=page.locator(engineer?'#minePeriod':'#summaryPeriod');
- await expect(period).toBeVisible();await expect(period.locator('[data-summary-dates]')).toBeVisible();
- await period.locator('[data-summary-preset=week]').click();await expect(period.locator('[data-summary-dates]')).toContainText('05.10 — 11.10.2026');
- if(engineer){
-  await expect(page.locator('.view-planner')).toHaveClass(/active/);await expect(page.locator('#mineList .vg-feed')).toBeVisible();
-  await expect(page.locator('#mineList .rangebar')).toHaveCount(0);await expect(page.locator('#mineList .wk-pct,#mineList .wk-mini')).toHaveCount(0);
-  await expect(page.locator('#dashBody')).toBeHidden();await expect(page.locator('[data-summary-create]:visible')).toHaveCount(0);await expect(page.locator('#orderAdd')).toBeHidden();
- }else{
-  await expect(page.locator('#attnBody [data-summary-create=order]')).toBeVisible();await expect(page.locator('#dashBody .summary-section')).toHaveCount(3);
- }
- const bounds=await period.evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth}));expect(bounds.scroll).toBeLessThanOrEqual(bounds.width+1);
- await capture(page,info,'period-role-'+role,errors);
-});
-test('design state: summary warning shares one row with quick actions',async({page},info)=>{
- const errors=await start(page,info,'dash',{summaryOrphans:true});const row=page.locator('.summary-action-row');
- await expect(row.locator('.planwarn')).toContainText('Заявки без действующего выезда');
- const [action,warning]=await row.locator(':scope>*').evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom};}));
- if(page.viewportSize().width>760){expect(action.right).toBeLessThan(warning.x);expect(action.y).toBe(warning.y);}else expect(action.bottom).toBeLessThan(warning.y);
- await capture(page,info,'summary-actions-warning',errors);
-});
-test('design state: schedule ellipsis leaves room for the stop action',async({page},info)=>{
- const errors=await start(page,info,'dash',{lateScheduleCut:true,runningSchedule:true});
- const group=page.locator('.vg-group.has-act[data-gb="t'+fixtureIDs.trip+'"]').first();await expect(group.locator('[data-gtools]')).toBeVisible();
- const lane=group.locator('..'),stop=lane.locator('.vg-block[data-gb="t'+fixtureIDs.trip+'"] [data-gact=finish]').first();
- if(await stop.isVisible()){const menu=await group.locator('[data-gtools]').boundingBox(),action=await stop.boundingBox();expect(menu.x+menu.width).toBeLessThanOrEqual(action.x);}else expect(await lane.evaluate(el=>el.clientWidth)).toBeLessThanOrEqual(131);
- await capture(page,info,'summary-schedule-stop',errors);await group.locator('[data-gtools]').click();await expect(page.locator('.gpop-workspace')).toBeVisible();
-});
 test('design state: presence evidence and decision stay separate',async({page},info)=>{
- const errors=await start(page,info,'trip/'+fixtureIDs.trip);await page.locator('#tpTabEconomy').click();await page.locator('#tpReviewPresence').click();await openJournalDissection(page);
- const workspace=page.locator('.presence-review-workspace');await expect(workspace).toBeVisible();
- await expect(workspace.locator('.presence-review-sidebar')).toBeVisible();await expect(workspace.locator('.presence-review-detail')).toBeHidden();await capture(page,info,'presence-list',errors);await workspace.locator('[data-review-stop]').first().click();await expect(workspace.locator('.presence-review-detail')).toBeVisible();
+ const errors=await start(page,info,'trip/'+fixtureIDs.trip);await page.locator('#tpTabEconomy').click();await page.locator('#tpReviewPresence').click();await openJournalRecord(page);
+ const record=page.locator('[data-journal-trip]');if(page.viewportSize().width>760)await expect(record.locator('[data-gr-panel] .gr-panel-empty')).toBeVisible();await capture(page,info,'presence-list',errors);
+ await openJournalStay(page);const panel=record.locator('[data-gr-panel]');
+ // Что записал GPS — отдельно от решения «Куда учесть».
+ await expect(panel.locator('.gr-q-title').first()).toHaveText('Что записал GPS');
  await capture(page,info,'presence-review',errors);
 });
 test('design state: GPS resolution separates the operation, parameters and saved facts',async({page},info)=>{
@@ -129,7 +75,7 @@ test('design state: current decisions remain separate from incoming notification
  const errors=await start(page,info,'notifications',{decisionQueue:true});const queue=page.locator('.notice-decisions');
  await expect(queue.locator('.notice-decision-card')).toHaveCount(2);await expect(queue).toContainText('Проверка результата');await expect(queue).toContainText('Проверка присутствия');
  await expect(page.locator('.notice-incoming .notice-toolbar')).toBeVisible();await capture(page,info,'notifications-decisions',errors);
- await queue.getByRole('link',{name:'Проверить результат',exact:true}).click();await expect(page.locator('.view-order.active')).toBeVisible();await page.goBack();await queue.getByRole('link',{name:'Проверить присутствие',exact:true}).click();await expect(page.locator('.journal-trip-head')).toBeVisible();expect(await page.evaluate(()=>window.__visualQA.entityWrites)).toEqual([]);
+ await queue.getByRole('link',{name:'Проверить результат',exact:true}).click();await expect(page.locator('.view-order.active')).toBeVisible();await page.goBack();await queue.getByRole('link',{name:'Проверить присутствие',exact:true}).click();await expect(page.locator('[data-journal-trip] .grt')).toBeVisible();expect(await page.evaluate(()=>window.__visualQA.entityWrites)).toEqual([]);
 });
 async function expandMapSheet(page){if(page.viewportSize().width<=760)await page.locator('#sideHandle').click();}
 test('design state: map work and directory have one scope navigation and working filters',async({page},info)=>{
@@ -169,14 +115,14 @@ test('layout: desktop rail stays left and page bottoms remain reachable in short
   expect((await page.locator('#appRoot').boundingBox()).x).toBe(64);
  }
  for(const [route,list] of [['orders','orderList'],['jobs','jobList'],['trips','tripList']]){
-  await page.goto('/#/planner/'+route);await expect(page.locator('#'+list+' .kcard').first()).toBeVisible();
-  await expect(page.locator('.workspace-heading-row .design-eyebrow')).toHaveCount(0);
-  const pane=page.locator('.view-planner>.pane');await pane.evaluate(el=>el.scrollTop=el.scrollHeight);
-  // On desktop the board scrolls under the dispatcher header.
-  await page.locator('#'+list).evaluate(el=>el.scrollTop=el.scrollHeight);
+  await page.goto('/#/planner/'+route);await expect(page.locator('#'+list+' .dp-row').first()).toBeVisible();
+  await expect(page.locator('.dp-head .design-eyebrow')).toHaveCount(0);
+  const pane=page.locator('.view-planner>.pane');
+  // Раздел прокручивается сам под строкой вкладок.
+  await page.locator('section.dp:not([hidden])').evaluate(el=>el.scrollTop=el.scrollHeight);
   const bounds=await pane.boundingBox(),limit=mobile?(await page.locator('.rail').boundingBox()).y:600;
   expect(bounds.y+bounds.height).toBeLessThanOrEqual(601);
-  const bottom=await page.locator('#'+list+' .kcard:visible').evaluateAll(nodes=>Math.max(...nodes.map(el=>el.getBoundingClientRect().bottom)));
+  const bottom=await page.locator('#'+list+' .dp-row:visible').evaluateAll(nodes=>Math.max(...nodes.map(el=>el.getBoundingClientRect().bottom)));
   expect(bottom,route+' last card clears the viewport and navigation').toBeLessThanOrEqual(limit-8);
   await capture(page,info,'bottom-'+route,errors);
  }
@@ -194,33 +140,10 @@ test('layout: map tabs use one straight indicator without an inset shadow',async
  await capture(page,info,'map-straight-tabs',errors);
 });
 
-test('layout: summary schedule and statistics scroll independently below a fixed heading',async({page},info)=>{
- test.skip(page.viewportSize().width<=1180,'Narrow screens show one summary column at a time');
- await page.setViewportSize({width:page.viewportSize().width,height:600});
- const errors=await start(page,info,'dash',{lateScheduleCut:true});
- await expect(page.locator('#attnBody .vg-feed')).toBeVisible();await expect(page.locator('#dashBody .card').first()).toBeVisible();
- const heading=await page.locator('.view-dash .workspace-masthead').boundingBox();
- const columns=page.locator('.view-dash .dash-grid');
- // Long schedules and statistical reports must remain independent of one another.
- // Extend real rendered content to exercise overflow even with the small fixture.
- await columns.evaluate(grid=>{for(const col of grid.children){const spacer=document.createElement('div');spacer.style.height='1200px';spacer.textContent='Конец длинного отчёта';col.append(spacer);}});
- const schedule=page.locator('.dash-attn'),stats=page.locator('#dashBody');
- await schedule.hover();await page.mouse.wheel(0,350);await expect.poll(()=>schedule.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
- expect(await stats.evaluate(el=>el.scrollTop)).toBe(0);
- const scheduleTop=await schedule.evaluate(el=>el.scrollTop);await stats.hover();await page.mouse.wheel(0,350);await expect.poll(()=>stats.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
- expect(await schedule.evaluate(el=>el.scrollTop)).toBe(scheduleTop);
- expect((await page.locator('.view-dash .workspace-masthead').boundingBox()).y).toBe(heading.y);
- expect(await page.locator('.view-dash>.pane').evaluate(el=>el.scrollTop)).toBe(0);
- for(const col of [schedule,stats]){
-  const r=await col.boundingBox();expect(r.y).toBeGreaterThanOrEqual(heading.y+heading.height);expect(r.y+r.height).toBeLessThanOrEqual(600);
- }
- await capture(page,info,'summary-independent-scroll',errors);
-});
-
 test('polish: wide workspaces use the available width and the rail indicator sits at the edge',async({page},info)=>{
  test.skip(page.viewportSize().width<1440,'Wide desktop composition');await page.setViewportSize({width:1920,height:1000});
  const errors=await start(page,info,'planner/orders');
- const header=page.locator('#plOrders .workspace-dispatcher-head');await expect(header).toBeVisible();const heading=await header.evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return {left:r.left+parseFloat(s.paddingLeft),right:r.right-parseFloat(s.paddingRight)};});expect(heading).toEqual({left:96,right:1888});
+ const header=page.locator('#plOrders .dp-head');await expect(header).toBeVisible();const heading=await header.evaluate(el=>{const r=el.getBoundingClientRect(),s=el.closest('section').getBoundingClientRect();return {left:r.left,right:r.right,section:s.right};});expect(heading.left).toBe(88);expect(heading.section-heading.right).toBeLessThanOrEqual(24+16);expect(heading.section-heading.right).toBeGreaterThanOrEqual(24);
  const marker=await page.locator('.rail .nav-i.active').evaluate(el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el,'::before');return {edge:r.left+parseFloat(s.left),width:parseFloat(s.width)};});expect(marker.edge).toBe(0);expect(marker.width).toBe(4);
  await capture(page,info,'wide-dispatcher',errors);
  for(const route of ['catalog','job/'+fixtureIDs.job,'order/'+fixtureIDs.activeOrder,'trip/'+fixtureIDs.trip]){
@@ -243,15 +166,6 @@ test('polish: settings panels have padding and scrolled navigation stays flat',a
  expect(shadows).toEqual([]);await capture(page,info,'settings-flat-padding',errors);
 });
 
-test('polish: statistics cards stay separated and light schedule blocks use a light surface',async({page},info)=>{
- const errors=await start(page,info,'dash');await expect(page.locator('.vg-block').first()).toBeVisible();
- if(info.project.metadata.theme==='light')expect(await page.locator('.vg-block').first().evaluate(el=>{const sample=document.createElement('div');sample.style.background='var(--panel)';document.body.append(sample);const same=getComputedStyle(el).backgroundColor===getComputedStyle(sample).backgroundColor;sample.remove();return same;})).toBe(true);
- if(page.viewportSize().width<=1180)await page.locator('#dashSeg [data-dv=cards]').click();
- await expect(page.locator('#dashBody .summary-section')).toHaveCount(3);
- const gaps=await page.locator('#dashBody .summary-section').evaluateAll(cards=>cards.slice(1).map((el,i)=>el.getBoundingClientRect().top-cards[i].getBoundingClientRect().bottom));
- for(const gap of gaps)expect(gap).toBeGreaterThanOrEqual(24);await capture(page,info,'statistics-card-spacing',errors);
-});
-
 test('polish: native launch metadata uses the sampled yellow and valid padded icons',async({page},info)=>{
  await start(page,info,'map');const manifest=await (await page.request.get('/manifest.json')).json();expect(manifest.background_color).toBe('#ffed00');expect(manifest.theme_color).toBe('#ffed00');await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href','favicon.png');
  for(const icon of manifest.icons){expect(icon.src).toMatch(/^\.\/launch-icon-[a-f0-9]+-(192|512)\.png$/);const data=await (await page.request.get('/'+icon.src.replace(/^\.\//,''))).body();const size=Number(icon.sizes.split('x')[0]);expect(data.readUInt32BE(16)).toBe(size);expect(data.readUInt32BE(20)).toBe(size);expect(icon.purpose).toContain('maskable');}
@@ -260,24 +174,22 @@ test('polish: native launch metadata uses the sampled yellow and valid padded ic
 
 test('kanban: status columns stay in one adaptive row and the last column remains reachable',async({page},info)=>{
  const errors=await start(page,info,'planner/orders');
- for(const [route,prefix,mode] of [['jobs','job','jobLayout'],['orders','order','orderViewMode'],['trips','trip','tripLayout']]){
-  await page.goto('/#/planner/'+route);const board=page.locator('#'+prefix+'List');await expect(board).toHaveClass('kanban');
-  const chips=page.locator('#'+prefix+'StatusChips button');await expect(chips.first()).toBeVisible();
-  const count=await chips.count();for(let i=0;i<count;i++)if(await chips.nth(i).getAttribute('aria-pressed')==='false')await chips.nth(i).click();
-  const columns=board.locator(':scope>.kcol');await expect(columns).toHaveCount(count);
+ for(const [route,prefix] of [['jobs','job'],['orders','order'],['trips','trip']]){
+  await page.goto('/#/planner/'+route);const section=page.locator('section.dp:not([hidden])');await section.locator('[data-dp-view=kanban]').click();
+  const board=page.locator('#'+prefix+'List .dp-board');await expect(board).toBeVisible();
+  const chips=page.locator('#'+prefix+'StatusChips [data-dp-chip]');await expect(chips.first()).toHaveAttribute('aria-pressed','true');
+  const columns=board.locator(':scope>.dp-col'),count=await columns.count();expect(count).toBe(await chips.count()-1);
   const rects=await columns.evaluateAll(nodes=>nodes.map(el=>{const r=el.getBoundingClientRect();return {top:r.top,width:r.width};}));
   expect(Math.max(...rects.map(r=>r.top))-Math.min(...rects.map(r=>r.top)),route+' has a single row').toBeLessThanOrEqual(1);
   expect(Math.max(...rects.map(r=>r.width))-Math.min(...rects.map(r=>r.width))).toBeLessThanOrEqual(1);
-  expect(await board.evaluate(el=>el.scrollWidth>el.clientWidth),route+' scrolls horizontally instead of wrapping').toBe(true);
-  await board.evaluate(el=>el.scrollLeft=el.scrollWidth);await expect(columns.last().locator('.kcol-h')).toBeInViewport();
+  await board.evaluate(el=>el.scrollLeft=el.scrollWidth);await expect(columns.last().locator('.dp-col-h')).toBeInViewport();
   const right=await columns.last().boundingBox(),frame=await board.boundingBox();expect(right.x+right.width).toBeLessThanOrEqual(frame.x+frame.width+1);
   await capture(page,info,'kanban-'+route+'-last-column',errors);
-  for(let i=2;i<count;i++)await chips.nth(i).click();await expect(columns).toHaveCount(2);
-  if(await board.evaluate(el=>el.clientWidth>=540)){
-   expect((await columns.first().boundingBox()).width).toBeGreaterThan(rects[0].width);
-   expect(await board.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
-  }
-  await clickDispatcherControl(page,'.view.active .planner-filter-menu:visible>summary');await page.locator('#'+mode).selectOption('list');await page.keyboard.press('Escape');await expect(board).toHaveClass('klist');
+  const busy=(await chips.allTextContents()).findIndex((text,i)=>i>0&&!/\s0$/.test(text.trim()));expect(busy).toBeGreaterThan(0);
+  await chips.nth(busy).click();await expect(columns).toHaveCount(1);
+  expect((await columns.first().boundingBox()).width).toBeGreaterThan(rects[0].width);
+  expect(await board.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+  await chips.first().click();await section.locator('[data-dp-view=list]').click();await expect(page.locator('#'+prefix+'List table.dp-table')).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize().width+1);
  }
 });

@@ -3,10 +3,12 @@ import {parseFinError} from './errors.js';
 import {canAccept,canReview,requestTask} from './plan-fact-data.js';
 import {initialTree,renderTree} from './plan-fact-tree.js';
 import {initialGridState,renderPlanFact} from './plan-fact-view.js';
+import {mountStatCharts} from './stat-charts.js';
 
 import {branchState,isOpen,setBranch} from '../ui/branch-state.js';
 import {trackMotion} from '../core/dashboard-metrics.js';
 
+import {orderCode,tripCode} from '../entity-codes.js';
 // Cache only navigation, never snapshots or prices. Limit it to this browser
 // session, database client and signed-in user.
 const visits=new WeakMap();
@@ -26,7 +28,7 @@ export function treeAction(state,key){
   const branches=setBranch(state.branches,'group:'+group+':'+value,true);
   return {...state,branches:setBranch(branches,path,true)};
  }
- if(!['branch','entry','expand','more','circle','group','works','transport','art','side','ring'].includes(action))return state;
+ if(!['branch','entry','expand','more','circle','group','works','transport','office','art','side','ring'].includes(action))return state;
  return {...state,hunt:false,branches:setBranch(state.branches,key)};
 }
 
@@ -56,7 +58,7 @@ function choose(root,gps,rows,select){
  dialog.className='pf-dialog pf-choice';
  dialog.setAttribute('aria-labelledby','pf-choice-title');
  dialog.innerHTML=`<header><h2 id="pf-choice-title">${gps?'Выберите выезд':'Выберите задание'}</h2></header>
-   <div class="pf-options">${rows.map((r,i)=>`<button type="button" data-choice="${i}"><b>${gps?'Выезд':'Задание'} №${esc(r.number)}</b><span>${esc(gps?r.vehicle||r.date_from:r.title)}</span></button>`).join('')}</div>
+   <div class="pf-options">${rows.map((r,i)=>`<button type="button" data-choice="${i}"><b>${gps?'Выезд':'Задание'} ${esc(gps?tripCode(r):orderCode(r))}</b><span>${esc(gps?r.vehicle||r.date_from:r.title)}</span></button>`).join('')}</div>
    <footer><button type="button" class="btn ghost">Отмена</button></footer>`;
  dialog.onclick=e=>{
   const b=e.target.closest('button');
@@ -92,7 +94,7 @@ export function mountTree(options,level,build,builders={}){
  const host=root.ownerDocument.createElement('div');
  host.className='pf-host';
  root.replaceChildren(host);
- let version=0,unit,state,active=0,frame=0,resizeWidth=-1,destroyed=false;
+ let version=0,unit,state,active=0,frame=0,resizeWidth=-1,destroyed=false,unmountCharts=null;
  const details=new Map(),routes=new Map(),estimates=new Map(),tracks=new Map(),queue=[],inFlight=new Set();
  const button=key=>[...host.querySelectorAll('button[data-tree]')].find(el=>el.dataset.tree===key);
  const widthObserver=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{
@@ -126,6 +128,12 @@ export function mountTree(options,level,build,builders={}){
  }
  root.ownerDocument.addEventListener('scroll',onScroll,true);
 
+ // Графики объёмов — буллеты статистики: подписи у концов полос и подсказки сегментов.
+ function charts(){
+  unmountCharts?.();
+  const bullets=host.querySelector('.pg-bullets');
+  unmountCharts=bullets&&typeof globalThis.ResizeObserver==='function'?mountStatCharts(bullets):null;
+ }
  function paint(focus){
   if(!unit||destroyed||host.hasAttribute('aria-busy'))return;
   const prev=root.ownerDocument.activeElement;
@@ -140,6 +148,7 @@ export function mountTree(options,level,build,builders={}){
    host.innerHTML=draw(unit,state,{...options,details,routes,tracks,onOpenFact:options.onOpenFact||null});
   }
   fitAmounts(host);
+  charts();
   if(keepFocus){
    const dest=button(key)||[...host.querySelectorAll('a')].find(a=>a.href===prev?.href)||button('metric:'+state.metric);
    dest?.focus({preventScroll:true});
@@ -270,14 +279,18 @@ export function mountTree(options,level,build,builders={}){
   if(!unit)host.innerHTML='<div class="shim" role="status" aria-label="Загрузка план-факта"></div>';
   host.setAttribute('aria-busy','true');
   try{
-   const result=level==='period'?[await request(db,'fin_period_finance',{p_from:options.from,p_to:options.to,p_engineer_ids:options.people?.length?options.people:null})]:
+   // Время событий графика по заявкам (этап 3а) — дополнение: без него план-факт показывается как раньше.
+   const events=args=>request(db,'fin_event_costs',args).catch(()=>null);
+   const people=options.people?.length?options.people:null;
+   const result=level==='period'?await Promise.all([request(db,'fin_period_finance',{p_from:options.from,p_to:options.to,p_engineer_ids:people}),
+    events({p_job_id:null,p_from:options.from,p_to:options.to,p_people:people})]):
     level==='trip'?await Promise.all([
     request(db,'fin_trip_view',{p_trip_id:tripId}),request(db,'fin_trip_fact_view',{p_trip_id:tripId})
    ]):level==='task'?[await request(db,'fin_task_economics_view',{p_task_id:taskId})]:
-    [await request(db,'fin_request_view',{p_job_id:jobId})];
+    await Promise.all([request(db,'fin_request_view',{p_job_id:jobId}),events({p_job_id:jobId})]);
    if(destroyed||snapshot!==version)return;
-   if(!result.some(Boolean)){
-    unit=null;host.innerHTML=empty('План-факт пока не рассчитан.');return null;
+   if(level==='trip'?!result.some(Boolean):!result[0]){
+    unit=null;unmountCharts?.();unmountCharts=null;host.innerHTML=empty('План-факт пока не рассчитан.');return null;
    }
    const first=!unit;
    unit=build(...result);
@@ -287,7 +300,7 @@ export function mountTree(options,level,build,builders={}){
    return result[0];
   }catch(e){
    if(destroyed||snapshot!==version)return;
-   unit=null;
+   unit=null;unmountCharts?.();unmountCharts=null;
    host.innerHTML=`<p class="fin-pf-error" role="alert">Не удалось загрузить план-факт. ${esc(parseFinError(e).message)}</p><button type="button" class="btn" data-tree="reload">Повторить</button>`;
    return null;
   }finally{
@@ -361,7 +374,8 @@ export function mountTree(options,level,build,builders={}){
   if(el&&!el.disabled)run(el.dataset.tree,el);
  };
  host.onkeydown=e=>{
-  if(e.key!=='Escape'||!state)return;
+  // Esc, закрывший подсказку графика, не сворачивает раздел.
+  if(e.key!=='Escape'||!state||e.defaultPrevented)return;
   const own=e.target.closest('[data-tree][aria-expanded=true]');
   const parent=e.target.closest('.pf-children');
   const trigger=own||parent?.previousElementSibling?.closest('[aria-expanded=true]')||
@@ -370,10 +384,10 @@ export function mountTree(options,level,build,builders={}){
   if(trigger){e.preventDefault();e.stopPropagation();trigger.click()}
  };
  root.ownerDocument.fonts?.ready.then(()=>{if(!destroyed)fitAmounts(host)});
- return {load,act(key){if(unit&&state)run(key,host)},destroy(){
+ return {load,period:()=>level==='period'?unit?.fin:null,act(key){if(unit&&state)run(key,host)},destroy(){
   root.ownerDocument.removeEventListener('scroll',onScroll,true);
   destroyed=true;version++;queue.length=0;
-  observer?.disconnect();widthObserver?.disconnect();
+  observer?.disconnect();widthObserver?.disconnect();unmountCharts?.();
   if(frame)globalThis.cancelAnimationFrame(frame);
   root.querySelectorAll('.pf-dialog[open]').forEach(d=>d.close());
   host.remove();

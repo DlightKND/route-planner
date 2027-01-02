@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {installMockBackend} from './mock-backend.mjs';
+import {setChartView} from './planner-chart-view.mjs';
 import {mkdirSync} from 'node:fs';
 const engineer='00000000-0000-4000-8000-000000000002',date='2026-10-05';
 async function boot(page,info){
@@ -24,7 +25,7 @@ async function capture(page,info,name){const dir='test-results/planner-carryover
 function positions(parts){return parts.map(({date,start,end,offset})=>({date,start,end,offset}));}
 
 for(const hideOffHours of [false,true])test(`planner carryover: pointer drag flows 4+1, repeats, returns and cancels (${hideOffHours?'working hours':'full day'})`,async({page},info)=>{
- const errors=await boot(page,info);if(hideOffHours){await page.getByRole('button',{name:'Открыть мультифильтр',exact:true}).filter({visible:true}).first().click();await page.locator('#pw-filter-panel [name=hideOffHours]').check();await page.locator('#pw-filter-panel [type=submit]').click();await expect(page.locator('.pw-day').first()).toHaveAttribute('data-start','7');}await drag(page,1,{expected:['13:00–17:00','07:00–08:00']});await expect(page.locator('.pw-plan')).toHaveCount(4);
+ const errors=await boot(page,info);if(hideOffHours){await setChartView(page,{hideOffHours:true});await expect(page.locator('.pw-day').first()).toHaveAttribute('data-start','7');}await drag(page,1,{expected:['13:00–17:00','07:00–08:00']});await expect(page.locator('.pw-plan')).toHaveCount(4);
  let changes=await writes(page);expect(changes[0].p_changes[0].manual).toBe(true);expect(positions(changes[0].p_changes[0].parts)).toEqual([{date,start:13,end:17,offset:0},{date:'2026-10-06',start:7,end:8,offset:4}]);await capture(page,info,'carried');
  await drag(page,1,{expected:['14:00–17:00','07:00–09:00']});changes=await writes(page);expect(positions(changes[1].p_changes[0].parts)).toEqual([{date,start:14,end:17,offset:0},{date:'2026-10-06',start:7,end:9,offset:3}]);
  await drag(page,-2,{expected:['12:00–17:00']});await expect(page.locator('.pw-plan')).toHaveCount(2);expect(positions((await writes(page))[2].p_changes[0].parts)).toEqual([{date,start:12,end:17,offset:0}]);
@@ -37,10 +38,13 @@ test('planner carryover: move editor previews without writing, cancels, then ski
  expect(positions((await writes(page))[0].p_changes[0].parts)).toEqual([{date:'2026-10-09',start:13,end:17,offset:0},{date:'2026-10-12',start:7,end:8,offset:4}]);await expect(page.locator('.pw-day[data-date="2026-10-12"]')).toHaveCount(1);await expect(page.locator('.pw-plan')).toHaveCount(4);await clean(page,errors);
 });
 
-test('planner carryover: keyboard uses the same work calendar and undo restores one five-hour bar',async({page},info)=>{
- const errors=await boot(page,info);await select(page);
- for(let i=0;i<4;i++){await first(page).focus();await first(page).press('Alt+ArrowDown');await expect.poll(async()=>(await writes(page)).length).toBe(i+1);}
- expect(positions((await writes(page))[3].p_changes[0].parts)).toEqual([{date,start:13,end:17,offset:0},{date:'2026-10-06',start:7,end:8,offset:4}]);
- for(let i=0;i<4;i++){await page.locator('[data-pw=undo]').click();await expect.poll(async()=>(await writes(page)).length).toBe(5+i);}
+// П. 12: Alt + ↓ — предпросмотр по тому же рабочему календарю; четыре шага сохраняются одним изменением по Enter.
+test('planner carryover: keyboard preview uses the same work calendar, Enter saves once and undo restores one five-hour bar',async({page},info)=>{
+ const errors=await boot(page,info);await select(page);await first(page).focus();
+ for(let i=0;i<4;i++)await page.keyboard.press('Alt+ArrowDown');
+ await expect(page.locator('.pw-nudge .pw-nudge-when')).toHaveText('Перенос Пн 05.10 · 13:00–17:00 → Вт 06.10 · 07:00–08:00');expect(await writes(page)).toHaveLength(0);
+ await page.keyboard.press('Enter');await expect.poll(async()=>(await writes(page)).length).toBe(1);
+ expect(positions((await writes(page))[0].p_changes[0].parts)).toEqual([{date,start:13,end:17,offset:0},{date:'2026-10-06',start:7,end:8,offset:4}]);
+ await page.locator('[data-pw=undo]').click();await expect.poll(async()=>(await writes(page)).length).toBe(2);
  await expect(page.locator('.pw-plan')).toHaveCount(2);await expect(first(page)).toContainText('12:00–17:00');await expect(page.locator('.pw-fact-mark')).toHaveCount(4);await clean(page,errors);
 });

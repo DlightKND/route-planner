@@ -1,0 +1,204 @@
+/* Диспетчер: единый шаблон раздела (31.12.2026, холст «Диспетчер: единый шаблон раздела»).
+   Один слой стилей для шести вкладок: заявки, задания, выезды, журнал GPS, «Пора на ТО»,
+   перепроверка. Прежние правила (.kcard, .dispatcher-*, .workspace-dispatcher-head и т. п.
+   в восьми файлах) удалены. Только токены дизайн-системы 0.7, без теней и без повышения
+   важности: кнопки, поля, чипы, вкладки, счётчики, метки и меню — компоненты дизайн-системы
+   (адаптер src/ui/application-design-system.js), здесь — раскладка и строки списка.
+   Отступы 4/8/12/16/24, радиусы 8/12/16. */
+
+/* ---------- Оболочка: строка вкладок сверху, раздел под ней прокручивается сам ----------
+   Вкладки — той же высоты и вида, что у «Клиентов» и «Каталога» (64, на сенсорном экране 48);
+   разделитель нарисован фоном строки, и линия выбранной вкладки ложится прямо на него. */
+.view-planner > .pane.dp-pane { display: flex; flex-direction: column; min-height: 0; height: 100%; padding: 0 0 var(--rail-h, 0px); overflow: hidden; }
+.dp-tabs { --dp-divider: linear-gradient(var(--line), var(--line)) bottom / 100% 1px no-repeat; display: flex; flex: none; align-items: stretch; gap: 4px; min-height: 64px; padding: 0 24px; background: var(--dp-divider), var(--bg); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.dp-tabs::-webkit-scrollbar { display: none; }
+.dp-tab-group { display: flex; flex: none; align-items: stretch; margin-top: 8px; padding: 0 4px; border-radius: 12px 12px 0 0; background: var(--dp-divider), var(--panel-2); }
+.dp-tab .dp-tab-count { margin-left: 2px; }
+
+.dp { display: flex; flex: 1; flex-direction: column; gap: 12px; min-width: 0; min-height: 0; padding: 20px 24px 28px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; color: var(--ink); font-size: 14px; line-height: 21px; }
+.dp > * { flex-shrink: 0; }
+.dp :is(h1, h2, p) { margin: 0; }
+.dp small { display: block; color: var(--ink-dim); font-size: 12px; line-height: 18px; }
+
+/* ---------- Шапка: название и итог слева; вид, фильтры, другие действия и одна главная кнопка справа ---------- */
+.dp-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 48px; }
+.dp-title { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; min-width: 0; }
+.dp-title h1 { font-size: var(--fs-page); line-height: 1.25; font-weight: 600; letter-spacing: -.025em; }
+.dp-summary { color: var(--ink-dim); }
+.dp-summary:empty { display: none; }
+.dp-actions { display: flex; flex: none; align-items: center; gap: 8px; margin-left: auto; }
+html#dlight-ui[data-ui-system] .dp-view { display: flex; width: auto; flex: none; }
+.dp-add > svg { width: 20px; height: 20px; flex: none; }
+.dp-filter { position: relative; display: inline-flex; }
+.dp-filter-count { position: absolute; top: -6px; right: -6px; z-index: 1; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--ink); color: var(--panel); font-size: 11px; line-height: 20px; font-weight: 600; text-align: center; pointer-events: none; }
+
+/* Меню раздела и карточки: панель под кнопкой, у края — вверх или влево. */
+.dp-menu { position: relative; }
+.dp-menu > summary { list-style: none; }
+.dp-menu > summary::-webkit-details-marker { display: none; }
+.dp-menu-scrim { display: none; }
+.dp-menu-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; display: grid; gap: 4px; width: 280px; max-width: calc(100vw - 32px); padding: 8px; }
+.dp-menu-panel.is-up { top: auto; bottom: calc(100% + 8px); }
+.dp-menu-panel.is-left { right: auto; left: 0; }
+.dp-menu-panel > .q { justify-self: start; }
+.dp-sheet { gap: 12px; width: 320px; padding: 16px; }
+.dp-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dp-sheet-head h2 { font-size: 16px; line-height: 24px; font-weight: 600; }
+.dp-field { display: grid; gap: 4px; color: var(--ink-dim); }
+.dp-field select { width: 100%; }
+.dp-check { display: flex; align-items: center; gap: 8px; }
+.dp-hint { color: var(--ink-dim); font-size: 12px; line-height: 18px; }
+.dp-hint:empty { display: none; }
+
+/* ---------- Панель: поиск и быстрые фильтры ---------- */
+.dp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.dp-search { flex: 0 1 360px; min-width: 240px; }
+.dp-search input { width: 100%; margin: 0; }
+.dp-chipbar { flex: 1 1 auto; min-width: 0; }
+.dp-chips b { font-weight: 600; }
+.dp-link { margin-left: auto; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; cursor: pointer; }
+.dp-link:hover { text-decoration-color: currentColor; }
+
+/* ---------- Список: одна таблица; номер приглушён, название — единственная ссылка, строка открывает запись ---------- */
+.dp-card { container: dp-list / inline-size; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); overflow: clip; }
+.dp-table { width: 100%; border-collapse: collapse; }
+.dp-table :is(th, td) { padding: 12px 16px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; font-weight: 400; }
+.dp-table :is(th, td):first-child { padding-left: 24px; }
+.dp-table thead th { position: sticky; top: -1px; z-index: 1; padding-block: 10px; background: var(--panel-2); color: var(--ink-dim); font-size: 12px; line-height: 18px; font-weight: 500; white-space: nowrap; }
+.dp-table tbody tr:last-child > :is(th, td) { border-bottom: 0; }
+.dp-table .dp-row { cursor: pointer; }
+.dp-table .dp-row:hover > :is(th, td), .dp-table .dp-row.is-active > :is(th, td) { background: var(--panel-2); }
+/* Связанные записи — строкой под записью: одна граница на обе, наведение подсвечивает обе. */
+.dp-table tr.has-links > :is(th, td) { padding-bottom: 4px; border-bottom: 0; }
+.dp-table tr.dp-row-links > td { padding: 0 16px 12px 24px; cursor: pointer; }
+.dp-table .dp-row:is(:hover, .is-active) + .dp-row-links > td, .dp-table .dp-row-links:hover > td, .dp-table tr.has-links:has(+ .dp-row-links:hover) > :is(th, td) { background: var(--panel-2); }
+.dp-table .dp-c-main { width: 38%; min-width: 200px; }
+.dp-badge { white-space: nowrap; }
+.dp-table .dp-c-num { text-align: right; white-space: nowrap; }
+.dp-table .dp-c-nowrap { white-space: nowrap; }
+.dp-table .dp-c-meta { display: none; }
+.dp-table .dp-c-acts { width: 1%; padding-right: 12px; text-align: right; white-space: nowrap; vertical-align: middle; }
+.dp-table .dp-c-acts > .btn + .btn { margin-left: 8px; }
+.dp-table .dp-c-acts > .btn { margin-right: 4px; }
+.dp-rec { font-weight: 600; }
+.dp-no { margin-right: 8px; color: var(--ink-dim); font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dp-open { display: inline-block; max-width: 100%; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+button.dp-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+.dp-sub { margin-top: 2px; }
+.dp-note { margin-top: 4px; }
+.dp-note.is-warn { color: var(--warning); }
+.dp-go { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 40px; color: var(--ink-dim); vertical-align: middle; }
+.dp-go > svg { width: 18px; height: 18px; }
+
+/* Пустой результат: что не нашлось, какой фильтр, как сбросить. */
+.dp-empty { display: grid; justify-items: start; gap: 4px; margin: 16px; padding: 20px 24px; border: 1px dashed var(--line); border-radius: 8px; }
+.dp-empty strong { font-weight: 600; }
+.dp-empty p { color: var(--ink-dim); }
+.dp-empty-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+
+/* Ошибка действия над списком */
+.dp-alert { color: var(--red); }
+
+/* Низ списка */
+.dp-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; color: var(--ink-dim); font-size: 12px; line-height: 18px; }
+
+/* ---------- Канбан: колонка — статус, карточка с одной точкой открытия ---------- */
+.dp.is-board { overflow: hidden; }
+.dp.is-board > .dp-body { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.dp-board { display: grid; flex: 1; grid-template-columns: repeat(var(--dp-cols, 5), minmax(232px, 1fr)); align-items: start; gap: 12px; min-height: 0; padding-bottom: 8px; overflow: auto; overscroll-behavior: contain; }
+.dp-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px; border-radius: 12px; background: var(--panel-2); }
+.dp-col.over { outline: 2px solid var(--focus); outline-offset: -2px; }
+.dp-col-h { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 21px; font-weight: 600; }
+.dp-col-empty { padding: 12px 16px; border: 1px dashed var(--line); border-radius: 8px; color: var(--ink-dim); font-size: 12px; line-height: 18px; }
+.dp-col > .btn { align-self: flex-start; }
+.dp-kc { display: flex; flex-direction: column; gap: 4px; padding: 12px 12px 12px 16px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); cursor: pointer; }
+.dp-kc[draggable=true] { cursor: grab; }
+.dp-kc.dragging { opacity: .5; }
+/* Верхняя строка — номер и «⋯»: номер занимает всё до кнопки и переносится по дефисам, название — ниже во всю ширину. */
+.dp-kc-top { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+.dp-kc-top > .dp-no { flex: 1; min-width: 0; margin: 0; font-size: 12px; line-height: 18px; white-space: normal; overflow-wrap: anywhere; }
+.dp-kc-top > .dp-rec { flex: 1; min-width: 0; align-self: flex-start; padding-top: 2px; }
+.dp-kc-top > .dp-menu { flex: none; margin: -8px -8px -8px 0; }
+.dp-kc > .dp-rec { min-width: 0; }
+
+/* Связанные записи (у заявки — задания и выезды): сводка с числами раскрывает список, запись открывается кнопкой. */
+.dp-kc > .dp-links { margin-top: 4px; }
+.dp-links-sum { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; margin-left: -4px; padding: 0 8px 0 4px; border-radius: 8px; color: var(--ink-dim); font-size: 12px; line-height: 18px; font-weight: 500; cursor: pointer; list-style: none; }
+.dp-links-sum::-webkit-details-marker { display: none; }
+.dp-links-sum:hover { background: var(--panel-2); color: var(--ink); }
+.dp-links-sum:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.dp-links-sum b { color: var(--ink); font-weight: 600; }
+.dp-links-sum > svg { flex: none; width: 14px; height: 14px; }
+.dp-links[open] > .dp-links-sum > svg { transform: rotate(90deg); }
+.dp-links-body { display: grid; gap: 8px; max-width: 560px; margin-top: 4px; padding-left: 8px; border-left: 2px solid var(--line); }
+.dp-links-group { display: grid; }
+.dp-links-h { color: var(--ink-dim); font-size: 12px; line-height: 18px; font-weight: 500; }
+.dp-lk { display: grid; justify-items: start; min-width: 0; margin: 0 -8px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; font-weight: 400; text-align: left; cursor: pointer; }
+.dp-lk:hover { background: var(--panel-2); }
+.dp-lk:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.dp-lk-name { max-width: 100%; font-weight: 600; overflow-wrap: anywhere; }
+.dp-lk .dp-no { margin-right: 6px; }
+.dp-kc .dp-field { margin-bottom: 4px; }
+
+/* Пока карточку тащат, внизу экрана — все статусы, даже скрытые фильтром или ушедшие за край доски. */
+.kanban-drop-bar { position: fixed; left: var(--rail-w, 64px); right: 0; bottom: 0; z-index: 60; display: flex; gap: 2px; background: var(--line); }
+.kanban-drop-bar[hidden] { display: none; }
+.kanban-drop-target { display: flex; flex: 1 1 0; align-items: center; justify-content: center; min-width: 0; min-height: 64px; padding: 8px 12px; background: var(--panel); color: var(--ink); font: 500 14px/1.3 var(--sans); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kanban-drop-target[aria-current] { background: var(--panel-2); color: var(--ink-dim); }
+.kanban-drop-target.over { background: var(--accent); color: var(--on-accent, #1b1b1b); }
+
+/* ---------- Узкий список: запись в три строки — название, статус, факты ---------- */
+@container dp-list (max-width: 720px) {
+  .dp-table, .dp-table tbody { display: block; }
+  .dp-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .dp-table tr.dp-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 4px 12px 16px; border-bottom: 1px solid var(--line); }
+  .dp-table tbody tr:last-child { border-bottom: 0; }
+  .dp-table tr.dp-row.has-links { padding-bottom: 4px; border-bottom: 0; }
+  .dp-table tr.dp-row-links { display: block; padding: 0 4px 12px 16px; border-bottom: 1px solid var(--line); }
+  .dp-table tr.dp-row-links > td { display: block; padding: 0; border: 0; }
+  .dp-table tr.dp-row-links:hover, .dp-table tr.dp-row.has-links:hover, .dp-table tr.dp-row.has-links:hover + .dp-row-links, .dp-table tr.has-links:has(+ .dp-row-links:hover) { background: var(--panel-2); }
+  .dp-table tr.dp-row > :is(th, td) { display: none; padding: 0; border: 0; background: none; }
+  .dp-table tr.dp-row:hover { background: var(--panel-2); }
+  .dp-table tr.dp-row > .dp-c-main { display: block; grid-column: 1; width: auto; min-width: 0; }
+  .dp-table tr.dp-row > .dp-c-main .dp-sub { display: none; }
+  .dp-table tr.dp-row > .dp-c-state { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; grid-column: 1; }
+  .dp-table tr.dp-row > .dp-c-state .dp-note { margin: 0; }
+  .dp-table tr.dp-row > .dp-c-meta { display: block; grid-column: 1; overflow: hidden; color: var(--ink-dim); font-size: 12px; line-height: 18px; white-space: nowrap; text-overflow: ellipsis; }
+  .dp-table tr.dp-row > .dp-c-meta:empty { display: none; }
+  .dp-table tr.dp-row > .dp-c-acts { display: flex; grid-column: 2; grid-row: 1 / span 3; align-items: center; gap: 4px; width: auto; }
+}
+
+/* ---------- Телефон ---------- */
+@media (max-width: 760px) {
+  .dp-tabs { min-height: 48px; padding: 0 8px; gap: 0; }
+  .dp-tab-group { margin-top: 0; }
+  .dp { gap: 12px; padding: 12px 16px 16px; }
+  .dp-head { gap: 8px; }
+  /* Название не сжимается в ноль: при крупном шрифте кнопки уходят строкой ниже, а не на итог. */
+  .dp-title { flex: 1 1 0; flex-direction: column; align-items: flex-start; gap: 0; min-width: min(100%, 120px); }
+  .dp-summary { font-size: 12px; line-height: 18px; }
+  .dp-actions { display: contents; }
+  html#dlight-ui[data-ui-system] .dp-view { order: 10; flex: 1 0 100%; width: 100%; max-width: none; }
+  .dp-add-label { display: none; }
+  .dp-tools { gap: 12px; }
+  .dp-search { flex: 1 0 100%; min-width: 0; }
+  .dp-chipbar { flex: 1 0 100%; margin: 0 -16px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+  .dp-chipbar::-webkit-scrollbar { display: none; }
+  html#dlight-ui[data-ui-system] .dp-chips { flex-wrap: nowrap; width: max-content; }
+  .dp-link { margin-left: 0; }
+  /* Фильтры и «⋯» карточки канбана — нижним листом поверх затемнения: доска листается вбок и обрезала бы панель. */
+  :is(.dp-menu.is-sheet, .dp-kc .dp-menu)[open] > .dp-menu-scrim { position: fixed; inset: 0; z-index: 1500; display: block; background: var(--overlay-backdrop, rgba(20, 18, 15, .38)); }
+  :is(.dp-menu.is-sheet, .dp-kc .dp-menu) > .dp-menu-panel { position: fixed; inset: auto 0 0; z-index: 1501; width: auto; max-width: none; max-height: 85dvh; padding: 12px 16px max(24px, env(safe-area-inset-bottom)); overflow: auto; }
+  .dp-sheet-head h2 { font-size: 18px; line-height: 26px; }
+  .dp-foot { padding-inline: 4px; }
+  /* Канбан на телефоне: раздел листается вниз, доска — вбок по колонке; край следующей колонки виден. */
+  .dp.is-board { overflow-y: auto; }
+  .dp.is-board > .dp-body { display: block; }
+  .dp-board { grid-template-columns: repeat(var(--dp-cols, 5), minmax(min(280px, 100% - 32px), 1fr)); margin: 0 -16px; padding: 0 16px 8px; scroll-padding-inline: 16px; scroll-snap-type: x mandatory; overflow-x: auto; overflow-y: hidden; }
+  .dp-col { scroll-snap-align: start; }
+  .kanban-drop-bar { left: 0; }
+}
+/* Совсем узкий экран (крупный шрифт телефона): название — своей строкой, кнопки шапки — вместе под ним. */
+@media (max-width: 330px) {
+  .dp-title { flex-basis: 100%; }
+}

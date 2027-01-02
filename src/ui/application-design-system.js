@@ -2,34 +2,34 @@ import {journalIcon} from '../journal-icons.js';
 // A single visual adapter for static, asynchronously mounted and top-layer UI.
 // Existing IDs, native form state, handlers and permission checks stay owned by screens.
 export const UI_SELECTORS = {
-  segment: '.seg:not(.chipseg):not(.unassigned-filter):not(.journal-trip-tabs),.lf-switch,.fin-segmented,.summary-view-switch,.summary-period-presets,.notice-tabs,.rquick,.presence-kind',
-  filters: '.chipseg,.chips,.echips,.activity-filters,.unassigned-filter,.journal-stop-chips,.design-filter-chips,#rVariants',
-  count: '.chip-n,.cnt,.rchip .n,.unassigned-filter button b,[data-activity-count],.engineer-picker-count,.ui-count,.notice-badge,[data-decision-count]',
-  card: '.card,.kcard,.record-card,.notice-row,.staff-row,.stock-row,.emrow,.eqitem,.pt,.order-child,.trip-choice-card,.order-result-summary,.summary-quick-actions,.planwarn',
-  popover: '#moreSheet,.pop,.map-pop,.gpop,.ctxmenu,.entity-actions-menu,.engineer-options,.planner-filter-panel,.dispatcher-menu,.info-hint-popover,.anchored-context-panel',
-  badge: '.pill,.abadge,.design-status,.journal-recovery-badge,.journal-review-progress,.journal-result-badge,.journal-stop-state,.activity-type',
-  geometry: '.vg-block,.vg-piece,.vg-group,.vg-cut-handle,.vg-win-line,.leaflet-marker-icon,.leaflet-interactive,.journal-time-part,.pw-plan,.pw-plan-hit,.pw-fact-hit,.pw-cut-line,.pw-crew,.pw-title-row h1>button,[data-swatch],.tv-block,.tv-handle,.ref-link,.pg-chrono-day',
+  segment: '.seg:not(.chipseg),.dp-view,.lf-switch,.fin-segmented,.summary-view-switch,.summary-period-presets,.notice-tabs,.rquick,.presence-kind',
+  filters: '.chipseg,.chips,.dp-chips,.echips,.activity-filters,.design-filter-chips,#rVariants',
+  count: '.chip-n,.cnt,.rchip .n,.dp-count,.dp-chips button b,.dp-menu-panel [data-ut-mode] b,.dp-tab-count,[data-activity-count],.engineer-picker-count,.ui-count,.notice-badge,[data-decision-count]',
+  card: '.card,.record-card,.notice-row,.staff-row,.stock-row,.emrow,.eqitem,.pt,.trip-choice-card,.order-result-summary,.summary-quick-actions,.planwarn',
+  popover: '#moreSheet,.pop,.gr-menu-list,.map-pop,.gpop,.ctxmenu,.entity-actions-menu,.engineer-options,.dp-menu-panel,.info-hint-popover,.anchored-context-panel',
+  badge: '.pill,.abadge,.design-status,.journal-result-badge,.activity-type,.dp-badge',
+  geometry: '.leaflet-marker-icon,.leaflet-interactive,.pw-plan,.pw-plan-hit,.pw-fact-hit,.pw-absence,.pw-week-absence,.pw-cut-line,.pw-crew,.pw-tray-chip,.pw-tray-head,.pw-tray-more,.pw-myday-title,.pw-title-row h1>button,.pw-company-day,.pw-closed-day,[data-swatch],.tv-block,.tv-handle,.ref-link,.pw-entity-fact-link,.pg-chrono-day,.pg-b-seg,.gr-stay,.gr-work,.gr-road,.gr-chip,.gr-strip-day,.dp-open,.dp-link,.dp-sublink,.dp-links-sum',
 };
-const isIcon = el => el.matches('.vg-plan-tools,.vg-divide,.qm,.ph-close,.ph-del,.avx,.foldx-btn,.depot-toggle,.gp-close,.mleg-close,.modal-close,.entity-actions-trigger,.leaflet-control-zoom a,[data-gtools]') ||
+const isIcon = el => el.matches('.dp-icon,.qm,.gr-icon,.ph-close,.ph-del,.avx,.foldx-btn,.depot-toggle,.gp-close,.mleg-close,.modal-close,.entity-actions-trigger,.leaflet-control-zoom a') ||
   (!el.querySelector('input,select,textarea') && (/^[←→↗↻↺×✕✖⋯…+−–?☰⌕]$/.test(el.textContent.trim()) || (!el.textContent.trim() && !!el.querySelector('svg'))));
 export function controlKind(el) {
   if(el.matches('.anchored-context-panel>button,#moreList>.sheet-row'))return 'menu';
-  if(el.matches('.journal-back,.presence-stop-filters>summary'))return 'icon';
+  if(el.matches('.journal-back'))return 'icon';
   if(el.matches('.pf-tree button[data-tree],.pf-tree button:is(.pg-tg,.pg-link,.pg-text-btn),.pf-options button[data-choice]'))return 'row';
   if(el.matches(UI_SELECTORS.geometry))return 'geometry';
   if(el.matches('input'))return ['checkbox','radio','range','color','file','hidden'].includes(el.type)?el.type:'field';
   if(el.matches('select,textarea'))return 'field';
   if(el.matches('[role=switch]'))return 'switch';
   if(el.matches('.fab-add,#pointToolsFab'))return 'fab';
-  if(el.matches('[role=tab],.subtab,.entity-tabs>button,.journal-trip-tabs>button,.side-tabs2>button,.pw-tabs>button'))return 'tab';
+  if(el.matches('[role=tab],.dp-tab,.subtab,.entity-tabs>button,.side-tabs2>button,.pw-tabs>button'))return 'tab';
   if(el.matches('.nav-i,.rail button,.rail a'))return 'navigation';
   if(el.matches('#layersBtn'))return 'button';
-  if(el.matches('.chip,.echip,.rchip,.veh-btn,.son,#rVariants>button,[data-ut-mode],[data-activity-filter],.design-filter-chips>button') || el.parentElement?.matches(UI_SELECTORS.filters))return 'chip';
+  if(el.matches('.chip,.dp-scope,.echip,.rchip,.veh-btn,.son,#rVariants>button,[data-ut-mode],[data-activity-filter],.design-filter-chips>button') || el.parentElement?.matches(UI_SELECTORS.filters))return 'chip';
   if(el.parentElement?.matches(UI_SELECTORS.segment))return 'segment';
-  if(el.matches('.entity-menu-item,.ctxmenu button,.gp-secondary>button,.anchored-context-panel>button,.anchored-context-panel>.q>.qm'))return 'menu';
-  if(el.matches('.settlement-event-row,.lane-row,.lane-link,.kcard h4>.crumb,.lf-row,.lf-record,.order-child,.order-card-title,.trip-job-open,.trip-review-item,.workflow-route-point,.presence-stop,.gps-record-open,.wf-row,.wk-h,.depot-car,.notice-read,.journal-time-part,.journal-conflict,.pw-entity-link'))return 'row';
+  if(el.matches('.dp-menu-item,.entity-menu-item,.gr-menu-item,.ctxmenu button,.gp-secondary>button,.anchored-context-panel>button,.anchored-context-panel>.q>.qm'))return 'menu';
+  if(el.matches('.dp-lk,.gr-day-head,.gre-option,.gr-row-link,.gs-stop-main,.lf-row,.lf-record,.trip-job-open,.trip-review-item,.workflow-route-point,.wf-row,.wk-h,.depot-car,.notice-read,.pw-entity-link,.pw-queue-row,.pw-queue-item,.pw-tile'))return 'row';
   if(isIcon(el))return 'icon';
-  if(el.matches('a:not(.btn):not(.crumb),.lf-link'))return 'link';
+  if(el.matches('a:not(.btn):not(.crumb),.lf-link,.pw-link,.pw-filter-clear'))return 'link';
   if(el.matches('summary,[role=button]:not(button)'))return 'disclosure';
   return 'button';
 }
@@ -44,7 +44,7 @@ export function controlVariant(el){
   if(/^(Отмена(?: правки)?|Назад|Закрыть|Позже)$/.test(el.textContent.trim()))return 'secondary';
   if(el.matches('.ghost'))return 'tertiary';
   if(el.id==='emShowAdd'){const editor=el.ownerDocument.getElementById('emForm');if(editor&&editor.style.display!=='none')return 'secondary';}
-  const repeated=!el.closest('.journal-stop-detail-row .presence-review-save')&&el.closest('.kcard,.record-card,.notice-row,.notice-decision-card,.pt,.eqitem,.emrow,.staff-row,.leaflet-popup,table');
+  const repeated=el.closest('.dp-kc,.record-card,.notice-row,.notice-decision-card,.pt,.eqitem,.emrow,.staff-row,.leaflet-popup,table');
   const rowAction=el.matches('#tpStayMap,#profCreate,[data-decision-open],[data-jst],[data-tstart],[data-tfin],[data-tconf],[data-tstaymap],[data-pok],[data-fok],[data-rok],[data-rt],[data-mhs],[data-stay-select],[data-stay-job],a[href^="tel:"]');
   return el.matches('.amber')&&!repeated&&!rowAction?'primary':'secondary';
 }
@@ -63,12 +63,9 @@ export function installApplicationDesignSystem(root=document) {
   const scan=(scope=root)=>{
     each(scope,'button,a,input,select,textarea,summary,[role=button]',el=>{
       if(isControlExempt(el))return;
-      if(el.matches('[data-journal-exit],.gps-back,.presence-review-back')){
+      if(el.matches('[data-journal-exit],.gps-back')){
         if(!el.classList.contains('journal-back'))el.classList.add('journal-back');
         if(!el.querySelector('[data-ui-back-icon]')){const label=el.textContent.trim().replace(/^←\s*/,'')||el.getAttribute('aria-label')||'Назад';el.setAttribute('aria-label',label==='Выезды'?'К выездам':label);el.title=el.getAttribute('aria-label');el.innerHTML=journalIcon('back');el.querySelector('svg').dataset.uiBackIcon='';}
-      }
-      if(el.matches('.journal-page-head>[data-journal-list-toggle],.journal-page-head>[data-journal-refresh],.planner-filter-menu>summary')&&!el.querySelector('[data-ui-compact-label]')){
-        const text=el.textContent.trim();if(text){el.setAttribute('aria-label',text);const icon=root.createElement('span'),label=root.createElement('span');icon.className='ui-compact-icon';icon.setAttribute('aria-hidden','true');icon.innerHTML=journalIcon(el.matches('.planner-filter-menu>summary')?'filters':el.matches('[data-journal-refresh]')?'clock':el.matches('[data-journal-exit]')?'chevron':'tasks');label.dataset.uiCompactLabel='';label.textContent=text;el.replaceChildren(icon,label);el.dataset.uiCompact='true';}
       }
       const kind=controlKind(el);assign(el,'ui',kind);
       if(['button','icon','menu'].includes(kind))assign(el,'uiVariant',controlVariant(el));
@@ -104,17 +101,17 @@ export function installApplicationDesignSystem(root=document) {
     each(scope,UI_SELECTORS.filters,el=>{if(!isExempt(el))assign(el,'uiGroup','filters');});
     each(scope,UI_SELECTORS.card,el=>{if(!isExempt(el))assign(el,'uiSurface','card');});
     each(scope,UI_SELECTORS.popover,el=>{if(!isExempt(el))assign(el,'uiSurface','popover');});
-    each(scope,'dialog,.modal,.presence-editor',el=>{if(!isExempt(el))assign(el,'uiSurface',el.matches('.overlay,#moreSheet,#phView')?'overlay':el.matches(UI_SELECTORS.popover)?'popover':'dialog');});
+    each(scope,'dialog,.modal',el=>{if(!isExempt(el))assign(el,'uiSurface',el.matches('.overlay,#moreSheet,#phView')?'overlay':el.matches(UI_SELECTORS.popover)?'popover':'dialog');});
     each(scope,UI_SELECTORS.count,el=>{
       if(isExempt(el))return;
       assign(el,'ui','count');
-      const parent=el.closest('button'),key=parent?.dataset.js||parent?.dataset.ts||parent?.dataset.os||parent?.dataset.utMode||parent?.dataset.reviewMode||'';
+      const parent=el.closest('button'),key=parent?.dataset.utMode||parent?.dataset.reviewMode||'';
       const tone=el.dataset.uiTone||(el.matches('.notice-badge')?'warning':el.matches('[data-decision-count]')?'danger':['pending','review'].includes(key)?'danger':['completed','approved','accepted'].includes(key)?'success':['paused','recovery','gps'].includes(key)?'warning':'neutral');
       assign(el,'uiTone',tone);assign(el,'uiEmpty',String(/^0$/.test(el.textContent.trim())));
     });
     each(scope,UI_SELECTORS.badge,el=>{if(isExempt(el))return;assign(el,'ui','badge');if(el.matches('.pill,.abadge'))assign(el,'uiTone',el.matches('.warn,.amber')?'warning':el.matches('.good,.green')?'success':el.matches('.red')?'danger':el.matches('.noeng')?'info':'neutral');});
     each(scope,'table',table=>{
-      if(isExempt(table)||table.parentElement.matches('[data-ui-table-frame],[class*=scroll]'))return;
+      if(isExempt(table)||table.matches('.dp-table')||table.parentElement.matches('[data-ui-table-frame],[class*=scroll]'))return;
       const frame=root.createElement('div');frame.dataset.uiTableFrame='';frame.tabIndex=0;frame.setAttribute('role','region');frame.setAttribute('aria-label',table.getAttribute('aria-label')||'Таблица с горизонтальной прокруткой');table.before(frame);frame.append(table);
     });
     each(scope,'label',el=>{if(!isExempt(el)&&el.querySelector(':scope>input[type=checkbox],:scope>input[type=radio]'))assign(el,'ui','option');});
@@ -215,7 +212,7 @@ export function installApplicationDesignSystem(root=document) {
   root.addEventListener('keydown',keydown);
   const revealTab=event=>{
     if(isExempt(event.target))return;
-    const tab=event.target.closest('[data-ui=tab]'),strip=tab?.closest('.subtabs,.entity-tabs,.side-tabs2,.journal-trip-tabs:not(.anchored-context-panel)');
+    const tab=event.target.closest('[data-ui=tab]'),strip=tab?.closest('.subtabs,.entity-tabs,.side-tabs2');
     if(!strip||strip.scrollWidth<=strip.clientWidth)return;
     const box=strip.getBoundingClientRect(),item=tab.getBoundingClientRect(),style=root.defaultView.getComputedStyle(strip),left=box.left+strip.clientLeft+parseFloat(style.paddingLeft||0),right=box.left+strip.clientLeft+strip.clientWidth-parseFloat(style.paddingRight||0);
     const delta=item.left<left?item.left-left:item.right>right?item.right-right:0;

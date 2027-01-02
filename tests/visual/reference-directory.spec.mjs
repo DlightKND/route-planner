@@ -81,7 +81,7 @@ test('equipment card on the customer page shows the next service and a history o
   const card=page.locator('#eqCardOverlay');await expect(card).toBeVisible();
   await expect(card.locator('#eqCardFacts')).toContainText('Коммунальное предприятие');await expect(card.locator('#eqCardFacts')).toContainText('Следующее ТО');
   const history=card.locator('.eq-history-item');await expect(history.first()).toBeVisible();
-  await expect(card.locator('#eqCardHistory')).toContainText('Заявка №');
+  await expect(card.locator('#eqCardHistory')).toContainText('Заявка DLS-REQ-');
   await expect(card.locator('#eqCardHistory')).toContainText('Работы');
   await card.locator('#eqCardClose').click();
   await page.goto('/#/customer/customer-c/equipment');await expect(page.locator('#customerTitle')).toHaveText('ТОВ «Агро-Схід»');
@@ -175,11 +175,12 @@ test('Парк техники: вся техника клиентов, филь�
 
 test('Диспетчер → «Пора на ТО»: очередь со счётчиком и заявкой на ТО',async({page},info)=>{
   const errors=await boot(page,info,'planner/service');
-  const tab=page.locator('#plService .subtab[data-sub=service]');await expect(tab).toHaveAttribute('aria-pressed','true');
+  const tab=page.locator('.dp-tab[data-sub=service]');await expect(tab).toHaveAttribute('aria-current','page');
   const count=tab.locator('[data-service-count]');await expect(count).toHaveText(/^\d+$/);
-  const rows=page.locator('#serviceList tbody .catalog-record');await expect(rows).toHaveCount(Number(await count.textContent()));
-  for(const row of await rows.all())await expect(row.locator('.customer-service')).toHaveAttribute('data-state',/overdue|soon/);
-  await expect(page.locator('#serviceList')).toContainText('Заявка №101 открыта');
+  const rows=page.locator('#serviceList tr.dp-row');await expect(rows).toHaveCount(Number(await count.textContent()));
+  for(const row of await rows.all())await expect(row.locator('.dp-c-state .dp-badge')).toHaveText(/^(Просрочено|Через|Сегодня)/);
+  await expect(page.locator('#serviceList')).toContainText('DLS-REQ-01/10/26-101');await expect(page.locator('#serviceList [data-fl-request]').first()).toHaveText('Открыть заявку');
+  await expect(page.locator('#plService [data-dp-summary]')).toHaveText(new RegExp('^'+await count.textContent()+' единиц'));
   await expect(page.locator('#serviceList [data-fl-job]').first()).toHaveText('Создать заявку на ТО');
   // Ссылка на весь парк открывает «Клиенты → Парк техники» с тем же фильтром.
   await page.locator('#plService [data-service-fleet]').click();

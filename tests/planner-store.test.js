@@ -29,3 +29,15 @@ it('still rejects an external revision after a local undo has rebased the earlie
 });
 
 it('carries the complete trip clock choice through reset, refresh and undo',async()=>{const f=make();f.groups[0].clock_reset=false;f.groups[0].manual=true;await f.s.load(period);await f.s.save(resetPlannerTrip(f.s.data.groups,'t'),'Сброс всего выезда');expect(f.s.data.groups[0].clock_reset).toBe(true);await f.s.undoLast();expect(f.calls.filter(c=>c.name==='planner_apply').map(c=>c.args.p_changes[0].clock_reset)).toEqual([true,false]);expect(f.s.data.groups[0].clock_reset).toBe(false);});
+
+it('uses the accepted return for trip duration without shortening the original GPS window',async()=>{
+ const f=make(),raw=f.tables.trips[0],rpc=f.db.rpc.bind(f.db);
+ Object.assign(raw,{status:'done',started_at:day+'T07:00Z',finished_at:'2026-10-29T02:30Z'});
+ const posted={recorded_at:raw.finished_at,returned_at:day+'T19:26Z',source:'manual'};
+ f.db.rpc=(name,args)=>name==='trip_effective_periods'?{data:{[raw.id]:posted}}:rpc(name,args);
+ await f.s.load(period);
+ const projected=f.s.data.trips.find(t=>t.id===raw.id);
+ expect(projected.finished_at).toBe(posted.returned_at);
+ expect(projected.period.recorded_at).toBe(raw.finished_at);
+ expect(raw.finished_at).toBe('2026-10-29T02:30Z');
+});

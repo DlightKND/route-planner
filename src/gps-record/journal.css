@@ -1,0 +1,76 @@
+/* Журнал GPS: только то, что есть у одного журнала. Шапка, панель, таблица, метки, меню и
+   пустой результат — общий шаблон раздела диспетчера (src/dispatcher/section.css). Здесь —
+   переключение «список / открытая запись», выбор записей, трек под строкой и объединение.
+   Только токены дизайн-системы 0.7, без теней и без повышения важности правил. */
+
+/* ---------- Раздел: список прокручивается сам; у открытой записи строка вкладок скрыта ---------- */
+.view-planner .dp.dp-journal { padding: 0; overflow: hidden; scrollbar-gutter: auto; }
+.view-planner.journal-open:has(#unassignedHost.gps-show-detail) .dp-tabs { display: none; }
+#unassignedHost.gj { display: grid; flex: 1; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-width: 0; min-height: 0; overflow: hidden; }
+#unassignedHost.gj > :is(.gj-list, .gj-detail) { grid-area: 1 / 1; min-width: 0; min-height: 0; }
+#unassignedHost.gj:not(.gps-show-detail) > .gj-detail,
+#unassignedHost.gj.gps-show-detail > .gj-list { display: none; }
+.gj .gj-list { display: flex; flex-direction: column; gap: 12px; padding: 20px 24px 28px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.gj .gj-list > * { flex-shrink: 0; }
+.gj .gj-list :is(h1, h2, p) { margin: 0; }
+#unassignedHost.gj.gps-show-detail > .gj-detail { padding: 4px; }
+
+/* Период журнала — общий выбор дат; в шапке он стоит слева от фильтров. */
+.gj .gj-period { min-width: 0; }
+html#dlight-ui[data-ui-system] #tripJournalPeriod.summary-period-compact { display: block; min-width: 0; margin: 0; padding: 0; border: 0; background: transparent; }
+html#dlight-ui[data-ui-system] #tripJournalPeriod .summary-period-range { width: 100%; box-sizing: border-box; }
+html#dlight-ui[data-ui-system] #tripJournalPeriod [data-summary-dates] { flex: 1; min-width: 0; }
+.gj .gj-status:empty, .gj [data-ut-selection]:empty { display: none; }
+
+/* ---------- Строка записи: выбор для объединения, ссылка на выезд ---------- */
+.gj .gj-name { display: flex; gap: 12px; align-items: flex-start; min-width: 0; }
+.gj .gj-name > div { min-width: 0; }
+.gj .gj-pick input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--accent); }
+.gj .dp-sublink { display: inline; padding: 0; border: 0; background: none; color: var(--ink-dim); font: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; cursor: pointer; }
+.gj .dp-sublink:hover { color: var(--ink); text-decoration-color: currentColor; }
+.gj .dp-table tbody tr:has(+ .gj-peek-row) > :is(th, td) { border-bottom: 0; }
+/* Колонка кнопок не меняет ширину, когда «Трек» становится «Скрыть трек». */
+.gj .dp-table thead th.dp-c-acts { width: 168px; }
+
+/* Трек под строкой */
+.gj .gj-peek-row > td { padding: 0 16px 16px 24px; }
+.gj .gj-peek { position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+.gj .gj-peek-map { display: grid; place-items: center; height: 240px; color: var(--ink-dim); }
+.gj .gj-peek-map > .unassigned-map { width: 100%; height: 100%; }
+.gj .gj-peek-map > svg.unassigned-preview { display: none; }
+.gj .gj-peek-open { position: absolute; right: 12px; bottom: 12px; z-index: 500; }
+.gj .gj-empty-row > td { padding: 0; border: 0; }
+
+/* Объединение треков */
+.gj .gj-merge { display: grid; gap: 12px; padding: 16px 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.gj .gj-merge h2 { font-size: 16px; line-height: 22px; font-weight: 600; }
+.gj .gj-merge > p { color: var(--ink-dim); }
+.gj .gj-merge-error { color: var(--warning); }
+.gj .gj-merge-order { display: grid; margin: 0; padding-left: 24px; }
+.gj .gj-merge-order li { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.gj .gj-merge-order li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.gj .gj-merge-order li > div { display: flex; gap: 4px; }
+.gj .gj-merge-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.gj .gj-merge-preview { display: grid; gap: 8px; }
+
+/* Превью трека (объединение, трек под строкой) */
+.unassigned-preview { display: block; width: 100%; max-height: 260px; border-radius: 8px; background: var(--panel-2); }
+.unassigned-preview polyline { fill: none; stroke: var(--accent); stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.unassigned-map { height: 240px; max-height: none; overflow: hidden; isolation: isolate; }
+.unassigned-map .leaflet-control-attribution { font-size: 10px; }
+
+/* Узкий список: трек под строкой — во всю ширину. */
+@container dp-list (max-width: 720px) {
+  .gj .dp-table tbody tr.gj-peek-row { display: block; padding: 0 16px 12px; border-bottom: 1px solid var(--line); }
+  .gj .dp-table tbody tr.gj-peek-row:last-child { border-bottom: 0; }
+  .gj .dp-table tbody tr.gj-peek-row > td { display: block; padding: 0; }
+  .gj .dp-table tbody tr.dp-row:has(+ .gj-peek-row) { border-bottom: 0; }
+  .gj .dp-table tbody tr.gj-empty-row { display: block; }
+  .gj .dp-table tbody tr.gj-empty-row > td { display: block; }
+  .gj .gj-peek-map { height: 200px; }
+}
+@media (max-width: 760px) {
+  .gj .gj-list { padding: 12px 16px calc(24px + env(safe-area-inset-bottom)); scrollbar-gutter: auto; }
+  .gj .gj-period { order: 10; flex: 1 0 100%; }
+  .gj .gj-merge { padding: 16px; }
+}

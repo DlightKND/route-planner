@@ -1,7 +1,7 @@
 import {buildTaskPlanFact} from './task-plan-fact.js';
 import {buildTripPlanFact} from './trip-plan-fact.js';
 import {esc,stat} from './plan-fact-ui.js';
-import {num,minus,requestTree} from './plan-fact-data.js';
+import {num,minus,requestTree,officeCosts} from './plan-fact-data.js';
 import {mountTree} from './plan-fact-controller.js';
 import {renderTree} from './plan-fact-tree.js';
 
@@ -28,7 +28,8 @@ export function tripStatusLabel(trip) {
   return { label: TRIP_STATUS[trip.status] || 'Выезд', tone: '' };
 }
 
-export function buildRequestPlanFact(view) {
+// events — ответ fin_event_costs по заявке: время событий графика в её расходе (этап 3а).
+export function buildRequestPlanFact(view, events = null) {
   const pf = view?.plan_fact || {};
   const plan = pf.plan || {};
   const fact = pf.fact || null;
@@ -36,11 +37,14 @@ export function buildRequestPlanFact(view) {
   const trips = Array.isArray(pf.trips) ? pf.trips : [];
   const workFact = !!pf.work_fact, tripFact = !!pf.trip_fact;
   const workPending = !!pf.work_pending, tripPending = !!pf.trip_pending;
+  const office = officeCosts(events);
+  // Факт событий входит в факт заявки, когда он у заявки уже есть: одни события фактом заявки не становятся.
+  const officeCost = office ? [num(events.plan?.cost) ?? 0, office.hours[1] != null ? num(events.fact?.cost) ?? 0 : 0] : [0, 0];
   const totals = {
-    planIncome: num(plan.income), planCost: num(plan.cost),
-    factIncome: fact ? num(fact.income) : null, factCost: fact ? num(fact.cost) : null
+    planIncome: num(plan.income), planCost: office ? (num(plan.cost) ?? 0) + officeCost[0] : num(plan.cost),
+    factIncome: fact ? num(fact.income) : null, factCost: fact ? (num(fact.cost) ?? 0) + officeCost[1] : null
   };
-  const partial = !fact || workPending || tripPending;
+  const partial = !fact || workPending || tripPending || !!office?.pending;
   const rows = [
     stat('Трудозатраты', 'чел·ч', num(plan.man_hours), workFact && fact ? num(fact.man_hours) : null, { partial: workPending }),
     stat('Доля пробега', 'км', trips.length ? num(pf.plan_km) : null, tripFact ? num(pf.fact_km) : null, { partial: tripPending }),
@@ -67,7 +71,8 @@ export function buildRequestPlanFact(view) {
     income: [num(t.plan?.income), t.fact ? num(t.fact.income) : null],
     cost: [num(t.plan?.cost), t.fact ? num(t.fact.cost) : null]
   }));
-  return requestTree({ totals, partial, rows, breakdown, tasks: taskRows, trips: tripRows },view||{});
+  const officeRow = office ? stat('Офис и совещания', 'чел·ч', office.hours[0], office.hours[1], { partial: office.pending }) : null;
+  return requestTree({ totals, partial, rows, breakdown, tasks: taskRows, trips: tripRows, office, officeRow },view||{});
 }
 
 export function renderRequestPlanFact(model,options={}) {

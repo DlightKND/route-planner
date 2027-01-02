@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {installMockBackend} from './mock-backend.mjs';
+import {setChartView} from './planner-chart-view.mjs';
 import {mkdirSync} from 'node:fs';
 const person='00000000-0000-4000-8000-000000000002';
 const trip='30000000-0000-4000-8000-000000000001';
@@ -8,8 +9,9 @@ async function boot(page,info,role){
  await page.locator('[data-pw=period]').click();await page.locator('.pw-dialog [name=from]').fill('2026-10-05');await page.locator('.pw-dialog [name=to]').fill('2026-10-11');await page.locator('.pw-dialog [type=submit]').click();
  const mobile=await page.locator('.pw-root').evaluate(e=>e.classList.contains('pw-mobile'));if(mobile)await page.locator('[data-pw=scale]').click();await page.locator('[data-pw-scale]:visible').first().fill('0');if(mobile)await page.locator('.pw-dialog [data-pw-dialog-close]').first().click();return {errors,mobile};
 }
+// Список недели с парами «план — факт» остаётся на телефоне; на планшете и компьютере неделя идёт шкалой (planner-week-scale.spec).
 for(const role of ['admin','engineer'])test('weekly fact: '+role+' gets daily paired summaries and readable chronology for 200 road pieces',async({page},info)=>{
- const {errors,mobile}=await boot(page,info,role);await expect(page.locator('.pw-time-head')).toHaveText('День');await expect(page.locator('.pw-week-day')).toHaveCount(7);await expect(page.locator('.pw-week-day-label strong')).toHaveText(['пн','вт','ср','чт','пт','сб','вс']);
+ const {errors,mobile}=await boot(page,info,role);test.skip(!mobile,'неделя шкалой: факт — ленты, как в дне');await expect(page.locator('.pw-time-head')).toHaveText('День');await expect(page.locator('.pw-week-day')).toHaveCount(7);await expect(page.locator('.pw-week-day-label strong')).toHaveText(['пн','вт','ср','чт','пт','сб','вс']);
  await expect(page.locator('.pw-week-fact-summary')).toHaveCount(role==='engineer'?1:3);const summary=page.locator('.pw-week-fact-summary[data-person="'+person+'"][data-trip="'+trip+'"]');await expect(summary).toContainText('Дорога 2:40');await expect(summary).toContainText('Стоянки 3:00');
  const geometry=await summary.evaluate(e=>{const pair=e.closest('.pw-week-pair-body'),plan=pair.querySelector('.pw-week-plans').getBoundingClientRect(),fact=e.getBoundingClientRect();return {planTop:plan.top,factTop:fact.top,planRight:plan.right,factLeft:fact.left,overflow:e.scrollWidth>e.clientWidth+1};});expect(geometry.planTop).toBeCloseTo(geometry.factTop,0);expect(geometry.factLeft).toBeGreaterThan(geometry.planRight);expect(geometry.overflow).toBe(false);
  expect((await summary.boundingBox()).width).toBe(mobile?112:120);
@@ -19,8 +21,8 @@ for(const role of ['admin','engineer'])test('weekly fact: '+role+' gets daily pa
  await summary.click();await expect(page.locator('.pw-context')).toBeVisible();await expect(page.locator('.pw-week-episode')).toHaveCount(6);expect(await page.locator('.pw-week-episode').evaluateAll(es=>es.map(e=>e.dataset.factTone))).toEqual(ribbon.map(p=>p.tone));await expect(page.locator('.pw-week-chronology')).toContainText('Нет данных');await expect(page.locator('.pw-week-chronology')).toContainText('Достроено');await expect(page.locator('.pw-week-chronology')).toContainText('Ожидает проверки');await expect(page.locator('.pw-day')).toHaveCount(0);await expect(summary).toHaveAttribute('aria-expanded','true');
  await page.locator('.pw-context').getByRole('button',{name:'К неделе',exact:false}).click();await expect(page.locator('.pw-context')).toBeHidden();await expect(page.locator('.pw-fact-popover')).toHaveCount(0);await expect(page.locator('.pw-week-day')).toHaveCount(7);
  const folder='test-results/planner-week-facts/'+info.project.name;mkdirSync(folder,{recursive:true});await page.screenshot({path:folder+'/'+role+'.png'});
- await page.getByRole('button',{name:'Открыть мультифильтр',exact:true}).filter({visible:true}).first().click();await page.locator('#pw-filter-panel [name=showFact]').uncheck();await page.locator('#pw-filter-panel [type=submit]').click();await expect(page.locator('.pw-week-fact-summary')).toHaveCount(0);await expect(page.locator('.pw-week-day')).toHaveCount(7);
+ await setChartView(page,{showFact:false});await expect(page.locator('.pw-week-fact-summary')).toHaveCount(0);await expect(page.locator('.pw-week-day')).toHaveCount(7);
  const only=await page.locator('.pw-week-pair-body').first().evaluate(e=>({body:e.clientWidth,plan:e.querySelector('.pw-week-plans').getBoundingClientRect().width}));expect(only.plan).toBeCloseTo(only.body,0);
- await page.locator('.pw-week-plan:not(.pw-road)').first().click();await expect(page.locator('.pw-week-day')).toHaveCount(0);await expect(page.locator('.pw-day')).toHaveCount(7);await expect(page.locator(await page.locator('.pw-root.pw-mobile').count()?'.app>.pw-selection-actions':'.pw-context')).toContainText('Задание №101');
+ await page.locator('.pw-week-plan:not(.pw-road)').first().click();await expect(page.locator('.pw-week-day')).toHaveCount(0);await expect(page.locator('.pw-day')).toHaveCount(7);await expect(page.locator(await page.locator('.pw-root.pw-mobile').count()?'.app>.pw-selection-actions':'.pw-context')).toContainText('Задание DLS-TSK-01/10/26-101');
  expect(await page.evaluate(()=>window.__visualQA.plannerWrites)).toEqual([]);expect(await page.evaluate(()=>window.__visualQA.staffDayWrites)).toEqual([]);expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);expect(errors).toEqual([]);
 });

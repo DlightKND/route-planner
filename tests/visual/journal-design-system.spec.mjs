@@ -1,4 +1,4 @@
-import {showJournalOverview,openJournalDissection} from './journal-actions.mjs';
+import {openJournalRecord,openJournalStay} from './journal-actions.mjs';
 import {test,expect} from '@playwright/test';
 import {mkdirSync,writeFileSync} from 'node:fs';
 import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
@@ -18,15 +18,15 @@ function typography(value){return Object.fromEntries(['fontFamily','fontSize','f
 
 test('journal and its body-level dialog share the dispatcher design system',async({page},info)=>{
  test.setTimeout(60000);const errors=await boot(page,info);
- await navigate(page,'planner/orders','#orderList .kcard');const peerTitle=await style(page.locator('#plOrders .workspace-heading-row h1')),peerCard=await style(page.locator('#orderList .kcard').first()),peerAction=await style(page.locator('#orderAdd'));await shot(page,info,'01-dispatcher');
- await navigate(page,'journal','[data-ut-mode=all]');await page.locator('[data-ut-mode=all]').click();const theme=await inherited(page.locator('.unified-gps-journal')),journalTitle=await style(page.locator('.journal-page-head h1')),card=await style(page.locator('.unassigned-list.card'));
+ await navigate(page,'planner/orders','#orderList .dp-row');const peerTitle=await style(page.locator('#plOrders .dp-head h1')),peerCard=await style(page.locator('#orderList .dp-card').first()),peerAction=await style(page.locator('#orderAdd'));await shot(page,info,'01-dispatcher');
+ await navigate(page,'journal','[data-ut-mode=all]');await page.locator('[data-ut-mode=all]').click();const theme=await inherited(page.locator('#unassignedHost.gj')),journalTitle=await style(page.locator('.gj-list .dp-head h1')),card=await style(page.locator('.gj-list .dp-card'));
  expect(typography(journalTitle)).toEqual(typography(peerTitle));expect(parseFloat(card.borderRadius)).toBeGreaterThan(0);
  await expect(page.getByRole('table',{name:'Записи GPS'})).toBeVisible();
- await expect(page.locator('.gps-journal-detail')).toBeHidden();await shot(page,info,'02-journal');
- await page.locator('.journal-filters>summary').click();const menu=await style(page.locator('.journal-page-head .gps-journal-search'));expect(menu.boxShadow).toBe(await resolved(page,'boxShadow','var(--shadow-md)'));expect(menu.borderRadius).toBe(theme['--r-md']);await shot(page,info,'03-menu');await page.locator('.journal-filters>summary').click();
- await page.locator('[data-ut-details="trip:'+fixtureIDs.trip+'"]').click();await openJournalDissection(page);await showJournalOverview(page,'map');await expect(page.locator('.journal-trip-overview')).toBeVisible();await shot(page,info,'04-overview');await showJournalOverview(page,'list');await page.locator('[data-review-stop=journal-stay-3]').click();await page.locator('[data-presence-kind=visit]').click();await page.locator('[data-recovery-part]').fill('30');await page.locator('.presence-review-scroll').evaluate(e=>e.scrollTop=0);
- const input=await style(page.locator('[data-recovery-part]')),action=await style(page.locator('[data-presence-save]'));expect(input.borderRadius).toBe(theme['--r-sm']);expect(input.borderTopColor).toBe(await resolved(page,'borderTopColor','var(--input-line)'));expect(action.backgroundColor).toBe(peerAction.backgroundColor);expect(action.color).toBe(peerAction.color);expect(action.borderRadius).toBe(peerAction.borderRadius);expect(action.fontFamily).toBe(peerAction.fontFamily);expect(action.fontSize).toBe(theme['--fs-body']);expect(action.boxShadow).toBe(peerAction.boxShadow);await semantic(page,'.journal-evidence-cards>.gps','--ink','--success-bg');await semantic(page,'.journal-evidence-cards>.restored','--ink','--warning-bg');await shot(page,info,'05-stop');
- 
+ await expect(page.locator('.gj-detail')).toBeHidden();await shot(page,info,'02-journal');
+ await page.locator('[data-gj-menu=filters]>summary').click();const menu=await style(page.locator('[data-gj-menu=filters]>.dp-menu-panel'));expect(menu.boxShadow).toBe(await resolved(page,'boxShadow','var(--shadow-md)'));expect(menu.borderRadius).toBe(theme['--r-md']);await shot(page,info,'03-menu');await page.keyboard.press('Escape');
+ await page.locator('[data-ut-open-link="trip:'+fixtureIDs.trip+'"]').click();await openJournalRecord(page);await expect(page.locator('[data-journal-trip] [data-gr-map]')).toBeVisible();await shot(page,info,'04-overview');
+ await openJournalStay(page,'journal-stay-3');const form=page.locator('[data-journal-trip] [data-gr-form]');await form.locator('[data-gr-target]').first().check();await form.locator('[data-gr-recovery="partial"]').click();
+ const input=await style(form.locator('[data-gr-partial]')),action=await style(form.locator('[data-gr-save]'));expect(input.borderRadius).toBe(theme['--r-sm']);expect(input.borderTopColor).toBe(await resolved(page,'borderTopColor','var(--input-line)'));expect(action.backgroundColor).toBe(peerAction.backgroundColor);expect(action.color).toBe(peerAction.color);expect(action.borderRadius).toBe(peerAction.borderRadius);await shot(page,info,'05-stay');
  writeFileSync('test-results/journal-system/'+info.project.name+'/computed-styles.json',JSON.stringify({theme,peerTitle,journalTitle,peerCard,card,peerAction,action,input,menu},null,2));expect(errors).toEqual([]);expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);
 });
 

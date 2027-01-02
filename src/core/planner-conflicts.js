@@ -13,15 +13,20 @@
 // vehicle  — one vehicle is in two trips whose spans overlap.
 // crew     — a task engineer is not in the crew of the trip that carries the task.
 // closed   — the task dates contain no working day for an engineer of its crew.
+// absence  — work or an event of a person stands on their confirmed absence (from the hour it starts).
 // Progress (stage 3)
 // overdue  — the planned work is in the past and the task is not started.
 // overrun  — the planned work is in the past and the started task is still not handed in.
 // late     — the planned trip should have started and is still not started.
 // route    — the route still passes a task stop with no active task left (server: route_stale).
+// A task whose trips are all done or finished is not overdue: its result is missing (plannerResultMissing).
 
+import {uncovered} from './planner-overtime.js';
 import {dayWindow} from './schedule.js';
-import {plannerLocalTime} from './planner-workspace.js';
+import {plannerLocalTime,plannerPartPeople,plannerResultMissing} from './planner-workspace.js';
+import {plannerAbsenceDay,plannerAbsenceLabel} from './planner-absence.js';
 
+import {orderCode,tripCode} from '../entity-codes.js';
 const CLOSED_ORDERS=new Set(['completed','cancelled','review']);
 const CLOSED_TRIPS=new Set(['finished','done','cancelled']);
 const EPS=1/120;
@@ -35,8 +40,9 @@ export const plannerHoursLabel=hours=>String(Math.round(hours*100)/100).replace(
 
 function personName(data,id){const p=data.profiles?.find(x=>x.id===id);return p?.full_name||p?.name||p?.email||'Сотрудник';}
 function groupTitle(data,group){
-  if(group.kind==='road'){const trip=data.trips?.find(t=>t.id===group.trip_id);return `дорога выезда №${trip?.number||'—'}`;}
-  const order=data.orders?.find(o=>o.id===group.order_id);return `задание №${order?.number||'—'}`;
+  if(group.kind==='event')return `событие «${group.event?.title||'Событие'}»`;
+  if(group.kind==='road'){const trip=data.trips?.find(t=>t.id===group.trip_id);return `дорога выезда ${tripCode(trip,group.trip_id)}`;}
+  const order=data.orders?.find(o=>o.id===group.order_id);return `задание ${orderCode(order,group.order_id)}`;
 }
 function active(group,data){
   if(group.schedule_only)return false;
@@ -68,16 +74,17 @@ function dateConflicts(group,data){
   if(order.date_from){
     const last=order.date_to&&order.date_to>=order.date_from?order.date_to:order.date_from,days=[];
     for(let day=order.date_from;day<=last&&days.length<31;day=nextDay(day))days.push(day);
-    const person=(group.people||[]).find(id=>days.every(day=>!dayWindow(id,day,data.settings)));
+    // Закрытые отсутствием дни объясняет конфликт «отсутствие»: «откройте день» тут не подходит.
+    const person=(group.people||[]).find(id=>!parts.some(p=>days.includes(p.date)&&plannerPartPeople(group,p).includes(id))&&days.every(day=>!dayWindow(id,day,data.settings))&&!days.some(day=>data.settings?.staffDay?.[id+'|'+day]?.absence));
     if(person)result.push({type:'closed',label:'Нерабочий день в датах задания',date:order.date_from,person,
-      detail:`${days.length>1?`${dayLabel(days[0])}–${dayLabel(days.at(-1))}`:dayLabel(days[0])} — нерабочее время у ${personName(data,person)}. Откройте день в рабочих часах или перенесите даты задания.`});
+      detail:`${days.length>1?`${dayLabel(days[0])}–${dayLabel(days.at(-1))}`:dayLabel(days[0])} — нерабочее время у ${personName(data,person)}. Назначьте работу сверхурочно или перенесите даты задания.`});
   }
   const trip=group.trip_id&&data.trips?.find(t=>t.id===group.trip_id);
   if(trip){
     const crew=new Set([trip.lead_engineer,...(trip.engineer_ids||[])].filter(Boolean));
     const missing=crew.size?[...new Set([order.lead_engineer,...(order.engineer_ids||[])].filter(Boolean))].filter(id=>!crew.has(id)):[];
     if(missing.length)result.push({type:'crew',label:'Исполнитель не едет в выезде',entity:{kind:'trip',id:trip.id},
-      detail:`${missing.map(id=>personName(data,id)).join(', ')} ${missing.length>1?'назначены':'назначен(а)'} на задание, но не ${missing.length>1?'входят':'входит'} в экипаж выезда №${trip.number||'—'}.`});
+      detail:`${missing.map(id=>personName(data,id)).join(', ')} ${missing.length>1?'назначены':'назначен(а)'} на задание, но не ${missing.length>1?'входят':'входит'} в экипаж выезда ${tripCode(trip)}.`});
   }
   return result;
 }
@@ -85,7 +92,8 @@ function dateConflicts(group,data){
 function progressConflicts(group,data,today,add){
   const parts=(group.parts||[]).map(p=>p.date).sort(),first=parts[0],last=parts.at(-1);if(!last)return;
   if(group.kind==='work'&&!group.booking){
-    const order=data.orders?.find(o=>o.id===group.order_id);
+    // Выезд задания уже завершён: это не просрочка, а невнесённый результат (предупреждение бруска и строка обзора).
+    const found=data.orders?.find(o=>o.id===group.order_id),order=found&&!plannerResultMissing(found,data)?found:null;
     if(order&&last<today&&['draft','assigned'].includes(order.status))add(group,{type:'overdue',label:'План просрочен · работа не начата',
       detail:`Работа стояла на ${dayLabel(last)}, но задание ещё не начато. Начните задание или перенесите его на новую дату.`});
     if(order&&last<today&&['in_progress','paused'].includes(order.status))add(group,{type:'overrun',label:'План закончился, задание в работе',
@@ -103,7 +111,7 @@ function progressConflicts(group,data,today,add){
 
 function busyConflicts(groups,data,add){
   const byPerson=new Map();
-  for(const group of groups)for(const person of new Set(group.people||[]))for(const part of group.parts||[]){
+  for(const group of groups)for(const part of group.parts||[])for(const person of new Set(plannerPartPeople(group,part))){
     if(!byPerson.has(person))byPerson.set(person,[]);byPerson.get(person).push({group,part});
   }
   for(const [person,rows] of byPerson){
@@ -113,9 +121,27 @@ function busyConflicts(groups,data,add){
       // A booking of the same trip already explains the overlap with its own route.
       if(a.group.trip_id&&a.group.trip_id===b.group.trip_id&&(a.group.booking||b.group.booking))continue;
       const date=a.part.date,from=Math.max(a.part.start,b.part.start),to=Math.min(a.part.end,b.part.end),key='busy:'+person+':'+date+':'+[a.group.source_key,b.group.source_key].sort().join('|');
-      for(const [own,other] of [[a.group,b.group],[b.group,a.group]])add(own,{type:'busy',key,person,date,label:`Двойная занятость · ${personName(data,person)}`,
-        entity:{kind:other.kind==='road'?'trip':'order',id:other.kind==='road'?other.trip_id:other.order_id},
+      for(const [own,other] of [[a.group,b.group],[b.group,a.group]])add(own,{type:'busy',key,person,date,from,to,label:`Двойная занятость · ${personName(data,person)}`,
+        entity:other.kind==='event'?{kind:'event',id:other.event_id,source_key:other.source_key}:{kind:other.kind==='road'?'trip':'order',id:other.kind==='road'?other.trip_id:other.order_id},
         detail:`${dayLabel(date)} ${clock(from)}–${clock(to)} у ${personName(data,person)} уже стоит ${groupTitle(data,other)}.`});
+    }
+  }
+}
+
+// Только непокрытые интервалы. Конфликты машины, людей, сроков и маршрута независимы.
+function absenceConflicts(groups,data,add){
+  for(const group of groups)for(const part of group.parts||[])for(const person of new Set(plannerPartPeople(group,part))){
+    const day=plannerAbsenceDay(person,part.date,data.settings);
+    const closed=!dayWindow(person,part.date,data.settings);
+    const absent=day&&!day.requested&&(!day.partial||part.end>day.from+EPS);
+    if(!closed&&!absent)continue;
+    for(const slot of uncovered(group,part,person,data.settings)){
+      const isAbsence=absent&&(!day.partial||slot.end>day.from+EPS);
+      if(!closed&&!isAbsence)continue;
+      const type=isAbsence?'absence':'closed',what=isAbsence?plannerAbsenceLabel(day.reason):'Выходной';
+      add(group,{type,key:[type,person,part.date,group.source_key,slot.start].join(':'),person,date:part.date,slot,
+        label:what+' · '+personName(data,person),
+        detail:dayLabel(part.date)+' '+clock(slot.start)+'–'+clock(slot.end)+' · '+personName(data,person)+' — '+what.toLowerCase()+(isAbsence&&day.partial?' с '+clock(day.from):'')+'. В это время стоит '+groupTitle(data,group)+'. Перенесите, замените человека или согласуйте сверхурочную работу.'});
     }
   }
 }
@@ -139,7 +165,7 @@ function vehicleConflicts(groups,data,add){
       const range=`${dayLabel(new Date(Math.floor(span.from/24)*864e5).toISOString().slice(0,10))}–${dayLabel(new Date(Math.floor((span.to-EPS)/24)*864e5).toISOString().slice(0,10))}`;
       const targets=spans.get(own.id).groups.filter(g=>g.kind==='road');
       for(const group of targets.length?targets:spans.get(own.id).groups)add(group,{type:'vehicle',key,label:'Машина занята другим выездом',entity:{kind:'trip',id:other.id},
-        detail:`${vehicle} в это время в выезде №${other.number||'—'} (${range}).`});
+        detail:`${vehicle} в это время в выезде ${tripCode(other)} (${range}).`});
     }
   }
 }
@@ -151,13 +177,16 @@ function compute(data){
   const today=data.today||plannerLocalTime(new Date()).date;
   for(const group of groups)progressConflicts(group,data,today,add);
   busyConflicts(groups,data,add);
+  absenceConflicts(groups,data,add);
   vehicleConflicts(groups,data,add);
   return conflicts;
 }
 
 // One computation per layout: the view asks for every block, the overview and the cards.
 const memo=new WeakMap();
-function signature(data){let sum=(data.groups||[]).length;for(const g of data.groups||[])for(const p of g.parts||[])sum=(sum*31+dayNumber(p.date)+p.start*7+p.end*13)%1e9;return sum+':'+(data.orders||[]).length+':'+(data.trips||[]).length+':'+(data.today||plannerLocalTime(new Date()).date);}
+function signature(data){let sum=(data.groups||[]).length;for(const g of data.groups||[])for(const p of g.parts||[])sum=(sum*31+dayNumber(p.date)+p.start*7+p.end*13)%1e9;
+  // Отсутствие меняет конфликты без перестановки брусков.
+  return sum+':'+(data.orders||[]).length+':'+(data.trips||[]).length+':'+(data.today||plannerLocalTime(new Date()).date)+':'+JSON.stringify(data.settings);}
 export function plannerConflicts(data){
   const sign=signature(data),hit=memo.get(data);
   if(hit&&hit.groups===data.groups&&hit.sign===sign)return hit.map;

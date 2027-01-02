@@ -1,4 +1,4 @@
-import {openJournalDissection} from './journal-actions.mjs';
+import {openJournalRecord,openJournalStay} from './journal-actions.mjs';
 import { test, expect } from '@playwright/test';
 import { installMockBackend, fixtureIDs } from './mock-backend.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -7,11 +7,9 @@ import {auditApplicationDesign} from './application-design-audit.mjs';
 
 const scenes = [
   {name:'notifications',route:'notifications',view:'notifications',ready:'.notice-row',allRoles:true},
-  {name:'dashboard-graph',route:'dash',view:'dash',ready:'#attnBody .vg-feed'},
-  {name:'dashboard-statistics',route:'dash',view:'dash',ready:'#dashBody .card[data-dcard=fin]',statistics:true},
-  {name:'dispatcher',route:'planner/orders',view:'planner',ready:'#orderList .kcard'},
-  {name:'dispatcher-requests',route:'planner/jobs',view:'planner',ready:'#jobList .kcard'},
-  {name:'dispatcher-trips',route:'planner/trips',view:'planner',ready:'#tripList .kcard'},
+  {name:'dispatcher',route:'planner/orders',view:'planner',ready:'#orderList .dp-row'},
+  {name:'dispatcher-requests',route:'planner/jobs',view:'planner',ready:'#jobList .dp-row'},
+  {name:'dispatcher-trips',route:'planner/trips',view:'planner',ready:'#tripList .dp-row'},
   {name:'request',route:'job/'+fixtureIDs.job,view:'job',ready:'#jobTitle'},
   {name:'task',route:'order/'+fixtureIDs.order,view:'order',ready:'#orderOverviewState h2'},
   {name:'task-active',route:'order/'+fixtureIDs.activeOrder,view:'order',ready:'#orderOverviewState h2'},
@@ -25,7 +23,7 @@ const scenes = [
   {name:'settings-users',route:'settings',view:'settings',section:'users',ready:'#usersList .staff-row',admin:true},
   {name:'settings-appearance',route:'settings',view:'settings',section:'theme',ready:'#modeDark',allRoles:true},
 ];
-const forRole = (scene,role) => scene.allRoles || (role==='admin' ? true : ['dashboard-graph','request','task','task-active','trip'].includes(scene.name));
+const forRole = (scene,role) => scene.allRoles || (role==='admin' ? true : ['request','task','task-active','trip'].includes(scene.name));
 async function selectedContrast(locator){
   await expect.poll(()=>locator.evaluate(el=>{
     const luminance=color=>{const rgb=color.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4;});return rgb[0]*0.2126+rgb[1]*0.7152+rgb[2]*0.0722;};
@@ -52,7 +50,6 @@ async function openScene(page,context,testInfo,role,scene) {
   await expect(page.locator('.overlay.on')).toHaveCount(0);
   if(scene.catalog)await active.locator('[data-csub='+scene.catalog+']:visible').click();
   if(scene.section)await active.locator('[data-sec='+scene.section+']').click();
-  if(scene.statistics&&testInfo.project.use.viewport.width<=1180)await active.locator('[data-dv=cards]').click();
   await expect(active.locator(scene.ready).first()).toBeVisible();
   await expect(active.locator('.shim')).toHaveCount(0);
   await page.evaluate(()=>document.fonts.ready);
@@ -84,10 +81,10 @@ async function integrity(page,active,audit,testInfo) {
     const failures=[],style=getComputedStyle(document.documentElement),token=style.getPropertyValue('--shadow-sm').trim();
     // Resolve CSS token serialization through the browser, then compare computed values.
     const sample=document.createElement('div');sample.style.boxShadow=token;document.body.append(sample);const low=getComputedStyle(sample).boxShadow;sample.remove();
-    for(const el of root.querySelectorAll('.card,.kcard,.notice-row,.wkrow,.emtree-manu,.eqitem,.staff-row,.stat')){
+    for(const el of root.querySelectorAll('.card,.dp-kc,.dp-card,.notice-row,.wkrow,.emtree-manu,.eqitem,.staff-row,.stat')){
       const r=el.getBoundingClientRect();if(!r.width||!r.height)continue;
       const nested=el.parentElement.closest('.card,.wkrow,.emtree-manu,.eqitem');
-      const flat=(nested&&el.matches('.card,.kcard,.eqitem,.stat,.staff-row'))||el.matches('#jobActivitySection,#tripActivitySection');
+      const flat=(nested&&el.matches('.card,.eqitem,.stat,.staff-row'))||el.matches('.dp-kc,.dp-card,#jobActivitySection,#tripActivitySection');
       const expected=flat||!root.matches('.view-map')?'none':low,actual=getComputedStyle(el).boxShadow;
       if(actual!==expected)failures.push({surface:el.id||el.className,expected,actual});
     }
@@ -110,7 +107,7 @@ async function integrity(page,active,audit,testInfo) {
   const controls=await active.evaluate(root=>{
     const visible=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none';};
     const fields='input:not([type]),input[type=text],input[type=date],input[type=number],input[type=search],input[type=email],input[type=tel],select,textarea';
-    return [...root.querySelectorAll(fields+',button.btn,.entity-tabs button')].filter(visible).filter(el=>!el.closest('.leaflet-control,.vg-grid,.gt-grid')).map(el=>{
+    return [...root.querySelectorAll(fields+',button.btn,.entity-tabs button')].filter(visible).filter(el=>!el.closest('.leaflet-control')).map(el=>{
       const s=getComputedStyle(el);return {label:el.id||el.getAttribute('aria-label')||el.textContent.trim().slice(0,50)||el.tagName,field:el.matches(fields),btn:el.matches('button.btn'),tab:el.getAttribute('role')==='tab',radius:parseFloat(s.borderTopLeftRadius),font:s.fontFamily,transform:s.textTransform,padding:[s.paddingTop,s.paddingRight,s.paddingBottom,s.paddingLeft].map(parseFloat),before:getComputedStyle(el,'::before').content};
     });
   });
@@ -127,7 +124,7 @@ async function integrity(page,active,audit,testInfo) {
   }
   const labelOverflow=await active.evaluate(root=>{
     const failures=[];
-    const buttons=root.querySelectorAll('button.btn,.seg>button,.summary-view-switch>button,.notice-tabs>button,.rquick>button,.subtab,.son');
+    const buttons=root.querySelectorAll('button.btn,.seg>button,.dp-view>button,.summary-view-switch>button,.notice-tabs>button,.rquick>button,.subtab,.dp-tab,.son');
     for(const button of buttons){
       if(!button.getClientRects().length)continue;
       const r=button.getBoundingClientRect(),walker=document.createTreeWalker(button,NodeFilter.SHOW_TEXT);
@@ -190,7 +187,7 @@ async function checkedPane(page,active,panel,audit,testInfo) {
   await integrity(page,active,audit,testInfo);
 }
 for(const role of ['admin','engineer'])for(const source of scenes.filter(scene=>forRole(scene,role))) {
-  const scene=role==='engineer'&&source.name==='dashboard-graph'?{...source,route:'planner/mine',view:'planner',ready:'#plMine .vg-feed'}:source;
+  const scene=source;
   test(`${role} ${scene.name}`,async({page,context},testInfo)=>{
     const {active,audit}=await openScene(page,context,testInfo,role,scene);
     if(scene.name==='settings'){await active.locator('#settingsNav [data-sec=gps]').click();await expect(active.locator('#stTrkKmh')).toBeVisible();await active.locator('#settingsNav [data-sec=diagnostics]').click();await expect(active.locator('#verBtn')).toBeVisible();}
@@ -244,24 +241,6 @@ for(const role of ['admin','engineer'])for(const source of scenes.filter(scene=>
       await active.locator('#noticeSearch').fill('');await expect(active.locator('.notice-row')).toHaveCount(1);
       await active.locator('[data-notice-filter=all]').click();await expect(active.locator('.notice-row')).toHaveCount(3);
     }
-    if(scene.statistics){
-      // Finance chart is replaced by a placeholder until the server-side finance view returns.
-      await expect(active.locator('[data-summary-mode=charts] .summary-chart')).toHaveCount(1);
-      await shot(page,testInfo,'admin-dashboard-diagrams');
-      await expect(active.locator('.workspace-masthead #summaryPeriod')).toBeVisible();
-      const period=await active.locator('#summaryPeriod .summary-period-range').evaluate(el=>[...el.children].map(x=>{const r=x.getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right};}));
-      expect(Math.max(...period.map(x=>x.top))-Math.min(...period.map(x=>x.top)),'Date range and arrows share one row').toBeLessThanOrEqual(2);
-      expect(period[0].right).toBeLessThanOrEqual(period[1].left+1);expect(period[1].right).toBeLessThanOrEqual(period[2].left+1);
-      await expect(active.locator('[data-summary-view=charts]')).toHaveAttribute('aria-pressed','true');
-      await selectedContrast(active.locator('[data-summary-view=charts]'));
-      await active.locator('[data-summary-view=tables]').click();
-      await expect(active.locator('[data-summary-mode=charts]').first()).toBeHidden();
-      await expect(active.locator('[data-summary-mode=tables]').first()).toBeVisible();
-
-      await expect(active.locator('[data-dcard=fin]')).toContainText('Перепроверка');
-      await expect(active.locator('.rangebar')).toHaveCount(0);await expect(active.locator('#summaryPeriod')).toHaveCount(1);
-      await expect(active.locator('#dashBody .summary-section')).toHaveCount(3);
-    }
     if(scene.name==='trip'){
       if(testInfo.project.use.viewport.width>1050){
         // v17 Context places the description above the status, links and economy.
@@ -306,8 +285,9 @@ for(const role of ['admin','engineer'])for(const source of scenes.filter(scene=>
       await active.locator('#tpTabOverview').click();
     }
     if(testInfo.project.use.viewport.width<=390&&scene.name.startsWith('dispatcher')){
-      expect(await active.locator('.stickyhead:visible').evaluate(el=>el.getBoundingClientRect().height),'Page heading, tabs and filters leave a usable working viewport').toBeLessThanOrEqual(testInfo.project.use.viewport.height*.58);
-      const filter=active.locator('.dispatcher-actions>.planner-filter-menu:visible');
+      const top=await active.locator('section.dp:not([hidden]) .dp-card').first().evaluate(el=>el.getBoundingClientRect().top);
+      expect(top,'Page heading, tabs and filters leave a usable working viewport').toBeLessThanOrEqual(testInfo.project.use.viewport.height*.58);
+      const filter=active.locator('section.dp:not([hidden]) .dp-menu.is-sheet');
       if(await filter.count()){
         await filter.locator('summary').click();await expect(filter.locator('select').first()).toBeVisible();
         await visibleTarget(filter.locator('select').first());
@@ -316,9 +296,6 @@ for(const role of ['admin','engineer'])for(const source of scenes.filter(scene=>
         await expect(filter).not.toHaveAttribute('open','');
         await expect(filter.locator(':scope>summary')).toBeFocused();
       }
-    }
-    if(scene.view==='dash'&&role==='admin'){
-      expect(await active.locator('#dashSeg .on').evaluate(el=>getComputedStyle(el).boxShadow),'No crescent in dashboard switch').toBe('none');
     }
     for(const button of await active.locator('[data-ui=segment].on:visible').all()){
       if(await button.evaluate(el=>el.parentElement.matches('.rquick,.summary-period-presets')))continue;
@@ -349,19 +326,6 @@ for(const role of ['admin','engineer'])for(const source of scenes.filter(scene=>
     }
     const paths=await shot(page,testInfo,`${role}-${scene.name}`);
     writeFileSync(join(paths,`${role}-${scene.name}.json`),JSON.stringify(await integrity(page,active,audit,testInfo),null,2));
-    if(scene.statistics){
-      for(const cell of await active.locator('.summary-table td').all()){
-        expect(await cell.evaluate(el=>({wrap:getComputedStyle(el).whiteSpace,fits:el.scrollWidth<=el.clientWidth+1})), 'Complete financial numbers stay on one line').toEqual({wrap:'nowrap',fits:true});
-      }
-      if(!(await active.locator('.load-chart').isVisible()))await active.locator('.summary-load-details>summary').click();
-      await reveal(active.locator('.chart-plot'));
-      await expect(active.locator('.chart-y-axis')).toContainText('0');
-      await shot(page,testInfo,`${role}-${scene.name}-chart`);
-      await active.getByText('Данные по дням',{exact:true}).click();
-      const header=active.locator('.chart-data thead');
-      await reveal(header.locator("th").first());
-      await shot(page,testInfo,`${role}-${scene.name}-data`);
-    }
     if(scene.name==='request'){
       await expect(active.locator('[data-request-pane]:not([hidden])')).toHaveAttribute('data-request-pane','overview');
       await expect(active.getByRole('tab')).toHaveCount(4);
@@ -418,21 +382,15 @@ for(const role of ['admin','engineer'])for(const source of scenes.filter(scene=>
         await page.keyboard.press('Escape');await expect(page.getByRole('dialog',{name:'Изменить задание'})).toHaveCount(0);
       }
     }
-    if(scene.name==='dashboard-graph'){
-      const block=active.locator('.vg-block[data-job-id]:not([data-job-id=""])').first();
-      await block.click({position:{x:Math.min(12,(await block.boundingBox()).width/2),y:10}});
-      await expect(page.locator('.view-job.active')).toBeVisible();await expect(page.locator('.gpop')).toHaveCount(0);
-      await shot(page,testInfo,`${role}-schedule-request`);
-    }
     if(scene.name==='trip'){
       await expect(active.locator('#tpTabPresence')).toHaveCount(0);
       await active.locator('#tpTabEconomy').click();
       await active.locator('#tpReviewPresence').click();
-      await openJournalDissection(page);
-      await expect(page.locator('.view-planner.active .presence-review-workspace')).toBeVisible();
-      await page.locator('[data-review-stop]').first().click();
-      await expect(page.locator('.presence-review-detail')).toBeVisible();
-      if(role==='engineer')await expect(page.locator('[data-presence-save],[data-review-edit]')).toHaveCount(0);
+      await openJournalRecord(page);
+      await expect(page.locator('.view-planner.active [data-journal-trip].gr')).toBeVisible();
+      await openJournalStay(page);
+      await expect(page.locator('[data-journal-trip] [data-gr-panel].is-active')).toBeVisible();
+      if(role==='engineer')await expect(page.locator('[data-gr-save],[data-gr-form]')).toHaveCount(0);
       await shot(page,testInfo,`${role}-trip-presence`);
       await page.goto('/#/trip/'+fixtureIDs.trip);
       await expect(active).toBeVisible();

@@ -4,10 +4,15 @@
 import {branchState,isOpen,setBranch,toggleAllButtons} from '../ui/branch-state.js';
 import {esc} from './plan-fact-ui.js';
 import {finSpan} from './format.js';
-import {num,plus,sum,minus,money,travel,canReview,canAccept} from './plan-fact-data.js';
-import {gridTable,hotKeys,calcCard,routeLine,volumeTable,warrantyRings,kop,chip} from './plan-fact-grid.js';
+import {num,plus,sum,minus,money,travel,canReview,canAccept,officeCosts} from './plan-fact-data.js';
+import {gridTable,hotKeys,calcCard,routeLine,volumeTable,kop,chip} from './plan-fact-grid.js';
+import {metricBulletCard} from './stat-bullets.js';
 import {tripFieldWork} from './field-work.js';
 
+import {entityCode,jobCode,orderCode,tripCode} from '../entity-codes.js';
+// Номер записи в дереве: по id, а для строк расчёта без id — по прежнему номеру.
+const taskNo=(id,n)=>orderCode({id,number:n});
+const tripNo=(id,n)=>tripCode({id,number:n});
 const decimal=x=>x==null?'—':String(Math.round(x*100)/100).replace('.',',').replace('-','−');
 const km=n=>n==null?'—':decimal(n)+' км';
 const share=n=>n==null?'—':decimal(Math.round(n*10)/10)+'%';
@@ -32,8 +37,8 @@ const icons={
 const ico=n=>`<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="${icons[n]}"/></svg>`;
 const command=(key,icon,label,primary=false,extra='')=>`<button type="button" class="command${primary?' primary':''}" data-tree="${esc(key)}" ${extra}>${ico(icon)}${esc(label)}</button>`;
 
-const taskLink=(id,n,text)=>`<a class="pg-link" data-fin-open-task="${esc(id)}" href="#/order/${encodeURIComponent(id)}/plan-fact">${esc(text||'Задание №'+(n??'—'))} →</a>`;
-const tripLink=(id,n,tid,text)=>`<a class="pg-link" data-fin-open-trip="${esc(id)}" data-source-task="${esc(tid||'')}" href="#/trip/${encodeURIComponent(id)}/economy">${esc(text||'Выезд №'+(n??'—'))} →</a>`;
+const taskLink=(id,n,text)=>`<a class="pg-link" data-fin-open-task="${esc(id)}" href="#/order/${encodeURIComponent(id)}/plan-fact">${esc(text||'Задание '+taskNo(id,n))} →</a>`;
+const tripLink=(id,n,tid,text)=>`<a class="pg-link" data-fin-open-trip="${esc(id)}" data-source-task="${esc(tid||'')}" href="#/trip/${encodeURIComponent(id)}/economy">${esc(text||'Выезд '+tripNo(id,n))} →</a>`;
 const tripChip=t=>t.accepted?'ok':canReview(t)?'wait':'none';
 const add=(...xs)=>xs.every(x=>num(x)==null)?null:xs.reduce((s,x)=>s+(num(x)??0),0);
 const equals=(qty,r,amount)=>qty==null||r==null||amount==null||Math.abs(Math.round(qty*r)-amount)<=1?'=':'≈';
@@ -65,7 +70,7 @@ function machineCard(trip,i,part,focus){
  };
  const plan=[line(0,r,people)].filter(Boolean);
  const fact=trip.accepted?[line(1,Object.keys(fr).length?fr:r,fp)].filter(Boolean):[];
- const route=i===0?routeLine([{name:trip.base},...trip.links.map(l=>({name:'Объект · №'+(l.number??'—'),obj:true,mark:focus&&l.tid===focus})),{name:trip.base}]):'';
+ const route=i===0?routeLine([{name:trip.base},...trip.links.map(l=>({name:'Объект · '+taskNo(l.tid,l.number),obj:true,mark:focus&&l.tid===focus})),{name:trip.base}]):'';
  return calcCard({title:['Маршрут машины','Выезд целиком','Ночёвки выезда'][i],tag:'реальный путь · на нас',route,
   plan:plan.concat(parted(0,plan[0])),fact:trip.accepted?fact.concat(parted(1,fact[0])):['Появится после приёмки выезда.']});
 }
@@ -79,8 +84,8 @@ function circleCard(trip,l,i,foot){
  else if(a[1]!==a[0])fact=[`${kop(a[0])} ${a[1]>a[0]?'+':'−'} поправка ${kop(Math.abs(a[1]-a[0]))} = <b>${kop(a[1])}</b>`].concat(trip.incomeDeltaReason?['Причина · '+esc(trip.incomeDeltaReason)]:[]);
  else fact=[i===0?`круг не зависит от GPS = <b>${kop(a[1])}</b>`:`= <b>${kop(a[1])}</b>`];
  const half=num(c.route_km)==null?'':km(num(c.route_km)/2);
- const route=i===0?routeLine([{name:trip.base},{name:c.client_name||'Объект · №'+(l.number??'—'),obj:true,leg:half},{name:trip.base,leg:half}],{virt:true}):'';
- return calcCard({title:`Круг ${c.ordinal??''} · Задание №${l.number??'—'}`,tag:'виртуальный маршрут для счёта клиенту',virt:true,route,plan:[plan],fact,foot});
+ const route=i===0?routeLine([{name:trip.base},{name:c.client_name||'Объект · '+taskNo(l.tid,l.number),obj:true,leg:half},{name:trip.base,leg:half}],{virt:true}):'';
+ return calcCard({title:`Круг ${c.ordinal??''} · Задание ${taskNo(l.tid,l.number)}`,tag:'виртуальный маршрут для счёта клиенту',virt:true,route,plan:[plan],fact,foot});
 }
 function workCard(x,r){
  const a=r.values,q=r.q;
@@ -114,7 +119,7 @@ function goodCard(x,g){
 function workKids(x,catalog='#/catalog/works'){
  const jobs=x.jobs.map(r=>({key:`entry:${x.id}:jobs:${r.key}`,label:esc(r.title),attrs:'data-fin-work-details',
   sub:join(['норма '+decimal(r.norm)+' н/ч','план '+decimal(r.q[0])+' / факт '+decimal(r.q[1])+' чел·ч',
-   r.carryFrom!=null?'остаток из задания №'+esc(r.carryFrom):'']),
+   r.carryFrom!=null?'остаток из задания '+esc(orderCode(r.carryFrom)):'']),
   chips:r.q[1]==null?['none']:[],v:r.values,card:()=>workCard(x,r)}));
  const goods=x.goods.map(g=>({key:`entry:${x.id}:mat:${g.key}`,label:esc(g.title),
   sub:'план '+decimal(g.q[0])+' / факт '+decimal(g.q[1])+' '+esc(g.unit),chips:g.q[1]==null?['none']:[],v:g.values,card:()=>goodCard(x,g)}));
@@ -127,7 +132,7 @@ function workKids(x,catalog='#/catalog/works'){
  return out;
 }
 function transfers(x){
- return (x.related||[]).map(t=>taskLink(t.id,t.number,(t.from?'Остаток из задания №':'Остаток передан в задание №')+t.number)).join('');
+ return (x.related||[]).map(t=>taskLink(t.id,t.number,(t.from?'Остаток из задания ':'Остаток передан в задание ')+taskNo(t.id,t.number))).join('');
 }
 
 // Статья транспорта одного задания: своя доля машины и свой круг.
@@ -145,7 +150,7 @@ function ownArticles(l,trip){
     {key:`side:${l.id}:${l.tid}:${i}:cost`,label:'Себестоимость',tag:'cost',show:'cost',v:[null,null,a[2],a[3]],partial:!l.accepted,
      sub:mine?(i?'доля '+share(mine.timeShare)+' времени выезда':'доля '+share(mine.share)+' пробега машины'):'',card:card(()=>machineCard(ready,i,mine,l.tid))},
     {key:`side:${l.id}:${l.tid}:${i}:inc`,label:'Приход',tag:'inc',show:'inc',v:[a[0],a[1],null,null],partial:!l.accepted,sub:'свой круг',
-     card:card(()=>circleCard(ready,{...mine,accepted:l.accepted,articles:l.articles},i,tripLink(l.id,l.number,l.tid,'Открыть выезд №'+(l.number??'—'))))}]};
+     card:card(()=>circleCard(ready,{...mine,accepted:l.accepted,articles:l.articles},i,tripLink(l.id,l.number,l.tid,'Открыть выезд '+tripNo(l.id,l.number))))}]};
  });
 }
 // Статьи выезда целиком или доли заявки: себестоимость раскрывается
@@ -156,10 +161,10 @@ function tripArticles(trip,links,base,focus){
   const a=sum(links.map(l=>l.articles[i]));
   const node={key:`art:${trip.id}:${base}:${i}`,label,v:a,partial:!accepted};
   if(i&&a.every(n=>!n))return {...node,key:null,sub:i===2?'без ночёвки':'не начислены'};
-  const shares=links.map(l=>({label:'Доля задания №'+esc(l.number??'—'),show:'cost',v:[null,null,l.articles[i][2],l.articles[i][3]],partial:!accepted,
+  const shares=links.map(l=>({label:'Доля задания '+esc(taskNo(l.tid,l.number)),show:'cost',v:[null,null,l.articles[i][2],l.articles[i][3]],partial:!accepted,
    cls:focus&&l.tid===focus?'focus':'',
    sub:i===0?join([share(l.share),'круг '+km(l.circleKm)+' из '+km(trip.circleKm)]):join([share(l.timeShare),duration(l.circle.duration_hours)+' из '+duration(trip.duration)])}));
-  const rings=links.map(l=>({key:`ring:${trip.id}:${l.tid}:${i}`,label:`Круг ${esc(l.circle.ordinal??'')} · Задание №${esc(l.number??'—')}`,show:'inc',
+  const rings=links.map(l=>({key:`ring:${trip.id}:${l.tid}:${i}`,label:`Круг ${esc(l.circle.ordinal??'')} · Задание ${esc(taskNo(l.tid,l.number))}`,show:'inc',
    v:[l.articles[i][0],l.articles[i][1],null,null],partial:!accepted,cls:focus&&l.tid===focus?'focus':'',
    sub:i===0?join([esc(l.circle.client_name),'база → объект → база']):crew(l.circle.people_count,i===1?l.circle.days:l.circle.nights,i===1?' дн.':' ноч.'),
    card:()=>circleCard(trip,l,i,taskLink(l.tid,l.number))}));
@@ -181,9 +186,9 @@ function taskTransport(x,ctx){
  const links=x.links;
  if(!links.length)return {label:'Транспорт',sub:x.depot?'В депо · без выездов':'Выездов нет',v:x.transport,neutral:true};
  const node=(l,single)=>{
-  const trip=ctx.routes.get(l.id),others=trip&&!trip.error?trip.links.filter(k=>k.tid!==l.tid).map(k=>'№'+k.number):[];
+  const trip=ctx.routes.get(l.id),others=trip&&!trip.error?trip.links.filter(k=>k.tid!==l.tid).map(k=>taskNo(k.tid,k.number)):[];
   return {key:`circle:${l.id}:${l.tid}`,v:l.values,partial:!l.accepted,chips:[tripChip(l)],
-   ...(single?{label:'Транспорт',extra:tripLink(l.id,l.number,l.tid)}:{link:tripLink(l.id,l.number,l.tid),plain:'Выезд №'+(l.number??'—')}),
+   ...(single?{label:'Транспорт',extra:tripLink(l.id,l.number,l.tid)}:{link:tripLink(l.id,l.number,l.tid),plain:'Выезд '+tripNo(l.id,l.number)}),
    cls:ctx.focus===l.id+':'+l.tid?'focus':'',
    sub:join([others.length?'делим с '+others.join(', '):'','круг '+km(l.circleKm)]),kids:ownArticles(l,trip)};
  };
@@ -195,11 +200,23 @@ function taskRoot(x,ctx){
  return {label:'Всё задание',v:x.values,partial:x.partial,chips:x.closed?['closed']:[],
   kids:[{key:'branch:'+x.id,label:'Работы и материалы',v:x.laborSum,partial:x.workPending,extra:transfers(x),kids:workKids(x,ctx.options.catalogHref)},taskTransport(x,ctx)]};
 }
+// Время событий графика по заявке (этап 3а): расход «на нас», прихода нет; факт — прошедшее время по графику.
+const EVENT_KINDS={office:'Офис',meeting:'Совещание',training:'Обучение',warehouse:'Склад'};
+const clock=h=>String(Math.floor(h)).padStart(2,'0')+':'+String(Math.round(h%1*60)).padStart(2,'0');
+const EVENT_STATE={done:['ok','Прошло'],now:['part','Идёт'],ahead:['none','Впереди']};
+function officeBranch(o,key,period=false){
+ const kids=o.events.map(e=>({label:esc(e.title),chips:[chip(...EVENT_STATE[e.state])],tag:'cost',show:'cost',v:e.values,
+  sub:join([period&&(e.jobId||e.jobNumber!=null)?'Заявка '+esc(jobCode({id:e.jobId,number:e.jobNumber})):'',esc(EVENT_KINDS[e.kind]||'Событие'),
+   esc((e.date||'').split('-').reverse().slice(0,2).join('.'))+(e.start!=null&&e.end!=null?', '+clock(e.start)+'–'+clock(e.end):''),
+   esc(e.people.join(', ')),decimal(e.hours[0])+'\u00a0чел·ч'])}));
+ return {key,label:'Офис и совещания',tag:'cost',show:'cost',v:o.values,partial:o.pending,kids,
+  sub:join([plural(o.events.length,'событие','события','событий')+(period?' по заявкам':''),decimal(o.hours[0])+'\u00a0чел·ч по себестоимости часа','факт — по графику'])};
+}
 function requestRoot(u,ctx){
  const [work,parts,road]=u.articles;
  const tasks=u.tasks.map(t=>{
   const x=ctx.details.get(t.id),ready=x&&!x.error;
-  return {key:'branch:'+t.id,link:taskLink(t.id,t.number),plain:'Задание №'+(t.number??'—'),sub:esc(t.title),
+  return {key:'branch:'+t.id,link:taskLink(t.id,t.number),plain:'Задание '+taskNo(t.id,t.number),sub:esc(t.title),
    chips:t.closed?['closed']:[],v:ready?x.laborSum:[null,null,null,null],partial:ready?x.workPending:true,unknown:!ready,
    pending:x?null:t.id,extra:ready?transfers({related:[...(x.related||[]),...(t.related||[])]}):'',
    kids:ready?workKids(x,ctx.options.catalogHref):[{label:x?.error?'Состав задания недоступен':'Загружаем состав задания…',show:'none',unknown:true,
@@ -208,13 +225,14 @@ function requestRoot(u,ctx){
  const mine=new Set(u.tasks.map(t=>t.id));
  const trips=u.trips.map(t=>{
   const trip=ctx.routes.get(t.id),ready=trip&&!trip.error;
-  return {key:`circle:${t.id}:${u.id}`,link:tripLink(t.id,t.number),plain:'Выезд №'+(t.number??'—'),chips:[tripChip(t)],
+  return {key:`circle:${t.id}:${u.id}`,link:tripLink(t.id,t.number),plain:'Выезд '+tripNo(t.id,t.number),chips:[tripChip(t)],
    sub:join([esc(t.vehicle),'доля заявки · '+km(t.km?.[1]??t.km?.[0])]),v:t.values,partial:!t.accepted,
    kids:ready?tripArticles(trip,trip.links.filter(l=>mine.has(l.tid)),u.id):loadingKids(trip,t.id)};
  });
  return {label:'Вся заявка',v:u.values,partial:u.partial,kids:[
   {key:'works:'+u.id,label:'Работы и материалы',v:sum([work,parts]),partial:u.workPending,kids:tasks,sub:tasks.length?'':'Заданий нет'},
-  {key:'transport:'+u.id,label:'Транспорт',v:road,partial:u.tripPending,kids:trips,sub:trips.length?join([plural(trips.length,'выезд','выезда','выездов'),'только доля этой заявки']):'Выездов нет'}]};
+  {key:'transport:'+u.id,label:'Транспорт',v:road,partial:u.tripPending,kids:trips,sub:trips.length?join([plural(trips.length,'выезд','выезда','выездов'),'только доля этой заявки']):'Выездов нет'},
+  ...(u.office?[officeBranch(u.office,'office:'+u.id)]:[])]};
 }
 function tripRoot(u,ctx){
  return {label:'Весь выезд',v:u.values,partial:u.partial,
@@ -229,19 +247,20 @@ function periodRoot(u,ctx){
     [{label:'Корректировка плана',neutral:true,v:[minus(t.values[0],x.laborSum[0]),null,minus(t.values[2],x.laborSum[2]),null],
      sub:'План периода не учитывает перенесённый остаток повторно'}]:[]):[{label:x?.error?'Состав задания недоступен':'Загружаем состав задания…',show:'none',unknown:true,pending:x?null:t.id,
    extra:x?.error?`<button type="button" class="pg-text-btn" data-tree="retryTask:${esc(t.id)}">Повторить</button>`:''}];
-  return {key:'branch:'+t.id,link:taskLink(t.id,t.number),plain:'Задание №'+(t.number??'—'),sub:esc(t.title),
+  return {key:'branch:'+t.id,link:taskLink(t.id,t.number),plain:'Задание '+taskNo(t.id,t.number),sub:esc(t.title),
    chips:t.closed?['closed']:[],v:t.values,partial:!t.closed,kids};
  });
  const trips=u.trips.map(t=>{
   const trip=ctx.routes.get(t.id),ready=trip&&!trip.error;
-  return {key:`circle:${t.id}:period`,link:tripLink(t.id,t.number),plain:'Выезд №'+(t.number??'—'),chips:[tripChip(t)],
+  return {key:`circle:${t.id}:period`,link:tripLink(t.id,t.number),plain:'Выезд '+tripNo(t.id,t.number),chips:[tripChip(t)],
    sub:join([esc(t.date?.split('-').reverse().slice(0,2).join('.')),esc(t.title),plural(t.parts.length,'задание','задания','заданий')]),
    v:t.values,partial:!t.accepted,kids:ready?tripArticles(trip,trip.links,'period'):loadingKids(trip,t.id)};
  });
  return {label:'Всё за период',v:u.values,partial:u.partial,kids:[
   {key:'works:period',label:'Работы и материалы',v:u.works,partial:u.tasksClosed<u.tasks.length,kids:tasks,sub:tasks.length?'':'Заданий нет'},
   {key:'transport:period',label:'Транспорт',v:u.road,partial:u.tripsAccepted<u.trips.length,kids:trips,
-   sub:trips.length?plural(trips.length,'выезд','выезда','выездов')+' · каждый учтён один раз':'Выездов нет'}]};
+   sub:trips.length?plural(trips.length,'выезд','выезда','выездов')+' · каждый учтён один раз':'Выездов нет'},
+  ...(u.office?[officeBranch(u.office,'office:period',true)]:[])]};
 }
 
 // ── Строка состояния и действия ──────────────────────────────────────────
@@ -255,7 +274,9 @@ function status(u){
   if(route)text=u.status==='in_progress'?'Выезд в пути. Факт появится после сверки GPS.':canReview(u)?'После сверки GPS появятся фактический пробег и суммы.':'Факт появится после приёмки выезда.';
   else{
    const waiting=trips.filter(canReview);
-   text=(waiting.length?'Сверка GPS · '+waiting.map(t=>'№'+(t.number??'—')).join(', ')+'.':trips.some(t=>!t.accepted)?'Не все выезды приняты.':'Осталось принять работы.')+
+   const works=u.level==='request'?u.workPending:u.level==='period'?u.tasksClosed<u.tasks.length:true;
+   text=(waiting.length?'Сверка GPS · '+waiting.map(t=>tripNo(t.id,t.number)).join(', ')+'.':trips.some(t=>!t.accepted)?'Не все выезды приняты.':
+    !works&&u.office?.pending?'Часть событий по заявке ещё впереди.':'Осталось принять работы.')+
     ' Разница считается по принятой части.';
   }
  }else if(warning)text='Расход превышает фактический приход на '+kop(u.values[3]-u.values[1])+' '+'грн.';
@@ -268,7 +289,7 @@ function status(u){
  }
  if(route&&Object.values(u.incomeDelta||{}).some(n=>Number(n)))notes.push(ico('edit')+'<span>Приход изменён вручную'+(u.incomeDeltaReason?' · '+esc(u.incomeDeltaReason):'')+'</span>');
  if(route&&u.incomeLocked){
-  const locked=u.tasks.filter(t=>t.closed).map(t=>'№'+(t.number??'—'));
+  const locked=u.tasks.filter(t=>t.closed).map(t=>taskNo(t.id,t.number));
   notes.push(ico('lock')+'<span>Приход зафиксирован после закрытия '+(locked.length>1?'заданий':'задания')+' '+esc(locked.join(', '))+'.</span>');
  }
  const flag=u.partial?chip(u.values[1]==null&&u.values[3]==null?'none':'part'):warning?ico('alert'):'';
@@ -281,7 +302,7 @@ function actions(u,ctx,quiet=false){
  const tasks=u.level==='request'?u.tasks:order?[u]:route?u.tasks.map(t=>({...t,id:t.task_id})):[];
  const waiting=trips.filter(canReview);
  const ready=tasks.filter(t=>canAccept(ctx.details.get(t.id)?.jobs?ctx.details.get(t.id):t));
- if(options.onOpenGps&&waiting.length)out.push(waiting.length===1?command('gps:'+waiting[0].id,'gps',route?'Сверить данные GPS':'Сверить GPS №'+(waiting[0].number??'—'),true,'data-fin-open-gps'):
+ if(options.onOpenGps&&waiting.length)out.push(waiting.length===1?command('gps:'+waiting[0].id,'gps',route?'Сверить данные GPS':'Сверить GPS '+tripNo(waiting[0].id,waiting[0].number),true,'data-fin-open-gps'):
   command('pick:gps','gps','Сверить данные GPS',true,'data-fin-open-gps'));
  if(route&&u.accepted&&!u.incomeLocked&&u.revision!=null)out.push(command('income','edit','Изменить приход',u.costExceeds&&!quiet,'data-fin-income-edit'));
  if((order||options.onOpenFact)&&options.onOpenFact!==null&&ready.length&&(!route||u.accepted))
@@ -328,7 +349,7 @@ function volumeRow(r,war){
 }
 function volume(u,state,ctx){
  if(u.level==='period')return '';
- const rows=u.level==='trip'?[u.rows[0],u.days,u.nights]:u.level==='request'?u.rows.slice(0,2):u.rows;
+ const rows=u.level==='trip'?[u.rows[0],u.days,u.nights]:u.level==='request'?[...u.rows.slice(0,2),u.officeRow]:u.rows;
  const open=isOpen(state.branches,'more:volume');
  const money=!u.hideMoney;
  const hours=money&&u.level!=='trip'?warrantyHours(u,ctx):null;
@@ -336,11 +357,39 @@ function volume(u,state,ctx){
  const billed=money&&u.level==='task'?warrantyKm(u,ctx,true):null;
  const wars=u.level==='trip'?[[km,km!=null]]:u.level==='request'?[[hours,hours!=null],[km,km!=null]]:[[hours,hours!=null],[km,km!=null],[billed,billed!=null]];
  const body=volumeTable('Показатель',rows.filter(Boolean).flatMap((r,i)=>volumeRow(r,money?wars[i]:null)));
- const ring=(title,unit,row,w)=>w==null||!row?null:{title,unit,plan:[w[0],row.plan],fact:row.fact==null||w[1]==null?null:[w[1],row.fact]};
- const rings=money?[u.level==='trip'?null:ring('Нормочасы',u.level==='request'?'чел·ч':'чел·ч',rows[0],hours),ring('Километры','км',u.level==='trip'?rows[0]:rows[1],km)].filter(Boolean):[];
+ const title=u.level==='trip'?'Пробег и время выезда':'Трудозатраты и пробег';
+ const charts=money?volumeBullets(title,[u.level==='trip'?null:{key:'hours',dec:1,row:rows[0],war:hours,none:'гарантийных работ нет'},
+  {key:'km',dec:0,row:u.level==='trip'?rows[0]:rows[1],war:km,none:'гарантийных кругов нет'}]):'';
  const h=u.hours;
  const staff=u.level==='task'&&h?`<div class="pg-vol-note"><span>Присутствие · <b>${finSpan(h.presence)}</b></span><span>Распределено · <b>${finSpan(h.distributed)}</b></span><span>Остаток · <b class="${Number(h.remainder)?'accent':''}">${finSpan(h.remainder)}</b></span></div>`:'';
- return `<section class="pg-more" id="pf-${u.level}-volume"><button type="button" class="pg-more-head" data-tree="more:volume" aria-expanded="${open}"><i class="pg-chev${open?' down':''}" aria-hidden="true"></i><b>${u.level==='trip'?'Пробег и время выезда':'Трудозатраты и пробег'}</b></button>${open?body+warrantyRings(rings)+staff:''}</section>`;
+ return `<section class="pg-more" id="pf-${u.level}-volume"><button type="button" class="pg-more-head" data-tree="more:volume" aria-expanded="${open}"><i class="pg-chev${open?' down':''}" aria-hidden="true"></i><b>${title}</b></button>${open?body+charts+staff:''}</section>`;
+}
+
+// Графики объёмов — буллеты статистики: план и факт на одной шкале, гарантия — своим сегментом,
+// отметка плана на факте и разница с планом. Пока условия работ и круги не загружены —
+// полосы без деления на гарантию.
+const pctOf=(part,total)=>part==null||!(total>0)?'—':Math.round(part/total*100)+'%';
+function volumeBullets(title,items){
+ const cards=items.filter(x=>x?.row&&(x.row.plan>0||x.row.fact>0)).map(({key,dec,row,war,none})=>{
+  const {plan,fact,unit}=row,complete=fact!=null&&!row.partial;
+  // Нет общего факта — нет и факта гарантии.
+  const w=war&&[war[0],fact==null?null:war[1]];
+  const split=(total,part,side)=>{
+   if(!(total>0))return null;
+   const wv=Math.min(total,Math.max(0,part??0)),pv=total-wv;
+   if(!w||!(wv>0))return [{v:total,kind:'paid',label:side+': '+decimal(total)+' '+unit}];
+   return [...(pv>0?[{v:pv,kind:'paid',label:side+': платные '+decimal(pv)+' '+unit}]:[]),{v:wv,kind:'war',label:side+': гарантия '+decimal(wv)+' '+unit}];
+  };
+  const withWar=!!w&&(w[0]>0||w[1]>0);
+  const sub=!w?'гарантия: загружаем…':withWar?`гарантия ${decimal(w[0])} (${pctOf(w[0],plan)}) → ${w[1]==null?'—':`${decimal(w[1])} (${pctOf(w[1],fact)})`} ${unit}`:none;
+  const paid=plan>(w?.[0]||0)||fact>(w?.[1]||0);
+  return {key,dec,unit,plan,fact,complete,sub,title:`${row.label} (${unit})`,
+   planSegs:split(plan,w?.[0],'План'),factSegs:split(fact,w?.[1],complete?'Факт':'Измерено'),
+   legend:withWar?[...(paid?[{cls:'fact-solid',label:'платные'}]:[]),{cls:'war',label:'гарантия'}]:null};
+ });
+ if(!cards.length)return '';
+ const html=cards.map(c=>metricBulletCard({...c,polarity:'cost',wide:cards.length===1})).join('');
+ return `<div class="pg-rings pg-bullets pg-b-volume" role="group" aria-label="${esc(title)}: план и факт"><div class="pg-b-grid">${html}</div></div>`;
 }
 
 // Очередь для статистики: что мешает посчитать разницу полностью.
@@ -354,17 +403,20 @@ function review(u){
   group('Выезды в плане и в пути',future.map(t=>row(tripLink(t.id,t.number),esc(join([t.title,t.date])))));
  const stage=u.complete?'Всё принято':u.fact?'Частичный факт':u.trips.length?'Нет подтверждений':'Нет выездов';
  const margin=n=>num(n)==null?'—':decimal(Math.round(num(n)*10)/10)+'%';
- const marginText='Маржа · план '+margin(u.fin.plan?.margin)+' · факт '+(u.complete?margin(u.fin.fact?.margin):'—');
+ // С временем событий по заявкам маржа — по итогам строки «Всё за период», а не по серверной.
+ const own=(i,c)=>u.values[i]?(u.values[i]-u.values[c])/u.values[i]*100:null;
+ const marginText='Маржа · план '+margin(u.office?own(0,2):u.fin.plan?.margin)+' · факт '+(u.complete?margin(u.office?own(1,3):u.fin.fact?.margin):'—');
  return `<section class="pg-queue st-review" aria-label="Готовность финансов"><div class="pg-queue-top"><b>${stage}</b><span>Принято выездов ${u.tripsAccepted} из ${u.trips.length}. Закрыто заданий ${u.tasksClosed} из ${u.tasks.length}.</span><span class="pg-queue-margin">${marginText}</span></div>${body||'<div class="pg-queue-row"><span class="dim">Всё принято — разница посчитана полностью.</span></div>'}</section>`;
 }
 
 const ROOTS={task:taskRoot,request:requestRoot,trip:tripRoot,period:periodRoot};
 const TITLES={task:'Задание',request:'Заявка',trip:'Выезд',period:'Финансы периода'};
+const LEVEL_KIND={task:'order',request:'job',trip:'trip'};
 export function renderPlanFact(unit,state,options={}){
  const ctx={unit,details:options.details||new Map(),routes:options.routes||new Map(),focus:state.focus,options};
  const root=ROOTS[unit.level](unit,ctx);
  const coin=options.currency||'грн';
- const title=(unit.level==='period'?TITLES.period:TITLES[unit.level]+(unit.number!=null?' №'+unit.number:''))+' · '+coin;
+ const title=(unit.level==='period'?TITLES.period:TITLES[unit.level]+(unit.number!=null||unit.id?' '+entityCode(LEVEL_KIND[unit.level],{id:unit.id,number:unit.number}):''))+' · '+coin;
  const table=gridTable(root,{branches:state.branches,title,hunt:!!state.hunt});
  const s=status(unit),hot=hotKeys(root),over=root.g?.[1]&&Math.round(root.g[1].d/100)>0?root.g[1].d:0;
  // Перерасход есть — кнопка раскрывает все ветки, где он живёт.
@@ -398,15 +450,20 @@ export function initialGridState(unit,{fromTask,fromTrip,inherit,remembered,metr
 }
 
 // Данные периода из fin_period_finance: те же четыре суммы в копейках.
-export function buildPeriodPlanFact(fin){
+// events — ответ fin_event_costs за период: время событий по заявкам в расходе периода (этап 3а).
+export function buildPeriodPlanFact(fin,events=null){
  if(!fin)return null;
+ const office=officeCosts(events);
  const p=fin.plan||{},f=fin.fact||null;
  const tasks=(fin.tasks||[]).map(t=>({...t,values:money(add(t.plan?.work,t.plan?.parts),t.fact?add(t.fact.work,t.fact.parts):null,
   add(t.plan?.labor,t.plan?.parts_cost),t.fact?add(t.fact.labor,t.fact.parts_cost):null)}));
  const trips=(fin.trips||[]).map(t=>({...t,parts:t.parts||[],values:sum((t.parts||[]).map(x=>money(x.plan?.income,x.fact?.income,x.plan?.cost,x.fact?.cost)))}));
  const tasksClosed=fin.tasks_closed??tasks.filter(t=>t.closed).length,tripsAccepted=fin.trips_accepted??trips.filter(t=>t.accepted).length;
- return {level:'period',id:'period',from:fin.from,to:fin.to,fin,complete:!!fin.complete,fact:!!f,tasks,trips,tasksClosed,tripsAccepted,
-  partial:!fin.complete,values:money(p.revenue,f?.revenue,p.cost,f?.cost),
+ // Расход периода — с временем событий по заявкам; факт событий — когда у периода уже есть факт.
+ const values=money(p.revenue,f?.revenue,p.cost,f?.cost);
+ if(office){values[2]=(values[2]??0)+(office.values[2]??0);if(values[3]!=null)values[3]+=office.values[3]??0;}
+ return {level:'period',id:'period',from:fin.from,to:fin.to,fin,complete:!!fin.complete&&!office?.pending,fact:!!f,tasks,trips,tasksClosed,tripsAccepted,
+  partial:!fin.complete||!!office?.pending,values,office,
   works:money(add(p.work,p.parts),f&&tasksClosed?add(f.work,f.parts):null,add(p.labor,p.parts_cost),f&&tasksClosed?add(f.labor,f.parts_cost):null),
   road:money(p.road,f&&tripsAccepted?f.road:null,p.travel_cost,f&&tripsAccepted?f.travel_cost:null)};
 }

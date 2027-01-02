@@ -1,15 +1,5 @@
-#plOrders{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0}
-#orderList.kanban{flex:1;min-height:0;min-width:0;overflow:auto;padding-bottom:4px}
-#orderList.klist{overflow:auto}
-.order-card-title{display:block;text-align:left;border:0;background:none;color:var(--ink);font:inherit;font-weight:600;padding:0;cursor:pointer}
 .order-status-label{margin:8px 0 0;text-transform:none;font:inherit}
 .order-status-label select{margin-top:4px;font-size:12px}
-.order-history-note{border-left:3px solid var(--accent);padding:5px 8px;margin:8px 0;color:var(--ink);font-size:12px;line-height:1.4}
-.order-children{margin-top:8px;border-top:1px solid var(--line);padding-top:8px}
-.order-children summary{cursor:pointer;font-size:12px}
-.order-child{display:block;width:100%;text-align:left;padding:8px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;cursor:pointer}
-.order-child span{display:block;font-size:12px;color:var(--ink-dim);margin-top:4px}
-.order-children .btn{margin:6px 4px 0 0}
 .order-savebar{position:sticky;top:0;z-index:10;background:var(--panel);padding:8px 0;display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line)}
 .order-jumps{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}.order-jumps a{color:var(--ink);font-size:13px}#orderEditor section[id]{scroll-margin-top:64px}
 .order-grid{display:grid;grid-template-columns:minmax(250px,1fr) minmax(320px,2fr);gap:16px;margin-top:16px}
@@ -33,14 +23,9 @@
 .order-material-totals>div{display:flex;justify-content:space-between;gap:12px}
 .order-material-totals b{color:var(--ink);font-weight:600;text-align:right}
 .order-job-row{display:flex;align-items:center;justify-content:space-between}
-#orderScope{display:flex;gap:8px;align-items:center}
-#orderScope[hidden]{display:none}
-@media(max-width:760px){.order-grid{grid-template-columns:1fr}.order-savebar{flex-wrap:wrap}.order-items{max-height:none}.order-item-top{grid-template-columns:82px minmax(90px,1fr) 72px 30px;gap:5px}.order-item-snapshot,.order-item-unit{padding-left:87px;margin-left:0}.order-material-totals>div{align-items:flex-start}#plOrders{overflow:auto}#orderList{flex:none!important}.order-child{min-height:44px}}
-.view-planner button.subtab{background:transparent;border-top:0;border-left:0;border-right:0;border-radius:0}
-#plOrders .pane-head>input[type=search]{flex:1 1 220px;width:auto}
-#plOrders .pane-head>select{flex:0 1 200px;width:auto}
+@media(max-width:760px){.order-grid{grid-template-columns:1fr}.order-savebar{flex-wrap:wrap}.order-items{max-height:none}.order-item-top{grid-template-columns:82px minmax(90px,1fr) 72px 30px;gap:5px}.order-item-snapshot,.order-item-unit{padding-left:87px;margin-left:0}.order-material-totals>div{align-items:flex-start}}
 
-.order-item-read{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}.order-item-read p{width:100%;margin:0}.order-item-fields[hidden],#orderOrganization[hidden],#orderTripPicker[hidden]{display:none!important}.order-grid:has(#orderOrganization[hidden]){grid-template-columns:1fr}#orderEditor .order-items{max-height:none}#orderTripPicker{margin-top:10px}.klist .kcard{max-width:900px;width:100%}
+.order-item-read{display:flex;flex-wrap:wrap;gap:8px;align-items:baseline}.order-item-read p{width:100%;margin:0}.order-item-fields[hidden],#orderOrganization[hidden],#orderTripPicker[hidden]{display:none!important}.order-grid:has(#orderOrganization[hidden]){grid-template-columns:1fr}#orderEditor .order-items{max-height:none}#orderTripPicker{margin-top:10px}
 
 button.wf-row{width:100%;text-align:left;color:inherit;font:inherit;}
 button.subtab{background:transparent;border-top:0;border-left:0;border-right:0;}

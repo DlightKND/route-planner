@@ -16,6 +16,22 @@ export const sections = ['Работы','Материалы','Транспорт
 export const overCost = a => difference(measure(a,1)) > 0;
 export const fromBreakdown = b => b[0].rows.map((r,i) => money(r.plan,r.fact,b[1].rows[i].plan,b[1].rows[i].fact));
 export const canReview = t => !t.accepted && ['finished','done'].includes(t.status);
+
+// Время событий графика по заявке (fin_event_costs, этап 3а): часы людей по себестоимости часа.
+// Прихода нет. Замера нет: закончившееся событие — факт «по графику» целиком, идущее и будущее — ещё план. null — событий нет.
+export function officeCosts(data){
+  const list=Array.isArray(data?.events)?data.events:[];
+  if(!list.length)return null;
+  const events=list.map(e=>{
+    const hours=num(e.hours)??0,state=['done','now','ahead'].includes(e.state)?e.state:(num(e.past_hours)??0)>0?'done':'ahead',done=state==='done';
+    return {id:e.id,jobId:e.job_id,jobNumber:e.job_number,kind:e.kind,title:e.title||'Событие',date:e.date,
+      start:num(e.start_h),end:num(e.end_h),people:(e.people||[]).map(p=>p.name).filter(Boolean),
+      state,hours:[hours,done?hours:null],values:money(0,done?0:null,e.plan_cost,done?e.fact_cost:null)};
+  });
+  const past=(num(data.fact?.hours)??0)>0;
+  return {events,hours:[num(data.plan?.hours)??0,past?num(data.fact.hours):null],pending:(num(data.pending_hours)??0)>0.001,
+    values:money(0,past?0:null,data.plan?.cost??0,past?data.fact?.cost??0:null)};
+}
 export const canAccept = t => !t.closed && t.status!=='cancelled' && (t.jobs
   ? t.jobs.some(w=>w.status!=='cancelled') && (t.depot||t.links.some(l=>l.accepted))
   : t.ready===true);

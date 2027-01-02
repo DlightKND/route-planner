@@ -4,6 +4,7 @@ import {applySituation,clearSituation} from './situation.js';
 import {esc} from './plan-fact-ui.js';
 import {amount,versionLog,workflowDialog,when} from './linked-actions.js';
 
+import {entityCode,jobCode,orderCode,tripCode} from '../entity-codes.js';
 const labels={jobs:'Заявки',tasks:'Задания',works:'Работы',trips:'Выезды'};
 const single={jobs:'Заявка',tasks:'Задание',works:'Работа',trips:'Выезд'};
 const layout={job:['tasks','trips'],order:['jobs','works','trips'],trip:['jobs','tasks']};
@@ -14,8 +15,10 @@ const hue={in_progress:'blue',planned:'purple',assigned:'purple',paused:'orange'
 const state=(key,row)=>key==='trips'&&row.accepted?'accepted':key==='trips'&&row.status==='done'?'finished':row.status;
 const caption=(key,s)=>({trips:{in_progress:'В пути',planned:'Запланирован',assigned:'Назначен'},jobs:{done:'Закрыта',planned:'Запланирована'},works:{done:'Выполнено',planned:'В плане'}}[key]?.[s]||names[s]||'—');
 const dot=s=>`<i class="lf-dot lf-${hue[s]||'gray'}"></i>`;
-const num=r=>r.number?'№'+esc(r.number):'';
-const title=r=>[num(r),esc(r.title)].filter(Boolean).join(' · ');
+// Номер записи в обзоре связей: jobs — заявки, tasks — задания, trips — выезды.
+const KIND={jobs:'job',tasks:'order',trips:'trip'};
+const num=(key,r)=>{const code=entityCode(KIND[key],r);return code==='—'?'':esc(code);};
+const title=(key,r)=>[num(key,r),esc(r.title)].filter(Boolean).join(' · ');
 const date=s=>s?.slice(0,10).split('-').reverse().join('.');
 const detail=(key,r)=>key==='trips'?date(r.detail):r.detail;
 
@@ -38,7 +41,7 @@ function group(key,v,list){
  if(!n)body='<small>Нет связанных записей</small>';
  else if(list||n===1)body=rows.map((r,i)=>{
   const s=state(key,r);
-  return `<button type="button" class="lf-record" data-index="${i}"><span><b>${title(r)}</b><small>${esc(detail(key,r))}</small></span><span>${dot(s)}${caption(key,s)}</span><strong>›</strong></button>`;
+  return `<button type="button" class="lf-record" data-index="${i}"><span><b>${title(key,r)}</b><small>${esc(detail(key,r))}</small></span><span>${dot(s)}${caption(key,s)}</span><strong>›</strong></button>`;
  }).join('');
  else body=`<div class="lf-bar" aria-hidden="true">${sets.map(({s,items})=>`<i class="lf-${hue[s]||'gray'}" style="flex:${items.length}"></i>`).join('')}</div>`+
  sets.map(({s,items})=>`<button type="button" class="lf-row" data-state="${esc(s)}"><span>${dot(s)}${caption(key,s)}</span>
@@ -97,9 +100,9 @@ function physicalProgress(tasks){
  };
  const heading='<div class="pf-quantity"><span>Показатель</span><span>План</span><span>Факт</span><span>Δ</span></div>';
  const works=tasks.flatMap(t=>t.works||[]),trips=tasks.flatMap(t=>t.trips||[]);
- const body=tasks.map(t=>`<details><summary>Задание №${esc(t.number)} · ${esc(t.title)}</summary>${heading}
+ const body=tasks.map(t=>`<details><summary>Задание ${esc(orderCode(t))} · ${esc(t.title)}</summary>${heading}
    ${(t.works||[]).map(w=>row(w.title+' · чел·ч',[w])).join('')}
-   ${(t.trips||[]).map(r=>row('Выезд №'+r.number+' · км',[r])).join('')}</details>`).join('');
+   ${(t.trips||[]).map(r=>row('Выезд '+tripCode({id:r.trip_id??r.id,number:r.number})+' · км',[r])).join('')}</details>`).join('');
  return `<section class="pf-progress"><div class="pf-progress-heading"><h2>Объём работ</h2>${toggleAllButtons('data-progress')}</div>
  ${heading}${row('Труд, чел·ч',works)}${row('Доля маршрута, км',trips)}
  <p>Часы относятся ко всей команде доступных заданий. При неполном факте разница не рассчитывается.</p>${body}</section>`;
@@ -111,7 +114,7 @@ export function renderProgress(host,view,groups){
  const sections=groups.map(key=>{
    const rows=view[key]||[];
    return '<section class="fin-pf-card"><header class="fin-pf-card-head"><h2>'+labels[key]+' · '+rows.length+'</h2></header>'+
-    (rows.length?'<dl class="lf-progress">'+rows.map(r=>'<div class="lf-line"><dt>'+title(r)+'</dt><dd>'+caption(key,state(key,r))+'</dd></div>').join('')+'</dl>':
+    (rows.length?'<dl class="lf-progress">'+rows.map(r=>'<div class="lf-line"><dt>'+title(key,r)+'</dt><dd>'+caption(key,state(key,r))+'</dd></div>').join('')+'</dl>':
     '<p class="fin-pf-empty">Нет записей</p>')+'</section>';
  });
  const progress=groups.includes('trips')?physicalProgress(view.progress):'';
@@ -185,7 +188,7 @@ function drawGrid(grid,v,options){
   const box=btn.closest('[data-group]'),key=box.dataset.group;
   const items=btn.dataset.state?v[key].filter(r=>state(key,r)===btn.dataset.state):[v[key][+btn.dataset.index]];
   peek.innerHTML=`<header><h2>${labels[key]} · ${items.length}</h2><button type="button" class="lf-link" data-back>К сводке</button></header>`+
-   items.map((r,i)=>`<section><small>${dot(state(key,r))}${caption(key,state(key,r))}</small><h3>${title(r)}</h3><p>${esc(detail(key,r))}</p>
+   items.map((r,i)=>`<section><small>${dot(state(key,r))}${caption(key,state(key,r))}</small><h3>${title(key,r)}</h3><p>${esc(detail(key,r))}</p>
    <div class="lf-line"><b>${r.amount!=null?amount(r.amount)+' грн':''}</b><button type="button" class="lf-link" data-go="${i}">Открыть ${({jobs:"заявку",tasks:"задание",works:"работы",trips:"выезд"})[key]} →</button></div></section>`).join('');
   peek.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>open(key,items[+b.dataset.go].id));
   if(getComputedStyle(grid).display==='flex')box.append(peek);
@@ -224,8 +227,8 @@ async function reviewLinks(db,button,open,notify,root){
   let expanded=machines.length>0;
   const pending=machines.length?`<details open class="lf-checks"><summary>Укажите технику · ${machines.length}</summary>
     <p>До привязки нельзя сменить стадию или закрыть запись. Сначала укажите технику заявки, затем каждого задания.</p>
-    ${machines.map((m,i)=>`<div class="lf-line"><span>${m.kind==='job'?'Заявка':'Задание'} №${esc(m.number)} · ${esc(m.title)}
-    ${m.parent?' · заявка №'+esc(m.parent_number):m.kind==='order'?' · без заявки':''}</span>
+    ${machines.map((m,i)=>`<div class="lf-line"><span>${m.kind==='job'?'Заявка':'Задание'} ${esc(entityCode(m.kind,m))} · ${esc(m.title)}
+    ${m.parent?' · заявка '+esc(jobCode({id:m.parent,number:m.parent_number})):m.kind==='order'?' · без заявки':''}</span>
     <button type="button" class="btn" data-machine-index="${i}" ${m.parent&&!m.choices?.length?'disabled':''}>${m.parent&&!m.choices?.length?'Сначала заявка':'Указать технику'}</button></div>`).join('')}</details>`:'';
 
   const link=(key,id,label)=>id?`<button type="button" class="btn" data-ref="${key}" data-id="${esc(id)}">${esc(label)}</button>`:'';
@@ -235,9 +238,9 @@ async function reviewLinks(db,button,open,notify,root){
    const first=!expanded;expanded=true;
    return `<details class="lf-checks" ${first?'open':''}><summary>${title} · ${rows.length}</summary>
     <p>${hint}</p>${rows.map(r=>`<div class="lf-line">
-     ${link('trips',r.trip_id,'Выезд №'+r.trip)}
-     ${link('jobs',r.job_id,'Заявка №'+r.job+' · '+(r.job_status==='cancelled'?'Отменена':caption('jobs',r.job_status)))}
-     ${link('tasks',r.task_id,'Задание №'+r.task+' · '+caption('tasks',r.task_status))}
+     ${link('trips',r.trip_id,'Выезд '+tripCode({id:r.trip_id,number:r.trip}))}
+     ${link('jobs',r.job_id,'Заявка '+jobCode({id:r.job_id,number:r.job})+' · '+(r.job_status==='cancelled'?'Отменена':caption('jobs',r.job_status)))}
+     ${link('tasks',r.task_id,'Задание '+orderCode({id:r.task_id,number:r.task})+' · '+caption('tasks',r.task_status))}
      </div>`).join('')}</details>`;
   }).join('');
   await workflowDialog('Проверка связей',groups||'<p>Расхождений по статусам и приёмке не найдено.</p>','',d=>{
@@ -261,23 +264,24 @@ async function reviewLinks(db,button,open,notify,root){
 }
 export async function checkFlowAlerts(db,root,open,notify){
  if(!root)return;
- const menu=root.querySelector('.dispatcher-menu');
+ const menu=root.querySelector('[data-dp-menu=actions]>.dp-menu-panel');
  if(menu&&!menu.querySelector('[data-flow-review]')){
   const b=document.createElement('button');
-  b.type='button';b.className='btn sm ghost';b.dataset.flowReview='';b.textContent='Проверить связи';
+  b.type='button';b.className='dp-menu-item';b.setAttribute('role','menuitem');b.dataset.flowReview='';b.textContent='Проверить связи';
   b.onclick=()=>reviewLinks(db,b,open,notify,root);
   menu.querySelector('#tripTrash')?.before(b);
+  const details=menu.closest('details');if(details)details.hidden=false;
  }
  const {data}=await Promise.resolve(db.rpc('fin_flow_alerts')).catch(()=>({}));
  if(!data||!root.isConnected)return;
  let host=root.querySelector('.lf-issues');
- if(!host){host=document.createElement('div');host.className='lf-issues';(root.querySelector('#tripBoard')||root).prepend(host);}
+ if(!host){host=document.createElement('div');host.className='lf-issues';const list=root.querySelector('#tripList');if(list)list.before(host);else root.prepend(host);}
  const fingerprint=JSON.stringify(data);
  if(rendered.get(host)===fingerprint)return;
  rendered.set(host,fingerprint);
  host.replaceChildren();
  for(const x of data.gps||[]){
-  const b=document.createElement('button');b.type='button';b.className='btn';b.textContent='GPS · №'+x.number+' · Согласовать старт '+when(x.departed);b.onclick=()=>open('trips',x.id);host.append(b);
+  const b=document.createElement('button');b.type='button';b.className='btn';b.textContent='GPS · '+tripCode(x)+' · Согласовать старт '+when(x.departed);b.onclick=()=>open('trips',x.id);host.append(b);
   if(!seen.has(x.id)){seen.add(x.id);notify(b.textContent,'warn');}
  }
  if(data.machines){

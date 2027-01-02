@@ -1,7 +1,9 @@
 import {durationText,distanceText} from './journal-display.js';
-import {acceptedPresenceIntervals,presenceBounds} from './trip-presence-recovery.js';
+import {acceptedPresenceIntervals,presenceBounds,roadPresence} from './trip-presence-recovery.js';
 
 export const reviewedStop=s=>['approved','rejected'].includes(s.status);
+// Fields needed to distinguish untouched GPS fragments from real pending visits.
+export const presenceColumns='id,trip_id,vehicle_id,job_id,service_order_id,stay_from,stay_to,status,minutes_raw,minutes_mgr,crew_ids,crew_source,presence_evidence,recovery_acceptance,accepted_intervals,created_at,manual_origin,recovery_key,task_allocations_explicit,mgr_at,mgr_by,eng_at,eng_by,minutes_eng,note';
 // Direct table reads (list and read-only fallback) do not pass through
 // the two journal RPCs. Mirror fin.gps_fragment_ids for untouched gaps.
 // Compare the evidence endpoints, not the rounded duration of a stop.
@@ -101,7 +103,7 @@ export const tripAttention=trip=>tripReviewIssues(trip).length>0;
 export function activityTimeline(trip,track,stays){
  const data=track?.data||track||{},from=Date.parse(trip.started_at),to=Date.parse(trip.finished_at||data.presence?.source_to);
  if(!Number.isFinite(from)||!Number.isFinite(to)||to<=from)return [];
- const motion=[...(data.segments||[]).filter(s=>s.kind==='track'&&s.fromTs&&s.toTs).map(s=>({from:s.fromTs,to:s.toTs,source:'gps'})),...(data.presence?.motion_intervals||[])].map(m=>({...m,kind:'drive',recovery:m.source==='ors'}));
+ const motion=[...(roadPresence(trip,data,stays)?.motion_intervals||[]),...(data.segments||[]).filter(s=>s.kind==='track'&&s.fromTs&&s.toTs).map(s=>({from:s.fromTs,to:s.toTs,source:'gps'}))].map(m=>({...m,kind:'drive',recovery:m.source==='ors'||m.source==='gap'}));
  const stopParts=stays.flatMap(s=>{
   const base={kind:'stop',id:s.id,from:s.stay_from,to:s.stay_to};if(!s.stay_to)return [];
   if(!presenceBounds(s))return [{...base,recovery:false}];

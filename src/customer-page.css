@@ -71,8 +71,8 @@
 .customer-quick button[data-tone=warn]:not([aria-pressed=true]) { border-color:var(--warning); }
 @media (max-width:760px){
  /* На телефоне фильтры парка — одной прокручиваемой строкой, а не стеной кнопок. */
- #fleetQuick,#serviceQuick { flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%; }
- #fleetQuick>button,#serviceQuick>button { flex:none; }
+ #fleetQuick { flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;max-width:100%; }
+ #fleetQuick>button { flex:none; }
 }
 /* Каталог работ: применимость по семействам — список папок каталога техники. */
 .cw-kinds{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 16px;padding:4px 0}

@@ -1,5 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {installMockBackend,fixtureIDs} from './mock-backend.mjs';
+import {auditApplicationDesign} from './application-design-audit.mjs';
 
 test.beforeEach(async({page})=>{
  await page.route('**/*',r=>new URL(r.request().url()).origin==='http://127.0.0.1:4173'?r.continue():r.abort());
@@ -70,12 +71,11 @@ test('dispatcher reviews historical links on demand and navigates without writes
  await page.clock.setFixedTime(new Date('2026-10-05T07:00:00Z'));
  await page.addInitScript(installMockBackend,{role:'admin',theme:testInfo.project.metadata.theme});
  await page.goto('/#/planner/trips');
- await expect(page.locator('#tripList .kcard').first()).toBeVisible();
+ await expect(page.locator('#tripList .dp-row').first()).toBeVisible();
  if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
  expect(await page.evaluate(()=>window.__visualQA.reads.includes('rpc:fin_flow_review'))).toBe(false);
- const more=page.locator('#plTrips .dispatcher-more>summary');
- if(await more.isVisible())await more.click();
- await page.getByRole('button',{name:'Проверить связи'}).click();
+ await page.locator('#plTrips [data-dp-menu=actions]>summary').click();
+ await page.getByRole('menuitem',{name:'Проверить связи'}).click();
  const m=page.locator('dialog.linked-modal');
  await expect(m.locator('details')).toHaveCount(3);
  await expect(m.locator('.lf-checks summary').last()).toContainText('без приёмки');
@@ -222,6 +222,29 @@ test('detailed economics load only on demand and show all three sums',async({pag
  await expect(panel.locator('[data-tree="more:volume"]')).toHaveAttribute('aria-expanded','true');
  await expect(panel.locator('.pg-vol-row.war').first()).not.toContainText('…');
  expect(await reads()).toEqual(['rpc:fin_flow_overview','rpc:fin_task_economics_view','rpc:fin_task_view']);
+ // Графики объёмов — буллеты статистики вместо колец: план и факт на одной шкале.
+ const volume=panel.locator('#pf-task-volume');
+ const bullets=volume.locator('.pg-bullets [data-stat-bullet]');
+ await expect(bullets).toHaveCount(2);
+ await expect(volume.locator('[data-stat-bullet="hours"] .pg-b-mtitle')).toContainText('Трудозатраты');
+ await expect(volume.locator('[data-stat-bullet="km"] .pg-b-status')).toHaveText('Нет факта');
+ await expect(volume.locator('svg')).toHaveCount(0);
+ await expect.poll(()=>bullets.evaluateAll(cards=>cards.flatMap(card=>{
+  const {left,right}=card.getBoundingClientRect();
+  return [...card.querySelectorAll('.pg-b-vl,.pg-b-rl,.pg-b-status,.pg-b-foot span')].filter(el=>{
+   const b=el.getBoundingClientRect();
+   return b.width&&(b.left<left-0.5||b.right>right+0.5);
+  }).map(el=>el.textContent);
+ }))).toEqual([]);
+ // Подсказка сегмента закрывается по Esc, раздел остаётся раскрытым.
+ const seg=volume.locator('[data-stat-bullet="hours"] .pg-b-lane.plan .pg-b-seg').first();
+ await seg.focus();
+ await expect(seg.locator('.pg-b-tip')).toBeVisible();
+ await expect(seg.locator('.pg-b-tip')).toContainText('План: 6 чел·ч');
+ await page.keyboard.press('Escape');
+ await expect(seg.locator('.pg-b-tip')).toBeHidden();
+ await expect(panel.locator('[data-tree="more:volume"]')).toHaveAttribute('aria-expanded','true');
+ await auditApplicationDesign(page);
 });
 
 test('plan-fact preserves six-digit amounts and a negative result at every width',async({page},info)=>{

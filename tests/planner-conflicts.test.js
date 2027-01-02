@@ -40,7 +40,7 @@ it('marks a booking as a route-order conflict only and skips closed tasks and ro
 
 it('reports work before the task start date and after the request SLA',()=>{
   const d=data({date_from:'2026-11-25',date_to:'2026-11-30'},[{date:'2026-11-24',start:7,end:9},{date:'2026-11-28',start:7,end:9}]);
-  expect(plannerGroupConflicts(d.groups[0],d).map(c=>c.type)).toEqual(['early','sla']);
+  expect(plannerGroupConflicts(d.groups[0],d).map(c=>c.type)).toEqual(['early','sla','closed','closed']);
 });
 
 it('keeps a booking out of edits, whole-trip resets and whole-trip moves',()=>{
@@ -84,6 +84,16 @@ it('reports a task engineer outside the trip crew and task dates without a worki
   expect(types.find(c=>c.type==='closed')).toMatchObject({person:'a',date:'2026-11-28'});
   d.settings={...settings,staffDay:{'a|2026-11-29':{start_h:8,end_h:12}}};d.groups=[...d.groups];
   expect(plannerGroupConflicts(d.groups[1],d).some(c=>c.type==='closed')).toBe(false);
+});
+
+it('does not call a task of a finished trip overdue: its result is missing, not its plan',()=>{
+  const d=resources();d.today='2026-11-25';d.links=[{trip_id:'t1',order_id:'o1'}];
+  d.orders[0].status='in_progress';d.trips[0].status='done';
+  const types=key=>(plannerConflicts(d).get(key)||[]).map(x=>x.type);
+  expect(types('work:o1:t1')).not.toContain('overrun');
+  expect(types('work:o2:base')).toContain('overdue');
+  d.trips[0].status='in_progress';d.groups=[...d.groups];
+  expect(types('work:o1:t1')).toContain('overrun');
 });
 
 it('highlights an overdue plan, a plan that ran out, a late trip and a stale route',()=>{

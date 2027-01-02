@@ -3,7 +3,8 @@
 // заявки, задания и выезда: шапка с действиями, обзор со статистикой,
 // точки, техника с планом ТО, заявки и реквизиты.
 import { journalIcon } from './journal-icons.js';
-import { metadataList, metaDate, requestLabel } from './workflow-meta.js';
+import { metadataList, metaDate } from './workflow-meta.js';
+import { requestLabel } from './entity-codes.js';
 import { createEntityTabs } from './entity-tabs.js';
 import { mountEntityActions } from './entity-actions.js';
 import { fetchTaskSummaries } from './fin/task-estimate.js';
@@ -90,12 +91,12 @@ export function createCustomerPage(ctx) {
     try {
       let jobs = [];
       if (ids.length) {
-        const r = await sb.from('jobs').select('id,number,status,client_id,equipment_id,due_date,created_at,scheduled_date,notes').in('client_id', ids).is('deleted_at', null).order('created_at', { ascending: false });
+        const r = await sb.from('jobs').select('id,number,code,status,client_id,equipment_id,due_date,created_at,scheduled_date,notes').in('client_id', ids).is('deleted_at', null).order('created_at', { ascending: false });
         if (r.error) throw r.error; jobs = r.data || [];
       }
       const jobIds = jobs.map(j => j.id);
       const [orders, visits] = jobIds.length ? await Promise.all([
-        sb.from('service_orders').select('id,number,status,date_from,date_to,job_id').in('job_id', jobIds),
+        sb.from('service_orders').select('id,number,code,status,date_from,date_to,job_id').in('job_id', jobIds),
         sb.from('job_visits').select('job_id,started_at').in('job_id', jobIds)
       ]) : [{ data: [] }, { data: [] }];
       if (orders.error) throw orders.error;

@@ -2,13 +2,15 @@ import { buildTripPlanFact, tripIncomeForm, tripIncomeDraft, saveTripIncome } fr
 import { finEsc, finHours, finInt, finKm, finMoneySummary, finMoneyTable } from './format.js';
 import { finOperationId, parseFinError } from './errors.js';
 
+import {orderCode,tripCode} from '../entity-codes.js';
 // Приёмка выезда (этап 6). Сервер собирает всё: факт км, дни, ночи, людей,
 // часы по заданиям, стоянки без распределения, расход против прихода.
-// Окно только показывает это, даёт поправить ночи, распределить спорные
+// Окно показывает расчёт, даёт поправить возврат и ночи, распределить спорные
 // стоянки и подтвердить задания без часов.
 
 function taskLabel(task) {
-  const number = task?.number != null ? `№${task.number}` : 'Задание';
+  const code = task ? orderCode({ id: task.task_id ?? task.id, number: task.number }) : '—';
+  const number = code === '—' ? 'Задание' : code;
   return task?.title ? `${number} · ${task.title}` : number;
 }
 
@@ -30,7 +32,59 @@ export function splitDraftError(draft) {
   return '';
 }
 
-export function openTripAcceptance({ db, tripId, tripNumber = null, currency = 'грн', onReviewStays = null, onOpenTask = null, onAccepted = null, doc = document } = {}) {
+// The server interprets the selected wall time in the company timezone.
+// Null keeps the exact GPS timestamp, including seconds and fractions.
+function returnArgs(local) {
+  return local == null ? {} : { p_return_local: local };
+}
+
+function localReturn(period, value) {
+  return new Intl.DateTimeFormat('sv-SE', {
+    timeZone:period.timezone, year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23'
+  }).format(new Date(value)).replace(' ', 'T');
+}
+
+function returnControl(period, editable, editing, busy, error) {
+  if (!period?.returned_at || !period.started_at) return '';
+  const options = { timeZone: period.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+  const local = value => localReturn(period, value);
+  const label = value => finEsc(new Intl.DateTimeFormat('ru-RU', {
+    ...options, day: 'numeric', month: 'short', year: 'numeric'
+  }).format(new Date(value)));
+  const source = period.source === 'gps' ? 'по GPS на базе' : period.source === 'manual' ? 'вручную' : 'по закрытию записи';
+  const different = Date.parse(period.returned_at) !== Date.parse(period.recorded_at);
+  const disabled = busy ? 'disabled' : '';
+  return `<div class="fin-return" data-accept-period>
+    <div class="fin-return-row">
+      <strong>Возвращение</strong>
+      ${editable && !editing ? `<button type="button" class="fin-btn fin-btn-ghost fin-btn-sm" data-accept-edit-return ${disabled}>Изменить</button>` : ''}
+    </div>
+    <div>${label(period.returned_at)} · ${source}</div>
+    ${different ? `<small class="fin-cell-sub">Запись закрыта ${label(period.recorded_at)}</small>` : ''}
+    ${editing ? `<label class="fin-field"><span>Дата и время возвращения</span>
+      <input type="datetime-local" data-accept-return value="${finEsc(editing)}"
+        min="${local(period.earliest_at || period.started_at)}" max="${local(period.recorded_at)}" ${disabled} required>
+      <small class="fin-cell-sub">Время компании · ${finEsc(period.timezone)}. Дни и ночи пересчитаются. Изменения сохранятся при приёмке.</small></label>
+      ${error ? `<div role="alert" class="fin-field-error">${finEsc(error)}</div>` : ''}
+      <div class="fin-btn-row">
+        <button type="button" class="fin-btn fin-btn-secondary fin-btn-sm" data-accept-apply-return ${disabled}>Пересчитать</button>
+        <button type="button" class="fin-btn fin-btn-ghost fin-btn-sm" data-accept-cancel-return ${disabled}>Отменить правку</button>
+      </div>` : ''}
+    ${period.source === 'manual' && editable ? `<button type="button" class="fin-btn fin-btn-ghost fin-btn-sm" data-accept-reset-return ${disabled}>Вернуть авторасчёт</button>` : ''}
+  </div>`;
+}
+
+export async function readTripAcceptance(db, tripId, nights = null, local = null) {
+  const { data, error } = await db.rpc('fin_trip_accept_preview', { p_trip_id: tripId, p_fact_nights: nights, ...returnArgs(local) });
+  if (error) throw error;
+  if (!data || data.trip_id !== tripId || !data.review_version || !Array.isArray(data.issues) ||
+      !['ready', 'building', 'missing'].includes(data.mileage_state)) {
+    throw Error('Не удалось получить актуальную сверку выезда.');
+  }
+  return data;
+}
+
+export function openTripAcceptance({ db, tripId, initialPreview = null, tripNumber = null, currency = 'грн', zeroConfirmed = [], onReviewStays = null, onOpenTask = null, onAccepted = null, doc = document } = {}) {
   return new Promise(resolve => {
     const dialog = doc.createElement('dialog');
     dialog.className = 'fin-accept-dialog';
@@ -41,7 +95,9 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
     let accepted = null;
     let incomeModel = null, incomeDraft = null, incomeSaved = false, reviewIncome = false;
     let nights = null;
-    const zero = new Set();
+    let returnLocal = null, editingReturn = null, returnError = '';
+    // «Работ не было», отмеченное в шапке GPS-записи, приходит уже подтверждённым.
+    const zero = new Set((zeroConfirmed || []).map(String));
     const splitDrafts = new Map();
     let errorText = '';
 
@@ -51,15 +107,14 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
       resolve(outcome);
     };
 
-    async function load() {
-      const { data, error } = await db.rpc('fin_trip_accept_preview', { p_trip_id: tripId, p_fact_nights: nights });
-      if (error) throw error;
+    async function load(data = null) {
+      data ??= await readTripAcceptance(db, tripId, nights, returnLocal);
       if (preview?.review_version && preview.review_version !== data?.review_version) {
         zero.clear();
         splitDrafts.clear();
       }
       preview = data;
-      if (nights == null) nights = Number(data?.fact_nights ?? data?.default_nights ?? 0);
+      nights = Number(data?.fact_nights ?? data?.default_nights ?? 0);
       for (const issue of data?.issues || []) {
         if (issue.stay_id && issue.kind !== 'missing_crew' && !splitDrafts.has(issue.stay_id)) splitDrafts.set(issue.stay_id, buildSplitDraft(issue, data.tasks || []));
       }
@@ -138,11 +193,11 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
 
     function render() {
       if (!preview) {
-        dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приёмка выезда${tripNumber == null ? '' : ' №' + finEsc(tripNumber)}</h3></div><p role="status">Собираем факт выезда…</p>`;
+        dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приёмка выезда ${finEsc(tripCode({ id: tripId, number: tripNumber }))}</h3></div><p role="status">Собираем факт выезда…</p>`;
         return;
       }
       if (accepted && incomeModel) {
-        dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приход выезда${tripNumber == null ? '' : ' №' + finEsc(tripNumber)}</h3></div>
+        dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приход выезда ${finEsc(tripCode({ id: tripId, number: tripNumber }))}</h3></div>
           <p class="fin-card-sub">Выезд принят. Укажите согласованные суммы и причину изменения.</p>
           ${tripIncomeForm(incomeModel, { draft: incomeDraft, formError: errorText, busy })}`;
         const form = dialog.querySelector('[data-fin-income-form]');
@@ -184,17 +239,19 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
       const undecided = Number(preview.stays_undecided || 0);
       const issues = (preview.issues || []).length;
       const zeroMissing = (preview.tasks || []).filter(t => Number(t.hours || 0) === 0 && !zero.has(String(t.task_id))).length;
-      const kmMissing = preview.fact_km == null || !['track', 'odometer'].includes(preview.fact_km_source);
-      const blocked = undecided > 0 || issues > 0 || zeroMissing > 0 || kmMissing || !preview.can_manage;
+      const kmMissing = preview.mileage_state !== 'ready' || preview.fact_km == null || !['track', 'odometer'].includes(preview.fact_km_source);
+      const blocked = undecided > 0 || issues > 0 || zeroMissing > 0 || kmMissing || !preview.can_manage || preview.accepted || editingReturn;
       const reasons = [
+        preview.accepted ? 'Выезд уже принят.' : '',
         !preview.can_manage ? 'Принимает менеджер выезда.' : '',
-        kmMissing ? 'Нет подтверждённого пробега: проверьте трек или укажите одометр.' : '',
+        preview.mileage_state === 'building' ? 'Идёт первая достройка GPS. Откройте приёмку после её завершения.' :
+          kmMissing ? 'Нет подтверждённого пробега: проверьте трек или укажите одометр.' : '',
         undecided ? `Не решено стоянок: ${undecided}.` : '',
         issues ? (preview.issues.find(i=>i.kind?.startsWith('gps_'))?.text ||
           (preview.issues.some(i=>i.kind==='missing_crew')?'Есть часы без исполнителей.':`Стоянок без распределения по заданиям: ${issues}.`)) : '',
         zeroMissing ? `Подтвердите задания без часов: ${zeroMissing}.` : ''
       ].filter(Boolean);
-      dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приёмка выезда${tripNumber == null ? '' : ' №' + finEsc(tripNumber)}</h3>
+      dialog.innerHTML = `<div class="modal-head"><h3 id="finAcceptTitle">Приёмка выезда ${finEsc(tripCode({ id: tripId, number: tripNumber }))}</h3>
           <button type="button" class="fin-btn fin-btn-ghost fin-btn-sm modal-close" data-accept-cancel aria-label="Закрыть окно">✕</button></div>
         <section class="fin-card" aria-label="Факт выезда">
           <dl class="fin-trip-kpi-grid">
@@ -202,8 +259,9 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
             <div class="fin-kpi-card"><dt class="fin-kpi-label">Дни</dt><dd class="fin-kpi-val">${finEsc(finInt(preview.fact_days))}</dd></div>
             <div class="fin-kpi-card"><dt class="fin-kpi-label">Люди</dt><dd class="fin-kpi-val">${finEsc(finInt(preview.people_count))}</dd></div>
           </dl>
+          ${returnControl(preview.period, preview.can_manage && !preview.accepted, editingReturn, busy, returnError)}
           <label class="fin-field"><span>Ночи</span>
-            <input type="number" min="0" max="${finEsc(preview.fact_days)}" step="1" inputmode="numeric" value="${finEsc(nights)}" data-accept-nights aria-describedby="finAcceptNightsHint">
+            <input type="number" min="0" max="${finEsc(preview.fact_days)}" step="1" inputmode="numeric" value="${finEsc(nights)}" data-accept-nights aria-describedby="finAcceptNightsHint" ${busy || editingReturn ? 'disabled' : ''}>
             <small id="finAcceptNightsHint" class="fin-cell-sub">По умолчанию дни − 1 = ${finEsc(preview.default_nights)}.</small>
           </label>
         </section>
@@ -240,12 +298,26 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
         onReviewStays?.();
       });
       dialog.querySelector('[data-accept-review-income]')?.addEventListener('change', e => { reviewIncome = e.target.checked; });
+      dialog.querySelector('[data-accept-edit-return]')?.addEventListener('click', () => {
+        editingReturn = localReturn(preview.period, preview.period.returned_at);
+        returnError = ''; render();
+        dialog.querySelector('[data-accept-return]')?.focus();
+      });
+      dialog.querySelector('[data-accept-cancel-return]')?.addEventListener('click', () => {
+        editingReturn = null; returnError = ''; render();
+      });
+      dialog.querySelector('[data-accept-apply-return]')?.addEventListener('click', () => {
+        const input = dialog.querySelector('[data-accept-return]');
+        if (!input.reportValidity()) return;
+        editingReturn = input.value;
+        void changeReturn(editingReturn);
+      });
+      dialog.querySelector('[data-accept-reset-return]')?.addEventListener('click', () => { void changeReturn('auto'); });
       const nightsInput = dialog.querySelector('[data-accept-nights]');
       if (nightsInput) nightsInput.onchange = async () => {
         const value = Math.max(0, Math.round(Number(nightsInput.value)));
         if (!Number.isFinite(value) || value === nights) return;
-        nights = value;
-        await refresh();
+        await refresh(value);
       };
       dialog.querySelectorAll('[data-accept-zero]').forEach(box => {
         box.onchange = () => { if (box.checked) zero.add(box.dataset.acceptZero); else zero.delete(box.dataset.acceptZero); render(); };
@@ -283,13 +355,14 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
       });
       const confirm = dialog.querySelector('[data-accept-confirm]');
       if (confirm) confirm.onclick = async () => {
-        if (busy) return;
+        if (busy || editingReturn || confirm.disabled) return;
         busy = true; errorText = ''; render();
         try {
           const { data, error } = await db.rpc('fin_trip_accept', {
             p_operation_id: finOperationId('trip-accept'), p_review_version: preview.review_version,
             p_trip_id: tripId,
             p_fact_nights: nights,
+            ...returnArgs(returnLocal),
             p_zero_tasks_confirmed: [...zero]
           });
           if (error) throw error;
@@ -302,9 +375,23 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
       };
     }
 
-    async function refresh() {
+    async function changeReturn(local) {
+      if (busy) return;
+      busy = true; errorText = ''; returnError = ''; render();
+      try {
+        const data = await readTripAcceptance(db, tripId, null, local);
+        await load(data);
+        returnLocal = local; editingReturn = null;
+      } catch (error) {
+        if (editingReturn) returnError = parseFinError(error).message;
+        else errorText = parseFinError(error).message;
+      } finally { busy = false; render(); }
+    }
+
+    async function refresh(value) {
       busy = true; render();
-      try { await load(); errorText = ''; } catch (error) { errorText = parseFinError(error).message; }
+      try { await load(await readTripAcceptance(db, tripId, value, returnLocal)); errorText = ''; }
+      catch (error) { errorText = parseFinError(error).message; }
       finally { busy = false; render(); }
     }
 
@@ -312,7 +399,7 @@ export function openTripAcceptance({ db, tripId, tripNumber = null, currency = '
     doc.body.append(dialog);
     if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
     render();
-    load().then(render).catch(error => {
+    load(initialPreview).then(render).catch(error => {
       errorText = parseFinError(error).message;
       preview = preview || { tasks: [], issues: [], fact_cost: {}, can_manage: false };
       render();

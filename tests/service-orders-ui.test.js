@@ -56,23 +56,19 @@ function installDom() {
   document.body.innerHTML = `
     <div id="appRoot">
       <section id="jobOrders"></section>
-      <div class="view view-orders" id="plOrders">
-        <div class="subtab" data-sub="orders">Задания</div>
-        <input type="search" id="orderSearch" />
-        <select id="orderViewMode">
-          <option value="kanban">Канбан</option>
-          <option value="list">Список</option>
-        </select>
-        <select id="orderEngineer"><option value="">Все</option></select>
-        <input type="checkbox" id="orderClosed" />
-        <input type="checkbox" id="orderHistorical" />
-        <p id="orderHistoricalNote"></p>
-        <button id="orderTrash" type="button"></button>
-        <button id="orderAdd" type="button">+</button>
-        <div id="orderScope" hidden><span id="orderScopeText"></span><button id="orderScopeClear" type="button"></button></div>
-        <div id="orderStatusChips"></div>
-        <div id="orderList"></div>
-      </div>
+      <section class="dp" id="plOrders">
+        <header class="dp-head"><div class="dp-title"><h1>Задания</h1><p data-dp-summary></p></div>
+          <div class="dp-actions"><div class="dp-view"><button type="button" data-dp-view="list" aria-pressed="true">Список</button><button type="button" data-dp-view="kanban" aria-pressed="false">Канбан</button></div>
+            <span class="dp-filter"><details class="dp-menu is-sheet"><summary aria-label="Фильтры заданий"></summary><div class="dp-menu-panel">
+              <select id="orderEngineer"><option value="">Все</option></select>
+              <input type="checkbox" id="orderHistorical" />
+              <p id="orderHistoricalNote"></p>
+              <button type="button" data-dp-apply>Показать</button></div></details><b data-dp-filter-count hidden></b></span>
+            <button id="orderTrash" type="button"></button>
+            <button id="orderAdd" type="button">+</button></div></header>
+        <div class="dp-tools"><input type="search" id="orderSearch" /><div class="dp-chips" id="orderStatusChips"></div><button id="orderScopeClear" type="button" hidden><span id="orderScopeText"></span></button></div>
+        <div class="dp-body" id="orderList"></div>
+      </section>
       <div class="view view-order"><div class="pane scrollp" id="orderEditor"></div></div>
     </div>
   `;
@@ -620,7 +616,7 @@ describe('service-orders Stage 4 UI & pure helpers', () => {
     expect(half).toBeTruthy();
   });
 
-  it('renders board kanban/list views and filters by search, engineer, closed checkbox, and scope', async () => {
+  it('renders the board as a list and a kanban and filters by search and engineer', async () => {
     const fixture = makeFixture();
     const { db } = createMockDb(fixture);
     const { api } = makeServiceOrders(db);
@@ -629,13 +625,18 @@ describe('service-orders Stage 4 UI & pure helpers', () => {
     await flush();
 
     expect(document.getElementById('orderList').textContent).toContain('Замена уплотнений насоса');
-    expect(document.getElementById('orderList').textContent).toContain('0 из 1 работ выполнено · материалов 1');
+    // Список по шаблону раздела: номер и название — ссылка, статус, даты, команда, заявка.
+    const list = document.getElementById('orderList');
+    expect(list.querySelector('table.dp-table')).toBeTruthy();
+    expect(document.querySelector('#plOrders [data-dp-summary]').textContent).toMatch(/^1 задание/);
+    expect(document.querySelector('#orderStatusChips [data-dp-chip=all]').textContent).toContain('1');
 
-    const modeSelect = document.getElementById('orderViewMode');
-    modeSelect.value = 'list';
-    modeSelect.dispatchEvent(new Event('change'));
+    document.querySelector('[data-dp-view=kanban]').click();
     await flush();
-    expect(document.getElementById('orderList').textContent).toContain('Замена уплотнений насоса');
+    expect(list.querySelector('.dp-board .dp-col[data-kst=assigned] .dp-kc')).toBeTruthy();
+    expect(list.textContent).toContain('Замена уплотнений насоса');
+    document.querySelector('[data-dp-view=list]').click();
+    await flush();
 
     const search = document.getElementById('orderSearch');
     search.value = 'Несуществующее';

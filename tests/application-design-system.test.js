@@ -4,7 +4,7 @@ import {installApplicationDesignSystem,controlKind,controlVariant} from '../src/
 const windows=[],controllers=[];
 afterEach(async()=>{for(const c of controllers.splice(0))c.destroy();for(const w of windows.splice(0))await w.happyDOM.close();});
 it('covers native controls, semantic tabs, filters and duration-bound data without opt-in classes',()=>{
- const w=new Window();windows.push(w);const d=w.document;d.body.innerHTML='<button>Сохранить</button><input type="date"><div class="seg"><button>Список</button></div><button class="chip">Все</button><button role="tab">История</button><div role="button" class="vg-piece"></div><button class="vg-plan-tools">⋯</button>';
+ const w=new Window();windows.push(w);const d=w.document;d.body.innerHTML='<button>Сохранить</button><input type="date"><div class="seg"><button>Список</button></div><button class="chip">Все</button><button role="tab">История</button><div role="button" class="pw-plan"></div><button class="modal-close">⋯</button>';
  expect([...d.querySelectorAll('button,input,[role=button]')].map(controlKind)).toEqual(['button','field','segment','chip','tab','geometry','icon']);
 });
 it('hydrates existing and subsequently inserted controls and preserves screen-owned handlers',async()=>{
@@ -12,19 +12,19 @@ it('hydrates existing and subsequently inserted controls and preserves screen-ow
  const dialog=d.createElement('dialog');dialog.innerHTML='<input type="month"><button aria-label="Закрыть">×</button>';d.body.append(dialog);await new Promise(r=>setTimeout(r,10));expect(dialog.querySelector('input').dataset.ui).toBe('field');expect(dialog.querySelector('button').dataset.ui).toBe('icon');
 });
 it('keeps semantic numeric pills independent of filter selection and neutralizes a known zero',async()=>{
- const w=new Window();windows.push(w);const d=w.document;d.body.innerHTML='<button class="chip" data-os="review">На проверке<b class="chip-n">3</b></button>';controllers.push(installApplicationDesignSystem(d));const count=d.querySelector('b');expect(count.dataset.uiTone).toBe('danger');d.querySelector('button').classList.add('on');await new Promise(r=>setTimeout(r,10));expect(count.dataset.uiTone).toBe('danger');expect(d.querySelector('button').getAttribute('aria-pressed')).toBe('true');count.textContent='0';await new Promise(r=>setTimeout(r,10));expect(count.dataset.uiEmpty).toBe('true');
+ const w=new Window();windows.push(w);const d=w.document;d.body.innerHTML='<div class="dp-chips"><button class="dp-chip" data-dp-chip="review">На проверке <b data-ui-tone="warning">3</b></button><button class="dp-chip" data-dp-chip="draft">Черновик <b>0</b></button></div>';controllers.push(installApplicationDesignSystem(d));await new Promise(r=>setTimeout(r,0));const [count,zero]=d.querySelectorAll('b');expect(count.dataset.ui).toBe('count');expect(count.dataset.uiTone).toBe('warning');expect(zero.dataset.uiEmpty).toBe('true');expect(d.querySelector('.dp-chip').dataset.ui).toBe('chip');d.querySelector('button').classList.add('on');await new Promise(r=>setTimeout(r,10));expect(count.dataset.uiTone).toBe('warning');expect(d.querySelector('button').getAttribute('aria-pressed')).toBe('true');count.textContent='0';await new Promise(r=>setTimeout(r,10));expect(count.dataset.uiEmpty).toBe('true');
 });
 it('segment keyboard navigation calls the real screen action and retains native form values',()=>{
  const w=new Window();windows.push(w);const d=w.document;d.body.innerHTML='<div class="seg"><button>Список</button><button>Доска</button></div><input value="Черновик">';let calls=0;const target=d.querySelectorAll('button')[1];target.onclick=()=>calls++;controllers.push(installApplicationDesignSystem(d));d.querySelector('button').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));expect(calls).toBe(1);expect(d.activeElement).toBe(target);expect(d.querySelector('input').value).toBe('Черновик');
 });
 
 it('keeps journal back controls visible as named icon buttons when the parent changes',async()=>{
- const w=new Window();windows.push(w);const d=w.document;d.body.innerHTML='<button class="btn ghost gps-back">← К журналу</button><details class="presence-stop-filters"><summary aria-label="Фильтры остановок"><svg></svg><span class="sr-only">Фильтры остановок</span></summary></details>';
- controllers.push(installApplicationDesignSystem(d));const back=d.querySelector('button');expect(back.dataset.ui).toBe('icon');expect(back.dataset.uiVariant).toBe('secondary');expect(back.getAttribute('aria-label')).toBe('К журналу');expect(d.querySelector('summary').dataset.ui).toBe('icon');back.textContent='← К остановке';await new Promise(r=>setTimeout(r,10));expect(back.getAttribute('aria-label')).toBe('К остановке');expect(back.querySelector('svg')).not.toBeNull();expect(back.textContent).toBe('');
+ const w=new Window();windows.push(w);const d=w.document;d.body.innerHTML='<button class="btn ghost gps-back">← К журналу</button>';
+ controllers.push(installApplicationDesignSystem(d));const back=d.querySelector('button');expect(back.dataset.ui).toBe('icon');expect(back.dataset.uiVariant).toBe('secondary');expect(back.getAttribute('aria-label')).toBe('К журналу');back.textContent='← К остановке';await new Promise(r=>setTimeout(r,10));expect(back.getAttribute('aria-label')).toBe('К остановке');expect(back.querySelector('svg')).not.toBeNull();expect(back.textContent).toBe('');
 });
 
 it('reserves primary for the page command while repeated decisions remain independently actionable',()=>{
- const w=new Window();windows.push(w);const d=w.document;d.body.innerHTML='<button class="btn amber" id="create">Создать задание</button><article class="notice-decision-card"><a class="btn amber" href="#/order/1" data-decision-open>Проверить</a></article><div class="kcard"><button class="btn amber" data-tstart="1">Начать выезд</button></div><button class="btn red">Удалить</button>';
+ const w=new Window();windows.push(w);const d=w.document;d.body.innerHTML='<button class="btn amber" id="create">Создать задание</button><article class="notice-decision-card"><a class="btn amber" href="#/order/1" data-decision-open>Проверить</a></article><article class="dp-kc"><button class="btn amber" data-tstart="1">Начать выезд</button></article><button class="btn red">Удалить</button>';
  expect([...d.querySelectorAll('button,a')].map(controlVariant)).toEqual(['primary','secondary','secondary','destructive']);
 });
 

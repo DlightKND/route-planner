@@ -2,6 +2,7 @@ import {tripNeedsReview} from './fin/situation.js';
 import {journalIcon} from './journal-icons.js';
 import {planningPeriod} from './core/planning-dates.js';
 
+import {codeSearchText,tripCode} from './entity-codes.js';
 const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const format=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
 const quantity=value=>value==null?'—':format.format(Number(value));
@@ -184,14 +185,14 @@ export function relatedTripRows(trips,{people,status,visits,linkedTasks,open,ope
   const tasks=linkedTasks(trip.id),hours=onSite(trip)??(visit?.presence?.confirmed?visit.presence.base:null);
   const planKm=visit?.plan?.km??null,factKm=visit?.fact?.km??null;
   const km=factKm!=null?`${quantity(factKm)}<small>план ${quantity(planKm)}</small>`:planKm!=null?`${quantity(planKm)}<small>план</small>`:'—';
-  const reference=trip.number||String(trip.id).slice(0,8);
+  const reference=tripCode(trip);
   // Задания выезда — строками дерева с номером; ссылки на выезд и журнал GPS — отдельной строкой.
   const children=tasks.map(task=>({depth:1,more:[true],name:task.link,sub:esc(task.title||''),cells:['','','',task.hours==null?'':quantity(task.hours),relatedStatus(task.label,task.tone)]}));
   const presence=hours==null?'часы по посещениям появятся после сверки GPS':'на объектах '+quantity(hours)+' чел·ч'+(visit?.presence?.available!=null?' · доступно заданию '+quantity(visit.presence.available)+' чел·ч':'');
-  children.push({depth:1,more:[false],name:`<span class="related-links">${openGPS(trip)}${open(trip,'Открыть выезд №'+reference)}</span>`,sub:esc(presence),cells:['','','','','']});
+  children.push({depth:1,more:[false],name:`<span class="related-links">${openGPS(trip)}${open(trip,'Открыть выезд '+reference)}</span>`,sub:esc(presence),cells:['','','','','']});
   children.push({full:`<div class="related-trip-circle" data-related-trip-circle="${esc(trip.id)}" hidden></div>`});
-  return {id:trip.id,label:'выезд · '+vehicle,search:[reference,vehicle,period,...crew].join(' '),review,hours,sums:{4:hours??''},
-   cells:[`${open(trip,'Выезд №'+reference)}<small>${esc(vehicle)}</small>`,
+  return {id:trip.id,label:'выезд · '+vehicle,search:[codeSearchText('trip',trip),vehicle,period,...crew].join(' '),review,hours,sums:{4:hours??''},
+   cells:[`${open(trip,'Выезд '+reference)}<small>${esc(vehicle)}</small>`,
     crew.length?`<span class="related-crew">${crew.map(person=>`<span>${esc(person)}</span>`).join('')}</span>`:esc('Команда не назначена'),
     `<span class="order-child-period">${esc(period)}</span>`,
     km,

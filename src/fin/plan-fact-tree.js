@@ -4,6 +4,9 @@ import {esc} from './plan-fact-ui.js';
 import {finSpan} from './format.js';
 import {num,plus,measure,difference,labels,travel,sections,overCost,canReview,canAccept} from './plan-fact-data.js';
 
+import {jobCode,orderCode,tripCode} from '../entity-codes.js';
+const taskNo=(id,n)=>orderCode({id,number:n});
+const tripNo=(id,n)=>tripCode({id,number:n});
 const icons={
  edit:'M13 6l5 5M4 20l5-1L20 8a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L5 15z',
  gps:'M12 22s7-7 7-13a7 7 0 1 0-14 0c0 6 7 13 7 13ZM9.5 9a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0',
@@ -70,9 +73,9 @@ export function renderTree(unit,state=initialTree(unit),options={}){
  const coin=esc(currency),money=n=>n==null?'—':amount(n)+' '+coin;
  const unitTitle=titles[unit.level];
  const control=(key,icon,label,primary=false,extra='')=>btn(key,ico(icon)+esc(label),'command'+(primary?' primary':''),extra);
- const taskLink=(id,n,text='')=>`<a class="pf-link" data-fin-open-task="${esc(id)}" href="#/order/${encodeURIComponent(id)}/plan-fact">${esc(text||'Задание №'+(n??'—'))}</a>`;
- const tripLink=(v,tid,text='')=>`<a class="pf-link" data-fin-open-trip="${esc(v.id)}" data-source-task="${esc(tid)}" href="#/trip/${encodeURIComponent(v.id)}/economy">${esc(text||'Выезд №'+(v.number??'—'))}</a>`;
- const gps=(v,primary=false)=>control('gps:'+v.id,'gps',route?'Сверить данные GPS':'Сверить GPS №'+(v.number??'—'),primary,'data-fin-open-gps');
+ const taskLink=(id,n,text='')=>`<a class="pf-link" data-fin-open-task="${esc(id)}" href="#/order/${encodeURIComponent(id)}/plan-fact">${esc(text||'Задание '+taskNo(id,n))}</a>`;
+ const tripLink=(v,tid,text='')=>`<a class="pf-link" data-fin-open-trip="${esc(v.id)}" data-source-task="${esc(tid)}" href="#/trip/${encodeURIComponent(v.id)}/economy">${esc(text||'Выезд '+tripNo(v.id,v.number))}</a>`;
+ const gps=(v,primary=false)=>control('gps:'+v.id,'gps',route?'Сверить данные GPS':'Сверить GPS '+tripNo(v.id,v.number),primary,'data-fin-open-gps');
  const over=(a,partial=false)=>!partial&&overCost(a)?tag('Перерасход '+signed(a[3]-a[2])+' '+currency,'wait'):'';
  const warning=route&&unit.costExceeds;
  function keys(title='Суммы, '+coin){
@@ -95,7 +98,7 @@ export function renderTree(unit,state=initialTree(unit),options={}){
    if(route)return unit.status==='in_progress'?'Выезд в пути. Факт появится после сверки GPS.':
      canReview(unit)?'После сверки GPS появятся фактический пробег, суммы и разница.':'Здесь показан план. Фактические суммы появятся после приёмки выезда.';
    const waiting=trips.filter(canReview);
-   const reason=waiting.length?'Сверка GPS · '+waiting.map(t=>'№'+(t.number??'—')).join(', ')+'.':
+   const reason=waiting.length?'Сверка GPS · '+waiting.map(t=>tripNo(t.id,t.number)).join(', ')+'.':
      trips.some(t=>!t.accepted)?'Не все выезды приняты.':'Осталось принять работы.';
    return esc(reason)+' '+(unit.values[1]==null?'Суммы появятся после приёмки.':'Показаны принятые суммы. Итоговая разница появится после приёмки.');
   }
@@ -132,7 +135,7 @@ export function renderTree(unit,state=initialTree(unit),options={}){
   }
   if(route&&Object.values(unit.incomeDelta).some(n=>Number(n)))notes.push(ico('edit')+'<span>Приход изменён вручную'+(unit.incomeDeltaReason?' · '+esc(unit.incomeDeltaReason):'')+'</span>');
   if(route&&unit.incomeLocked){
-   const locked=tasks.filter(t=>t.closed).map(t=>'№'+(t.number??'—'));
+   const locked=tasks.filter(t=>t.closed).map(t=>taskNo(t.id,t.number));
    notes.push(ico('lock')+'<span>Приход зафиксирован после закрытия '+(locked.length>1?'заданий':'задания')+' '+esc(locked.join(', '))+'.</span>');
   }
   return `<section class="pf-box u-summary" aria-label="${unitTitle}, план и факт">${keys(unitTitle+' · '+coin)}
@@ -219,7 +222,7 @@ export function renderTree(unit,state=initialTree(unit),options={}){
    const path='entry:'+x.id+':'+k+':'+r.key,open=shownKey(path),key=k+'-'+x.id+'-'+i;
    const q=(goods?'План / продано':'План / факт')+' · '+decimal(r.q[0])+' / '+decimal(r.q[1])+' '+r.unit;
    const info=goods?'':hint('Норма '+decimal(r.norm)+' н/ч')+tag(x.labor[i].state)+
-    (r.carryFrom!=null?hint('Остаток из задания №'+r.carryFrom):'');
+    (r.carryFrom!=null?hint('Остаток из задания '+orderCode(r.carryFrom)):'');
    const delta=!goods&&difference(r.q)>0&&!overCost(r.values)?tag('Сверх плана '+numDiff(difference(r.q))+' ч','wait'):'';
    return item(arrow(open)+'<span>'+esc(r.title)+'</span>',cash(r.values),'leaf-label'+(open?' on':''),
      hint(q)+info+over(r.values)+delta,false,{action:path,extra:target(open,key)+(goods?'':' data-fin-work-details')})+
@@ -254,7 +257,7 @@ export function renderTree(unit,state=initialTree(unit),options={}){
   const adjustment=x.adjustment?item('Корректировка плана заявки',cash(x.adjustment),'twig',
     'План заявки исключает повторный учёт перенесённого остатка. В деталях показана вся смета задания.'):'';
   const transfer=x.related?.map(t=>'<div class="transfer-extra">'+taskLink(t.id,t.number,
-   (t.from?'Остаток из задания №':'Остаток передан в задание №')+t.number)+'</div>').join('')||'';
+   (t.from?'Остаток из задания ':'Остаток передан в задание ')+taskNo(t.id,t.number))+'</div>').join('')||'';
   return main+transfer+children(id,open,open?(shownKey('group:jobs:'+x.id)||shownKey('group:mat:'+x.id)?'':chart(x,null))+sectionRow(x,'jobs')+sectionRow(x,'mat')+adjustment:'','tree-section');
  }
 
@@ -264,7 +267,7 @@ export function renderTree(unit,state=initialTree(unit),options={}){
   const source=({ors:'OpenRouteService',router:'По маршруту',manual:'Ручная правка',haversine:'По прямой'})[c.route_source]||'По плану';
   const path=`<div class="trip-steps"><span>${esc(v.base)}</span><span class="leg"></span><strong>${esc(c.client_name||c.task_title||'Объект')}</strong><span class="leg"></span><span>${esc(v.base)}</span></div>`;
   const work=(c.works||[]).filter(w=>w.selected||c.work_ids?.includes(w.id)).map(w=>w.title);
-  return `<div class="cr-pair"><div class="cr-main"><div class="cr-title"><strong>Круг ${esc(c.ordinal??'')} · Задание №${esc(l.number)}</strong>${tag(source,c.route_needs_review?'wait':'')}</div>${path}
+  return `<div class="cr-pair"><div class="cr-main"><div class="cr-title"><strong>Круг ${esc(c.ordinal??'')} · Задание ${esc(taskNo(l.tid,l.number))}</strong>${tag(source,c.route_needs_review?'wait':'')}</div>${path}
     <div class="cr-caption">${c.router_km!=null?'Расчёт маршрута · '+units(c.router_km)+'. ':''}В плане круга · ${units(l.circleKm)} туда и обратно.${c.route_needs_review?' Маршрут нужно проверить.':''}</div>
     <div class="cr-timeline">В пути · ${duration(c.drive_hours)}. На объекте · ${duration(c.work_hours)}. Всего по графику · <b>${duration(c.duration_hours)}</b></div>
     ${work.length?'<div class="cr-caption">'+esc(join(work))+'</div>':''}</div>
@@ -308,23 +311,23 @@ export function renderTree(unit,state=initialTree(unit),options={}){
   // В карточках заявки и задания даже при загрузке маршрута сохраняем
   // долю и статьи из fin_task_economics_view, в том числе из закрытия.
   const l=route?row:{...part,...row,number:part?.number};
-  const link=route?taskLink(l.tid,l.number,'Задание №'+(l.number??'—')+(l.title?' · '+l.title:'')):
-   tripLink(row,row.tid,'Открыть выезд №'+(row.number??'—'));
+  const link=route?taskLink(l.tid,l.number,'Задание '+taskNo(l.tid,l.number)+(l.title?' · '+l.title:'')):
+   tripLink(row,row.tid,'Открыть выезд '+tripNo(row.id,row.number));
   const facts=part?routeFacts(v,l):v?.error?note('Детали маршрута недоступны.')+btn('retryTrip:'+l.id,'Повторить','detail-link'):
    v?note('В текущем плане круг отсутствует.'):note('Загружаем маршрут…');
   const rows=travel.map(([,label],i)=>[label,...cash(l.articles[i])]).concat([['Итого по кругу',...cash(l.values)]]);
   const mathBody=unit.hideMoney?'':`<div class="route-grade">${keys(metricName+' · '+coin)+math(rows)}</div>${part?formulae(v,l):''}`;
   let jobLink='';
-  if(route&&l.jobId&&l.jobNumber!=null)jobLink=`<a class="detail-link" href="#/job/${encodeURIComponent(l.jobId)}/estimate" data-fin-open-job="${esc(l.jobId)}">Заявка №${esc(l.jobNumber)}</a>`;
+  if(route&&l.jobId)jobLink=`<a class="detail-link" href="#/job/${encodeURIComponent(l.jobId)}/estimate" data-fin-open-job="${esc(l.jobId)}">Заявка ${esc(jobCode({id:l.jobId,number:l.jobNumber}))}</a>`;
   return `<section class="circle-body">${facts+mathBody}<div class="cr-jump">${link+jobLink}${!route&&canReview(row)&&options.onOpenGps?gps(row):''}</div></section>`;
  }
  function circle(row,single=false){
   const key=row.id+':'+row.tid,open=shownKey('circle:'+key),id='circle-'+key;
   const v=route?unit:routes.get(row.id);
   const part=v?.links?.find(l=>l.tid===row.tid);
-  const line=route?join(['Круг '+(row.circle.ordinal??''),'Задание №'+(row.number??'—')]):single?'Транспорт':'Выезд №'+(row.number??'—');
+  const line=route?join(['Круг '+(row.circle.ordinal??''),'Задание '+taskNo(row.tid,row.number)]):single?'Транспорт':'Выезд '+tripNo(row.id,row.number);
   const focus=state.focus===key;
-  const sub=route?join([row.jobNumber==null?'':'Заявка №'+row.jobNumber,row.circle.client_name,row.title,
+  const sub=route?join([row.jobNumber==null&&!row.jobId?'':'Заявка '+jobCode({id:row.jobId,number:row.jobNumber}),row.circle.client_name,row.title,
     units(row.circleKm)+(unit.hideMoney?'':' к выставлению')]):
     join([v?.vehicle||unit.trips?.find(t=>t.id===row.id)?.vehicle,part?.share!=null?'доля пробега '+pct(part.share):'',
     'круг '+units(row.circleKm),'доля маршрута '+units(row.km[1]??row.km[0])]);
@@ -376,7 +379,7 @@ export function renderTree(unit,state=initialTree(unit),options={}){
    const parent=item(title,cash(t.values),'parent',subtitle,ready?x.partial:!t.closed);
    const body=ready?branch({...x,related:[...(x.related||[]),...(t.related||[])]}):x?.error?note('Состав задания недоступен.')+btn('retryTask:'+t.id,'Повторить','detail-link'):
     '<div class="note" role="status" data-pf-pending="'+esc(t.id)+'">Загружаем состав задания…</div>';
-   return `<section class="u-task" aria-label="Задание №${esc(t.number)}">${parent}<div class="pf-children">${body}</div></section>`;
+   return `<section class="u-task" aria-label="Задание ${esc(taskNo(t.id,t.number))}">${parent}<div class="pf-children">${body}</div></section>`;
   }).join(''):branch(unit);
   return `<section id="${uid}composition" class="pf-box u-break"><div class="u-cap"><h2>${job?'Задания заявки':'Состав задания'}</h2>
    ${job?'<span class="count">'+tasks.length+'</span>':''}${collapse}</div>${keys(metricName+' · '+coin)}${inside}</section>`;

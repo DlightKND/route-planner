@@ -154,6 +154,8 @@ html[data-theme=light] .fin-pf .pf-grid .pg-link:hover{color:#806900}
 .fin-pf .pf-grid .pg-vol-row>*{padding-right:12px}
 .fin-pf .pf-grid .pg-vol-row>:first-child{text-align:left}
 .fin-pf .pf-grid .pg-vol-row small{margin-left:6px;font-size:12px;color:var(--ink-dim)}
+/* Единица у названия показателя не рвётся посередине («чел·ч»). */
+.fin-pf .pf-grid .pg-vol-row>:first-child small{white-space:nowrap}
 .fin-pf .pf-grid .pg-vol-head{background:var(--head);font-size:12px;color:var(--ink-dim);padding-block:8px}
 .fin-pf .pf-grid .pg-vol-row b{font-weight:600}
 .fin-pf .pf-grid .pg-vol-row .empty,.fin-pf .pf-grid .pg-vol-row .still{font-weight:400;color:var(--ink-dim)}
@@ -171,45 +173,12 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 .fin-pf .pf-grid .pg-war-elbow{position:absolute;left:8px;top:-2px;width:10px;height:12px;border-left:1.5px solid var(--rail);border-bottom:1.5px solid var(--rail)}
 .fin-pf .pf-grid .pg-war-share{display:block;font-size:12px;color:var(--ink-dim)}
 
+/* Карточки графиков (буллеты статистики) и их контейнер: container ring управляет узкой раскладкой. */
 .fin-pf .pf-grid .pg-rings{display:flex;flex-direction:column;gap:16px;padding:16px var(--pad);border-top:1px solid var(--rule)}
-.fin-pf .pf-grid .pg-rings-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
 .fin-pf .pf-grid .pg-ring-card{container:ring / inline-size;display:flex;flex-direction:column;gap:16px;padding:16px;border:1px solid var(--line);border-radius:12px;min-width:0}
-.fin-pf .pf-grid .pg-ring-pair{display:grid;grid-template-columns:1fr 1fr;align-items:center}
-.fin-pf .pf-grid .pg-ring-key{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 16px;min-width:0}
-.fin-pf .pf-grid .pg-ring-key b{font-size:15px;color:var(--ink);font-weight:600}
-.fin-pf .pf-grid .pg-ring-leg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--ink-dim)}
-.fin-pf .pf-grid .pg-ring-leg i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:var(--paid)}
-.fin-pf .pf-grid .pg-ring-leg i.war{background:var(--war)}
-.fin-pf .pf-grid .pg-ring-leg i.free{background:none;outline:1px solid var(--line);outline-offset:-1px}
-.fin-pf .pf-grid .pg-ring-item{display:flex;align-items:center;justify-content:center;gap:16px;min-width:0;text-align:left;padding:0 8px}
-.fin-pf .pf-grid .pg-ring-item+.pg-ring-item{border-left:1px solid var(--rule)}
-.fin-pf .pf-grid .pg-ring-item span{display:flex;flex-direction:column;gap:4px;font-size:13px;min-width:0}
-.fin-pf .pf-grid .pg-ring-item b{font-size:14px;font-weight:600}
-.fin-pf .pf-grid .pg-ring-item small{font-size:12px;color:var(--ink-dim)}
-.fin-pf .pf-grid .pg-ring{width:104px;height:104px;flex:none}
-.fin-pf .pf-grid .pg-ring circle{fill:none;stroke:var(--paid);stroke-width:13}
-.fin-pf .pf-grid .pg-ring circle.war{stroke:var(--war)}
-.fin-pf .pf-grid .pg-ring circle.free{stroke:var(--cap)}
-.fin-pf .pf-grid .pg-ring.empty circle{stroke:var(--line);stroke-dasharray:6 6}
-.fin-pf .pf-grid .pg-ring text{font:600 24px/1 var(--sans,'IBM Plex Sans',sans-serif);fill:var(--ink);text-anchor:middle}
-/* Подпись под числом — мельче и ближе к центру: между текстом и дугой всегда есть зазор. */
-.fin-pf .pf-grid .pg-ring text.sub{font-size:10.3px;font-weight:400;fill:var(--ink-dim)}
-.fin-pf .pf-grid .pg-ring.empty text{font-weight:400;fill:var(--ink-dim)}
 .fin-pf .pf-grid .pg-row.war{background:var(--warbg);border-top:1px dashed var(--rule)}
-/* Карточка «Загрузка»: во второй строке колец, на всю ширину; кольца друг под другом, справа хронология. */
 /* Факт на хронологии — бирюзовый палитры планировщика (--cyan), план — цветом текста. */
 .fin-pf .pf-grid{--fact:var(--cyan,var(--ink))}
-.fin-pf .pf-grid .pg-load .pg-ring-key{justify-content:flex-start;align-items:baseline;gap:4px 14px}
-.fin-pf .pf-grid .pg-load-sum{font-size:13px;color:var(--ink-dim)}
-.fin-pf .pf-grid .pg-load-body{display:grid;grid-template-columns:320px 1px minmax(0,1fr);gap:0 24px;align-items:stretch}
-.fin-pf .pf-grid .pg-load-rings{display:flex;flex-direction:column;justify-content:space-between;gap:16px;padding:4px 0}
-.fin-pf .pf-grid .pg-load-rings .pg-ring-item{justify-content:flex-start;padding:0;border:0}
-.fin-pf .pf-grid .pg-load-rings .pg-ring{width:140px;height:140px}
-.fin-pf .pf-grid .pg-load-hr{display:block;height:1px;background:var(--rule)}
-.fin-pf .pf-grid .pg-load-vr{display:block;width:1px;background:var(--rule)}
-.fin-pf .pf-grid .pg-load-chart{display:flex;flex-direction:column;gap:12px;min-width:0}
-.fin-pf .pf-grid .pg-load-ch{display:flex;justify-content:space-between;gap:12px;font-size:12px;color:var(--ink-dim)}
-.fin-pf .pf-grid .pg-load-ch b{color:var(--ink);font-weight:600}
 .fin-pf .pf-grid .pg-chrono{--plot:200px;display:grid;grid-template-columns:30px minmax(0,1fr);gap:8px}
 .fin-pf .pf-grid .pg-chrono-y{position:relative;height:var(--plot);font-size:12px;line-height:1;color:var(--ink-dim)}
 .fin-pf .pf-grid .pg-chrono-y span{position:absolute;right:0;transform:translateY(-50%)}
@@ -222,10 +191,10 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 .fin-pf .pf-grid .pg-chrono-lines{position:absolute;left:0;top:0;width:100%;height:var(--plot);overflow:visible;pointer-events:none;z-index:2}
 .fin-pf .pf-grid .pg-chrono-lines path{fill:none;stroke:var(--ink);stroke-width:1.8;vector-effect:non-scaling-stroke;stroke-linecap:round}
 .fin-pf .pf-grid .pg-chrono-lines path.fact{stroke:var(--fact)}
-/* Номинал смены — ступенчатая черта по фонду дня; всё, что выше неё, — сверх номинала. */
-.fin-pf .pf-grid{--over:color-mix(in srgb,var(--bad) 60%,var(--paid))}
-.fin-pf .pf-grid .pg-chrono-lines path.nominal{stroke:var(--bad);stroke-width:1.6;stroke-dasharray:7 4;stroke-linecap:butt}
-.fin-pf .pf-grid .pg-chrono-bars>.over{left:14%;width:34%;z-index:1;background:var(--over);border-radius:2px 2px 0 0}
+/* Пунктир — фонд дня. Штриховка — сверхурочные по личным сменам. */
+.fin-pf .pf-grid{--fund:var(--ink-dim)}
+.fin-pf .pf-grid .pg-chrono-lines path.fund{stroke:var(--fund);stroke-width:1.6;stroke-dasharray:7 4;stroke-linecap:butt}
+.fin-pf .pf-grid .pg-chrono-bars>.over{left:14%;width:34%;z-index:1;background:repeating-linear-gradient(135deg,var(--fact) 0 2px,transparent 2px 5px);border-radius:2px 2px 0 0}
 .fin-pf .pf-grid .pg-chrono-days{position:relative;display:flex}
 .fin-pf .pf-grid .pg-chrono-day{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:5px;padding:0;margin:0;border:0;border-radius:4px;background:transparent;cursor:pointer;font:inherit;color:inherit}
 .fin-pf .pf-grid .pg-chrono-day:hover .pg-chrono-bars,.fin-pf .pf-grid .pg-chrono-day:focus-visible .pg-chrono-bars{background:color-mix(in srgb,var(--ink) 6%,transparent)}
@@ -234,6 +203,7 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 .fin-pf .pf-grid .pg-chrono-bars>.cap{left:6%;right:6%;border-radius:3px 3px 0 0;background:var(--cap)}
 .fin-pf .pf-grid .pg-chrono-bars>.plan{left:14%;width:34%;background:var(--paid);border-radius:2px 2px 0 0;overflow:hidden}
 .fin-pf .pf-grid .pg-chrono-bars>.plan>.war{position:absolute;left:0;right:0;bottom:0;display:block;background:var(--war)}
+.fin-pf .pf-grid .pg-chrono-bars>.plan>.office{position:absolute;left:0;right:0;display:block}
 .fin-pf .pf-grid .pg-chrono-bars>.fact{left:52%;width:34%;border:1px solid var(--fact);border-radius:2px 2px 0 0;background:repeating-linear-gradient(45deg,var(--fact) 0 1.5px,transparent 1.5px 4px)}
 .fin-pf .pf-grid .pg-chrono-bars>.dot{z-index:3;width:6px;height:6px;margin:0 0 -3px -3px;border-radius:50%;background:var(--ink)}
 .fin-pf .pf-grid .pg-chrono-bars>.dot{left:50%}
@@ -247,15 +217,326 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 .fin-pf .pf-grid .pg-chrono-leg i.war{background:var(--war)}
 .fin-pf .pf-grid .pg-chrono-leg i.free{background:var(--cap);outline:1px solid var(--line);outline-offset:-1px}
 .fin-pf .pf-grid .pg-chrono-leg i.hatch{border:1px solid var(--fact);background:repeating-linear-gradient(45deg,var(--fact) 0 1.5px,transparent 1.5px 3.5px);box-sizing:border-box}
+.fin-pf .pf-grid .pg-chrono-leg i.ot{background:repeating-linear-gradient(45deg,var(--fact) 0 2.5px,color-mix(in srgb,var(--panel) 80%,var(--fact)) 2.5px 4.5px)}
 .fin-pf .pf-grid .pg-chrono-leg i.line{width:18px;height:0;border-radius:0;background:none;border-top:1.8px solid var(--ink)}
 .fin-pf .pf-grid .pg-chrono-leg i.line.fact{border-top:1.8px solid var(--fact)}
-.fin-pf .pf-grid .pg-chrono-leg i.over{background:var(--over)}
-.fin-pf .pf-grid .pg-chrono-leg i.line.nominal{border-top:1.8px dashed var(--bad)}
+
+.fin-pf .pf-grid .pg-chrono-leg i.fact-solid{background:var(--fact)}
+.fin-pf .pf-grid .pg-chrono-leg i.rest{background:var(--rest)}
+.fin-pf .pf-grid .pg-chrono-leg i.line.fund{border-top:1.8px dashed var(--fund)}
 .fin-pf .pf-grid .pg-row.war .pg-d small{white-space:normal}
 .fin-pf .pf-grid .pg-row.war .pg-t{color:var(--war-ink)}
 .fin-pf .pf-grid .pg-row.war .pg-tg{position:relative;padding-left:24px}
 .fin-pf .pf-grid .pg-row.war .pg-war-elbow{left:8px;top:6px}
 .fin-pf .pf-grid .pg-chip.war{background:var(--warbg);color:var(--war-ink);border:1px solid color-mix(in srgb,var(--war) 40%,transparent)}
+
+/* Блок 01 статистики: Stacked Bullet Bar в дизайн-системе DLIGHT 0.7 (чистый HTML/CSS, сетка 1 + 5). */
+/* Палитра статистики (21.12.2026, таблица токенов): данные — циан (--data факт, --data-dim план),
+   гарантия и предупреждение — жёлтый (--warn), статусы — --good / --bad, активный элемент — --accent.
+   Локальна для плиток и графиков блока 01 и графиков объёмов план-факта; таблицы план-факта не меняются.
+   Светлая тема — те же оттенки, подобранные под контраст на светлом фоне. */
+.fin-pf .pf-grid :is(.pg-b-tiles,.pg-bullets){
+ --fact:#22d3ee;--paid-plan:#0e7490;--paid:#646d78;--war:#facc15;--war-plan:#7f6c1c;--war-ink:#facc15;--cap:#2a2e34;
+ --good:#34d399;--bad:#f87171;--accent:#facc15;--accent-ink:#111315;--on-fact:#111315;--on-war:#111315}
+[data-theme=light] .fin-pf .pf-grid :is(.pg-b-tiles,.pg-bullets){
+ --fact:#0e7490;--paid-plan:#b4dde6;--paid:#9aa3ad;--war:#facc15;--war-plan:#fbe38a;--war-ink:#a16207;--cap:#eceff2;
+ --good:#047857;--bad:#b91c1c;--on-fact:#fff}
+.fin-pf .pf-grid .pg-bullets{gap:16px;padding:16px 0 0;border-top:0}
+/* Графики объёмов в план-факте задания, заявки и выезда — под таблицей «Показатель», с полями раздела. */
+.fin-pf .pf-grid .pg-bullets.pg-b-volume{padding:16px var(--pad);border-top:1px solid var(--rule)}
+.fin-pf .pf-grid .pg-b-short{display:none}
+.fin-pf .pf-grid .pg-b-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.fin-pf .pf-grid .pg-b-card{min-width:0;gap:10px;padding:16px;border:1px solid var(--line);border-radius:var(--r-md,12px);background:var(--panel)}
+.fin-pf .pf-grid .pg-b-hero{gap:16px;padding:20px}
+.fin-pf .pf-grid .pg-b-wide{grid-column:1/-1}
+.fin-pf .pf-grid .pg-b-head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px 24px;min-width:0}
+.fin-pf .pf-grid .pg-b-title{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 280px}
+.fin-pf .pf-grid .pg-b-title-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.fin-pf .pf-grid .pg-b-title-row b{letter-spacing:-.3px;font:600 17px/22px var(--sans,'IBM Plex Sans',sans-serif);color:var(--ink)}
+.fin-pf .pf-grid .pg-b-mtitle b{font:600 16px/21px var(--sans,'IBM Plex Sans',sans-serif);color:var(--ink)}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-b-mtitle b{font-size:17px;letter-spacing:-.3px}
+.fin-pf .pf-grid .pg-b-sub{font:400 13px/19px var(--sans,'IBM Plex Sans',sans-serif);color:var(--ink-dim);overflow-wrap:anywhere}
+.fin-pf .pf-grid .pg-b-kpis{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px 16px;flex:none}
+.fin-pf .pf-grid .pg-b-kpi{display:flex;flex-direction:column;align-items:flex-end;gap:2px}
+.fin-pf .pf-grid .pg-b-kpi+.pg-b-kpi{padding-left:16px;border-left:1px solid var(--rule)}
+.fin-pf .pf-grid .pg-b-kpi small{font:400 12px/18px var(--sans,'IBM Plex Sans',sans-serif);color:var(--ink-dim)}
+.fin-pf .pf-grid .pg-b-kpi b{font:600 18px/24px var(--mono,'IBM Plex Mono',monospace);font-variant-numeric:tabular-nums;color:var(--ink)}
+.fin-pf .pf-grid .pg-b-kpi b span{font:400 12px/18px var(--sans,'IBM Plex Sans',sans-serif);font-variant-numeric:tabular-nums;color:var(--ink-dim);margin-left:6px}
+.fin-pf .pf-grid .pg-b-kpi b.good{color:var(--green,var(--good))}
+.fin-pf .pf-grid .pg-b-kpi b.bad{color:var(--red,var(--bad))}
+.fin-pf .pf-grid .pg-b-kpi b.war{color:var(--war-ink)}
+.fin-pf .pf-grid .pg-b-kpi b.still{color:var(--ink-dim)}
+.fin-pf .pf-grid .pg-b-mhead{display:flex;align-items:baseline;justify-content:space-between;gap:8px 12px;flex-wrap:wrap;min-width:0}
+.fin-pf .pf-grid .pg-b-mtitle{display:flex;min-width:0;flex:1 1 160px}
+.fin-pf .pf-grid .pg-b-chip{display:inline-flex;align-items:center;min-height:24px;padding:2px 8px;border:1px solid transparent;border-radius:999px;font:500 12px/20px var(--sans,'IBM Plex Sans',sans-serif);white-space:nowrap;flex:none;background:var(--panel-2,var(--chip));color:var(--ink-dim,var(--chip-ink))}
+.fin-pf .pf-grid .pg-b-chip.good{background:var(--success-bg,var(--okbg));color:var(--green,var(--good))}
+.fin-pf .pf-grid .pg-b-chip.bad{background:var(--danger-bg,color-mix(in srgb,var(--bad) 15%,var(--panel)));color:var(--red,var(--bad))}
+.fin-pf .pf-grid .pg-b-chip.part{background:var(--warning-bg,var(--partbg));color:var(--warning,var(--part))}
+.fin-pf .pf-grid .pg-b-chip.war{background:var(--warning-bg,var(--warbg));color:var(--warning,var(--war-ink))}
+.fin-pf .pf-grid .pg-b-chip.none,.fin-pf .pf-grid .pg-b-chip.still{border-color:var(--line)}
+
+/* «Тонкий + торец» и доработки 23.12.2026: дорожки, отметка плана, размерная линия.
+   Цвета общие для плиток и диаграмм блока 01. Жёлтый — только гарантия:
+   «ожидание / прочее» — нейтральный серый, «сверх фонда» — красный. */
+.fin-pf .pf-grid :is(.pg-b-tiles,.pg-bullets){
+ --fact:#22cfe9;--fact-edge:#72e7fa;--end:#a6f4ff;--on-fact:#062731;
+ --paid-plan:#133d46;--plan-edge:#31bfd9;--on-plan:#d5f9ff;
+ --war:#f9ce37;--war-edge:#ffdf73;--war-end:#ffec97;--on-war:#271e0e;
+ --war-plan:#4c4017;--war-rim:#d2ac32;--on-war-plan:#ffe386;
+ --paid:#535f6c;--road-edge:#8c9ba9;--on-road:#fff;
+ --wait-fill:#3b3b35;--wait-edge:#8a867b;--on-wait:#dcd8cd;
+ --pin:#f8f6e9;--cut:#101a1c;--fund:#a9a99f;--track:#2e2e2a;--weekend:rgba(242,240,232,.04);
+ --bad:#ff827e;--chron-line:#22d3ee;--dot:#6be7f8;
+ --good-bg:rgba(52,211,153,.12);--bad-bg:rgba(255,130,126,.13);--neutral-bg:rgba(242,240,232,.07);
+ --ot-fill:#163a40;--ot-stroke:#34d4ea;--ot-gold:#4d411b;--ot-warn:#ffd139;
+ --pending-paid:color-mix(in srgb,var(--paid-plan) 54%,var(--panel));--pending-war:color-mix(in srgb,var(--war-plan) 65%,var(--panel));
+ --office:#ad96f6;--office-edge:#cdbfff;--office-end:#e6deff;--on-office:#1d1533;
+ --office-plan:#2f2650;--office-rim:#9a83ee;--on-office-plan:#e3dbff;--pending-office:color-mix(in srgb,var(--office-plan) 62%,var(--panel));
+ --legend:#c2c3ba;--chart-grid:#ffffff16;--chart-tip:#111517;--chart-text:#fff;--chart-border:#62828a
+}
+[data-theme=light] .fin-pf .pf-grid :is(.pg-b-tiles,.pg-bullets){
+ --fact:#0e7490;--fact-edge:#086683;--end:#64deed;--on-fact:#fff;
+ --paid-plan:#d1edf1;--plan-edge:#278096;--on-plan:#174450;
+ --war:#facc15;--war-edge:#bd890c;--war-end:#fff1a3;
+ --war-plan:#fff2bf;--war-rim:#c19315;--on-war-plan:#634902;
+ --paid:#657584;--road-edge:#516170;--pin:#272721;--cut:#fffcf7;
+ --wait-fill:#e7e2d8;--wait-edge:#9a9284;--on-wait:#4a453d;
+ --fund:#726f65;--bad:#b91c1c;--track:#f1ece3;--weekend:rgba(48,43,37,.045);
+ --good-bg:rgba(4,120,87,.09);--bad-bg:rgba(185,28,28,.08);--neutral-bg:rgba(48,43,37,.055);
+ --chron-line:#007692;--dot:#007692;
+ --ot-fill:#b2e5ea;--ot-stroke:#08647d;--ot-gold:#fff5cb;--ot-warn:#9a6800;
+ --office:#6d4fc2;--office-edge:#4b3596;--office-end:#cdbdf7;--on-office:#fff;
+ --office-plan:#ebe4fb;--office-rim:#8a70d6;--on-office-plan:#3d2a82;
+ --legend:#625e55;--chart-grid:#27272124;--chart-tip:#fffdf8;--chart-text:#242621;--chart-border:#839493
+}
+
+/* У пары один масштаб. Дорожки — на всю ширину; подписи у концов полос помещаются в дорожку
+   (stat-charts.js сжимает шкалу через --k). Слои: дорожки, деления, полосы, фонд, отметка плана, подписи. */
+.fin-pf .pf-grid .pg-b-plot{min-width:0;width:100%;margin-top:3px}
+.fin-pf .pf-grid .pg-b-matrix{position:relative;--left:44px;margin:0 0 0 var(--left);font:400 13px/18px var(--mono,monospace)}
+.fin-pf .pf-grid .pg-b-matrix-hero{--left:57px}
+.fin-pf .pf-grid .pg-b-stage{position:relative;padding:4px 0}
+.fin-pf .pf-grid .pg-b-hero .pg-b-stage{padding:8px 0}
+.fin-pf .pf-grid .pg-b-bg{position:absolute;inset:0;border-radius:6px;overflow:hidden;pointer-events:none}
+.fin-pf .pf-grid .pg-b-gridline{position:absolute;z-index:1;top:0;bottom:0;width:1px;margin-left:-.5px;background:var(--chart-grid)}
+.fin-pf .pf-grid .pg-b-overzone{position:absolute;z-index:1;inset:0 0 0 auto;background:repeating-linear-gradient(45deg,color-mix(in srgb,var(--bad) 32%,transparent) 0 1px,transparent 1px 7px)}
+.fin-pf .pf-grid .pg-b-lane{--bar-h:24px;position:relative;display:flex;align-items:center;height:32px;font-weight:600}
+.fin-pf .pf-grid .pg-b-lane.plan{--bar-h:18px;height:26px;font-weight:400;color:var(--ink-dim)}
+.fin-pf .pf-grid .pg-b-matrix-hero .pg-b-lane.plan{--bar-h:22px;height:32px}
+.fin-pf .pf-grid .pg-b-matrix-hero .pg-b-lane.fact{--bar-h:30px;height:42px}
+.fin-pf .pf-grid .pg-b-lane::before{content:"";position:absolute;left:0;right:0;top:50%;height:var(--bar-h);transform:translateY(-50%);border-radius:4px;background:var(--track);pointer-events:none}
+.fin-pf .pf-grid .pg-b-rl{position:absolute;right:calc(100% + 8px);font:inherit;font-family:var(--sans,sans-serif);white-space:nowrap}
+.fin-pf .pf-grid .pg-b-vl{position:absolute;z-index:5;white-space:nowrap;margin-left:6px;padding:0 2px;border-radius:3px;background:var(--track)}
+.fin-pf .pf-grid .pg-b-vl em{font-style:normal;font-size:12px;color:var(--ink-dim);font-weight:400}
+.fin-pf .pf-grid .pg-b-bar{position:relative;z-index:2;display:flex;min-width:1px;height:var(--bar-h)}
+.fin-pf .pf-grid .pg-b-seg{display:block;position:relative;min-width:0;cursor:help;touch-action:manipulation}
+.fin-pf .pf-grid .pg-b-seg:first-child{border-radius:4px 0 0 4px}
+.fin-pf .pf-grid .pg-b-seg:last-child{border-top-right-radius:2px;border-bottom-right-radius:2px}
+.fin-pf .pf-grid .pg-b-seg+.pg-b-seg::before{content:"";position:absolute;inset:0 auto 0 -.5px;width:1px;background:var(--cut)}
+.fin-pf .pf-grid .pg-bullets .pg-b-bar .pg-b-seg:is(.pg-b-active,:focus-visible){outline:1.5px solid var(--ink);outline-offset:1px}
+/* Торец — конец измеренного факта. */
+.fin-pf .pf-grid .pg-b-lane.fact .pg-b-seg:last-child:is(.paid-fact,.paid-part,.war-fact,.war-part,.office-fact,.office-part,.paid-ot,.war-ot)::after{
+ content:"";position:absolute;inset:0 0 0 auto;width:min(3px,22%);background:var(--end);
+ border-radius:0 2px 2px 0;border-left:1px solid #071416ab;box-sizing:content-box;pointer-events:none}
+.fin-pf .pf-grid .pg-b-seg:is(.war-fact,.war-part,.war-ot){--end:var(--war-end)}
+.fin-pf .pf-grid .pg-b-seg:is(.office-fact,.office-part){--end:var(--office-end)}
+/* Отметка плана — тонкий штрих поперёк факта, как цель в bullet chart. */
+.fin-pf .pf-grid .pg-b-target{position:absolute;z-index:4;top:50%;width:2px;height:calc(var(--bar-h) + 10px);margin-left:-1px;transform:translateY(-50%);border-radius:1px;background:var(--pin);outline:1px solid var(--cut);pointer-events:none}
+
+/* Сплошная заливка также у измеренной части. Штриховка только у сверхурочных. */
+.fin-pf .pf-grid .pg-bullets :is(.paid-plan,i.plan-paid,.pg-chrono-bars>i.plan:not(.dot)){
+ background:var(--paid-plan);outline:1px solid var(--plan-edge);outline-offset:-1px}
+.fin-pf .pf-grid .pg-bullets :is(.paid-fact,.paid-part,i.fact-solid,.pg-chrono-bars>i.fact:not(.dot)){
+ background:var(--fact);border:0;outline:1px solid var(--fact-edge);outline-offset:-1px}
+.fin-pf .pf-grid .pg-bullets :is(.war-plan,.pg-chrono-bars .plan>.war,.pg-b-chrono-card .pg-chrono-leg i.war){
+ background:var(--war-plan);outline:1px solid var(--war-rim);outline-offset:-1px}
+.fin-pf .pf-grid .pg-bullets :is(.war-fact,.war-part,.pg-b-hero .pg-chrono-leg i.war){
+ background:var(--war);outline:1px solid var(--war-edge);outline-offset:-1px}
+/* Офис и совещания — фиолетовый, как события в графике: время не на заявки. */
+.fin-pf .pf-grid .pg-bullets :is(.office-plan,.pg-chrono-bars .plan>.office,.pg-b-chrono-card .pg-chrono-leg i.office){
+ background:var(--office-plan);outline:1px solid var(--office-rim);outline-offset:-1px}
+.fin-pf .pf-grid .pg-bullets :is(.office-fact,.office-part,.pg-b-hero .pg-chrono-leg i.office){
+ background:var(--office);outline:1px solid var(--office-edge);outline-offset:-1px}
+.fin-pf .pf-grid .pg-bullets .trip-road{background:var(--paid);outline:1px solid var(--road-edge);outline-offset:-1px}
+.fin-pf .pf-grid .pg-bullets .trip-wait{background:var(--wait-fill);outline:1px solid var(--wait-edge);outline-offset:-1px}
+.fin-pf .pf-grid .pg-bullets :is(.paid-ot,.war-ot,.actual-over,.pg-chrono-leg i.ot){
+ --stripe:var(--ot-stroke);--ground:var(--ot-fill);
+ background:repeating-linear-gradient(135deg,var(--stripe) 0 2px,var(--ground) 2px 5px);
+ outline:1px solid var(--stripe);outline-offset:-1px}
+.fin-pf .pf-grid .pg-bullets :is(.pg-b-seg,.pg-chrono-leg i).war-ot{--stripe:var(--ot-warn);--ground:var(--ot-gold)}
+/* Точки на плане — ещё не принято. Сохраняем цвет гарантии и полную длину полосы. */
+.fin-pf .pf-grid .pg-bullets :is(.pg-chrono-bars,.pg-chrono-leg) i.pg-plan-pending,
+.fin-pf .pf-grid .pg-bullets .pg-b-lane.plan .pg-b-bar .pg-plan-pending{
+ --dots:radial-gradient(circle,color-mix(in srgb,var(--pin) 43%,transparent) .85px,transparent 1.05px);
+ background-image:var(--dots);background-size:6px 6px}
+.fin-pf .pf-grid .pg-bullets .pg-b-lane.plan .pg-b-seg.pg-plan-pending{background-color:var(--pending-paid);outline-style:dashed}
+.fin-pf .pf-grid .pg-bullets .pg-b-lane.plan .war-plan.pg-plan-pending{background-color:var(--pending-war)}
+.fin-pf .pf-grid .pg-bullets .pg-b-lane.plan .office-plan.pg-plan-pending{background-color:var(--pending-office)}
+.fin-pf .pf-grid .pg-bullets .pg-b-seg:not(.pg-plan-pending)+.pg-plan-pending::before{background:var(--pin);z-index:1}
+.fin-pf .pf-grid .pg-bullets .pg-chrono-leg i.pg-plan-pending{
+ display:inline-block;width:12px;height:12px;border-radius:2px;background-color:var(--paid-plan);
+ background-size:4px 4px;outline:1px dashed var(--plan-edge);outline-offset:-1px}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>.pg-plan-pending{
+ left:14%;width:34%;z-index:2;outline:1px dashed var(--pin);outline-offset:-1px;pointer-events:none}
+.fin-pf .pf-grid .pg-b-zero{position:relative;z-index:2;width:2px;height:12px;background:var(--line)}
+.fin-pf .pf-grid .pg-b-empty{position:relative;z-index:2;padding:0 10px;color:var(--ink-dim);font:400 12px/16px var(--sans,sans-serif);white-space:nowrap}
+.fin-pf .pf-grid .pg-b-fundline{position:absolute;top:-2px;bottom:-1px;border-left:1.5px dashed var(--fund);z-index:3;pointer-events:none}
+/* Разница с планом — размерная линия «|— +6 —|» в цвете оценки, число под ней. */
+.fin-pf .pf-grid .pg-b-dim{position:relative;height:9px;margin-top:3px}
+.fin-pf .pf-grid .pg-b-dim i{position:absolute;top:0;height:9px;min-width:3px;box-sizing:border-box;border:solid currentColor;border-width:0 1.5px}
+.fin-pf .pf-grid .pg-b-dim i::before{content:"";position:absolute;left:0;right:0;top:3.75px;border-top:1.5px solid currentColor}
+.fin-pf .pf-grid :is(.pg-b-fundhead,.pg-b-readout){position:relative;font:600 13px/17px var(--sans,sans-serif);height:22px}
+.fin-pf .pf-grid :is(.pg-b-fundhead,.pg-b-readout)>:is(b,span){
+ position:absolute;width:max-content;white-space:nowrap;left:clamp(var(--half),var(--at),100% - var(--half));transform:translateX(-50%);z-index:3}
+.fin-pf .pf-grid .pg-b-fundhead{--half:46px;color:var(--ink-dim);font-weight:500}
+.fin-pf .pf-grid .pg-b-readout{height:18px;margin-top:2px;font:600 12px/16px var(--mono,'IBM Plex Mono',monospace);font-variant-numeric:tabular-nums}
+.fin-pf .pf-grid .pg-b-axis{height:20px;position:relative}
+.fin-pf .pf-grid .pg-b-tick{position:absolute;top:4px;transform:translateX(-50%);font-size:12px;line-height:16px;color:var(--ink-dim);white-space:nowrap}
+.fin-pf .pf-grid .pg-b-tick:first-child{transform:none}
+.fin-pf .pf-grid .pg-b-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 16px;min-width:0;padding-top:10px;border-top:1px solid var(--rule)}
+.fin-pf .pf-grid .pg-b-note{font:400 13px/19px var(--sans,sans-serif);color:var(--ink-dim)}
+.fin-pf .pf-grid .pg-b-card .good:not(.pg-b-chip,.pg-b-status){font-weight:600;color:var(--good)}
+.fin-pf .pf-grid .pg-b-card .bad:not(.pg-b-chip,.pg-b-status){font-weight:600;color:var(--bad)}
+/* Статус показателя — плашкой в шапке карточки. «Частично» и «Нет факта» — нейтральные. */
+.fin-pf .pf-grid .pg-b-status{flex:none;display:inline-flex;align-items:center;min-height:24px;box-sizing:border-box;padding:2px 10px;border-radius:12px;
+ background:var(--neutral-bg);color:var(--ink-dim);font:500 12px/18px var(--sans,'IBM Plex Sans',sans-serif);white-space:nowrap}
+.fin-pf .pf-grid .pg-b-status.good{background:var(--good-bg);color:var(--good)}
+.fin-pf .pf-grid .pg-b-status.bad{background:var(--bad-bg);color:var(--bad)}
+
+/* Макет «Результаты отдела» (21.12.2026): плитки итогов, числа на полосах,
+   статус показателя текстом, хронология своей карточкой. */
+.fin-pf .pf-grid .pg-b-tiles{display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:14px;margin:16px 0 0}
+.fin-pf .pf-grid .pg-b-tile{display:flex;flex-direction:column;gap:6px;min-width:0;padding:14px 16px;border:1px solid var(--line);border-radius:var(--r-md,12px);background:var(--panel)}
+.fin-pf .pf-grid .pg-b-tname{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:6px;font:600 13px/18px var(--sans,'IBM Plex Sans',sans-serif);color:var(--ink)}
+.fin-pf .pf-grid .pg-b-tname em{font:400 12px/18px var(--sans,sans-serif);font-style:normal;color:var(--ink-dim)}
+.fin-pf .pf-grid .pg-b-tval{font:600 26px/32px var(--mono,'IBM Plex Mono',monospace);font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap}
+.fin-pf .pf-grid .pg-b-tval i{font-style:normal;color:var(--ink-dim)}
+.fin-pf .pf-grid .pg-b-tval small{font-size:15px}
+.fin-pf .pf-grid .pg-b-tsub{font:400 12px/18px var(--mono,'IBM Plex Mono',monospace);font-variant-numeric:tabular-nums;color:var(--ink-dim);overflow-wrap:anywhere}
+.fin-pf .pf-grid .pg-b-tile.good :is(.pg-b-tval,.pg-b-tsub){color:var(--good)}
+.fin-pf .pf-grid .pg-b-tile.bad :is(.pg-b-tval,.pg-b-tsub){color:var(--bad)}
+.fin-pf .pf-grid .pg-b-tile.war :is(.pg-b-tval,.pg-b-tsub){color:var(--war-ink)}
+.fin-pf .pf-grid .pg-b-tile.gold .pg-b-tval{color:var(--war-ink)}
+/* Мини-шкала плитки: заливка — измеренное, отметка — план или граница фонда. */
+.fin-pf .pf-grid .pg-b-micro{position:relative;display:block;height:6px;margin:2px 0;border-radius:3px;background:var(--track)}
+.fin-pf .pf-grid .pg-b-micro i{position:absolute;top:0;bottom:0;border-radius:3px;background:var(--fact)}
+.fin-pf .pf-grid .pg-b-micro i.plan{background:var(--paid-plan);outline:1px solid var(--plan-edge);outline-offset:-1px}
+.fin-pf .pf-grid .pg-b-micro i.good{background:var(--good)}
+.fin-pf .pf-grid .pg-b-micro i.bad{background:var(--bad)}
+.fin-pf .pf-grid .pg-b-micro i.war{background:var(--war)}
+.fin-pf .pf-grid .pg-b-micro i.ot{min-width:3px;background:repeating-linear-gradient(135deg,var(--ot-stroke) 0 2px,var(--ot-fill) 2px 5px)}
+.fin-pf .pf-grid .pg-b-micro b{position:absolute;top:-3px;width:2px;height:12px;margin-left:-1px;border-radius:1px;background:var(--pin)}
+.fin-pf .pf-grid .pg-b-tablehead{margin:20px 0 8px;font:600 14px/20px var(--sans,sans-serif);color:var(--ink)}
+.fin-pf .pf-grid .pg-b-unit{font:400 13px/22px var(--sans,sans-serif);color:var(--ink-dim)}
+.fin-pf .pf-grid .pg-b-hero .pg-b-title-row{align-items:baseline}
+.fin-pf .pf-grid .summary-view-switch.pg-b-order{flex:none;width:auto;margin:0;--segment-active-bg:var(--accent);--segment-active-text:var(--accent-ink);--segment-active-border:var(--accent);--segment-active-line:var(--accent)}
+html#dlight-ui[data-ui-system] .fin-pf .pf-grid .pg-b-order>button{flex:0 0 auto;min-height:36px}
+html#dlight-ui[data-ui-system] :is(#canonicalPlannerHost,body) .fin-pf .pf-grid .pg-b-order{width:max-content!important;max-width:100%!important}
+html#dlight-ui[data-ui-system] :is(#canonicalPlannerHost,body) .fin-pf .pf-grid .pg-b-order>button.on{color:var(--accent-ink)!important}
+/* Пояснения и легенда — по левому краю, как заголовок и полосы. */
+.fin-pf .pf-grid .pg-b-said{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:4px 10px;margin:0;text-align:left;font:400 13px/20px var(--sans,sans-serif);color:var(--ink-dim)}
+.fin-pf .pf-grid .pg-b-said span:not(:last-child)::after{content:"·";margin-left:10px;color:var(--fund)}
+.fin-pf .pf-grid .pg-b-said b{white-space:nowrap;font-weight:600;color:var(--ink)}
+.fin-pf .pf-grid .pg-b-said b.bad{color:var(--bad)}
+.fin-pf .pf-grid .pg-b-leg{padding-top:12px;border-top:1px solid var(--rule)}
+/* Общие обозначения на полосах и в хронологии: только знаки, которые есть на графике. */
+.fin-pf .pf-grid .pg-bullets .pg-chrono-leg{justify-content:flex-start;font-size:13px;line-height:1.4;gap:7px 16px;color:var(--legend)}
+.fin-pf .pf-grid .pg-bullets .pg-chrono-leg i{box-sizing:border-box;flex:none}
+.fin-pf .pf-grid .pg-bullets .pg-chrono-leg i:not(.line,.fundline,.dim,.target,.excess){width:12px;height:12px;border-radius:2.5px}
+.fin-pf .pf-grid .pg-b-leg i.fundline{width:15px;height:0;border-top:1.5px dashed var(--fund);background:none}
+.fin-pf .pf-grid .pg-b-leg i.target{width:2px;height:14px;margin:0 5px;border-radius:1px;background:var(--pin)}
+.fin-pf .pf-grid .pg-b-leg i.dim{position:relative;width:16px;height:8px;border:solid currentColor;border-width:0 1.5px;background:none}
+.fin-pf .pf-grid .pg-b-leg i.dim::before{content:"";position:absolute;left:0;right:0;top:2.5px;border-top:1.5px solid currentColor}
+.fin-pf .pf-grid .pg-b-chrono-card .line{position:relative}
+.fin-pf .pf-grid .pg-b-chrono-card .line.fund{border-top:2px dashed var(--fund)}
+.fin-pf .pf-grid .pg-b-chrono-card .line.fact-line{border-top:2px solid var(--chron-line)}
+.fin-pf .pf-grid .pg-b-chrono-card .line:not(.fund)::before{
+ content:"";position:absolute;left:6px;top:-4px;width:6px;height:6px;box-sizing:border-box;border-radius:50%;background:var(--ink);outline:1px solid var(--cut)}
+.fin-pf .pf-grid .pg-b-chrono-card .line.fact-line::before{background:var(--cut);border:1.5px solid var(--dot)}
+.fin-pf .pf-grid .pg-b-nums{position:absolute;inset:0 auto 0 0;display:flex;align-items:center;pointer-events:none;z-index:2}
+.fin-pf .pf-grid .pg-b-numbox{display:flex;justify-content:center;min-width:0;overflow:hidden}
+.fin-pf .pf-grid .pg-b-num{font:600 13px/16px var(--mono,'IBM Plex Mono',monospace);letter-spacing:-.25px;white-space:nowrap;color:var(--on-plan)}
+.fin-pf .pf-grid .pg-b-numbox[data-pending] b{background:var(--pending-paid);border-radius:3px;line-height:14px;padding:0 2px}
+.fin-pf .pf-grid .pg-b-numbox[data-pending][data-seg=war-plan] b{background:var(--pending-war)}
+.fin-pf .pf-grid .pg-b-numbox[data-seg=war-plan] b{color:var(--on-war-plan)}
+.fin-pf .pf-grid .pg-b-numbox[data-seg=office-plan] b{color:var(--on-office-plan)}
+.fin-pf .pf-grid .pg-b-numbox[data-pending][data-seg=office-plan] b{background:var(--pending-office)}
+.fin-pf .pf-grid .pg-b-numbox:is([data-seg=office-fact],[data-seg=office-part]) b{color:var(--on-office)}
+.fin-pf .pf-grid .pg-b-numbox:is([data-seg=paid-fact],[data-seg=paid-part]) b{color:var(--on-fact)}
+.fin-pf .pf-grid .pg-b-numbox:is([data-seg=war-fact],[data-seg=war-part]) b{color:var(--on-war)}
+.fin-pf .pf-grid .pg-b-numbox[data-seg=trip-road] b{color:var(--on-road)}
+.fin-pf .pf-grid .pg-b-numbox[data-seg=trip-wait] b{color:var(--on-wait)}
+/* На штриховке сверхурочных число стоит на плашке цвета карточки. */
+.fin-pf .pf-grid .pg-b-numbox:is([data-seg=paid-ot],[data-seg=war-ot]) b{color:var(--ink);background:var(--panel);border-radius:3px;line-height:14px;padding:0 3px}
+
+/* Сегменты доступны с клавиатуры и касанием, в том числе на узкой полосе. */
+.fin-pf .pf-grid :is(.pg-b-popup,.pg-b-tip){
+ position:fixed;z-index:110;margin:0;box-sizing:border-box;width:max-content;max-width:min(310px,100vw - 16px);
+ padding:9px 13px;border-radius:7px;border:1px solid var(--chart-border);background:var(--chart-tip);color:var(--chart-text);
+ font:500 14px/1.4 var(--sans,sans-serif);pointer-events:none}
+.fin-pf .pf-grid .pg-b-popup.is-pinned{pointer-events:auto;min-width:min(248px,100vw - 24px)}
+.fin-pf .pf-grid .pg-b-actions:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:7px;margin-top:8px;border-top:1px solid var(--line)}
+.fin-pf .pf-grid .pg-b-actions button{min-width:38px;min-height:34px;padding:0 9px;border:1px solid var(--line);border-radius:5px;cursor:pointer;color:var(--ink);background:var(--panel-2);font:inherit}
+.fin-pf .pf-grid .pg-b-actions span{font-size:12px}
+
+/* Центры столбиков находятся на 31% и 69% ширины пары. */
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono{grid-template-columns:max-content minmax(0,1fr);--plot:182px;margin-top:6px}
+/* Хронология вписана в ширину карточки: на компьютере день не уже 16 px, последние дни не срезаны.
+   На касании — 44 px на день с прокруткой; для длинного периода есть «Недели». */
+@media (pointer:fine){.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-plot{min-width:calc(var(--days) * 16px)}}
+/* Неделя на касании — не уже 36 px: семь-восемь недель помещаются в ширину телефона. */
+@media (pointer:coarse){.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono.weeks .pg-chrono-plot{min-width:calc(var(--days) * 36px)}}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-scroll{scrollbar-width:thin}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-day.off .pg-chrono-bars{border-radius:0;background:var(--weekend)}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-day.month .pg-chrono-bars::before{content:"";position:absolute;left:0;top:0;bottom:0;border-left:1px solid var(--line);pointer-events:none}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-day:is(:hover,:focus-visible) .pg-chrono-bars{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-grid i{background:var(--chart-grid)}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars{width:100%;max-width:108px;align-self:center}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>.cap{display:none}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>.actual-over{left:52%;width:34%;z-index:1;border-radius:2px 2px 0 0}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>i.plan:not(.dot):not(:has(.war,.office))::after{content:"";position:absolute;inset:0 0 auto;height:min(100%,2px);background:var(--plan-edge)}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>i.fact:not(.dot),.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>i.actual-over{
+ outline:1px solid var(--chron-line);outline-offset:-1px}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>i:is(.fact:not(.dot),.actual-over)::after{
+ content:"";position:absolute;inset:0 0 auto;height:min(100%,2px);background:var(--end)}
+/* Штрихи не скрывают основной цвет, гарантию и точки приёмки. */
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>i.over,
+.fin-pf .pf-grid .pg-b-hero .pg-b-lane.plan .pg-b-bar::before{
+ background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--plan-edge) 75%,transparent) 0 2px,transparent 2px 5px);
+ outline:1px solid var(--plan-edge);outline-offset:-1px;pointer-events:none}
+.fin-pf .pf-grid .pg-b-hero .pg-b-lane.plan .pg-b-bar::before{
+ content:"";position:absolute;z-index:1;inset:0 0 0 auto;width:var(--ot-width,0);outline:0}
+.fin-pf .pf-grid .pg-b-hero .pg-b-bar::after{
+ content:"";position:absolute;right:0;bottom:-3px;height:2px;width:var(--above-width,0);
+ background:var(--bad);pointer-events:none}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>.pg-above{
+ width:2px;z-index:2;background:var(--bad);pointer-events:none}
+.fin-pf .pf-grid .pg-chrono-bars>.above-plan{left:calc(14% - 3px)}
+.fin-pf .pf-grid .pg-chrono-bars>.above-fact{right:calc(14% - 3px)}
+.fin-pf .pf-grid .pg-bullets .pg-chrono-leg i.excess{width:14px;height:2px;background:var(--bad)}
+.fin-pf .pf-grid .pg-b-popup>span{white-space:pre-line}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>.dot{border-radius:50%;outline:1.25px solid var(--cut);left:31%;background:var(--ink)}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-bars>.dot.fact{left:69%;background:var(--cut);border:2px solid var(--dot)}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-lines .fund{stroke:var(--fund);stroke-width:1.5;stroke-dasharray:6 5}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-lines .fact{stroke:var(--chron-line);stroke-width:2}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-lines .plan{stroke-width:1.7}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-lines .under{stroke:var(--cut);stroke-width:4.5;stroke-opacity:.94}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-x{margin-top:4px;font-size:12px;white-space:nowrap}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-y{display:grid;font-size:13px}
+.fin-pf .pf-grid .pg-b-chrono-card .pg-chrono-y span{grid-area:1/1;place-self:start end;position:relative}
+/* Карточка показателя: статус — плашкой в шапке, внизу — гарантия слева и итог справа. */
+.fin-pf .pf-grid .pg-b-mtitle{flex-direction:row;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+.fin-pf .pf-grid :is(.pg-b-mhead,.pg-b-head){align-items:center}
+.fin-pf .pf-grid .pg-b-hint{font:400 13px/19px var(--sans,sans-serif);color:var(--ink-dim)}
+.fin-pf .pf-grid .pg-b-fsub{font:400 13px/19px var(--sans,sans-serif);color:var(--ink-dim);min-width:0}
+.fin-pf .pf-grid .pg-b-foot .pg-b-note{font-weight:400!important;color:var(--ink-dim)!important}
+@container pf (max-width:799px){
+ .fin-pf .pf-grid .pg-b-tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+ .fin-pf .pf-grid .pg-b-tile{padding:12px}
+ .fin-pf .pf-grid .pg-b-tile:last-child:nth-child(odd){grid-column:1/-1}
+ .fin-pf .pf-grid .pg-b-tval{font-size:21px;line-height:28px}
+ .fin-pf .pf-grid .pg-b-head{align-items:center}
+}
 
 /* Очередь статистики */
 .fin-pf .pf-grid .pg-queue{border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:clip}
@@ -270,9 +551,6 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
 /* Средняя карточка (800–959 px): таблица остаётся широкой — девять столбцов и рейки дерева;
    длинное название и метки переносятся на вторую строку, а не наезжают на суммы. */
 @container pf (max-width:959px){
- .fin-pf .pf-grid .pg-load-body{grid-template-columns:minmax(0,1fr);gap:14px}
- .fin-pf .pf-grid .pg-load-vr{display:none}
- .fin-pf .pf-grid .pg-load-rings{gap:12px}
  .fin-pf .pf-grid .pg-line{flex-wrap:wrap;row-gap:2px}
  .fin-pf .pf-grid .pg-t{white-space:normal}
  .fin-pf .pf-grid .pg-sub{margin-top:0}
@@ -358,12 +636,15 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
  .fin-pf .pf-grid .pg-d small{display:inline;margin-left:4px}
  /* Блок «Как посчитано», «Маршрут машины» и т. п. начинается правее реек своей строки. */
  .fin-pf .pf-grid .pg-card{margin-left:calc(var(--pad) + var(--lv,0) * var(--step));margin-right:10px}
+ .fin-pf .pf-grid .pg-b-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+ .fin-pf .pf-grid .pg-b-kpi{align-items:flex-start}
 }
 @container pf (max-width:520px){
- .fin-pf .pf-grid .pg-load-rings .pg-ring{width:140px;height:140px}
  .fin-pf .pf-grid .pg-chrono{--plot:170px}
- .fin-pf .pf-grid .pg-ring{width:96px;height:96px}
  .fin-pf .pf-grid .pg-ring-card{padding:12px}
+ .fin-pf .pf-grid .pg-b-card{padding:14px 13px;gap:8px}
+ .fin-pf .pf-grid .pg-b-kpi b{font-size:16px;line-height:22px}
+ .fin-pf .pf-grid .pg-b-kpi+.pg-b-kpi{padding-left:12px}
  .fin-pf .pf-grid{--pad:12px;--step:14px}
  /* На телефоне шаг дерева мельче: подпись строки и три столбца сумм помещаются и на глубоких уровнях. */
  .fin-pf .pf-grid .pg-table{--step:14px}
@@ -383,12 +664,42 @@ html[data-theme=light] .fin-pf .pf-grid,[data-theme=light] .fin-pf .pf-grid{--wa
  /* «План» не сравнивается со столбцом левее, ему хватает чуть меньшей ширины. */
  .fin-pf .pf-grid .pg-g{grid-template-columns:minmax(0,1fr) calc(var(--sc) - 6px) var(--sc) var(--sc)}
 }
-
-/* Узкая карточка колец: план и факт — строками, кольцо слева, пояснение справа. */
-@container ring (max-width:520px){
- .fin-pf .pf-grid .pg-ring-pair{grid-template-columns:minmax(0,1fr);row-gap:12px}
- .fin-pf .pf-grid .pg-ring-pair .pg-ring-item{justify-content:flex-start;padding:0}
- .fin-pf .pf-grid .pg-ring-pair .pg-ring-item+.pg-ring-item{border-left:0;border-top:1px solid var(--rule);padding-top:12px}
+@container ring (min-width:511px) and (max-width:895px){
+ .fin-pf .pf-grid .pg-b-hero .pg-b-leg:has(>span:nth-child(8)):not(:has(>span:nth-child(9))){display:grid;grid-template-columns:repeat(4,auto)}
+}
+@container ring (max-width:510px){
+ .fin-pf .pf-grid .pg-b-matrix{--left:41px}
+ .fin-pf .pf-grid .pg-b-matrix-hero{--left:43px}
+ .fin-pf .pf-grid .pg-b-matrix em,.fin-pf .pf-grid .pg-b-context{display:none}
+ .fin-pf .pf-grid .pg-b-vl{margin-left:4px}
+ .fin-pf .pf-grid .pg-b-matrix-hero .pg-b-lane.plan{--bar-h:20px}
+ .fin-pf .pf-grid .pg-b-matrix-hero .pg-b-lane.fact{--bar-h:27px}
+ .fin-pf .pf-grid .pg-b-chrono-card .pg-chrono{--plot:164px}
+ .fin-pf .pf-grid .pg-b-fundhead{--half:40px}
+ .fin-pf .pf-grid .pg-b-axis .pg-b-tick:nth-child(even){display:none}
+ .fin-pf .pf-grid .pg-b-mhead{gap:6px 12px}
+ .fin-pf .pf-grid .pg-b-mtitle{display:contents}
+ .fin-pf .pf-grid .pg-b-mtitle b{overflow-wrap:anywhere}
+ .fin-pf .pf-grid .pg-b-mtitle .pg-b-sub{flex-basis:100%}
+ .fin-pf .pf-grid .pg-b-mhead{justify-content:flex-start}
+ .fin-pf .pf-grid .pg-b-mhead :is(.pg-b-hint,b:only-child){margin-right:auto}
+ .fin-pf .pf-grid .pg-b-hero .pg-b-head{gap:8px}
+ .fin-pf .pf-grid .pg-bullets .pg-b-leg{display:grid;grid-template-columns:auto auto;justify-content:start;gap:6px 16px}
+ .fin-pf .pf-grid .pg-bullets .pg-b-leg span{overflow-wrap:anywhere}
+ .fin-pf .pf-grid .pg-b-empty{padding:0 6px}
+}
+@container ring (max-width:330px){
+ html#dlight-ui[data-ui-system] #canonicalPlannerHost .fin-pf .pf-grid .pg-b-order>button{padding-inline:7px!important}
+ .fin-pf .pf-grid .pg-b-matrix{--left:39px;font-size:12px}
+ .fin-pf .pf-grid .pg-bullets .pg-b-leg{font-size:12px;column-gap:9px}
+ .fin-pf .pf-grid .pg-b-rl{right:calc(100% + 6px)}
+ .fin-pf .pf-grid .pg-b-empty{white-space:normal}
+}
+@container pf (max-width:344px){
+ .fin-pf .pf-grid .pg-b-card{padding:12px 10px}
+}
+@media (prefers-reduced-motion:reduce){
+ .fin-pf .pf-grid .pg-b-seg{transition:none}
 }
 
 /* «Выездная работа» выезда — три карточки, как в результатах отдела. */

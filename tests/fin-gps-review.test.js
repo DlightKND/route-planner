@@ -1,5 +1,6 @@
 import {describe,it,expect} from 'vitest';
-import {acceptedMinutes,initialChoice,choiceError,decidePayload,buildReviewFeed,unmeasuredRoads,decisionHTML} from '../src/fin/gps-review.js';
+import {acceptedMinutes,initialChoice,choiceError,decidePayload,buildReviewFeed} from '../src/fin/gps-review.js';
+import {stayFormHTML} from '../src/gps-record/view.js';
 
 const row={id:'s1',status:'detected',gps_minutes:180,minutes:180,job_id:'j1',recovery_parts:[{key:'k1',minutes:60,accepted:null}],split:{state:'undecided',rows:[]}};
 const tasks=[{task_id:'t1',job_id:'j1',number:101,title:'ТО'},{task_id:'t2',job_id:'j2',number:102,title:'Ремонт'}];
@@ -50,12 +51,12 @@ describe('GPS review decisions',()=>{
   const feed=buildReviewFeed({trip,track,stays,name:s=>s.id.toUpperCase()});
   expect(feed.map(i=>i.kind==='road'?i.title:i.id)).toEqual(['Старт → A','a','A → B','b','B → Финиш']);
   expect(feed[0].km).toBe(12.5);
-  expect(unmeasuredRoads(feed)).toBe(2);
+  expect(feed.filter(i=>i.kind==='road'&&!i.measured)).toHaveLength(2);
  });
  it('renders recovery choices only when the stay has a recovery',()=>{
-  expect(decisionHTML(row,{recovery:'full',task:'t1'},{tasks})).toContain('data-fin-recovery="partial"');
-  expect(decisionHTML({...row,recovery_parts:[]},{task:'t1'},{tasks})).not.toContain('data-fin-recovery');
-  expect(decisionHTML(row,{decision:'split',recovery:'full',split:{}},{tasks})).toContain('data-fin-split="t2"');
+  expect(stayFormHTML({row,choice:{recovery:'full',task:'t1'},tasks})).toContain('data-gr-recovery="partial"');
+  expect(stayFormHTML({row:{...row,recovery_parts:[]},choice:{task:'t1'},tasks})).not.toContain('data-gr-recovery');
+  expect(stayFormHTML({row,choice:{decision:'split',recovery:'full',split:{}},tasks})).toContain('data-gr-split="t2"');
  });
 });
 
@@ -68,10 +69,10 @@ it('checks each gap and restores individual decisions while the RPC keeps hours'
  expect(acceptedMinutes(stay,choice)).toBe(185);
  choice.intervals[1].partial=21;
  expect(choiceError(stay,choice,tasks)).toContain('каждому');
- const html=decisionHTML(stay,{...choice,decision:'split',split:{t1:2}},{tasks});
+ const html=stayFormHTML({row:stay,choice:{...choice,decision:'split',split:{t1:2}},tasks});
  expect(html).toContain('value="120"');
- expect(html).toContain('Минуты по заданию');
- expect(html.match(/data-fin-recovery="full"/g)).toHaveLength(2);
+ expect(html).toContain('Разделить');
+ expect(html.match(/data-gr-recovery="full"/g)).toHaveLength(2);
 });
 
 it('shows a one-thousandth difference in split hours instead of two identical amounts',()=>{

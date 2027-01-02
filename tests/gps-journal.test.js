@@ -42,10 +42,6 @@ it('retains interval precedence and conflicts while sweeping overlapping, clippe
 it('parses a large track linearly rather than reparsing every interval at every boundary',async()=>{
  const {vi}=await import('vitest'),start=Date.parse('2026-10-13T04:00Z'),iso=m=>new Date(start+m*60000).toISOString(),intervals=Array.from({length:5000},(_,i)=>({from:iso(i*2),to:iso(i*2+1),source:'gps'}));const parse=vi.spyOn(Date,'parse');try{expect(activityTimeline({started_at:iso(0),finished_at:iso(10000)},{presence:{motion_intervals:intervals}},[])).toHaveLength(10000);expect(parse.mock.calls.length).toBeLessThan(5000*5);}finally{parse.mockRestore();}
 });
-it('coalesces visually identical GPS intervals without merging across gaps, stops or confidence changes',async()=>{
- const {timelineHTML}=await import('../src/journal-route.js');const trip={started_at:'2026-10-21T08:00Z',finished_at:'2026-10-21T12:00Z'},motion_intervals=[{from:'2026-10-21T08:00Z',to:'2026-10-21T09:00Z',source:'gps'},{from:'2026-10-21T09:00Z',to:'2026-10-21T10:00Z',source:'gps'},{from:'2026-10-21T11:00Z',to:'2026-10-21T12:00Z',source:'ors'}];const html=timelineHTML(trip,{presence:{motion_intervals}},[]);expect((html.match(/class="journal-time-part /g)||[])).toHaveLength(3);expect(html).toContain('drive recovery');expect(html).toContain('unknown');
-});
-
 it('folds only untouched exact recovery parts into the same trip, vehicle and job',()=>{
  const base={trip_id:'t1',job_id:'j',vehicle_id:'v',service_order_id:'o',crew_source:'snapshot',status:'detected',created_at:'2026-10-04T10:00:00Z'};
  const at=n=>'2026-10-04T'+n+':00Z';
