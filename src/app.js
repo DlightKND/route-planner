@@ -19,7 +19,7 @@ import { tripFinishTasks, openTripFinishDialog } from './app/trip-finish-dialog.
 import { createEquipmentModelsAdmin, emLabel } from './app/equipment-models-admin.js';
 import { createAvoidZones } from './app/avoid-zones.js';
 import { ensureTurf } from './app/lazy-libs.js';
-import { ORS_DIR, withLegs, sumLeg, mergeFeatures, createOrsRouting } from './app/ors-routing.js';
+import { ORS_DIR, withLegs, sumLeg, mergeFeatures, createOrsRouting, ptKey } from './app/ors-routing.js';
 import { createRouteBuilder } from './app/route-builder.js';
 import { createRouteCorridor } from './app/route-corridor.js';
 import { createBasePicker } from './app/base-picker.js';
@@ -3845,10 +3845,34 @@ function renderRouteStops(points=routeAll(),{recorded=false,trip=null}={}){
   const routeEditable=!!trip?.id&&canWriteTrip(trip)&&['planned','assigned','in_progress'].includes(trip.status);
   $('tpViewMap').hidden=$('tpGoogleMap').hidden=!hasPoints;$('tpEditRoute').hidden=!routeEditable;
   $('tpViewMap').parentElement.hidden=!trip?.id||(!hasPoints&&!routeEditable);
-  box.innerHTML=points.map((point,index)=>'<tr><td><button type="button" class="workflow-route-point" data-route-point="'+index+'" aria-pressed="false"><span>'+(index+1)+'</span>'+esc(point.name||'Точка маршрута')+'</button></td>'
-    +(recorded?'<td class="mono">'+esc(intervalText(point.from,point.to))+'</td>':planned?'<td class="mono" data-route-window="'+index+'">…</td>':'')+'</tr>').join('');
+  // Точки — цепочкой: вид точки под названием, между точками — плечо маршрута (км и время в пути).
+  const legs=recorded?[]:routeLegsFor(points),span=recorded||planned?2:1;
+  const drive=recorded?null:legs.reduce((sum,leg)=>leg?sum+(+leg.h||0):sum,0)||tripRoute.driveH||null;
+  // Итог маршрута под цепочкой: расстояние, время в пути, объекты.
+  const objects=points.filter(point=>!['start','place','wp','end'].includes(point.type)).length;
+  $('tpRouteTotals').innerHTML=[['Расстояние',km!=null&&+km>0?distanceText(km):'—'],[recorded?'Точек':'В пути',recorded?String(points.length):drive?'≈ '+driveText(drive):'—'],['Объектов',String(objects)]]
+    .map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+esc(value)+'</dd></div>').join('');
+  box.innerHTML=points.map((point,index)=>'<tr class="route-stop"><td><button type="button" class="workflow-route-point" data-route-point="'+index+'" aria-pressed="false"><span>'+(index+1)+'</span><b>'+esc(point.name||'Точка маршрута')+'<small>'+esc(stopKind(point,index,points.length))+'</small></b></button></td>'
+    +(recorded?'<td class="mono">'+esc(intervalText(point.from,point.to))+'</td>':planned?'<td class="mono" data-route-window="'+index+'">…</td>':'')+'</tr>'
+    +(index<points.length-1&&legs[index]?'<tr class="route-leg" aria-hidden="true"><td colspan="'+span+'">'+esc(distanceText(legs[index].km)+(legs[index].h?' · '+driveText(legs[index].h):''))+'</td></tr>':'')).join('');
   box.querySelectorAll('[data-route-point]').forEach(button=>button.onclick=()=>selectTripRoutePoint(Number(button.dataset.routePoint)));
   if(planned)paintPlannedStopWindows(trip,points);
+}
+// Плечи плана маршрута по парам точек: сначала по координатам концов, иначе по порядку, если число плеч совпало.
+function routeLegsFor(points){
+  const legs=tripRoute.legs||[];
+  return points.slice(0,-1).map((point,i)=>{
+    const a=ptKey(point),b=ptKey(points[i+1]);
+    return legs.find(leg=>leg.a===a&&leg.b===b)||(legs.length===points.length-1?legs[i]:null);
+  });
+}
+const driveText=h=>{const m=Math.round(Number(h)*60);return m<60?m+' мин':Math.floor(m/60)+' ч'+(m%60?' '+m%60+' мин':'');};
+function stopKind(point,index,count){
+  if(point.type==='start')return index===0?'Старт':'Точка старта';
+  if(point.type==='place')return index===0?'Выезд с базы':index===count-1?'Возвращение на базу':'База';
+  if(point.type==='end')return 'Возвращение';
+  if(point.type==='wp')return 'Промежуточная точка';
+  return 'Объект';
 }
 // Mockup v65: before GPS, a route point shows its planned visit window from the schedule.
 // A point's window spans the schedule bars of the trip's tasks at that point.

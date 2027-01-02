@@ -67,13 +67,16 @@ html[data-theme=light] .workflow-overview-state>div:first-child>span{color:#8154
 .lf-info dl>div:last-child{padding-right:0}
 .lf-info dd{font:600 14px/19px var(--sans);margin:2px 0 0}
 .lf-info dd .link{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+.lf-info dd a[href^="tel:"],.lf-nw{white-space:nowrap}
 .lf-info .request-context-note{display:block;margin-top:2px;font-size:12px;line-height:18px;color:var(--ink-dim)}
 .lf-info p{font:400 14px/19px var(--sans);color:var(--ink-dim);margin:3px 0 0;white-space:pre-line}
 .lf-summary :is(.lf-grid,.lf-info) :is(h2,h3){font:600 16px/22px var(--sans);margin:0;color:var(--ink)}
 .lf-summary .lf-grid h2{font-size:18px;line-height:25px}
 .lf-grid>div{container-type:inline-size;overflow:clip}
 .lf-links,.lf-groups,.lf-finance{display:flex;flex-direction:column}
-.lf-groups,.lf-groups>section{flex:1 0 auto;display:flex;flex-direction:column;justify-content:center}
+.lf-groups{flex:1 0 auto;display:flex;flex-direction:column}
+.lf-groups>section{display:flex;flex-direction:column}
+.lf-groups>section:last-child{flex:1 0 auto}
 .lf-grid header,.lf-line,.linked-line,.linked-modal header,.linked-modal footer,.linked-check,.lf-switch,.lf-issues{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .lf-grid header{padding:10px var(--lf-pad);flex-wrap:wrap;min-height:56px;border-bottom:1px solid var(--line);box-sizing:border-box}
 .lf-grid section,.lf-values{padding:14px var(--lf-pad);min-width:0}
@@ -110,35 +113,45 @@ html[data-theme=light] .workflow-overview-state>div:first-child>span{color:#8154
  background:color-mix(in srgb,var(--panel-2) 53%,transparent)
 }
 .lf-grid :is(.lf-record,.lf-row) span{min-width:0;overflow-wrap:anywhere}
+.lf-grid .lf-record>span:nth-child(2){white-space:nowrap}
+.lf-grid .lf-row>small:first-of-type{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:24ch}
 .lf-grid .lf-row+.lf-row{border-top:1px solid var(--line)}
 .lf-row span,.lf-record span:first-child{text-align:left}
 .lf-record small,.linked-modal small{display:block}
+/* Сумма записи — под её статусом; стрелка строки статуса смотрит вниз, когда записи раскрыты. */
+.lf-grid .lf-record>span:nth-child(2) small{text-align:right;margin-top:2px}
+.lf-grid .lf-row>strong{transition:transform .15s}
+.lf-grid .lf-row[aria-expanded=true]>strong{transform:rotate(90deg)}
+.lf-grid .lf-sub{padding:0 0 8px 19px}
+.lf-grid .lf-sub .lf-record:first-child{margin-top:0}
+.lf-grid .lf-none{margin:8px 0 0;color:var(--ink-dim);font-size:13px}
 .lf-grid strong{font-size:18px;font-weight:400;color:var(--ink-dim)}
 .lf-side{display:grid;grid-template-columns:minmax(0,1fr)}
-.lf-side>div{grid-area:1/1}
-.lf-values{flex:1;display:grid;align-content:center;gap:9px}
+.lf-values{flex:1;display:grid;align-content:start;gap:9px}
 .lf-grid table,.linked-modal table{border-spacing:0;width:100%;font-variant-numeric:tabular-nums}
 .lf-grid table{table-layout:fixed}
 .lf-grid table :is(th,td),.linked-modal table :is(th,td){text-align:right;padding:7px 0;border:0;line-height:1.35;background:none;color:var(--ink);font-size:16px;font-weight:500;white-space:nowrap}
 .lf-grid table th,.linked-modal table :first-child:is(th,td){text-align:left;color:var(--ink-dim);font-size:14px;font-weight:400;white-space:normal}
 .lf-grid thead :is(th,td){font-size:13px;color:var(--ink-dim);padding-top:0}
 .lf-grid th{width:29%}
-.lf-grid .lf-income td{font:600 clamp(15px,4cqw,20px)/1.35 var(--sans)}
-.lf-grid .lf-result{background:color-mix(in srgb,var(--lf-good) 9%,transparent)}
-.lf-grid .lf-result td{padding-block:10px;color:var(--lf-good);font:600 clamp(15px,4.7cqw,24px)/1.35 var(--sans)}
+.lf-grid table :is(th,td):first-child{padding-left:8px}
+.lf-grid table :is(th,td):last-child{padding-right:8px}
+.lf-grid table td.unknown{color:var(--ink-dim);font-weight:400}
+.lf-grid .lf-result>*{background:color-mix(in srgb,var(--lf-good) 9%,transparent)}
+.lf-grid .lf-result td{padding-block:10px;color:var(--lf-good);font:600 clamp(16px,4.4cqw,22px)/1.35 var(--sans)}
 .lf-grid .lf-result td.unknown{color:var(--ink-dim)}
 .lf-grid .lf-result td.negative{color:var(--red,#e96a69)}
-.lf-grid .lf-result:has(.negative){background:#ea545410}
-.lf-grid .lf-result th{font-weight:600;color:var(--ink);padding-left:6px}
-.lf-grid .lf-result td:last-child{padding-right:6px}
-.lf-rates{background:var(--panel-2);padding:9px 10px;display:flex;flex-wrap:wrap;gap:5px 13px;border-radius:8px;margin:9px 0 6px;font-size:13px;color:var(--ink-dim)}
+.lf-grid .lf-result:has(.negative)>*{background:#ea545410}
+.lf-grid .lf-result th{font-weight:600;color:var(--ink)}
+.lf-grid .lf-result td.unknown{font-size:16px}
+.lf-grid .lf-result>:first-child{border-radius:8px 0 0 8px}
+.lf-grid .lf-result>:last-child{border-radius:0 8px 8px 0}
+.lf-values>.lf-line{padding:0 8px}
+.lf-grid .lf-tariff-head{align-items:flex-start;flex-wrap:nowrap}
+.lf-grid .lf-tariff-head>div:first-child{flex-direction:column;gap:2px;min-width:0}
+.lf-rates{background:var(--panel-2);padding:9px 10px;display:flex;flex-wrap:wrap;gap:5px 13px;border-radius:8px;margin:10px 0 0;font-size:13px;color:var(--ink-dim)}
+.lf-rates>*{white-space:nowrap}
 .lf-rates b{color:var(--ink)}
-.lf-inspecting .lf-finance{visibility:hidden}
-.lf-side>.lf-peek{height:0;min-height:100%;overflow:auto}
-.lf-peek[hidden]{display:none}
-.lf-peek p{color:var(--ink-dim);margin:5px 0}
-.lf-peek header{position:sticky;top:0;background:var(--panel)}
-.lf-peek section h3{margin-top:5px}
 .lf-issues{justify-content:flex-start;flex-wrap:wrap;margin-bottom:12px}
 .lf-issues:empty{display:none}
 .lf-checks{border-top:1px solid var(--line);padding-block:6px}
@@ -170,6 +183,10 @@ dialog.linked-modal::backdrop{background:#050a14ae}
 .linked-modal [role=alert],.linked-warning{color:var(--lf-warn)}
 .linked-modal td.linked-delta{color:var(--lf-blue);font-weight:600}
 @container(max-width:440px){
+ .lf-grid button.lf-record{grid-template-columns:minmax(0,1fr) 12px;row-gap:4px}
+ .lf-grid button.lf-record>span:nth-child(2){grid-row:2;grid-column:1;text-align:left}
+ .lf-grid button.lf-record>strong{grid-row:1/3;grid-column:2}
+ .lf-grid button.lf-record>span:nth-child(2) small{display:inline;margin:0 0 0 8px}
  .lf-grid .lf-row small:first-of-type{display:none}
  .lf-grid button.lf-row{grid-template-columns:minmax(0,1fr) 24px 40px 10px;gap:4px}
  .lf-grid table :is(td,th){font-size:13px}
@@ -181,20 +198,43 @@ dialog.linked-modal::backdrop{background:#050a14ae}
  .lf-grid section,.lf-values{padding-block:10px}
  .lf-grid header{min-height:48px;padding-block:6px}
 }
+.workflow-card .linked-overview>:is(#jobActivitySection,#tripActivitySection,#orderHistory){margin-top:0}
 .linked-overview>.wb-route-card{
  min-width:0;padding:0;overflow:hidden;background:var(--panel);border:1px solid var(--line);border-radius:13px;isolation:isolate
 }
 .wb-route-card #tpRemainingInfo:empty{display:none}
 .wb-route-card .workflow-route-points :is(th,td){text-align:start}
 .wb-route-card .workflow-route-points :is(th,td):last-child{text-align:end;white-space:nowrap}
+.wb-route-card .workflow-route-points h3{margin:4px 0 8px;padding:0}
+.wb-route-card .workflow-route-points :is(th,td){padding:6px 0;vertical-align:middle}
+.wb-route-card .workflow-route-points thead th{padding-top:0;font:400 13px/18px var(--sans);color:var(--ink-dim)}
+.wb-route-card .workflow-route-points td:last-child{padding-left:12px}
+/* Точки — цепочкой: номер, название и вид точки; между точками — плечо с линией от номера к номеру. */
+.wb-route-card .workflow-route-points{display:flex;flex-direction:column}
+.wb-route-card .workflow-route-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:auto 0 0;padding-top:12px;border-top:1px solid var(--line)}
+.wb-route-card .workflow-route-totals dt{font:400 12px/16px var(--sans);color:var(--ink-dim)}
+.wb-route-card .workflow-route-totals dd{margin:2px 0 0;font:600 15px/20px var(--sans);white-space:nowrap}
+/* Плечи между точками удлиняют список: на телефоне — до 60 % экрана, на компьютере — вся высота колонки. */
+.wb-route-card .workflow-route-scroll{margin-bottom:12px;max-height:min(480px,60vh)}
+.wb-route-card .workflow-route-point>b{display:flex;flex-direction:column;min-width:0;font-weight:500}
+.wb-route-card .workflow-route-point>b small{font:400 12px/16px var(--sans);color:var(--ink-dim)}
+.wb-route-card .workflow-route-points tr.route-leg td{padding:0 0 0 38px;position:relative;font:400 12px/28px var(--sans);color:var(--ink-dim);text-align:start}
+.wb-route-card .workflow-route-points tr.route-leg td::before{content:"";position:absolute;left:13px;top:-6px;bottom:-6px;border-left:2px dotted var(--line-strong,var(--line))}
+.linked-overview>.wb-route-card>#tpRoutePoints{padding:12px 16px 8px}
 @media(min-width:1000px){
  .linked-overview>.wb-route-card:has(#tpRoutePoints:not([hidden])){
    display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-content:start
  }
  .linked-overview>.wb-route-card>*{grid-column:1}
  .linked-overview>.wb-route-card>#tpRoutePoints{
-   grid-column:2;grid-row:1/7;align-self:stretch;overflow:auto;border-left:1px solid var(--line);border-top:0;padding:16px;max-height:480px
+   grid-column:2;grid-row:1/7;align-self:stretch;height:0;min-height:100%;box-sizing:border-box;overflow:auto;border-left:1px solid var(--line);border-top:0;padding:16px 20px
  }
+ .linked-overview>.wb-route-card>#tpRoutePoints .workflow-route-scroll{flex:1 1 auto;min-height:0;max-height:none}
+}
+/* Телефон: столбец времени узкий, время переносится у точки «·», название точки — во всю оставшуюся ширину. */
+@media(max-width:760px){
+ .wb-route-card .workflow-route-points :is(th,td):last-child{white-space:normal;width:96px}
+ .wb-route-card .workflow-route-points td.mono{font-size:13px;line-height:18px}
 }
 @media(min-width:1181px){
  .lf-info[data-type=order] dl{display:grid;grid-template-columns:1fr 1.45fr .85fr 1fr}
@@ -212,8 +252,6 @@ dialog.linked-modal::backdrop{background:#050a14ae}
  .lf-info dl{border-top:1px solid var(--line);padding-top:8px;margin-top:6px}
  .lf-info dl>div{border:0;padding:0}
  .workflow-overview-actions,.fin-overview-actions{width:100%;align-items:stretch;flex-direction:column}
- .lf-record span:nth-child(2){max-width:106px}
- .lf-peek{background:var(--panel-2);border-radius:10px;margin-top:8px}
  .linked-check{flex-wrap:wrap}
  .linked-modal .linked-check small{margin-left:auto}
  .linked-modal .linked-check span{min-width:70%}

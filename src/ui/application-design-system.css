@@ -165,7 +165,7 @@ html#dlight-ui[data-ui-system] [data-ui=segment]{white-space:nowrap!important}
 html#dlight-ui[data-ui-system] [data-ui]:focus-visible{outline:2px solid var(--focus)!important;outline-offset:3px!important}
 html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact,.lf-values table,.linked-modal table,.gr-table,.gj-table,.dp-table,.dt-table)){font:400 var(--ui-font)/1.5 var(--sans)!important}
 html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact,.lf-values table,.linked-modal table,.gr-table,.gj-table,.dp-table,.dt-table)) th{font-weight:500}
-html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact,.lf-values table,.linked-modal table,.gr-table,.gj-table,.dp-table,.dt-table)) :is(th,td){padding:12px}
+html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact,.lf-values table,.linked-modal table,.gr-table,.gj-table,.dp-table,.dt-table,.workflow-route-points table)) :is(th,td){padding:12px}
 html#dlight-ui[data-ui-system] .card h3{font:600 16px/1.4 var(--sans)!important}
 html#dlight-ui[data-ui-system] [data-ui-table-frame]{min-width:0;max-width:100%;overflow:auto;overscroll-behavior-x:contain}
 html#dlight-ui[data-ui-system] [data-ui-table-frame]:focus-visible{outline:2px solid var(--focus);outline-offset:3px}

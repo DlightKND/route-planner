@@ -21,17 +21,17 @@ test('shared context layout and links on all three cards',async({page},testInfo)
    await expect(page.locator('.view-'+kind+'.active .linked-overview .lf-grid')).toBeVisible();
    await expect(visible(page,kind==='job'?'#requestContext':'.lf-info')).toBeVisible();
    await expect(visible(page,'.lf-finance')).toBeVisible();
-   if(kind==='job')await expect(visible(page,'.lf-bar')).toBeVisible();
-   await visible(page,'[data-list="1"]').click();
+   // Три записи и меньше — сразу записями, без полосы статусов и переключателя.
+   await expect(visible(page,'[data-group="'+group+'"] .lf-record')).toBeVisible();
+   if(kind==='job')await expect(visible(page,'.lf-switch')).toHaveCount(0);
    const sizes=await visible(page,'.lf-grid').evaluate(g=>[
      ...[...g.querySelectorAll('.lf-links,.lf-side,.lf-values,.lf-record,.lf-line')].filter(e=>e.scrollWidth>e.clientWidth+2).map(e=>e.className),
      ...(getComputedStyle(g).display==='grid'&&Math.abs(g.firstChild.getBoundingClientRect().bottom-g.lastElementChild.getBoundingClientRect().bottom)>1?['bottom']:[])
    ]);
    expect(sizes).toEqual([]);
-   const row=visible(page,'[data-group="'+group+'"] .lf-record');
-   await row.click();await expect(visible(page,'.lf-peek')).toBeVisible();
-   await visible(page,'[data-back]').click();
-   await row.click();await visible(page,'[data-go]').click();
+   // Запись открывается сразу; «Экономика» рядом остаётся на месте.
+   const row=visible(page,'[data-group="'+group+'"] .lf-record[data-index="0"]');
+   await row.click();
    await expect(page.locator('.view-'+next+'.active')).toBeVisible();
  }
  expect(errors).toEqual([]);
