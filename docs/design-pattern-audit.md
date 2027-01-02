@@ -26,7 +26,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | action-button | Кнопка: primary / secondary / tertiary / destructive | Описан | Есть | P1 | [src/entity-actions.js:28](../src/entity-actions.js#L28) | [Контракт](design-system.md#button--iconbutton--link) |
 | icon-button | Кнопка с иконкой и доступным именем | Описан | Есть | P1 | [src/gps-record/map.js:21](../src/gps-record/map.js#L21) | [Контракт](design-system.md#button--iconbutton--link) |
-| navigation-link | Ссылка, переход и browser back | Описан | Есть | P1 | [src/app.js:932](../src/app.js#L932) | [Контракт](design-system.md#button--iconbutton--link) |
+| navigation-link | Ссылка, переход и browser back | Описан | Есть | P1 | [src/app.js:931](../src/app.js#L931) | [Контракт](design-system.md#button--iconbutton--link) |
 | status-badge | Неинтерактивный статус | Описан | Есть | P1 | [src/gps-record/view.js:78](../src/gps-record/view.js#L78) | [Контракт](design-system.md#badge--filterchip--selectionchip) |
 | count-badge | Вложенный счётчик: смысл / 0 / неизвестно | Описан | Есть | P1 | [src/ui/application-design-system.js:7](../src/ui/application-design-system.js#L7) | [Контракт](design-system.md#countbadge-вложенная-мини-пилюля-из-журнала) |
 | filter-chip | Фильтры: один или несколько, сброс | Описан | Есть | P1 | [src/unassigned-tracks.js:63](../src/unassigned-tracks.js#L63) | [Контракт](design-system.md#badge--filterchip--selectionchip) |
@@ -38,25 +38,25 @@
 | multi-select-popover | Выбор инженеров: popover с checkbox, без поиска | Частично | Есть | P1 | [src/engineer-picker.js:26](../src/engineer-picker.js#L26) | [Контракт](design-system.md#pattern-selection) |
 | search-field | Поиск списка: debounce / clear / пусто / ошибка | Пропуск | Есть | P1 | [src/notifications.js:74](../src/notifications.js#L74) | [Контракт](design-system.md#pattern-selection) |
 | search-result-picker | Адресный поиск и выбор результата | Частично | Есть | P1 | [src/app.js:2205](../src/app.js#L2205) | [Контракт](design-system.md#pattern-selection) |
-| text-field | Текст / email / телефон / textarea | Описан | Есть | P1 | [index.html:843](../index.html#L843) | [Контракт](design-system.md#field--textarea--number--date) |
+| text-field | Текст / email / телефон / textarea | Описан | Есть | P1 | [index.html:825](../index.html#L825) | [Контракт](design-system.md#field--textarea--number--date) |
 | number-unit | Количество / деньги / длительность / доля | Частично | Есть | P1 | [src/service-orders.js:660](../src/service-orders.js#L660) | [Контракт](design-system.md#pattern-inputs) |
-| date-field | Дата, время, дата со временем, месяц | Описан | Есть | P1 | [src/app.js:362](../src/app.js#L362) | [Контракт](design-system.md#семейство-datecontrol-не-один-универсальный-календарь) |
+| date-field | Дата, время, дата со временем, месяц | Описан | Есть | P1 | [src/app.js:361](../src/app.js#L361) | [Контракт](design-system.md#семейство-datecontrol-не-один-универсальный-календарь) |
 | date-range | Диапазон дат в черновике | Описан | Есть | P1 | [src/app.js:2431](../src/app.js#L2431) | [Контракт](design-system.md#семейство-datecontrol-не-один-универсальный-календарь) |
 | period-navigator | Пресеты, стрелки и календарный период | Описан | Есть | P1 | [src/app.js:2429](../src/app.js#L2429) | [Контракт](design-system.md#семейство-datecontrol-не-один-универсальный-календарь) |
 | month-navigator | Месяц журнала и выбор произвольных дат | Описан | Есть | P1 | [src/app.js:2449](../src/app.js#L2449) | [Контракт](design-system.md#семейство-datecontrol-не-один-универсальный-календарь) |
 | range-slider | Слайдер расстояния / времени / разрыва | Пропуск | Есть | P0 | [index.html:184](../index.html#L184) | [Контракт](design-system.md#pattern-inputs) |
-| color-picker | Цвет объекта карты с подписью | Пропуск | Есть | P1 | [index.html:854](../index.html#L854) | [Контракт](design-system.md#pattern-inputs) |
+| color-picker | Цвет объекта карты с подписью | Пропуск | Есть | P1 | [index.html:836](../index.html#L836) | [Контракт](design-system.md#pattern-inputs) |
 | photo-upload | Файлы / фото: выбор, очередь, повтор | Пропуск | Есть | P0 | [src/app/job-photos.js:140](../src/app/job-photos.js#L140) | [Контракт](design-system.md#pattern-media) |
 | image-viewer | Просмотр фото и выход из него | Пропуск | Есть | P1 | [src/app.js:2568](../src/app.js#L2568) | [Контракт](design-system.md#pattern-media) |
 | application-navigation | Rail / нижняя навигация / Ещё | Частично | Есть | P1 | [index.html:54](../index.html#L54) | [Контракт](design-system.md#pattern-navigation) |
 | entity-tabs | Вкладки записи с сохранением состояния панелей | Описан | Есть | P1 | [src/entity-tabs.js:3](../src/entity-tabs.js#L3) | [Контракт](design-system.md#select--combobox--checkbox--radio--switch--tabs) |
 | record-card | Карточка, строка списка, доска состояний | Частично | Есть | P1 | [src/dispatcher/section.js:106](../src/dispatcher/section.js#L106) | [Контракт](design-system.md#pattern-data) |
-| grouped-list | Группированный справочник, раскрытие уровней | Пропуск | Есть | P1 | [src/app/work-catalog-admin.js:76](../src/app/work-catalog-admin.js#L76) | [Контракт](design-system.md#pattern-data) |
+| grouped-list | Группированный справочник, раскрытие уровней | Пропуск | Есть | P1 | [src/app/work-catalog-admin.js:79](../src/app/work-catalog-admin.js#L79) | [Контракт](design-system.md#pattern-data) |
 | disclosure | Свёрнутый блок / details / accordion | Частично | Есть | P1 | [src/gps-record/view.js:411](../src/gps-record/view.js#L411) | [Контракт](design-system.md#pattern-layers) |
 | help-popover | Пояснение по нажатию с keyboard-доступом | Пропуск | Есть | P1 | [src/info-hints.js:23](../src/info-hints.js#L23) | [Контракт](design-system.md#pattern-layers) |
 | context-panel | Немодальный контекстный popover | Частично | Есть | P1 | [src/context-panels.js:3](../src/context-panels.js#L3) | [Контракт](design-system.md#pattern-layers) |
 | modal-editor | Модальный редактор / подтверждение | Описан | Есть | P1 | [src/modal-shell.js:76](../src/modal-shell.js#L76) | [Контракт](design-system.md#menu--dialog--feedback) |
-| bottom-sheet | Шторка карты и положения раскрытия | Пропуск | Есть | P0 | [src/app.js:703](../src/app.js#L703) | [Контракт](design-system.md#pattern-layers) |
+| bottom-sheet | Шторка карты и положения раскрытия | Пропуск | Есть | P0 | [src/app.js:702](../src/app.js#L702) | [Контракт](design-system.md#pattern-layers) |
 | action-menu | Другие действия: disclosure / menu / dialog | Описан | Есть | P1 | [src/entity-actions.js:5](../src/entity-actions.js#L5) | [Контракт](design-system.md#menu--dialog--feedback) |
 | editable-items | Повторяемые строки работ / материалов | Пропуск | Есть | P0 | [src/service-orders.js:660](../src/service-orders.js#L660) | [Контракт](design-system.md#pattern-workflows) |
 | bulk-selection | Массовый выбор и preview объединения | Пропуск | Есть | P0 | [src/unassigned-tracks.js:173](../src/unassigned-tracks.js#L173) | [Контракт](design-system.md#pattern-workflows) |
@@ -70,8 +70,8 @@
 | notifications-inbox | Входящие: прочитано / действия / счётчик | Пропуск | Есть | P1 | [src/notifications.js:61](../src/notifications.js#L61) | [Контракт](design-system.md#pattern-feedback) |
 | load-more | Догрузка списка без потери выбора и фокуса | Пропуск | Есть | P1 | [src/notifications.js:61](../src/notifications.js#L61) | [Контракт](design-system.md#pattern-data) |
 | push-permission | Push: устройство, разрешение, отказ, timeout | Пропуск | Есть | P1 | [src/app.js:4624](../src/app.js#L4624) | [Контракт](design-system.md#pattern-session) |
-| feedback | Toast / постоянный banner / inline error | Описан | Есть | P1 | [src/app.js:336](../src/app.js#L336) | [Контракт](design-system.md#menu--dialog--feedback) |
-| loading-progress | Ожидание и прогресс длительной операции | Частично | Есть | P1 | [src/app.js:328](../src/app.js#L328) | [Контракт](design-system.md#pattern-feedback) |
+| feedback | Toast / постоянный banner / inline error | Описан | Есть | P1 | [src/app.js:335](../src/app.js#L335) | [Контракт](design-system.md#menu--dialog--feedback) |
+| loading-progress | Ожидание и прогресс длительной операции | Частично | Есть | P1 | [src/app.js:327](../src/app.js#L327) | [Контракт](design-system.md#pattern-feedback) |
 | draft-guard | Несохранённый черновик и связанное действие | Частично | Есть | P0 | [src/entity-draft-resolution.js:2](../src/entity-draft-resolution.js#L2) | [Контракт](design-system.md#pattern-recovery) |
 | revision-conflict | Конфликт версии после создания черновика | Пропуск | Есть | P0 | [src/fin/errors.js:28](../src/fin/errors.js#L28) | [Контракт](design-system.md#pattern-recovery) |
 | offline-sync | Локальная очередь / серверная запись / блокировка | Пропуск | Есть | P0 | [src/planner-workspace.js:225](../src/planner-workspace.js#L225) | [Контракт](design-system.md#pattern-recovery) |
@@ -103,7 +103,7 @@
 ### Типы input и программно заданные .type
 
 - `button` → `action-button` (14 файлов)
-- `checkbox` → `checkbox-group` (17 файлов)
+- `checkbox` → `checkbox-group` (16 файлов)
 - `color` → `color-picker` (1 файл)
 - `date` → `date-field` (10 файлов)
 - `datetime-local` → `date-field` (2 файла)
@@ -113,17 +113,17 @@
 - `password` → `auth-session` (1 файл)
 - `radio` → `decision-radio` (8 файлов)
 - `range` → `range-slider` (4 файла)
-- `search` → `search-field` (9 файлов)
+- `search` → `search-field` (8 файлов)
 - `tel` → `text-field` (1 файл)
 - `text` → `text-field` (9 файлов)
 - `time` → `date-field` (6 файлов)
 
 ### Явные ARIA-роли
 
-- `alert` → `feedback` (22 файла)
+- `alert` → `feedback` (23 файла)
 - `button` → `action-button` (2 файла)
 - `combobox` → `search-result-picker` (1 файл)
-- `dialog` → `modal-editor`, `context-panel`, `multi-select-popover` (6 файлов)
+- `dialog` → `modal-editor`, `context-panel`, `multi-select-popover` (5 файлов)
 - `group` → `view-segment`, `checkbox-group`, `filter-chip` (26 файлов)
 - `img` → `map-explorer`, `charts-tables` (4 файла)
 - `listbox` → `search-result-picker` (1 файл)
@@ -133,9 +133,9 @@
 - `option` → `search-result-picker` (1 файл)
 - `radio` → `view-segment`, `color-picker` (1 файл)
 - `radiogroup` → `view-segment`, `color-picker` (1 файл)
-- `region` → `map-explorer`, `record-card` (7 файлов)
+- `region` → `map-explorer`, `record-card` (6 файлов)
 - `slider` → `range-slider` (3 файла)
-- `status` → `feedback` (33 файла)
+- `status` → `feedback` (32 файла)
 - `switch` → `boolean-switch` (2 файла)
 - `tab` → `entity-tabs` (4 файла)
 - `tablist` → `entity-tabs` (5 файлов)
@@ -143,4 +143,4 @@
 
 Связь type/role с ID классифицирует сигнал, а не автоматически распознаёт смысл каждого его вхождения.
 
-Хеш проверенных production-исходников: `e23b7f9411468a933ac14081f63d598a9ac4ec7acd361f2f7ca2589f36686231`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.
+Хеш проверенных production-исходников: `38baaad466e08d9c2fd00274f96eebb4a42a4fd117462f761ee73bb012c85dae`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.

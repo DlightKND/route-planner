@@ -110,19 +110,10 @@ export function installWorkspaceStructure(root=document){
   frameRecordActions(trip);
   framePane(trip,[trip.querySelector('.crumbs'),trip.querySelector('.trip-head'),toolbar]);
  }
- for(const selector of ['.view-catalog','.view-settings']){
+ for(const selector of ['.view-settings']){
   const view=root.querySelector(selector);if(view)framePane(view,[view.querySelector('.design-page-head')]);
  }
  for(const button of root.querySelectorAll('#settingsNav [data-sec]')){const icon=({day:'clock',tariffs:'file',gps:'route',fleet:'car',users:'crew',theme:'person',ai:'tasks',diagnostics:'tasks'})[button.dataset.sec];button.insertAdjacentHTML('afterbegin',journalIcon(icon));}
- const catalog=root.querySelector('.view-catalog'),catalogHead=catalog?.querySelector('.workspace-header-inner');
- if(catalogHead){
-  catalogHead.closest('.workspace-masthead').classList.add('workspace-section-rail');
-  const row=element(root,'div','workspace-heading-row'),actions=element(root,'div','catalog-page-actions');
-  row.append(catalogHead.firstElementChild,actions);catalogHead.append(row);
-  for(const id of ['custAdd','catAdd','emShowAdd','stockAdd']){const button=root.getElementById(id);if(button)actions.append(button);}
-  const tabs=[...catalog.querySelectorAll('.subtabs')];if(tabs.length){tabs[0].classList.add('catalog-main-nav','workspace-page-tabs');catalogHead.append(tabs[0]);tabs.slice(1).forEach(tab=>tab.remove());}
-  setCatalogWorkspace('customers',root);
- }
  const fleet=root.querySelector('[data-sec-panel="fleet"]');
  if(fleet){
   const list=root.getElementById('vehList'),editor=element(root,'details','settings-record-editor');editor.id='fleetRecordEditor';editor.innerHTML='<summary>Добавить или изменить автомобиль</summary>';
@@ -162,13 +153,6 @@ export function frameMapWorkspace(root=document){
   const input=root.getElementById('search');input.placeholder=directory?'Найти объект или депо':'Клиент, номер заявки или задания';
  };
  paint();const Observer=root.defaultView?.MutationObserver;if(Observer)new Observer(paint).observe(tabs,{attributes:true,childList:true,characterData:true,subtree:true,attributeFilter:['class','style']});
-}
-
-export function setCatalogWorkspace(name,root=document,write=true){
- const description=root.querySelector('.view-catalog .design-description');if(description)description.textContent=({customers:'Организации: объекты, техника, заявки и план ТО — на странице клиента.',fleet:'Вся техника клиентов: где стоит и когда следующее ТО.',works:'Каталог работ: нормы времени и применимость.',models:'Каталог техники: производители и модели, гарантия и план ТО.',materials:'Каталог материалов: единицы измерения и цены.',tariffs:'Тарифы для клиентов и себестоимость выезда.'})[name]||'';
- for(const [section,id,label] of [['customers','custAdd','Добавить клиента'],['works','catAdd','Добавить работу'],['models','emShowAdd','Добавить модель'],['materials','stockAdd','Добавить материал']]){
-  const button=root.getElementById(id);if(button?.closest('.catalog-page-actions')){button.hidden=name!==section||!write;button.textContent=label;}
- }
 }
 
 export function setSettingsWorkspace(name,root=document){

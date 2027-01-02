@@ -6,34 +6,40 @@ async function boot(page,info,route='catalog',role='admin'){
 }
 async function capture(page,info,name){const dir='test-results/approved-workspace/'+info.project.name;mkdirSync(dir,{recursive:true});await page.screenshot({path:dir+'/'+name+'.png'});writeFileSync(dir+'/'+name+'.json',JSON.stringify(await page.evaluate(()=>Object.fromEntries(['.pw-title-row','.pw-tabs','.pw-tabs button','.desktop-scale','.desktop-scale output','.pw-toolbar','.settings-body','.settings-param-shell','.settings-param-section'].map(s=>{const e=document.querySelector(s);if(!e)return [s,null];const r=e.getBoundingClientRect(),c=getComputedStyle(e);return [s,{x:r.x,y:r.y,w:r.width,h:r.height,display:c.display,font:c.font,min:c.minHeight,pad:c.padding}];}))),null,2));}
 async function clean(page,errors){expect(errors).toEqual([]);expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);expect(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)).toBe(false);}
-const popup=page=>page.locator('.catalog-column-popup:visible');
-test('catalogue columns combine checked values and numeric/date ranges, sort and reset without writes',async({page},info)=>{
- const errors=await boot(page,info);await page.locator('[data-csub=models]').click();await expect(page.locator('#emList tbody .catalog-record')).toHaveCount(3);expect((await page.locator('#emList .catalog-record-link').first().boundingBox()).height).toBeGreaterThanOrEqual(info.project.use.hasTouch?48:40);
- await page.locator('#emList [data-column=maker]').click();await popup(page).getByLabel('Выбрать все',{exact:true}).uncheck();await popup(page).getByLabel('PALMS',{exact:false}).check();await popup(page).getByLabel('HIAB',{exact:false}).check();await popup(page).getByRole('button',{name:'Применить',exact:true}).click();await expect(page.locator('#emList tbody .catalog-record')).toHaveCount(2);
- await page.locator('#emList [data-column=warranty]').click();await popup(page).locator('[name=min]').fill('24');await popup(page).getByRole('button',{name:'Применить',exact:true}).click();await expect(page.locator('#emList tbody .catalog-record')).toHaveCount(1);await expect(page.locator('#emList tbody')).toContainText('5.72');await expect(page.locator('#emList .is-filtered')).toHaveCount(2);await capture(page,info,'equipment-filters');
- await page.locator('#emList [data-column=maker]').click();await popup(page).getByRole('searchbox').fill('Hatz');await popup(page).getByLabel('Hatz',{exact:false}).check();await page.keyboard.press('Escape');await expect(popup(page)).toHaveCount(0);await expect(page.locator('#emList tbody .catalog-record')).toHaveCount(1);
- await page.locator('#emList [data-catalog-reset]').first().click();await page.locator('#emList [data-column=service]').click();await popup(page).getByRole('button',{name:/По убыванию/}).click();await expect(page.locator('#emList [data-column=service]').locator('xpath=..')).toHaveAttribute('aria-sort','descending');
- // Каталог техники — деревом: производители по алфавиту, группа сворачивается.
- await expect(page.locator('#emList tbody tr.catalog-group')).toHaveText([/Двигатель/,/Кран-маніпулятор/]);
- const crane=page.locator('#emList tr.catalog-group').filter({hasText:'Кран-маніпулятор'}).locator('[data-catalog-group-toggle]');
- await crane.click();await expect(page.locator('#emList tbody .catalog-record')).toHaveCount(1);await expect(crane).toHaveAttribute('aria-expanded','false');
- await crane.click();await expect(page.locator('#emList tbody .catalog-record')).toHaveCount(3);
+// Каталог на шаблоне диспетчера: быстрые фильтры со счётчиками, сортировка одним выбором в меню фильтров,
+// техника — деревом как в план-факте. Всё без записи в базу.
+const rows=(page,list)=>page.locator(list+' tbody tr.dp-row');
+const folders=page=>page.locator('#emList tbody tr.dt-row.lv1');
+const models=page=>page.locator('#emList tbody tr.dt-row.lv2');
+async function pickSort(page,section,key){await page.locator(section+' details.dp-menu.is-sheet>summary').click();await page.locator(section+' [data-dir-sort]').selectOption(key);await page.locator(section+' [data-dp-apply]').click();}
+test('catalogue: chips, one sort menu and a folder tree combine and reset without writes',async({page},info)=>{
+ const errors=await boot(page,info);await page.locator('.view-catalog .dp-tab[data-csub=models]').click();
+ // Дерево: семейства по алфавиту, «Развернуть всё» открывает модели, стрелка сворачивает ветку.
+ await expect(folders(page)).toHaveText([/Двигатель/,/Кран-маніпулятор/]);
+ await page.locator('#emList [data-tree-all=open]').click();await expect(models(page)).toHaveCount(3);
+ const crane=folders(page).filter({hasText:'Кран-маніпулятор'}).locator('[data-tree-toggle]');
+ await crane.click();await expect(crane).toHaveAttribute('aria-expanded','false');await expect(models(page)).toHaveCount(1);
+ await crane.click();await expect(models(page)).toHaveCount(3);
+ const chev=await crane.boundingBox();expect(chev.height).toBeGreaterThanOrEqual(24);
+ // Поиск по модели раскрывает найденные ветки.
+ await page.locator('#emSearch').fill('5.72');await expect(models(page)).toHaveCount(1);await expect(models(page)).toContainText('5.72');await capture(page,info,'equipment-tree');
+ await page.locator('#emSearch').fill('');
  // Дерево можно собрать и по производителям.
- await page.locator('#emTree [data-em-tree=maker]').click();await expect(page.locator('#emList tbody tr.catalog-group')).toHaveText([/Hatz/,/HIAB/,/PALMS/]);
- await page.locator('#emTree [data-em-tree=family]').click();
- await page.locator('[data-csub=materials]').click();await page.locator('#stockShowInactive').check();await expect(page.locator('#stockList tbody .catalog-record')).toHaveCount(3);
- const narrow=page.viewportSize().width<=900;
- const filters=page.locator('#stockList [data-catalog-columns]');
- if(narrow){
-  await expect(page.locator('#stockList [data-column=price]')).toBeHidden();
-  await filters.click();
-  await expect(filters).toHaveAttribute('aria-expanded','true');
- }else await expect(filters).toBeHidden();
- await page.locator('#stockList [data-column=price]').click();await popup(page).locator('[name=min]').fill('200');await popup(page).locator('[name=max]').fill('300');await popup(page).getByRole('button',{name:'Применить',exact:true}).click();await expect(page.locator('#stockList tbody .catalog-record')).toHaveCount(1);
- if(narrow)await expect(filters).toHaveAttribute('aria-expanded','true');
- await page.locator('#stockList [data-column=since]').click();await popup(page).locator('[name=min]').fill('2026-10-10');await popup(page).getByRole('button',{name:'Применить',exact:true}).click();await expect(page.locator('#stockList tbody .catalog-record')).toHaveCount(0);await expect(page.locator('#stockList [data-catalog-reset]').first()).toBeVisible();await page.locator('#stockList [data-catalog-reset]').first().click();await expect(page.locator('#stockList tbody .catalog-record')).toHaveCount(3);
- await expect(page.locator('#stockList .is-filtered')).toHaveCount(0);
- await page.locator('#stockList [data-column=price]').click();await capture(page,info,'material-range');const box=await popup(page).boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(info.project.use.viewport.width);await page.keyboard.press('Escape');await clean(page,errors);
+ await page.locator('#emTree [data-em-tree=maker]').click();await expect(folders(page)).toHaveText([/Hatz/,/HIAB/,/PALMS/]);
+ await page.locator('#emTree [data-em-tree=family]').click();await expect(folders(page)).toHaveText([/Двигатель/,/Кран-маніпулятор/]);
+ // Материалы: «Все» со счётчиком, архив — отдельным фильтром, сортировка «дороже» считается в значке фильтров.
+ await page.locator('.view-catalog .dp-tab[data-csub=materials]').click();
+ const all=page.locator('#catMaterials .dp-chip[data-dp-chip=all]');await all.click();await expect(all).toHaveAttribute('aria-pressed','true');
+ await expect(rows(page,'#stockList')).toHaveCount(3);await expect(all).toHaveText(/^Все 3$/);
+ await page.locator('#catMaterials .dp-chip[data-dp-chip=archive]').click();await expect(rows(page,'#stockList')).toHaveCount(1);
+ await page.locator('#catMaterials .dp-chip[data-dp-chip=archive]').click();await expect(rows(page,'#stockList')).toHaveCount(3);
+ await pickSort(page,'#catMaterials','price');await expect(page.locator('#catMaterials [data-dp-filter-count]')).toHaveText('1');
+ const prices=await rows(page,'#stockList').evaluateAll(list=>list.map(r=>r.querySelector('.dp-c-main')?.textContent||''));expect(prices).toHaveLength(3);
+ await page.locator('#stockSearch').fill('нет такого материала');await expect(rows(page,'#stockList')).toHaveCount(0);
+ await expect(page.locator('#stockList')).toContainText('не найдены');await capture(page,info,'material-empty');
+ await page.locator('#stockList [data-dp-reset]').click();await expect(rows(page,'#stockList')).toHaveCount(3);
+ await expect(page.locator('#stockSearch')).toHaveValue('');await expect(page.locator('#catMaterials [data-dp-filter-count]')).toBeHidden();
+ await clean(page,errors);
 });
 test('schedule discloses only one date in days and weeks, preserving boundaries and available empty weekends',async({page},info)=>{
  const errors=await boot(page,info,'schedule');await page.locator('[data-pw=period]').click();await page.locator('.pw-dialog [name=from]').fill('2026-10-05');await page.locator('.pw-dialog [name=to]').fill('2026-10-11');await page.locator('.pw-dialog [type=submit]').click();await expect(page.locator('.pw-plan')).toHaveCount(6);if(!info.project.use.hasTouch){const output=await page.locator('.desktop-scale output').boundingBox();expect(output.x+output.width).toBeLessThanOrEqual(info.project.use.viewport.width);await expect(page.locator('.pw-title-row')).toHaveCSS('min-height','64px');}const row=page.locator('.pw-day').first();await expect(row.locator('.pw-day-window-row')).toHaveCount(0);await expect(row.locator('.pw-day-bar')).toBeVisible();await expect(row.locator('.pw-day-bar [data-pw=workday-edit]')).toHaveCount(2);await capture(page,info,'day-expanded');

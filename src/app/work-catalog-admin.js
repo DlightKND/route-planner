@@ -1,5 +1,8 @@
-// Work catalog administration UI backed by fin_catalog_list / fin_catalog_save RPCs.
+// Каталог работ (02.01.2027): список на шаблоне раздела — поиск, быстрые фильтры, сортировка
+// в меню фильтров; окно работы — fin_catalog_list / fin_catalog_save.
 import { finDecimal, finInt } from '../fin/format.js';
+import { badge, counted, recHTML, valueHTML } from '../dispatcher/section.js';
+import { createDirectoryList, byDesc, byText, thenBy } from '../directory/list.js';
 import { clearFinErrors, finOperationId, showFinError } from '../fin/errors.js';
 
 export function parseMaterials(txt) {
@@ -133,87 +136,48 @@ export function createWorkCatalogAdmin(ctx) {
     if (s === 'kinds') renderKinds();
   }
 
+  const WORK_FORMS = ['работа', 'работы', 'работ'];
+  const isMaint = w => !!(w.is_service ?? w.is_maintenance);
+  const laborOf = w => Number(w.labor_hours ?? w.norm_hours ?? 0);
+  const crewOf = w => Number(w.crew_size || 1);
+  const normOf = w => Number(w.norm_hours ?? (crewOf(w) > 0 ? laborOf(w) / crewOf(w) : 0));
+  const applicability = w => w.model_ids?.length
+    ? (workModelNames(w).length ? workModelNames(w) : ['Модель недоступна'])
+    : w.applicable_kinds?.length ? w.applicable_kinds : ['Все модели'];
+  const archived = w => w.active === false;
+  let workList = null;
+  const list = () => workList ||= createDirectoryList({ section: $('catWorks'), key: 'works', label: 'Каталог работ', forms: WORK_FORMS,
+    chips: [{ key: 'service', label: 'ТО и сервис', test: w => isMaint(w) && !archived(w) }, { key: 'warranty', label: 'Может быть по гарантии', test: w => !!w.warranty_eligible && !archived(w) },
+      { key: 'paid', label: 'Только платные', test: w => !w.warranty_eligible && !archived(w) }, { key: 'archive', label: 'В архиве', test: archived }],
+    sorts: [{ key: 'name', label: 'по названию', compare: thenBy((a, b) => Number(archived(a)) - Number(archived(b)), byText(w => w.name)) },
+      { key: 'norm', label: 'больше нормо-ч', compare: thenBy((a, b) => Number(archived(a)) - Number(archived(b)), byDesc(normOf), byText(w => w.name)) },
+      { key: 'service', label: 'сначала ТО и сервис', compare: thenBy((a, b) => Number(archived(a)) - Number(archived(b)), (a, b) => Number(isMaint(b)) - Number(isMaint(a)), byText(w => w.name)) }],
+    search: (w, q) => (w.name + ' ' + applicability(w).join(' ')).toLocaleLowerCase('ru').includes(q),
+    columns: [{ label: 'Работа' }, { label: 'Длительность, н/ч', cls: 'dp-c-num' }, { label: 'Объём, чел·ч', cls: 'dp-c-num' }, { label: 'По регламенту, чел.', cls: 'dp-c-num' }, { label: 'Вид', cls: 'dp-c-state' }, { label: 'Статус', cls: 'dp-c-state' }],
+    row: w => {
+      const write = ctx.role() === 'admin', gap = !w.model_ids?.length && (w.applicable_kinds || []).some(k => !knownKind(k));
+      const kinds = [isMaint(w) ? badge('ТО и сервис', 'info') : '', w.warranty_eligible ? badge('Может быть по гарантии', 'neutral') : badge('Платная', 'neutral')].filter(Boolean).join(' ');
+      return { id: w.id, cls: archived(w) ? 'is-archived' : '',
+        cells: [recHTML({ title: w.name, open: write ? `data-cwedit="${esc(w.id)}"` : '', sub: esc(applicability(w).join(', ')) + (gap ? ' · <span class="dp-warn">нет такого семейства — к технике не применяется</span>' : '') }),
+          valueHTML(finDecimal(normOf(w), 3)), valueHTML(finDecimal(laborOf(w), 3)), valueHTML(finInt(crewOf(w)) + ' чел.'), kinds,
+          archived(w) ? badge('В архиве', 'neutral') : badge('В каталоге', 'success')],
+        meta: [finDecimal(normOf(w), 3) + ' нормо-ч', isMaint(w) ? 'ТО и сервис' : '', archived(w) ? 'в архиве' : ''].filter(Boolean).join(' · ') };
+    },
+    summary: all => { const live = all.filter(w => !archived(w)); return [counted(live.length, WORK_FORMS) + ' в каталоге', live.filter(isMaint).length ? 'ТО и сервис ' + live.filter(isMaint).length : '', all.length - live.length ? 'в архиве ' + (all.length - live.length) : ''].filter(Boolean).join(' · '); },
+    none: () => ({ title: 'Каталог работ пуст', text: ctx.role() === 'admin' ? 'Добавьте нормированную работу кнопкой «Работа».' : '' }), notFound: 'Работы не найдены',
+    open: id => { if (ctx.role() === 'admin') open(id); } });
+
   async function render() {
     if (!catalogLoaded && !ctx.catalog().length) await load();
     if (!ctx.models().length) await ctx.loadModels();
-    const q = ($('catSearch')?.value || '').trim().toLowerCase();
-    const fil = $('catFilter')?.value || '';
     const box = $('catList');
     if (!box) return;
     if (catalogError) {
       ctx.listLoadError(box, catalogError, async () => { await load(); await render(); });
       return;
     }
-    const catalog = ctx.catalog();
-    const applicability = w => w.model_ids?.length
-      ? (workModelNames(w).length ? workModelNames(w) : ['Модель недоступна'])
-      : w.applicable_kinds?.length ? w.applicable_kinds : ['Все модели'];
-    const isMaint = w => !!(w.is_service ?? w.is_maintenance);
-    const laborOf = w => Number(w.labor_hours ?? w.norm_hours ?? 0);
-    const crewOf = w => Number(w.crew_size || 1);
-    const normOf = w => Number(w.norm_hours ?? (crewOf(w) > 0 ? laborOf(w) / crewOf(w) : 0));
-
-    const rows = catalog.filter(w =>
-      (!q || (w.name + ' ' + applicability(w).join(' ')).toLowerCase().includes(q))
-      && (!fil || (fil === 'warranty' && w.warranty_eligible) || (fil === 'paid' && !w.warranty_eligible) || (fil === 'maint' && isMaint(w)))
-    );
-
-    const write = ctx.role() === 'admin';
-    ctx.renderCatalogTable(box, {
-      label: 'Каталог работ',
-      stackRows: true,
-      scope: ctx.role(),
-      rows,
-      rowClass: 'emrow',
-      rowLabel: w => w.name,
-      empty: catalog.length ? 'По запросу ничего не найдено.' : 'Каталог работ пуст. Добавьте нормированную работу.',
-      columns: [
-        {
-          key: 'name',
-          label: 'Работа',
-          value: w => w.name,
-          render: w => (write ? '<button type="button" class="catalog-record-link" data-cwedit="' + esc(w.id) + '">' + esc(w.name) + '</button>' : '<b>' + esc(w.name) + '</b>')
-            + (w.active === false ? ' <small>в архиве</small>' : '')
-        },
-        {
-          key: 'labor_hours',
-          label: 'Объём, чел·ч',
-          type: 'number',
-          value: laborOf,
-          render: w => esc(finDecimal(laborOf(w), 3))
-        },
-        {
-          key: 'crew_size',
-          label: 'По регламенту, чел.',
-          type: 'number',
-          value: crewOf,
-          render: w => esc(finInt(crewOf(w)))
-        },
-        {
-          key: 'norm_hours',
-          label: 'Длительность, н/ч',
-          type: 'number',
-          value: normOf,
-          render: w => esc(finDecimal(normOf(w), 3))
-        },
-        {
-          key: 'applicability',
-          label: 'Применимость',
-          value: applicability,
-          render: w => esc(applicability(w).join(', ')) + (!w.model_ids?.length && (w.applicable_kinds || []).some(k => !knownKind(k)) ? '<small class="ref-sub fleet-gap">нет такого семейства — к технике не применяется</small>' : '')
-        },
-        {
-          key: 'type',
-          label: 'Тип работ',
-          value: w => [w.warranty_eligible ? 'Гарантийная' : 'Платная', ...(isMaint(w) ? ['ТО / сервис'] : [])],
-          render: w => esc((w.warranty_eligible ? 'Гарантийная' : 'Платная') + (isMaint(w) ? ' · ТО / сервис' : ''))
-        }
-      ],
-      actions: write ? [
-        { attribute: 'data-cwedit', label: 'Редактировать', run: open },
-        { attribute: 'data-cwdel', label: 'Архив / вернуть', danger: true, run: toggleArchive }
-      ] : []
-    });
+    if ($('catAdd')) $('catAdd').hidden = ctx.role() !== 'admin';
+    list().render(ctx.catalog());
   }
 
   function open(id) {
@@ -347,8 +311,6 @@ export function createWorkCatalogAdmin(ctx) {
   }
 
   function bind() {
-    if ($('catSearch')) $('catSearch').oninput = () => render();
-    if ($('catFilter')) $('catFilter').onchange = () => render();
     document.querySelectorAll('#cwScope [data-cs]').forEach(b => { b.onclick = () => setScope(b.dataset.cs); });
     if ($('catAdd')) $('catAdd').onclick = () => open(null);
     if ($('cwCancel')) $('cwCancel').onclick = () => $('catOverlay').classList.remove('on');

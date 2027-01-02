@@ -8,11 +8,23 @@ async function capture(page,info,name){const dir='test-results/mobile-catalogue-
 async function weekly(page,info){if(await page.locator('.pw-root .app.mobile').count()){await page.locator('[data-pw=scale]').click();await page.locator('.pw-zoom [data-pw-scale]').fill('0');await page.locator('.pw-zoom .dialog-head [data-pw-dialog-close]').click();}else await page.locator('.desktop-scale [data-pw-scale]').fill('0');await expect(page.locator('.pw-week-day').first()).toBeVisible();}
 async function clean(page,errors){expect(errors).toEqual([]);expect(await page.evaluate(()=>window.__visualQA.blockedWrites)).toEqual([]);expect(await page.evaluate(()=>window.__visualQA.plannerWrites)).toEqual([]);}
 
-test('catalogue touch filter survives keyboard and browser viewport changes with its draft intact',async({page},info)=>{
- test.skip(!info.project.use.hasTouch,'Native touch entry and keyboard viewport regression.');const errors=await boot(page,info,'catalog');await page.locator('[data-csub=models]').click();const trigger=page.locator('#emList [data-column=model]');await trigger.tap();const popup=page.locator('.catalog-column-popup:visible');await expect(popup).toBeVisible();expect(await popup.locator('input').evaluateAll(inputs=>inputs.some(input=>input===document.activeElement))).toBe(false);
- await page.setViewportSize({width:info.project.use.viewport.width,height:460});await expect(popup).toBeVisible();await expect(trigger).toHaveAttribute('aria-expanded','true');await popup.getByRole('searchbox').fill('5.72');await expect(popup.locator('.catalog-value-list')).toContainText('5.72');
- await page.setViewportSize(info.project.use.viewport);await expect(popup.getByRole('searchbox')).toHaveValue('5.72');await popup.getByLabel('Выбрать найденные',{exact:true}).uncheck();await popup.getByRole('button',{name:'Применить',exact:true}).click();await expect(page.locator('#emList tbody .catalog-record')).toHaveCount(2);
- await page.locator('[data-csub=materials]').click();const scroll=page.locator('#stockList .catalog-table-scroll');if(page.viewportSize().width<=900){await page.locator('#stockList [data-catalog-columns]').tap();expect(await scroll.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);}else await scroll.evaluate(e=>e.scrollLeft=500);const price=page.locator('#stockList [data-column=price]');await price.tap();await expect(popup).toBeVisible();await popup.locator('[name=min]').fill('200');await page.setViewportSize({width:info.project.use.viewport.width,height:480});await expect(popup.locator('[name=min]')).toHaveValue('200');const box=await popup.boundingBox();expect(box.y).toBeGreaterThanOrEqual(0);expect(box.y+box.height).toBeLessThanOrEqual(480);await capture(page,info,'filter-keyboard');await popup.getByRole('button',{name:'Применить',exact:true}).click();await expect(page.locator('#stockList tbody .catalog-record')).toHaveCount(1);await clean(page,errors);
+test('catalogue touch filters survive keyboard and browser viewport changes with the choice intact',async({page},info)=>{
+ test.skip(!info.project.use.hasTouch,'Native touch entry and keyboard viewport regression.');const errors=await boot(page,info,'catalog');
+ const {width,height}=info.project.use.viewport;await page.locator('.view-catalog .dp-tab[data-csub=materials]').tap();
+ // Фильтры и сортировка — нижний лист, как в диспетчере: открывается без фокуса в поле и переживает смену высоты окна.
+ const sheet=page.locator('#catMaterials details.dp-menu.is-sheet'),panel=sheet.locator('.dp-sheet'),sort=sheet.locator('[data-dir-sort]');
+ await sheet.locator('summary').tap();await expect(panel).toBeVisible();
+ expect(await panel.locator('select,input').evaluateAll(els=>els.some(el=>el===document.activeElement))).toBe(false);
+ await page.setViewportSize({width,height:460});await expect(panel).toBeVisible();await sort.selectOption('price');
+ const box=await panel.boundingBox();expect(box.y).toBeGreaterThanOrEqual(0);expect(box.y+box.height).toBeLessThanOrEqual(461);await capture(page,info,'filter-keyboard');
+ await page.setViewportSize({width,height});await expect(sort).toHaveValue('price');await sheet.locator('[data-dp-apply]').tap();await expect(panel).toBeHidden();
+ await expect(page.locator('#catMaterials [data-dp-filter-count]')).toHaveText('1');
+ // Поиск с открытой клавиатурой: значение и список на месте, без прокрутки вбок.
+ const search=page.locator('#stockSearch');await search.tap();await page.setViewportSize({width,height:480});await search.fill('нет такого');
+ await expect(page.locator('#stockList tbody tr.dp-row')).toHaveCount(0);await page.setViewportSize({width,height});await expect(search).toHaveValue('нет такого');
+ await search.fill('');await expect(page.locator('#stockList tbody tr.dp-row').first()).toBeVisible();
+ expect(await page.locator('#stockList').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+ await clean(page,errors);
 });
 
 test('day bar stays pinned under the lane heads and keeps its date in the gutter while scrolling',async({page},info)=>{

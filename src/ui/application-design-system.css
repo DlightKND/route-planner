@@ -45,7 +45,7 @@ html#dlight-ui[data-ui-system] [data-ui=button]{min-width:auto}
    the same edge without that. */
 html#dlight-ui[data-ui-system] .btn[data-ui=button]{overflow:clip}
 /* Record rows built on <button> (a title and a subtitle) and links to records (crumbs, titles) are not commands: their text wraps. */
-html#dlight-ui[data-ui-system] :is(.catalog-table .catalog-record-link,.related-record-link,.action-row,.pw-link-row,.map-task-body,.crumb[data-ui=button],:is(h1,h2,h3,h4,h5)>[data-ui=button]){white-space:normal;overflow-wrap:anywhere!important}
+html#dlight-ui[data-ui-system] :is(.related-record-link,.action-row,.pw-link-row,.map-task-body,.crumb[data-ui=button],:is(h1,h2,h3,h4,h5)>[data-ui=button]){white-space:normal;overflow-wrap:anywhere!important}
 /* Action rows of dialogs and cards (layout measured in application-design-system.js): every command is
    as wide as the longest label of the row. On a phone the commands share the row in equal parts when
    all labels fit ([data-ui-actions=row]) or stand one per line ([data-ui-actions=stack]) — never a
@@ -163,9 +163,9 @@ html#dlight-ui[data-ui-system] [data-ui=tab]{margin-bottom:0!important;flex:0 0 
 html#dlight-ui[data-ui-system] [data-ui-group=segments]{width:100%;max-width:var(--segment-width,480px);flex-wrap:nowrap!important}
 html#dlight-ui[data-ui-system] [data-ui=segment]{white-space:nowrap!important}
 html#dlight-ui[data-ui-system] [data-ui]:focus-visible{outline:2px solid var(--focus)!important;outline-offset:3px!important}
-html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact,.lf-values table,.linked-modal table,.gr-table,.gj-table,.dp-table)){font:400 var(--ui-font)/1.5 var(--sans)!important}
-html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact,.lf-values table,.linked-modal table,.gr-table,.gj-table,.dp-table)) th{font-weight:500}
-html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact,.lf-values table,.linked-modal table,.gr-table,.gj-table,.dp-table,.workflow-route-points table)) :is(th,td){padding:12px}
+html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact,.lf-values table,.linked-modal table,.gr-table,.gj-table,.dp-table,.dt-table)){font:400 var(--ui-font)/1.5 var(--sans)!important}
+html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact,.lf-values table,.linked-modal table,.gr-table,.gj-table,.dp-table,.dt-table)) th{font-weight:500}
+html#dlight-ui[data-ui-system] :is(.view,dialog) table:not(:where(.fin-pf-stat-table,.fin-pf-compact,.lf-values table,.linked-modal table,.gr-table,.gj-table,.dp-table,.dt-table,.workflow-route-points table)) :is(th,td){padding:12px}
 html#dlight-ui[data-ui-system] .card h3{font:600 16px/1.4 var(--sans)!important}
 html#dlight-ui[data-ui-system] [data-ui-table-frame]{min-width:0;max-width:100%;overflow:auto;overscroll-behavior-x:contain}
 html#dlight-ui[data-ui-system] [data-ui-table-frame]:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
@@ -226,7 +226,6 @@ html#dlight-ui[data-ui-system] .anchored-context-panel>.q>.qm::after{content:non
 
 /* Journal navigation always has a visible, outlined back arrow in the first slot. */
 html#dlight-ui[data-ui-system] .journal-back[data-ui=icon]{display:inline-flex!important;justify-content:center!important;margin:0!important;border-color:var(--input-line)!important;border-radius:var(--r-sm)!important;background:var(--panel)!important}
-
 
 /* Navigation overflow is a non-modal popover above the live mobile rail. */
 html#dlight-ui[data-ui-system] #moreSheet{position:fixed;inset:auto 16px 16px;margin:0;width:auto;max-width:none;box-sizing:border-box;padding:8px;overflow:auto;overscroll-behavior:contain;color:var(--ink);background:var(--panel);backdrop-filter:none;transform:none;transition:none}

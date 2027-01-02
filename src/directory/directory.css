@@ -1,0 +1,223 @@
+/* Клиенты и Каталог (02.01.2027, холст «Клиенты и Каталог на шаблоне диспетчера»).
+   Списки — шаблон раздела диспетчера (src/dispatcher/section.css): здесь только то, чего в нём
+   нет, — дерево в виде план-факта, страница клиента (обзор как статистика, объекты деревом,
+   форма реквизитов), карточка техники и окна раздела. Прежние слои (catalog-table.css,
+   customer-page.css, правила раздела в workspace-ui.css, visual-system.css и operations-design.css)
+   удалены. Только токены дизайн-системы 0.7, без теней и без повышения важности правил.
+   Отступы 4/8/12/16/24, радиусы 8/12/16. */
+
+/* ---------- Оболочка: строка вкладок сверху, раздел под ней прокручивается сам ---------- */
+.view-catalog > .pane.dir-pane { display: flex; flex-direction: column; min-height: 0; height: 100%; padding: 0 0 var(--rail-h, 0px); overflow: hidden; }
+.dir-section .dp-dim { color: var(--ink-dim); }
+.dir-section .dp-warn { color: var(--warning); }
+.dir-section .dp-table tr.is-archived .dp-open { color: var(--ink-dim); }
+.dir-section .dp-table .dp-c-state .dp-badge + .dp-badge { margin-left: 4px; }
+.dir-section .dp-table td > .dp-link { display: inline; margin: 0; text-align: left; }
+.dir-section .dp-code { white-space: nowrap; }
+/* «По семействам / По производителям»: кнопки разной длины, на компьютере сегмент не сжимается до равных половин. */
+@media (min-width: 761px) { html#dlight-ui[data-ui-system] #catModels .dp-view { width: 344px; } }
+/* На узком телефоне половина сегмента уже подписи: кегль сегмента на ступень меньше, подпись целиком. */
+@media (max-width: 400px) { #catModels .dp-view { --ui-font: 13px; --ui-line: 18px; } }
+
+/* ---------- Дерево: как план-факт и статистика ---------- */
+.dt { --dt-pad: 24px; --dt-step: 24px; --dt-rail: color-mix(in srgb, var(--ink-dim) 45%, transparent); --dt-mark: #ffe1000d; --dt-gold: #ffe100; --dt-good: var(--green, #a9d5af); --dt-bad: var(--red, #f3aaa0); font-variant-numeric: tabular-nums; }
+[data-theme=light] .dt { --dt-rail: #cfc7b6; --dt-mark: #fffbe6; --dt-gold: #ffd600; --dt-good: #22603a; --dt-bad: #b3261e; }
+.dt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 48px; padding: 8px 12px 8px var(--dt-pad); }
+.dt-title { flex: 1 1 auto; min-width: 0; font-size: 14px; line-height: 21px; font-weight: 600; }
+.dt-tools { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+.dt-table { width: 100%; border-collapse: separate; border-spacing: 0; }
+.dt-table thead th { padding: 10px 16px 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--panel-2); color: var(--ink-dim); font-size: 12px; line-height: 18px; font-weight: 500; text-align: left; white-space: nowrap; }
+.dt-table thead th.dt-c-name { padding-left: var(--dt-pad); }
+.dt-table .dt-c-num { text-align: right; white-space: nowrap; }
+.dt-table .dt-c-nowrap { white-space: nowrap; }
+.dt-table thead th:first-child { width: 38%; }
+.dt-table tbody :is(th, td) { padding: 0 16px 0 0; border-top: 1px solid color-mix(in srgb, var(--line) 62%, transparent); vertical-align: top; font-weight: 400; text-align: left; }
+.dt-table tbody tr.lv1 > :is(th, td) { border-top-color: var(--line); }
+.dt-table tbody tr:first-child > :is(th, td) { border-top: 0; }
+.dt-table tbody td { padding-top: 10px; padding-bottom: 10px; font-size: 14px; line-height: 20px; }
+.dt-table tbody td.dt-c-num { text-align: right; }
+.dt-table tbody td small { display: block; color: var(--ink-dim); font-size: 12px; line-height: 17px; }
+.dt-table tbody tr.is-root > :is(th, td) { background: var(--dt-mark); }
+/* Золотая черта корня — фоном: тени гасит общий сброс рабочего места. */
+.dt-table tbody tr.is-root > th { background: linear-gradient(90deg, var(--dt-gold) 0 3px, var(--dt-mark) 3px); }
+.dt-table tbody tr.is-reading .dt-text { color: var(--ink-dim); }
+/* Название ветки: отступ уровня, линии, стрелка, ссылка на запись и подпись под ней. */
+.dt-table tbody th.dt-c-name { position: relative; min-width: 200px; padding: 0 8px 8px calc(var(--dt-pad) + var(--lv, 0) * var(--dt-step)); }
+.dt-line { display: flex; align-items: center; gap: 6px; min-width: 0; min-height: 40px; }
+.dt-line > .dt-tag { flex: none; }
+.dt-chev { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; margin: 0 -2px 0 -4px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ink-dim); cursor: pointer; }
+.dt-chev > svg { width: 16px; height: 16px; transition: transform .12s ease; }
+.dt-chev.is-open > svg { transform: rotate(90deg); }
+.dt-chev:hover { background: var(--panel-2); color: var(--ink); }
+.dt-chev:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.dt-chev.is-none { cursor: default; }
+.dt-link, .dt-text { min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-size: 14px; line-height: 20px; text-align: left; overflow-wrap: anywhere; }
+.dt-link { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; cursor: pointer; }
+.dt-link:hover { text-decoration-color: currentColor; }
+.dt-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
+:is(.lv0, .lv1) > .dt-c-name .dt-line > :is(.dt-link, .dt-text) { font-weight: 600; }
+.is-root > .dt-c-name .dt-line > .dt-text { font-size: 15px; }
+.dt-no { margin-right: 6px; color: var(--ink-dim); font-weight: 500; white-space: nowrap; }
+.dt-sub { display: block; margin-top: -8px; padding-left: 22px; color: var(--ink-dim); font-size: 12px; line-height: 17px; overflow-wrap: anywhere; }
+.dt-rail { position: absolute; top: 0; bottom: 0; left: calc(var(--dt-pad) + var(--k) * var(--dt-step) + 8px); border-left: 1.5px solid var(--dt-rail); pointer-events: none; }
+.dt-rail.is-own { bottom: auto; height: 20px; }
+.dt-elbow { position: absolute; top: 20px; left: calc(var(--dt-pad) + var(--k) * var(--dt-step) + 8px); width: 12px; border-top: 1.5px solid var(--dt-rail); pointer-events: none; }
+.dt-dim, .dt-none { color: var(--ink-dim); }
+.dt-good { color: var(--dt-good); font-weight: 600; }
+.dt-bad { color: var(--dt-bad); font-weight: 600; }
+.dt-table td.dt-c-acts, .dt-table th.dt-c-acts { width: 1%; padding: 4px 12px 4px 0; text-align: right; vertical-align: middle; white-space: nowrap; }
+.dt-note { padding: 12px var(--dt-pad); border-top: 1px solid var(--line); color: var(--ink-dim); font-size: 12px; line-height: 18px; }
+.dt > .dp-empty { margin: 16px; }
+
+/* Узкая карточка: строка дерева — название и значения под ним одной строкой. */
+@container dp-list (max-width: 720px) {
+  .dt { --dt-pad: 16px; --dt-step: 16px; }
+  .dt-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .dt-table, .dt-table tbody { display: block; }
+  .dt-table tbody tr.dt-row { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 0 4px 10px calc(var(--dt-pad) + 22px + var(--lv, 0) * var(--dt-step)); border-top: 1px solid color-mix(in srgb, var(--line) 62%, transparent); }
+  .dt-table tbody tr:first-child { border-top: 0; }
+  .dt-table tbody tr.is-root { background: linear-gradient(90deg, var(--dt-gold) 0 3px, var(--dt-mark) 3px); }
+  .dt-table tbody tr.is-root > th { background: none; }
+  .dt-table tbody tr.dt-row > :is(th, td) { display: block; padding: 0; border: 0; background: none; box-shadow: none; }
+  .dt-table tbody tr.dt-row > th.dt-c-name { flex: 1 1 100%; min-width: 0; margin-left: calc(-1 * (var(--dt-pad) + 22px + var(--lv, 0) * var(--dt-step))); padding: 0 40px 0 calc(var(--dt-pad) + var(--lv, 0) * var(--dt-step)); }
+  .dt-table tbody tr.dt-row > td { font-size: 13px; line-height: 18px; }
+  .dt-table tbody tr.dt-row > td:is(:empty, :has(> .dt-none:only-child)) { display: none; }
+  .dt-table tbody td:not(.dt-c-acts)::before { content: attr(data-label) ' '; color: var(--ink-dim); font-size: 12px; }
+  .dt-table tbody td small { display: inline; margin-left: 4px; }
+  .dt-table tbody tr.dt-row > td.dt-c-acts { position: absolute; top: 4px; right: 4px; width: auto; padding: 0; }
+  .dt-sub { margin-top: -6px; }
+}
+
+/* ---------- Страница клиента: шапка и вкладки — общие с заявкой и заданием ---------- */
+.view-customer .cp { display: grid; gap: 16px; align-content: start; }
+.view-customer .cp .entity-tab-panel { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.view-customer .cp .entity-tab-panel[hidden] { display: none; }
+.cp-grow { flex: 1 1 auto; }
+.cp-hint { color: var(--ink-dim); font-size: 14px; line-height: 21px; }
+.cp-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; color: var(--red); }
+.cp-pane-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.cp-attach { display: flex; flex: 0 1 360px; min-width: 0; }
+.cp-attach select { width: 100%; }
+.cp-list { container: dp-list / inline-size; }
+/* Таблицы страницы клиента — таблица диспетчера вне раздела .dp: подписи под значением — своей строкой. */
+.view-customer .cp .dp-table small { display: block; color: var(--ink-dim); font-size: 12px; line-height: 18px; }
+.view-customer .cp .dp-table .dp-note { margin-top: 4px; }
+.view-customer .cp .dp-card { container: dp-list / inline-size; }
+
+/* Обзор: карточки разделов с номером, плитки итогов, столбцы по месяцам — как «Статистика». */
+.cp-overview { display: grid; gap: 16px; min-width: 0; }
+.cp-card { display: grid; gap: 16px; min-width: 0; padding: 20px 24px 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); container: dp-list / inline-size; }
+.cp-card > .dp-card { margin: 0 -24px -24px; border-width: 1px 0 0; border-radius: 0 0 12px 12px; }
+.cp-card > .dp-card.dt { margin-top: 0; }
+.cp-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; min-height: 40px; }
+.cp-card-head h2 { font-size: 17px; line-height: 24px; font-weight: 600; }
+.cp-num { color: var(--ink-dim); font: 500 15px/24px var(--mono, 'IBM Plex Mono', monospace); }
+.cp-period { flex: none; }
+.cp-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.cp-tile { display: grid; align-content: start; gap: 8px; min-width: 0; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+.cp-tile-go { justify-self: start; margin: 0; font-size: 12px; line-height: 18px; }
+.cp-tile-h { font-size: 14px; line-height: 20px; font-weight: 600; }
+.cp-tile-h small { color: var(--ink-dim); font-size: 12px; font-weight: 400; }
+.cp-tile-v { font: 600 24px/30px var(--mono, 'IBM Plex Mono', monospace); font-variant-numeric: tabular-nums; }
+.cp-tile-bar { display: block; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.cp-tile-bar[hidden] { display: block; visibility: hidden; }
+.cp-tile-bar > i { display: block; height: 100%; border-radius: 2px; background: var(--graph-1, #2f7f95); }
+.cp-tile-n { color: var(--ink-dim); font: 400 12px/18px var(--mono, 'IBM Plex Mono', monospace); }
+.cp-chart { display: grid; gap: 8px; }
+.cp-chart-h { font-size: 14px; line-height: 20px; font-weight: 600; }
+.cp-bars { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: end; gap: 8px; height: 140px; padding: 8px 0 0; border-bottom: 1px solid var(--line); }
+.cp-bar { position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; min-width: 0; }
+.cp-bar > span { margin-bottom: 4px; font: 600 12px/16px var(--mono, 'IBM Plex Mono', monospace); }
+.cp-bar > i { display: block; width: 100%; max-width: 40px; border-radius: 4px 4px 0 0; background: var(--graph-1, #2f7f95); }
+.cp-bar:not(:has(> span)) > i { background: var(--line); }
+.cp-axis { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 8px; color: var(--ink-dim); font-size: 12px; line-height: 18px; text-align: center; }
+.cp-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.cp-rank { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.cp-rank li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; }
+.cp-rank li > span { min-width: 0; overflow-wrap: anywhere; }
+.cp-rank li > b { font: 600 13px/20px var(--mono, 'IBM Plex Mono', monospace); white-space: nowrap; }
+.cp-rank li > i { grid-column: 1 / -1; display: block; height: 4px; border-radius: 2px; background: var(--graph-1, #2f7f95); }
+
+/* Договор и реквизиты: форма по группам, «Сохранить» — справа в нижней строке. */
+.cp-form { display: grid; gap: 12px; min-width: 0; }
+.cp-form-card { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 24px; padding: 20px 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.cp-group { display: grid; align-content: start; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.cp-group.is-wide { grid-column: 1 / -1; }
+.cp-group > legend { margin-bottom: 4px; padding: 0; font-size: 14px; line-height: 20px; font-weight: 600; }
+.cp-field { display: grid; gap: 4px; min-width: 0; color: var(--ink-dim); font-size: 12px; line-height: 18px; }
+.cp-field > span small, .dir-field > span small { margin-left: 4px; color: var(--ink-dim); font-weight: 400; }
+.cp-field :is(input, textarea) { width: 100%; }
+.cp-field-hint { color: var(--ink-dim); font-size: 12px; line-height: 18px; }
+.cp-error { color: var(--red); }
+.cp-error:empty { display: none; }
+.cp-savebar { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.cp-save-state { color: var(--ink-dim); }
+
+/* Шапка клиента: «Позвонить» — кнопкой с трубкой; на телефоне — пунктом «⋯», чтобы шапка помещалась в строку. */
+.view-customer .cp-call { display: inline-flex; align-items: center; gap: 8px; }
+.view-customer .cp-call > svg { width: 20px; height: 20px; flex: none; }
+
+/* ---------- Окна раздела: группы полей, одна строка действий ---------- */
+/* Окно работы: применимость по семействам — список папок каталога техники в две колонки. */
+.cw-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; padding: 4px 0; }
+.cw-kinds .cw-kind:has(.cw-kind-gap) { grid-column: 1 / -1; }
+.dir-modal { width: min(720px, calc(100vw - 24px)); }
+.dir-form { display: grid; gap: 16px; }
+.dir-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; margin: 0; padding: 0; border: 0; }
+.dir-group > legend { margin-bottom: 8px; padding: 0; font-size: 14px; line-height: 20px; font-weight: 600; }
+.dir-field { display: grid; gap: 4px; min-width: 0; color: var(--ink-dim); font-size: 12px; line-height: 18px; }
+.dir-field.is-wide { grid-column: 1 / -1; }
+.dir-field :is(input, textarea, select) { width: 100%; margin: 0; }
+.dir-hint { color: var(--ink-dim); font-size: 12px; line-height: 18px; }
+
+/* Карточка техники: факты, блок ТО, сервисная история деревом. */
+.eqc-modal { width: min(880px, calc(100vw - 24px)); }
+.eqc-body { display: grid; gap: 16px; }
+.eqc-sub { margin: -8px 0 0; color: var(--ink-dim); font-size: 13px; line-height: 20px; }
+.eqc-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; margin: 0; }
+.eqc-facts > div { min-width: 0; }
+.eqc-facts dt { color: var(--ink-dim); font-size: 12px; line-height: 18px; }
+.eqc-facts dd { margin: 2px 0 0; font-size: 14px; line-height: 20px; font-weight: 500; overflow-wrap: anywhere; }
+.eqc-facts dd.is-miss { color: var(--warning); font-weight: 400; }
+.eqc-facts .dp-link { margin: 0; text-align: left; }
+.eqc-service { display: grid; gap: 8px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel-2); }
+.eqc-service h4 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; }
+.eqc-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.eqc-plan, .eqc-hint { color: var(--ink-dim); font-size: 12px; line-height: 18px; }
+.eqc-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.eqc-error { color: var(--red); }
+.eqc-history { container: dp-list / inline-size; min-width: 0; }
+
+/* Тарифы и себестоимость: карточки ставок и профилей на странице раздела. */
+.dir-tariffs { display: grid; gap: 16px; align-content: start; min-width: 0; }
+.dir-tariff-card { padding: 20px 24px; }
+.dir-card-title { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 17px; line-height: 24px; font-weight: 600; }
+
+/* ---------- Телефон ---------- */
+@media (max-width: 1100px) {
+  .cp-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .view-customer .crumbs > span { display: none; }
+  .view-customer .cp-call { display: none; }
+  /* «Все разделы» — в конце строки вкладок, а не отдельной строкой под фактами. */
+  .view-customer .customer-toolbar { display: flex; align-items: flex-end; gap: 8px; }
+  html#dlight-ui[data-ui-system] .view-customer .customer-toolbar > .entity-tabs { order: 0; flex: 1 1 auto; min-width: 0; }
+  .view-customer .customer-toolbar > .card-sections-button { order: 1; margin-bottom: 4px; }
+  .cw-kinds { grid-template-columns: minmax(0, 1fr); }
+  .cp-card { padding: 16px; }
+  .cp-card > .dp-card { margin: 0 -16px -16px; }
+  .cp-period { flex: 1 0 100%; }
+  .cp-tiles { gap: 8px; }
+  .cp-tile { padding: 10px 12px; }
+  .cp-tile-v { font-size: 20px; line-height: 26px; }
+  .cp-bars { height: 96px; gap: 4px; }
+  .cp-axis { gap: 4px; font-size: 11px; }
+  .cp-two { grid-template-columns: minmax(0, 1fr); }
+  .cp-form-card { grid-template-columns: minmax(0, 1fr); padding: 16px; }
+  .cp-savebar { bottom: var(--rail-h, 0px); margin: 0 -16px; border-radius: 0; border-width: 1px 0 0; }
+  .cp-attach { flex: 1 0 100%; }
+  .dir-group { grid-template-columns: minmax(0, 1fr); }
+  .eqc-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dir-tariff-card { padding: 16px; }
+}

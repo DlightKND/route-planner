@@ -1,7 +1,7 @@
 // Раздел диспетчера (src/dispatcher): редкие команды и фильтры живут в меню шапки.
 // Помощник открывает меню, если нужная кнопка в нём, и нажимает её.
 export async function revealDispatcherActions(page,selector='[data-dp-menu=actions]'){
-  const menu=page.locator('section.dp:not([hidden]) '+selector+', .gj-list '+selector).first();
+  const menu=page.locator('.view.active section.dp:not([hidden]) '+selector+', .gj-list '+selector).first();
   if(await menu.count()&&!await menu.evaluate(el=>el.open))await menu.locator(':scope>summary').click();
 }
 export async function clickDispatcherControl(page,selector){

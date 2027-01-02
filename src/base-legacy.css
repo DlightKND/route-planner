@@ -712,10 +712,7 @@
      целиком, а не латает один случай. */
   @media (hover: hover) {
     .pt:hover, .wf-row:hover, .chip:hover, .stat.nav:hover, .icobtn:hover, .btn:hover:not(:disabled) { border-color: var(--ink-dim); }
-    .emrow:hover,
-.son:hover,
-.ctxmenu button:hover,
-.btn.ghost:hover { background: var(--panel-2); }
+    .son:hover,.ctxmenu button:hover,.btn.ghost:hover{ background: var(--panel-2); }
     .nav-i:hover, .tab:hover, .seg button:not(.on):hover, .subtab:hover, .listhead:hover,
     .side-tabs .stab:hover, .chip-check:hover, .map-pop .lay:hover { color: var(--ink); }
   }
@@ -1004,10 +1001,7 @@
     .chip { min-height: 32px; display: inline-flex; align-items: center; }
     .qm { width: 32px; height: 32px; font-size: var(--fs-3); }
     .listhead { min-height: 44px; }
-    .wf-row,
-.pt,
-.emrow,
-.ctxmenu button { min-height: 44px; }
+    .wf-row,.pt,.ctxmenu button{ min-height: 44px; }
     .crumb { padding: var(--sp-2) 0; min-height: 32px; display: inline-flex; align-items: center; }
     /* Вырез и домашняя полоса. Рельс уже просил safe-area — теперь она есть. */
     .pane { padding-left: max(var(--sp-5), env(safe-area-inset-left));
@@ -1294,26 +1288,16 @@
   .staff-field { display: grid; gap: var(--sp-1); min-width: 0; color: var(--ink-dim); font-size: var(--fs-2); }
   .staff-row .staff-field input, .staff-row .staff-field select { width: 100%; min-width: 0; max-width: none; }
   .staff-save { display: flex; align-items: end; }
-  .stock-list { display: grid; gap: var(--sp-2); margin-top: var(--sp-3); }
-  .stock-row { display: grid; grid-template-columns: minmax(180px,1.5fr) repeat(2,minmax(100px,.7fr)) minmax(90px,.55fr) auto; gap: var(--sp-3); align-items: center; }
-  .stock-row .stock-title { min-width: 0; }
-  .stock-row .stock-title small { display: block; color: var(--ink-faint); font-size: var(--fs-1); }
+
   .stock-cell small { display: block; color: var(--ink-faint); font-size: var(--fs-1); }
-  .stock-state { color: var(--ink-dim); font-size: var(--fs-2); }
-  @media (max-width: 720px) { .stock-row { grid-template-columns: minmax(0,1fr) minmax(72px,.5fr); gap: var(--sp-2); } .stock-row .stock-actions { grid-column: 1 / -1; } }
+  
+  
   .settings-body > .card:first-child { margin-top: 0; }
   .settings-body > .card > h3 { cursor: pointer; user-select: none; position: relative; padding-right: var(--sp-6); }
   .settings-body > .card > h3::after { content: '▾'; position: absolute; right: 2px; top: 1px; color: var(--ink-faint); font-size: var(--fs-3); transition: transform var(--t); }
   .settings-body > .card.collapsed > h3::after { transform: rotate(-90deg); }
   .settings-body > .card.collapsed > :not(h3) { display: none !important; }
-  .emtree-manu { border: 1px solid var(--line); border-radius: var(--r-sm); margin-top: var(--sp-3); overflow: hidden; }
-  .emtree-h { padding: var(--pad-row); font-weight: 600; cursor: pointer; background: var(--panel-2); font-size: var(--fs-4); user-select: none; }
-  .emtree-body { padding: var(--sp-2) var(--sp-3) var(--sp-3); }
-  .emtree-kind { margin-top: var(--sp-3); }
-  .emtree-kh { font-family: var(--mono); font-size: var(--fs-1); letter-spacing: .5px; text-transform: uppercase; color: var(--ink-faint); padding: var(--sp-2) var(--sp-2) var(--sp-1); }
-  .emrow { display: flex; align-items: center; gap: var(--gap-row); padding: var(--pad-row); border-radius: var(--r-sm); }
-  .emname { flex: 1; min-width: 0; font-size: var(--fs-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .emmeta { font-size: var(--fs-2); color: var(--ink-dim); white-space: nowrap; }
+
   /* Ширина дня считается от окна, поэтому горизонтальный скролл больше
      не нужен — он и был признаком того, что период задан не тем. */
   @media (max-width: 760px) {

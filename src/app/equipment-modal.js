@@ -115,9 +115,10 @@ export function createEquipmentModal(ctx) {
     ctx.onReloaded();
   }
 
+  // Замер моточасов: из окна техники объекта и из карточки техники (там объект не открыт).
   async function addReading(eqId) {
-    const e = (ctx.eqByClient()[ctx.getClientId()] || []).find(x => x.id === eqId);
-    if (!e) return;
+    const e = (ctx.eqByClient()[ctx.getClientId()] || []).find(x => x.id === eqId) || Object.values(ctx.eqByClient() || {}).flat().find(x => x.id === eqId);
+    if (!e) return false;
     const rs = ctx.readingsByEq()[eqId] || [];
     const last = rs.length ? rs[rs.length - 1] : null;
     const r = await ctx.promptDialog('Замер моточасов', [
@@ -139,6 +140,7 @@ export function createEquipmentModal(ctx) {
     }
     await reload();
     ctx.showToast('Замер записан');
+    return true;
   }
 
   async function newMaintenanceJob(cid, eid) {
@@ -481,6 +483,7 @@ export function createEquipmentModal(ctx) {
     reload,
     newMaintenanceJob,
     recordServiceDialog,
+    addReading,
     afterOrderResult,
     eqStatus,
     eqHistory,

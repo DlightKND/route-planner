@@ -4,10 +4,10 @@
 // объекте (public.clients), объект принадлежит клиенту (public.customers).
 // Здесь же видны пробелы в данных: техника без модели из каталога (для неё
 // не посчитать ТО) и без серийного номера.
-import { serviceLabel } from './customer-page.js';
-import { metaDate } from './workflow-meta.js';
-import { counted, dateText, recHTML, stateHTML, valueHTML } from './dispatcher/section.js';
+import { serviceLabel, serviceTag } from './customer-page.js';
+import { badge, counted, dateText, recHTML, stateHTML, valueHTML } from './dispatcher/section.js';
 import { createStatusList } from './dispatcher/lists.js';
+import { createDirectoryList, byAsc, byDesc, byText, thenBy } from './directory/list.js';
 
 import {jobCode} from './entity-codes.js';
 export const FLEET_QUICK = [
@@ -28,7 +28,7 @@ export function fleetRows({ points = [], equipment = [], customers = [], forecas
     const f = forecast(e), l = serviceLabel(f);
     return {
       ...e, pointId: p.id, point: p.name || '—', customerId: c?.id || null, customer: c?.name || '',
-      hasPlan: !!f, next: f?.dueDate || null, nextDays: f ? f.days : null, nextText: l.text, nextState: l.state,
+      forecast: f, hasPlan: !!f, next: f?.dueDate || null, nextDays: f ? f.days : null, nextText: l.text, nextState: l.state,
       warranty: warrantyUntil(e), job: openJob(e) || null,
       due: l.state === 'overdue' || l.state === 'soon', noModel: !e.model_id, noSerial: !String(e.serial || '').trim()
     };
@@ -68,7 +68,6 @@ export function createEquipmentFleet(ctx, opts = {}) {
   const { esc, $ } = ctx;
   const ids = { list: 'fleetList', search: 'fleetSearch', quick: 'fleetQuick', ...opts };
   const queue = !!opts.queue;
-  let quick = '';
   const rows = () => fleetRows({
     points: ctx.points() || [], equipment: Object.values(ctx.eqByPoint() || {}).flat(), customers: ctx.customers() || [],
     forecast: ctx.forecast, warrantyUntil: ctx.warrantyUntil, openJob: ctx.openJob
@@ -76,14 +75,7 @@ export function createEquipmentFleet(ctx, opts = {}) {
   const dueRows = () => rows().filter(r => r.due);
 
   // Фильтр из другого места (очередь «Пора на ТО» → весь парк).
-  function setQuick(k) { if (queue) { queueList().setChip(QUEUE_STATUSES.some(st => st.key === k) ? k : 'all'); return; } quick = FLEET_QUICK.some(([key]) => key === k) ? k : ''; }
-
-  function paintChips(all) {
-    const chips = $(ids.quick); if (!chips) return;
-    const counts = fleetCounts(all);
-    chips.innerHTML = FLEET_QUICK.map(([k, l]) => `<button type="button" class="btn chip" data-fleet-quick="${k}" aria-pressed="${quick === k}"${(k === 'nomodel' || k === 'noserial') && counts[k] ? ' data-tone="warn"' : ''}>${l} · ${counts[k]}</button>`).join('');
-    chips.querySelectorAll('[data-fleet-quick]').forEach(b => b.onclick = () => { const k = b.dataset.fleetQuick; quick = quick === k ? '' : k; render(); });
-  }
+  function setQuick(k) { if (queue) { queueList().setChip(QUEUE_STATUSES.some(st => st.key === k) ? k : 'all'); return; } fleet().setChip(FLEET_QUICK.some(([key]) => key === k) ? k : 'all'); }
 
   // ---------- «Пора на ТО»: строка техники ----------
   let serviceList = null;
@@ -118,45 +110,46 @@ export function createEquipmentFleet(ctx, opts = {}) {
     list.render({ records, total: all.length, query, summary: [all.length ? counted(all.length, UNIT_FORMS) : '', overdue ? counted(overdue, ['просрочена', 'просрочены', 'просрочено']) : ''].filter(Boolean).join(' · ') });
   }
 
+  // ---------- «Клиенты → Парк техники»: весь парк на шаблоне раздела ----------
+  let fleetList = null;
+  const findRow = id => rows().find(x => x.id === id);
+  const fleet = () => fleetList ||= createDirectoryList({ section: $('catFleet'), key: 'fleet', label: 'Парк техники', forms: UNIT_FORMS,
+    chips: [{ key: 'due', label: 'Пора на ТО', tone: 'warning', test: r => r.due }, { key: 'overdue', label: 'Просрочено', tone: 'danger', test: r => r.nextState === 'overdue' },
+      { key: 'nomodel', label: 'Нет модели в каталоге', tone: 'warning', test: r => r.noModel }, { key: 'noserial', label: 'Без серийного №', test: r => r.noSerial }],
+    sorts: [{ key: 'service', label: 'ближайшее ТО', compare: thenBy(byAsc(r => r.nextDays), byText(r => r.customer), byText(r => r.model)) },
+      { key: 'customer', label: 'по клиенту', compare: thenBy(byText(r => r.customer || '\uffff'), byText(r => r.model)) },
+      { key: 'model', label: 'по модели', compare: thenBy(byText(r => r.model), byText(r => r.serial)) },
+      { key: 'recent', label: 'недавнее ТО', compare: thenBy(byDesc(r => r.last_service), byText(r => r.model)) }],
+    search: (r, q) => [r.model, r.serial, r.kind, r.point, r.customer].some(v => low(v).includes(q)),
+    columns: [{ label: 'Техника' }, { label: 'ТО', cls: 'dp-c-state' }, { label: 'Клиент и объект' }, { label: 'Последнее ТО', cls: 'dp-c-nowrap' }, { label: 'Гарантия до', cls: 'dp-c-nowrap' }],
+    row: r => {
+      const t = serviceTag(r.forecast), write = ctx.canWrite();
+      const action = r.job ? `<button type="button" class="btn sm ghost" data-fl-request="${esc(r.id)}">Открыть заявку</button>` : write && r.hasPlan && r.due ? `<button type="button" class="btn sm" data-fl-job="${esc(r.id)}">Заявка на ТО</button>` : '';
+      const gaps = r.noModel ? 'нет модели в каталоге — ТО не посчитать' : '';
+      const jobNote = r.job ? `<small class="dp-note">заявка <span class="dp-code">${esc(jobCode(r.job))}</span> открыта</small>` : '';
+      return { id: r.id, action,
+        cells: [recHTML({ title: r.model || 'Техника', open: `data-fl-open="${esc(r.id)}"`, sub: esc([r.serial || 'без серийного №', r.kind].filter(Boolean).join(' · ')) }),
+          badge(t.text, t.tone) + (t.note || gaps ? `<small class="dp-note${r.noModel ? ' is-warn' : ''}">${esc([t.note, gaps].filter(Boolean).join(' · '))}</small>` : '') + jobNote,
+          (r.customerId ? `<button type="button" class="dp-link" data-fl-customer="${esc(r.customerId)}">${esc(r.customer)}</button>` : '<span>Без клиента</span>') + `<small>${esc(r.point)}</small>`,
+          valueHTML(r.last_service ? dateText(r.last_service) : 'не было'), valueHTML(r.warranty ? dateText(r.warranty) : '—')],
+        meta: [r.customer || r.point, r.next ? 'ТО ' + dateText(r.next) : ''].filter(Boolean).join(' · ') };
+    },
+    summary: all => { const c = fleetCounts(all); return [counted(all.length, UNIT_FORMS), c.due ? 'пора на ТО ' + c.due : '', c.nomodel ? c.nomodel + ' без модели' : ''].filter(Boolean).join(' · '); },
+    none: { title: 'Техники пока нет', text: 'Её добавляют на странице клиента, на вкладке «Техника».' }, notFound: 'Техника не найдена',
+    open: id => ctx.openEquipmentCard(id),
+    after: box => {
+      box.querySelectorAll('[data-fl-customer]').forEach(b => { b.onclick = () => ctx.openCustomerPage(b.dataset.flCustomer); });
+      box.querySelectorAll('[data-fl-job]').forEach(b => { b.onclick = () => { const r = findRow(b.dataset.flJob); if (r) ctx.newMaintenanceJob(r.pointId, r.id); }; });
+      box.querySelectorAll('[data-fl-request]').forEach(b => { b.onclick = () => { const r = findRow(b.dataset.flRequest); if (r?.job) ctx.openRequest(r.job.id); }; });
+    } });
+
   async function render() {
     if (queue) return renderQueue();
     const box = $(ids.list); if (!box) return;
     try { await ctx.ensureCustomers(); } catch (e) { ctx.listLoadError(box, e, render); return; }
-    const all = rows();
-    paintChips(all);
-    const shown = fleetFilter(all, { quick, q: $(ids.search)?.value || '' });
-    const write = ctx.canWrite();
-    const find = id => all.find(x => x.id === id);
-    const equipmentCell = r => `<button type="button" class="catalog-record-link" data-fl-open="${esc(r.id)}">${esc(r.model || 'Техника')}</button>`
-      + `<small class="ref-sub">${esc([r.serial ? '№ ' + r.serial : 'без серийного №', r.kind].filter(Boolean).join(' · '))}</small>`
-      + (r.noModel ? '<small class="ref-sub fleet-gap">нет модели в каталоге — ТО не посчитать</small>' : '');
-    const customerCell = r => r.customerId ? `<button type="button" class="ref-link inline" data-fl-customer="${esc(r.customerId)}">${esc(r.customer)}</button>` : '<span class="hint">без клиента</span>';
-    const nextCell = r => `<span class="customer-service" data-state="${r.nextState}">${esc(r.nextText)}</span>` + (r.job ? `<small class="ref-sub">заявка ${esc(jobCode(r.job))} открыта</small>` : '');
-    const columns = [
-      { key: 'model', label: 'Техника', value: r => r.model || null, render: equipmentCell },
-      { key: 'customer', label: 'Клиент', value: r => r.customer || null, render: customerCell },
-      { key: 'point', label: 'Объект', value: r => r.point },
-      { key: 'next', label: 'Следующее ТО', type: 'date', value: r => r.next, render: nextCell },
-      { key: 'service', label: 'Последнее ТО', type: 'date', value: r => r.last_service || null, render: r => r.last_service ? esc(metaDate(r.last_service)) : '<span class="hint">не было</span>' },
-      { key: 'warranty', label: 'Гарантия до', type: 'date', value: r => r.warranty || null, render: r => r.warranty ? esc(metaDate(r.warranty)) : '—' }
-    ];
-    ctx.renderCatalogTable(box, {
-      label: 'Парк техники', scope: 'fleet', rows: shown, rowClass: 'emrow', stackRows: true,
-      rowLabel: r => [r.model || 'Техника', r.serial ? '№ ' + r.serial : ''].filter(Boolean).join(' · '),
-      empty: all.length ? 'По фильтру ничего не нашлось.' : 'Техники пока нет. Её добавляют на странице клиента, на вкладке «Техника».',
-      columns,
-      actions: [
-        { attribute: 'data-fl-open', label: 'Карточка и сервисная история', run: id => ctx.openEquipmentCard(id) },
-        { attribute: 'data-fl-client-page', label: 'Страница клиента', hidden: r => !r.customerId, run: id => { const r = find(id); if (r?.customerId) ctx.openCustomerPage(r.customerId); } },
-        ...(write ? [
-          { attribute: 'data-fl-job', label: 'Заявка на ТО', hidden: r => !r.hasPlan || !!r.job, run: id => { const r = find(id); if (r) ctx.newMaintenanceJob(r.pointId, r.id); } },
-          { attribute: 'data-fl-request', label: 'Открыть заявку', hidden: r => !r.job, run: id => { const r = find(id); if (r?.job) ctx.openRequest(r.job.id); } }
-        ] : [])
-      ]
-    });
-    box.querySelectorAll('[data-fl-customer]').forEach(b => { b.onclick = () => ctx.openCustomerPage(b.dataset.flCustomer); });
+    fleet().render(rows());
   }
 
-  const search = $(ids.search); if (search) search.addEventListener('input', () => render());
+  const search = $(ids.search); if (search && queue) search.addEventListener('input', () => render());
   return { render, setQuick, rows, dueCount: () => dueRows().length, counts: () => fleetCounts(rows()) };
 }

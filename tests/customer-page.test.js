@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { serviceForecast, addBusinessDays, serviceState, planLevels, levelAt } from '../src/core/equipment-service.js';
-import { customerSummary, serviceLabel } from '../src/customer-page.js';
+import { customerSummary, serviceLabel, serviceTag, worksByEquipment, hoursText, diffText } from '../src/customer-page.js';
 
 describe('serviceForecast', () => {
   const model = { service_interval_hours: 1500 };
@@ -40,20 +40,38 @@ describe('customerSummary', () => {
     { id: 'j2', status: 'done', created_at: '2026-07-01T10:00:00Z', equipment_id: 'e1' },
     { id: 'j3', status: 'done', created_at: '2024-01-01T10:00:00Z', equipment_id: 'e2' }
   ];
-  const orders = [{ job_id: 'j2', fin_summary: {
-    works: [{ id: 'w1', title: 'Диагностика', norm_hours: 3, plan_man_hours: 3, status: 'done', done_hours: 3 }],
+  const orders = [{ id: 'o2', job_id: 'j2', equipment_id: 'e1', fin_summary: {
+    works: [
+      { id: 'w1', title: 'Диагностика', norm_hours: 3, plan_man_hours: 3, fact_man_hours: 4.5, status: 'done' },
+      { id: 'w2', title: 'Замена насоса', norm_hours: 2, status: 'voided' }
+    ],
     materials: [{ id: 'm1', title: 'Масло', unit: 'л', qty_plan: 4, qty_fact: 4 }]
   } }];
   const visits = [{ job_id: 'j2', started_at: '2026-07-02T08:00:00Z' }];
+  const trips = [{ id: 't1', order_ids: ['o2'], finished_at: '2026-07-03T16:00:00Z' }, { id: 't2', order_ids: ['o9'], finished_at: '2026-08-01T16:00:00Z' }];
   const equipment = [{ id: 'e1', model: 'Grundfos CR 32', serial: '4471' }, { id: 'e2', model: 'ШУ-2' }];
-  it('counts the period, hours without voided items and ranks breakdowns and parts', () => {
-    const s = customerSummary({ jobs, orders, visits, equipment, period: 'year', today: '2026-10-05', forecast: e => e.id === 'e1' ? { state: 'overdue' } : { state: 'soon' } });
-    expect(s.jobs).toBe(2); expect(s.open).toBe(1); expect(s.visits).toBe(1); expect(s.hours).toBe(3);
-    expect(s.overdue).toBe(1); expect(s.soon).toBe(1);
-    expect(s.breakdowns[0]).toMatchObject({ label: 'Grundfos CR 32 № 4471', n: 2 });
+  it('counts the period, norm and fact without voided works, trips and ranks works and parts', () => {
+    const s = customerSummary({ jobs, orders, visits, trips, equipment, period: 'year', today: '2026-10-05', forecast: e => e.id === 'e1' ? { state: 'overdue' } : { state: 'soon' } });
+    expect(s.jobs).toBe(2); expect(s.closed).toBe(1); expect(s.open).toBe(1); expect(s.visits).toBe(1);
+    expect(s.norm).toBe(3); expect(s.fact).toBe(4.5);
+    expect(s.trips).toBe(1); expect(s.lastTrip).toBe('2026-07-03T16:00:00Z');
+    expect(s.overdue).toBe(1); expect(s.soon).toBe(1); expect(s.units).toBe(2);
+    expect(s.topWorks[0]).toMatchObject({ label: 'Диагностика', n: 1, hours: 3 });
     expect(s.parts[0]).toMatchObject({ label: 'Масло', n: 4, unit: 'л' });
     expect(s.months).toHaveLength(12); expect(s.months.at(-1).key).toBe('2026-10');
     expect(s.openJobs.map(j => j.id)).toEqual(['j1']);
     expect(customerSummary({ jobs, period: 'all', today: '2026-10-05' }).jobs).toBe(3);
+    expect(customerSummary({ jobs, today: '2026-10-05' }).fact).toBeNull();
+  });
+  it('groups works by the equipment of the order and keeps jobs without equipment apart', () => {
+    const rows = worksByEquipment({ jobs: [...jobs, { id: 'j4', status: 'done' }], orders: [...orders, { id: 'o4', job_id: 'j4', fin_summary: { works: [{ id: 'w4', title: 'Осмотр', norm_hours: 1 }] } }], equipment });
+    expect(rows.map(r => [r.title, r.norm, r.fact, r.works.length])).toEqual([['Grundfos CR 32', 3, 4.5, 1], ['Без техники', 1, null, 1]]);
+  });
+  it('labels service and hours for the rows', () => {
+    expect(serviceTag(null)).toMatchObject({ text: 'Нет плана ТО' });
+    expect(serviceTag({ days: -3, state: 'overdue' }).tone).toBeTruthy();
+    expect(hoursText(null)).toBe('—');
+    expect(diffText(3, 4.5)).toMatchObject({ text: expect.stringMatching(/^\+/), tone: 'bad' });
+    expect(diffText(3, 2).tone).toBe('good'); expect(diffText(null, 2).text).toBe('');
   });
 });
