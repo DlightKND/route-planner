@@ -43,8 +43,11 @@ test('GPS record is one page with the decision, calculation, days, map and panel
  await expect(r.locator('[data-gr-map] .leaflet-tile-loaded').first()).toBeVisible();
  // Прежних вкладок и разметок нет.
  await expect(page.locator('.journal-trip-tabs,.settlement-view,.presence-review-workspace,.journal-trip-route,#gx-editor.gx-mobile')).toHaveCount(0);
- // На телефоне разбор открывается списком, на остальных ширинах — графиком.
- await expect(r.locator(`[data-gr-view="${phone(page)?'list':'graph'}"]`)).toHaveAttribute('aria-pressed','true');
+ // Разбор открывается списком: стоянки и дорога вместе, по времени.
+ await expect(r.locator('[data-gr-view="list"]')).toHaveAttribute('aria-pressed','true');
+ await expect(r.locator('.gr-list.is-all')).toBeVisible();
+ await expect(r.locator('[data-gr-show="stays"]')).toHaveAttribute('aria-pressed','true');
+ await expect(r.locator('[data-gr-show="road"]')).toHaveAttribute('aria-pressed','true');
  await noOverflow(page);
  await auditApplicationDesign(page);
  await page.screenshot({path:info.outputPath('gps-record.png'),fullPage:true});
@@ -145,7 +148,9 @@ test('a direct road link opens the list of roads',async({page},info)=>{
  const errors=await open(page,info,{path:'/route'});
  const r=record(page);
  await expect(r.locator('[data-gr-view="list"]')).toHaveAttribute('aria-pressed','true');
- await expect(r.locator('[data-gr-tab="road"]')).toHaveAttribute('aria-pressed','true');
+ await expect(r.locator('[data-gr-show="road"]')).toHaveAttribute('aria-pressed','true');
+ await expect(r.locator('[data-gr-show="stays"]')).toHaveAttribute('aria-pressed','false');
+ await expect(r.locator('.gr-list.is-roads')).toBeVisible();
  expect(errors).toEqual([]);
 });
 
@@ -176,5 +181,56 @@ test('record scrolls on phone, the map preview does not catch the finger, commen
   await r.locator('[data-gr-panel] [data-gr-close]').click();
   await expect(r.locator('.gr-map-card [data-gr-map] .leaflet-container')).toBeVisible();
  }
+ expect(errors).toEqual([]);
+});
+
+test('record keeps page margins; history and GPS data sit under the review, comments in the right column',async({page},info)=>{
+ const errors=await open(page,info);
+ const r=record(page);
+ // Поля страницы — как у журнала: 24 px на компьютере, 16 px на телефоне.
+ expect(await r.evaluate(el=>parseFloat(getComputedStyle(el).paddingLeft))).toBe(phone(page)?16:24);
+ const box=name=>r.locator(name).boundingBox();
+ const days=await box('.gr-days-card'),history=await box('[data-gr-history-fold]'),map=await box('.gr-map-card'),comments=await box('[data-gr-activity]');
+ expect(history.y).toBeGreaterThan(days.y+days.height-1);
+ if(info.project.name.startsWith('desktop-1440')){
+  // Две колонки: слева разбор, история и данные GPS; справа карта, панель и комментарии.
+  expect(Math.abs(history.x-days.x)).toBeLessThanOrEqual(1);
+  expect(comments.x).toBeGreaterThan(days.x+days.width);
+  expect(Math.abs(comments.x-map.x)).toBeLessThanOrEqual(1);
+  expect(comments.y).toBeGreaterThan(map.y+map.height-1);
+ }else{
+  // Одна колонка: карта — над разбором, комментарии — последними.
+  expect(map.y).toBeLessThan(days.y);
+  expect(comments.y).toBeGreaterThan(history.y);
+ }
+ expect(errors).toEqual([]);
+});
+
+test('photos attached to a comment show in the feed and open in the app',async({page},info)=>{
+ test.skip(!['desktop-1440-light','mobile-390-dark'].includes(info.project.name),'превью проверяются на двух ширинах');
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',r=>{const u=new URL(r.request().url());return u.origin==='http://127.0.0.1:4173'?r.continue():r.abort();});
+ await page.clock.setFixedTime(new Date('2026-10-05T17:00:00Z'));
+ await page.addInitScript(installMockBackend,{role:'admin',theme:info.project.metadata.theme,unifiedJournalJourney:true,preserveRanges:true,commentPhotos:true});
+ await page.goto('/#/journal/trip/'+fixtureIDs.trip);
+ if(await page.locator('#todayLater').isVisible())await page.locator('#todayLater').click();
+ await openJournalRecord(page);
+ const feed=record(page).locator('[data-gr-activity]');
+ const thumbs=feed.locator('.activity-images .activity-thumb');
+ await expect(thumbs).toHaveCount(2);
+ await expect(thumbs.first().locator('img')).toHaveAttribute('src',/^data:image/);
+ // Не снимок — ссылкой, как раньше.
+ await expect(feed.locator('.activity-files a')).toHaveText('акт.pdf');
+ await thumbs.first().scrollIntoViewIfNeeded();
+ await thumbs.first().click();
+ const viewer=page.locator('#activityViewer');
+ await expect(viewer).toBeVisible();
+ await expect(viewer.locator('.activity-viewer-name')).toHaveText('щиток.jpg');
+ await expect(viewer.locator('.activity-viewer-n')).toHaveText('1 из 2');
+ await viewer.locator('[data-viewer-step="1"]').click();
+ await expect(viewer.locator('.activity-viewer-name')).toHaveText('табличка.png');
+ await page.screenshot({path:info.outputPath('gps-comment-photo.png')});
+ await page.keyboard.press('Escape');
+ await expect(viewer).toBeHidden();
  expect(errors).toEqual([]);
 });

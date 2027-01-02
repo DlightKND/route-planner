@@ -15,12 +15,15 @@ export async function openJournalData(page){
  const data=page.locator('[data-gr-data-fold]:visible,[data-gs-data]:visible').first();
  if(!await data.evaluate(e=>e.open))await data.locator(':scope>summary').click();
 }
-// «Разбор по дням» списком; tab — «stays» или «road».
+// «Разбор по дням» списком: только стоянки («stays»), только дорога («road») или всё вместе («all»).
+// Пилюли «Стоянки» и «Дорога» включаются независимо.
 export async function showJournalList(page,tab='stays'){
  const view=page.locator('[data-journal-trip] [data-gr-view="list"]');
  if(await view.getAttribute('aria-pressed')!=='true')await view.click();
- const button=page.locator(`[data-journal-trip] [data-gr-tab="${tab}"]`);
- if(await button.getAttribute('aria-pressed')!=='true')await button.click();
+ for(const kind of ['stays','road']){
+  const want=tab==='all'||tab===kind,pill=page.locator(`[data-journal-trip] [data-gr-show="${kind}"]`);
+  if((await pill.getAttribute('aria-pressed')==='true')!==want)await pill.click();
+ }
 }
 // Открыть стоянку в панели (на телефоне — лист снизу).
 // Без id — первая стоянка записи.

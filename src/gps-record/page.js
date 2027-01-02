@@ -69,7 +69,8 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
  const choices=new Map(),crewChoice=new Map(),errors=new Map();
  let saving=null,editor=null,map=null,destroyed=false,accepting=false;
  let sel={kind:stopId?'stay':roadId?'road':null,id:stopId||roadId||null,leg:null,focus:''},sheet=false;
- let view=pane==='route'||(win.innerWidth||1280)<=760?'list':'graph',listTab=pane==='route'?'road':'stays',listFilter='all',expanded=null;
+ // Разбор открывается списком: стоянки и дорога вместе, по времени; ссылка на дорогу — только участки.
+ let view='list',listShow=new Set(pane==='route'?['road']:['stays','road']),listFilter='all',expanded=null;
  const zero=new Set(),recsHidden=new Set();let recsOpen=false;
  let tripDraft={ret:null,nights:null},tripError='',tripBusy=false,toastTimer=null;
  let history=[],historyState='idle',drafts=[],supplements=[],noWork=null,feed=[],sourceChoices=[];
@@ -83,13 +84,16 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
   <section class="gr-head" aria-label="Решение по записи" data-gr-head></section>
   <section class="gr-card gr-calc" aria-label="Что попадёт в расчёт" data-gr-calc hidden></section>
   <div class="gr-workspace" data-gr-work>
+   <div class="gr-main">
    <section class="gr-card gr-days-card" aria-labelledby="grDaysTitle">
     <header class="gr-card-head"><h2 id="grDaysTitle">Разбор по дням</h2><span class="gr-card-sub" data-gr-days-sub></span><span class="gr-grow"></span>
      <button type="button" class="btn ghost sm" data-gr-action="visit" hidden>+ Посещение без GPS</button>
-     <div class="seg gr-view" role="group" aria-label="Вид разбора"><button type="button" class="btn ghost sm" data-gr-view="graph" aria-pressed="false">График</button><button type="button" class="btn ghost sm" data-gr-view="list" aria-pressed="false">Список</button></div>
+     <div class="seg gr-view" role="group" aria-label="Вид разбора"><button type="button" class="btn ghost sm" data-gr-view="list" aria-pressed="false">Список</button><button type="button" class="btn ghost sm" data-gr-view="graph" aria-pressed="false">График</button></div>
     </header>
     <div class="gr-days-body" data-gr-body></div>
    </section>
+   <div class="gr-more" data-gr-more></div>
+   </div>
    <aside class="gr-side">
     <section class="gr-card gr-map-card" aria-labelledby="grMapTitle">
      <header class="gr-card-head"><h2 id="grMapTitle">Карта выезда</h2><span class="gr-card-sub" data-gr-map-sub></span><span class="gr-grow"></span>
@@ -98,10 +102,9 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
      <footer class="gr-map-legend"><span class="gr-key"><i class="gr-sw is-road"></i>GPS</span><span class="gr-key"><i class="gr-sw is-road-rest"></i>достроено</span><span class="gr-key"><i class="gr-sw is-object"></i>объект</span><span class="gr-key"><i class="gr-sw is-depot"></i>база</span></footer>
     </section>
     <section class="gr-card gr-panel" aria-label="Подробности" data-gr-panel></section>
+    <section class="gr-card gr-activity entity-activity" aria-label="Комментарии" data-gr-activity></section>
    </aside>
   </div>
-  <div class="gr-more" data-gr-more></div>
-  <section class="gr-card gr-activity entity-activity" aria-label="Комментарии" data-gr-activity></section>
   <div class="gr-scrim" data-gr-scrim hidden></div>
   <div class="gr-foot" data-gr-foot></div>
   <div class="gr-toast" data-gr-toast role="status" hidden></div>`;
@@ -678,7 +681,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
    $('[data-gr-body]').innerHTML=daysHTML({days,expanded,activeStay:sel.kind==='stay'?sel.id:null,activeRoad:sel.kind==='road'?sel.id:null});
   }else{
    const rows=recordRows({feed,legs:roads,review,calc,stays:state.stays,title:s=>stopTitle(s,jobs,state.stays.indexOf(s))});
-   $('[data-gr-body]').innerHTML=listHTML({rows,tab:listTab,filter:listFilter,activeStay:sel.kind==='stay'?sel.id:null,activeRoad:sel.kind==='road'?sel.id:null});
+   $('[data-gr-body]').innerHTML=listHTML({rows,show:listShow,filter:listFilter,activeStay:sel.kind==='stay'?sel.id:null,activeRoad:sel.kind==='road'?sel.id:null});
   }
   renderPanel(calc,roads);
   if(editor?.element&&editor.anchor){const host=$(editor.anchor);if(host&&editor.element.parentNode!==host)host.append(editor.element);}
@@ -713,7 +716,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
   on('[data-gr-menu-toggle]',el=>{const open=el.getAttribute('aria-expanded')!=='true';closeMenus();el.setAttribute('aria-expanded',String(open));el.nextElementSibling.hidden=!open;if(open)el.nextElementSibling.querySelector('button:not(:disabled)')?.focus();});
   on('[data-gr-action]',el=>{closeMenus();void action(el.dataset.grAction);});
   on('[data-gr-view]',el=>{if(editor||el.dataset.grView===view)return;view=el.dataset.grView;render();});
-  on('[data-gr-tab]',el=>{listTab=el.dataset.grTab;listFilter='all';render();});
+  on('[data-gr-show]',el=>{const k=el.dataset.grShow;if(listShow.has(k))listShow.delete(k);else listShow.add(k);listFilter='all';render();});
   on('[data-gr-filter]',el=>{listFilter=el.dataset.grFilter;render();});
   on('[data-gr-day-toggle]',el=>{const k=el.dataset.grDayToggle;expanded??=new Set();if(expanded.has(k))expanded.delete(k);else expanded.add(k);render();});
   on('[data-gr-stay]',el=>selectStay(el.dataset.grStay));
@@ -832,7 +835,7 @@ export async function mountGpsRecord(root,ctx,entry,{back,changed,stopId=null,ro
   navigate(next={}){
    if(next.stopId)selectStay(next.stopId);
    else if(next.roadId)selectRoad(next.roadId);
-   else if(next.pane==='route'){view='list';listTab='road';render();}
+   else if(next.pane==='route'){view='list';listShow=new Set(['road']);listFilter='all';render();}
    else if(next.pane==='documents'){const f=$('[data-gr-data-fold]');if(f){f.open=true;f.scrollIntoView?.({block:'start'});}}
   },
   isDirty:()=>!!editedRow()||!!editor?.isDirty?.(),

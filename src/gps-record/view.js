@@ -251,30 +251,55 @@ export function menuHTML(items,{label='Другие действия',cls=''}={}
 }
 
 const LIST_STATE={accepted:['Учтена','is-ok'],proposed:['Предложено',''],zero:['0 ч',''],open:['Нужно решение','is-warn'],ignored:['Не учитывается','']};
-// Вид «Список»: стоянки или участки дороги таблицей, фильтры — чипами.
-export function listHTML({rows,tab='stays',filter='all',activeStay,activeRoad}){
- const stays=rows.stays,roads=rows.roads;
- const stayFilters=[['all','Все стоянки',stays.length],['open','Нужно решение',stays.filter(r=>r.state==='open').length],['counted','Учтены',stays.filter(r=>['accepted','proposed'].includes(r.state)).length]];
- const roadFilters=[['all','Все участки',roads.length],['rest','Достроено',roads.filter(r=>r.editable).length],['check','Нужна проверка',roads.filter(r=>r.pending||r.risk||r.kind==='defer').length]];
- const filters=tab==='road'?roadFilters:stayFilters;
- const chips=`<div class="gr-list-bar"><div class="seg" role="group" aria-label="Что показать"><button type="button" class="btn ghost sm" data-gr-tab="stays" aria-pressed="${tab==='stays'}">Стоянки</button><button type="button" class="btn ghost sm" data-gr-tab="road" aria-pressed="${tab==='road'}">Дорога</button></div>
-  <div class="chips gr-filters" role="group" aria-label="Фильтр">${filters.map(([k,l,n])=>`<button type="button" class="chip" data-gr-filter="${k}" aria-pressed="${filter===k}">${esc(l)} <span class="gr-count">${n}</span></button>`).join('')}</div></div>`;
- if(tab==='road'){
-  const shown=roads.filter(r=>filter==='rest'?r.editable:filter==='check'?r.pending||r.risk||r.kind==='defer':true);
-  return chips+`<div class="gr-table-wrap"><table class="gr-table gr-list is-roads"><thead><tr><th scope="col">Время</th><th scope="col">Где</th><th scope="col">Источник</th><th scope="col" class="gr-num">Км</th><th scope="col" class="gr-num">Прямая</th><th scope="col" class="gr-num">км/ч</th><th scope="col">Статус</th></tr></thead>
+const stayOpen=r=>r.state==='open',stayCounted=r=>['accepted','proposed'].includes(r.state),roadCheck=r=>r.pending||r.risk||r.kind==='defer';
+const roadBadge=r=>`<span class="gr-badge ${r.status==='Проверить'||r.status==='Отложен'?'is-warn':''}">${esc(r.status)}</span>`;
+const roadWhere=r=>r.editable||r.kind==='gps'?`<button type="button" class="gr-row-link" data-gr-road="${esc(r.id)}" title="${esc(r.title||r.label)}">${esc(r.title||r.label)}</button>`:`<span title="${esc(r.title||r.label)}">${esc(r.title||r.label)}</span>`;
+const stayIn=r=>r.split.length?r.split.map(x=>esc((taskNo(x.task)||'Задание')+' · '+dur(x.minutes))).join(', '):r.state==='zero'?'0 ч':'';
+// Вид «Список»: стоянки и участки дороги — пилюли «Стоянки» и «Дорога» включаются
+// независимо; обе включены — одна таблица по времени. Фильтр — чипами.
+export function listHTML({rows,show=new Set(['stays','road']),filter='all',activeStay,activeRoad}){
+ const stays=rows.stays,roads=rows.roads,S=show.has('stays'),R=show.has('road');
+ const filters=S&&R?[['all','Всё',stays.length+roads.length],['attention','Требует внимания',stays.filter(stayOpen).length+roads.filter(roadCheck).length],['rest','Достроено',stays.filter(r=>r.recovered>0).length+roads.filter(r=>r.editable).length]]
+  :R?[['all','Все участки',roads.length],['rest','Достроено',roads.filter(r=>r.editable).length],['check','Нужна проверка',roads.filter(roadCheck).length]]
+  :S?[['all','Все стоянки',stays.length],['open','Нужно решение',stays.filter(stayOpen).length],['counted','Учтены',stays.filter(stayCounted).length]]:[];
+ const pill=(k,l,n)=>`<button type="button" class="chip" data-gr-show="${k}" aria-pressed="${show.has(k)}">${l} <span class="gr-count">${n}</span></button>`;
+ const bar=`<div class="gr-list-bar"><div class="chips gr-kinds" role="group" aria-label="Что показать">${pill('stays','Стоянки',stays.length)}${pill('road','Дорога',roads.length)}</div>
+  ${filters.length?`<div class="chips gr-filters" role="group" aria-label="Фильтр">${filters.map(([k,l,n])=>`<button type="button" class="chip" data-gr-filter="${k}" aria-pressed="${filter===k}">${esc(l)} <span class="gr-count">${n}</span></button>`).join('')}</div>`:''}</div>`;
+ if(!S&&!R)return bar+'<p class="gr-empty">Выберите, что показать: стоянки, дорогу или обе сразу.</p>';
+ if(S&&R){
+  const keep=filter==='attention'?{stay:stayOpen,road:roadCheck}:filter==='rest'?{stay:r=>r.recovered>0,road:r=>r.editable}:{stay:()=>true,road:()=>true};
+  const items=[...stays.filter(keep.stay).map(r=>({type:'stay',at:r.from,r})),...roads.filter(keep.road).map(r=>({type:'road',at:r.from,r}))].sort((a,b)=>a.at-b.at||(a.type==='road'?-1:1));
+  const stayRow=r=>{const [l,c]=LIST_STATE[r.state]||['',''],inTask=stayIn(r);
+   const src=r.manual?'вручную':!r.gps&&r.recovered?'достроено':r.recovered?'GPS · достроено '+dur(r.recovered):'GPS';
+   return `<tr class="gr-li-stay${activeStay===r.id?' is-selected':''}" data-gr-row-stay="${esc(r.id)}">
+    <td><span class="gr-n is-${esc(r.state)}">${r.n}</span></td><td class="gr-mono gr-when">${esc(stamp(r.from))}–${esc(clock(r.to))}</td>
+    <td class="gr-where"><button type="button" class="gr-row-link" data-gr-stay="${esc(r.id)}" title="${esc(r.title)}">${esc(r.title)}</button>${inTask?`<small class="gr-in">${inTask}</small>`:''}</td>
+    <td class="gr-num">${esc(dur(r.minutes))}</td><td class="gr-from">${esc(src)}</td><td><span class="gr-badge ${c}">${esc(l)}</span></td></tr>`;};
+  const roadRow=r=>`<tr class="gr-li-road${activeRoad===r.id?' is-selected':''}" data-gr-row-road="${esc(r.id)}">
+    <td><span class="gr-road-mark is-${esc(r.kind)}" aria-hidden="true"></span><span class="gr-sr">Дорога</span></td><td class="gr-mono gr-when">${esc(stamp(r.from))}–${esc(clock(r.to))}</td>
+    <td class="gr-where">${roadWhere(r)}</td><td class="gr-num">${esc(km(r.km))}<small>${esc(dur(Math.max(0,(r.to-r.from)/60000)))}</small></td>
+    <td class="gr-from"><span class="gr-src is-${esc(r.kind)}" aria-hidden="true"></span>${esc(r.label)}</td><td>${roadBadge(r)}</td></tr>`;
+  const shownStays=items.filter(x=>x.type==='stay').length,shownRoads=items.length-shownStays;
+  return bar+`<div class="gr-table-wrap"><table class="gr-table gr-list is-all"><thead><tr><th scope="col">№</th><th scope="col">Когда</th><th scope="col">Где</th><th scope="col" class="gr-num">Длительность · км</th><th scope="col">Источник</th><th scope="col">Статус</th></tr></thead>
+   <tbody>${items.map(x=>x.type==='stay'?stayRow(x.r):roadRow(x.r)).join('')||'<tr><td colspan="6" class="gr-dim">Ничего не найдено.</td></tr>'}</tbody>
+   <tfoot><tr><th scope="row" colspan="3">${shownStays} ${plural(shownStays,'стоянка','стоянки','стоянок')} · ${shownRoads} ${plural(shownRoads,'участок','участка','участков')} дороги</th><td class="gr-num"><b>${esc(km(items.filter(x=>x.type==='road').reduce((a,x)=>a+x.r.km,0)))}</b></td><td colspan="2" class="gr-dim">${esc(dur(items.filter(x=>x.type==='stay').reduce((a,x)=>a+x.r.minutes,0)))} на стоянках</td></tr></tfoot></table></div>`;
+ }
+ if(R){
+  const shown=roads.filter(r=>filter==='rest'?r.editable:filter==='check'?roadCheck(r):true);
+  return bar+`<div class="gr-table-wrap"><table class="gr-table gr-list is-roads"><thead><tr><th scope="col">Время</th><th scope="col">Где</th><th scope="col">Источник</th><th scope="col" class="gr-num">Км</th><th scope="col" class="gr-num">Прямая</th><th scope="col" class="gr-num">км/ч</th><th scope="col">Статус</th></tr></thead>
    <tbody>${shown.map(r=>`<tr class="${activeRoad===r.id?'is-selected':''}" data-gr-row-road="${esc(r.id)}">
-    <td class="gr-mono gr-when">${esc(dm(r.from))} ${esc(clockS(r.from))}–${esc(clockS(r.to))}</td><td class="gr-where">${r.editable||r.kind==='gps'?`<button type="button" class="gr-row-link" data-gr-road="${esc(r.id)}" title="${esc(r.title||r.label)}">${esc(r.title||r.label)}</button>`:`<span title="${esc(r.title||r.label)}">${esc(r.title||r.label)}</span>`}</td>
+    <td class="gr-mono gr-when">${esc(dm(r.from))} ${esc(clockS(r.from))}–${esc(clockS(r.to))}</td><td class="gr-where">${roadWhere(r)}</td>
     <td class="gr-from"><span class="gr-src is-${esc(r.kind)}" aria-hidden="true"></span>${esc(r.label)}</td><td class="gr-num">${esc(num(r.km,r.km<10?2:1))}</td><td class="gr-num">${r.direct==null?'—':esc(num(r.direct,r.direct<10?2:1))}</td><td class="gr-num">${r.speed??'—'}</td>
-    <td><span class="gr-badge ${r.status==='Проверить'||r.status==='Отложен'?'is-warn':''}">${esc(r.status)}</span></td></tr>`).join('')||'<tr><td colspan="7" class="gr-dim">Участков нет.</td></tr>'}</tbody>
+    <td>${roadBadge(r)}</td></tr>`).join('')||'<tr><td colspan="7" class="gr-dim">Участков нет.</td></tr>'}</tbody>
    <tfoot><tr><th scope="row" colspan="3">Итого${filter==='rest'?' достроено':''}</th><td class="gr-num"><b>${esc(num(shown.reduce((a,r)=>a+r.km,0),1))}</b></td><td colspan="3" class="gr-dim">${roads.length} ${plural(roads.length,'участок','участка','участков')} всего</td></tr></tfoot></table></div>`;
  }
- const shown=stays.filter(r=>filter==='open'?r.state==='open':filter==='counted'?['accepted','proposed'].includes(r.state):true);
- return chips+`<div class="gr-table-wrap"><table class="gr-table gr-list is-stays"><thead><tr><th scope="col">№</th><th scope="col">Время</th><th scope="col">Где</th><th scope="col" class="gr-num">GPS</th><th scope="col" class="gr-num">Достроено</th><th scope="col">В учёт</th><th scope="col">Статус</th></tr></thead>
-  <tbody>${shown.map(r=>{const [l,c]=LIST_STATE[r.state]||['',''];return `<tr class="${activeStay===r.id?'is-selected':''}" data-gr-row-stay="${esc(r.id)}">
+ const shown=stays.filter(r=>filter==='open'?stayOpen(r):filter==='counted'?stayCounted(r):true);
+ return bar+`<div class="gr-table-wrap"><table class="gr-table gr-list is-stays"><thead><tr><th scope="col">№</th><th scope="col">Время</th><th scope="col">Где</th><th scope="col" class="gr-num">GPS</th><th scope="col" class="gr-num">Достроено</th><th scope="col">В учёт</th><th scope="col">Статус</th></tr></thead>
+  <tbody>${shown.map(r=>{const [l,c]=LIST_STATE[r.state]||['',''],inTask=stayIn(r);return `<tr class="${activeStay===r.id?'is-selected':''}" data-gr-row-stay="${esc(r.id)}">
    <td><span class="gr-n is-${esc(r.state)}">${r.n}</span></td><td class="gr-mono gr-when">${esc(stamp(r.from))}–${esc(clock(r.to))}</td>
    <td class="gr-where"><button type="button" class="gr-row-link" data-gr-stay="${esc(r.id)}" title="${esc(r.title)}">${esc(r.title)}</button></td>
    <td class="gr-num">${r.manual?'вручную':r.gps==null?esc(dur(r.minutes)):esc(dur(r.gps))}</td><td class="gr-num">${r.recovered?esc(dur(r.recovered)):'—'}</td>
-   <td class="gr-in${r.split.length||r.state==='zero'?'':' is-empty'}">${r.split.length?r.split.map(x=>esc((taskNo(x.task)||'Задание')+' · '+dur(x.minutes))).join(', '):r.state==='zero'?'0 ч':'—'}</td>
+   <td class="gr-in${inTask?'':' is-empty'}">${inTask||'—'}</td>
    <td><span class="gr-badge ${c}">${esc(l)}</span></td></tr>`;}).join('')||'<tr><td colspan="7" class="gr-dim">Стоянок нет.</td></tr>'}</tbody></table></div>`;
 }
 

@@ -52,7 +52,7 @@
 | entity-tabs | Вкладки записи с сохранением состояния панелей | Описан | Есть | P1 | [src/entity-tabs.js:3](../src/entity-tabs.js#L3) | [Контракт](design-system.md#select--combobox--checkbox--radio--switch--tabs) |
 | record-card | Карточка, строка списка, доска состояний | Частично | Есть | P1 | [src/dispatcher/section.js:106](../src/dispatcher/section.js#L106) | [Контракт](design-system.md#pattern-data) |
 | grouped-list | Группированный справочник, раскрытие уровней | Пропуск | Есть | P1 | [src/app/work-catalog-admin.js:76](../src/app/work-catalog-admin.js#L76) | [Контракт](design-system.md#pattern-data) |
-| disclosure | Свёрнутый блок / details / accordion | Частично | Есть | P1 | [src/gps-record/view.js:386](../src/gps-record/view.js#L386) | [Контракт](design-system.md#pattern-layers) |
+| disclosure | Свёрнутый блок / details / accordion | Частично | Есть | P1 | [src/gps-record/view.js:411](../src/gps-record/view.js#L411) | [Контракт](design-system.md#pattern-layers) |
 | help-popover | Пояснение по нажатию с keyboard-доступом | Пропуск | Есть | P1 | [src/info-hints.js:23](../src/info-hints.js#L23) | [Контракт](design-system.md#pattern-layers) |
 | context-panel | Немодальный контекстный popover | Частично | Есть | P1 | [src/context-panels.js:3](../src/context-panels.js#L3) | [Контракт](design-system.md#pattern-layers) |
 | modal-editor | Модальный редактор / подтверждение | Описан | Есть | P1 | [src/modal-shell.js:76](../src/modal-shell.js#L76) | [Контракт](design-system.md#menu--dialog--feedback) |
@@ -64,9 +64,9 @@
 | schedule-manipulation | Перенос / изменение / разделение графика | Пропуск | Есть | P0 | [src/planner-workspace.js:919](../src/planner-workspace.js#L919) | [Контракт](design-system.md#pattern-workflows) |
 | map-explorer | Карта / миникарта / маркеры / список | Частично | Есть | P1 | [src/gps-track-map.js:12](../src/gps-track-map.js#L12) | [Контракт](design-system.md#pattern-data) |
 | gps-evidence | Измерение / восстановление / принятое решение | Частично | Есть | P0 | [src/gps-record/view.js:192](../src/gps-record/view.js#L192) | [Контракт](design-system.md#pattern-data) |
-| allocation-editor | Распределение времени / пробега и остаток | Частично | Есть | P0 | [src/gps-record/view.js:295](../src/gps-record/view.js#L295) | [Контракт](design-system.md#pattern-workflows) |
+| allocation-editor | Распределение времени / пробега и остаток | Частично | Есть | P0 | [src/gps-record/view.js:320](../src/gps-record/view.js#L320) | [Контракт](design-system.md#pattern-workflows) |
 | charts-tables | Сопоставимые диаграммы и таблицы | Пропуск | Есть | P1 | [src/fin/stat-bullets.js:252](../src/fin/stat-bullets.js#L252) | [Контракт](design-system.md#pattern-data) |
-| activity-comments | Лента, комментарии, закрепление, доказательства | Пропуск | Есть | P1 | [src/entity-activity.js:99](../src/entity-activity.js#L99) | [Контракт](design-system.md#pattern-data) |
+| activity-comments | Лента, комментарии, закрепление, доказательства | Пропуск | Есть | P1 | [src/entity-activity.js:125](../src/entity-activity.js#L125) | [Контракт](design-system.md#pattern-data) |
 | notifications-inbox | Входящие: прочитано / действия / счётчик | Пропуск | Есть | P1 | [src/notifications.js:61](../src/notifications.js#L61) | [Контракт](design-system.md#pattern-feedback) |
 | load-more | Догрузка списка без потери выбора и фокуса | Пропуск | Есть | P1 | [src/notifications.js:61](../src/notifications.js#L61) | [Контракт](design-system.md#pattern-data) |
 | push-permission | Push: устройство, разрешение, отказ, timeout | Пропуск | Есть | P1 | [src/app.js:4600](../src/app.js#L4600) | [Контракт](design-system.md#pattern-session) |
@@ -143,4 +143,4 @@
 
 Связь type/role с ID классифицирует сигнал, а не автоматически распознаёт смысл каждого его вхождения.
 
-Хеш проверенных production-исходников: `28f72f3e3ee03b8322ee55af22b044788a7dc268638e215c94f865516121ca8e`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.
+Хеш проверенных production-исходников: `9d4a11aed4512e0b1165c631338e938771e6ee39699450c19704318b84b10e78`. CSS проверен адресно в качестве источника оформления (например, journal count и FAB), не включён в этот JS/HTML-хеш.
