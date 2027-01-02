@@ -8,7 +8,7 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
     order = "20000000-0000-4000-8000-000000000001",
     trip = "30000000-0000-4000-8000-000000000001";
   const stamp = "2026-10-05T07:00:00Z";
-  // Семейства и производители строятся из текста моделей — как в миграции 20261219200000.
+  // Семейства и производители строятся из текста моделей — как в миграции 20270102093424_equipment_families.
   const familyName=raw=>{const t=String(raw||'').trim();return t==='Кран-манипулятор'?'Кран-маніпулятор':t==='Причіп інш.'?'Причіп інший':t;};
   function ensureFolders(){
     if(tables.equipment_families)return;
