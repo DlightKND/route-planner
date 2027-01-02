@@ -30,24 +30,38 @@ function description(kind,x){
  return `<div><h3>${kind==='order'?'Описание задания':'Описание выезда'}</h3><p>${esc(x.description||'Описание не указано')}</p></div>
  <dl>${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${nowrapDates(esc(v==null||v===''?'—':v))}</dd></div>`).join('')}</dl>`;
 }
-function group(key,v,list){
+// Связи. Запись открывается сразу, по нажатию. Статусами группа сворачивается, только когда
+// записей больше трёх и статусов больше одного: иначе строка статуса — та же запись без подробностей.
+// Строка статуса раскрывает свои записи на месте, «Экономика» рядом не прячется.
+const order=['blue','purple','orange','green'];
+const statusesOf=(key,rows)=>[...new Set(rows.map(r=>state(key,r)))].sort((a,b)=>order.indexOf(hue[a])-order.indexOf(hue[b]));
+const rank=(key,r)=>{const i=order.indexOf(hue[state(key,r)]);return i<0?order.length:i;};
+const foldable=(key,rows,list)=>!list&&rows.length>3&&statusesOf(key,rows).length>1;
+function record(key,r,i){
+ const s=state(key,r),money=r.amount!=null?`<small>${amount(r.amount)} грн</small>`:'';
+ return `<button type="button" class="lf-record" data-open="${esc(key)}" data-index="${i}" aria-label="${esc('Открыть: '+[KIND[key]?entityCode(KIND[key],r):'',r.title].filter(x=>x&&x!=='—').join(' · '))}"><span><b>${title(key,r)}</b>${detail(key,r)?`<small>${esc(detail(key,r))}</small>`:''}</span><span>${dot(s)}${caption(key,s)}${money}</span><strong aria-hidden="true">›</strong></button>`;
+}
+export function linkGroup(key,v,list,expanded=new Set()){
  const rows=v[key]||[],n=rows.length;
- const statuses=[...new Set(rows.map(r=>state(key,r)))].sort((a,b)=>['blue','purple','orange','green'].indexOf(hue[a])-['blue','purple','orange','green'].indexOf(hue[b]));
- const sets=statuses.map(s=>({s,items:rows.filter(r=>state(key,r)===s)}));
  const sum=key==='trips'&&v.plan?.transport_income!=null?['Дорога',v.plan.transport_income]:
    key==='works'&&v.plan?['По смете',v.plan.labor_revenue]:
    key==='tasks'&&v.plan?.labor_revenue!=null?['Работы',v.plan.labor_revenue]:null;
  const head=`<div class="lf-line"><h3>${n===1?single[key]:labels[key]} <span>${n}</span></h3>
  ${sum?`<small>${sum[0]} <b>${amount(sum[1])} грн</b></small>`:''}</div>`;
  let body='';
- if(!n)body='<small>Нет связанных записей</small>';
- else if(list||n===1)body=rows.map((r,i)=>{
-  const s=state(key,r);
-  return `<button type="button" class="lf-record" data-index="${i}"><span><b>${title(key,r)}</b><small>${esc(detail(key,r))}</small></span><span>${dot(s)}${caption(key,s)}</span><strong>›</strong></button>`;
- }).join('');
- else body=`<div class="lf-bar" aria-hidden="true">${sets.map(({s,items})=>`<i class="lf-${hue[s]||'gray'}" style="flex:${items.length}"></i>`).join('')}</div>`+
- sets.map(({s,items})=>`<button type="button" class="lf-row" data-state="${esc(s)}"><span>${dot(s)}${caption(key,s)}</span>
- <small>${items.slice(0,2).map(r=>num(key,r)).filter(Boolean).join(', ')}${items.length>2?' +'+(items.length-2):''}</small><b>${items.length}</b><small>${Math.round(100*items.length/n)}%</small><strong>›</strong></button>`).join('');
+ if(!n)body=`<p class="lf-none">${({jobs:'Заявки нет',tasks:'Заданий пока нет',works:'Работ пока нет',trips:'Выездов пока нет'})[key]||'Нет связанных записей'}</p>`;
+ // Записи — от действующих к закрытым: в работе, запланированные, на проверке, закрытые.
+ else if(!foldable(key,rows,list))body=rows.map((r,i)=>[r,i]).sort((a,b)=>rank(key,a[0])-rank(key,b[0])).map(([r,i])=>record(key,r,i)).join('');
+ else{
+  const sets=statusesOf(key,rows).map(s=>({s,items:rows.filter(r=>state(key,r)===s)}));
+  body=`<div class="lf-bar" aria-hidden="true">${sets.map(({s,items})=>`<i class="lf-${hue[s]||'gray'}" style="flex:${items.length}"></i>`).join('')}</div>`+
+  sets.map(({s,items})=>{
+   const open=expanded.has(key+':'+s);
+   return `<button type="button" class="lf-row" data-state="${esc(s)}" aria-expanded="${open}"><span>${dot(s)}${caption(key,s)}</span>
+ <small>${items.slice(0,2).map(r=>num(key,r)).filter(Boolean).join(', ')}${items.length>2?' +'+(items.length-2):''}</small><b>${items.length}</b><small>${Math.round(100*items.length/n)}%</small><strong aria-hidden="true">›</strong></button>`+
+   (open?`<div class="lf-sub">${items.map(r=>record(key,r,rows.indexOf(r))).join('')}</div>`:'');
+  }).join('');
+ }
  return `<section data-group="${key}">${head}${body}</section>`;
 }
 function finance(kind,v){
@@ -170,39 +184,28 @@ export async function showFlow(options){
 function drawGrid(grid,v,options){
  const {kind,open,plan,edit,replan}=options;
  const listMode=grid.querySelector('[data-list="1"]')?.getAttribute('aria-pressed')==='true';
- grid.innerHTML=`<div class="lf-links"><header><h2>Связи</h2><div class="lf-switch"><button type="button" data-list="0">По статусам</button><button type="button" data-list="1">Списком</button></div></header><div class="lf-groups"></div></div>
- <div class="lf-side"><div class="lf-finance">${finance(kind,v)}</div><div class="lf-peek" hidden></div></div>`;
- const $=s=>grid.querySelector(s),groups=$('.lf-groups'),peek=$('.lf-peek');
- let last=null;
- function close(){
-  peek.hidden=true;grid.classList.remove('lf-inspecting');$('.lf-side').append(peek);
-  last?.removeAttribute('aria-current');
- }
- function draw(list){
-  close();grid.querySelectorAll('[data-list]').forEach(b=>b.setAttribute('aria-pressed',String(Boolean(+b.dataset.list)===list)));
-  groups.innerHTML=layout[kind].map(k=>group(k,v,list)+
+ // Переключатель нужен, только если хотя бы одна группа сворачивается статусами.
+ const switchable=!!v.machine_works?.length||layout[kind].some(k=>foldable(k,v[k]||[],false));
+ grid.innerHTML=`<div class="lf-links"><header><h2>Связи</h2>${switchable?'<div class="lf-switch"><button type="button" data-list="0">По статусам</button><button type="button" data-list="1">Списком</button></div>':''}</header><div class="lf-groups"></div></div>
+ <div class="lf-side"><div class="lf-finance">${finance(kind,v)}</div></div>`;
+ const groups=grid.querySelector('.lf-groups'),expanded=new Set();
+ let list=listMode&&switchable;
+ function draw(){
+  grid.querySelectorAll('[data-list]').forEach(b=>b.setAttribute('aria-pressed',String(Boolean(+b.dataset.list)===list)));
+  groups.innerHTML=layout[kind].map(k=>linkGroup(k,v,list,expanded)+
     (kind==='job'&&k==='tasks'&&v.machine_works?.length?workTracker(v.machine_works,list):'')).join('');
  }
- draw(listMode);
- function inspect(btn){
-  close();last=btn;btn.setAttribute('aria-current','true');
-  const box=btn.closest('[data-group]'),key=box.dataset.group;
-  const items=btn.dataset.state?v[key].filter(r=>state(key,r)===btn.dataset.state):[v[key][+btn.dataset.index]];
-  peek.innerHTML=`<header><h2>${labels[key]} · ${items.length}</h2><button type="button" class="lf-link" data-back>К сводке</button></header>`+
-   items.map((r,i)=>`<section><small>${dot(state(key,r))}${caption(key,state(key,r))}</small><h3>${title(key,r)}</h3><p>${esc(detail(key,r))}</p>
-   <div class="lf-line"><b>${r.amount!=null?amount(r.amount)+' грн':''}</b><button type="button" class="lf-link" data-go="${i}">Открыть ${({jobs:"заявку",tasks:"задание",works:"работы",trips:"выезд"})[key]} →</button></div></section>`).join('');
-  peek.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>open(key,items[+b.dataset.go].id));
-  if(getComputedStyle(grid).display==='flex')box.append(peek);
-  else grid.classList.add('lf-inspecting');
-  peek.hidden=false;peek.scrollTop=0;peek.querySelector('[data-back]').focus({preventScroll:true});
-  peek.scrollIntoView({block:'nearest'});
- }
+ draw();
  grid.onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
   if(b.matches('[data-machine-work]'))return void inspectWorks(b,v,options);
-  if(b.matches('[data-list]'))draw(!!+b.dataset.list);
-  if(b.matches('[data-state],[data-index]'))inspect(b);
-  if(b.matches('[data-back]')){close();last?.focus();}
+  if(b.matches('[data-list]')){list=!!+b.dataset.list;draw();}
+  if(b.matches('[data-open]')){const key=b.dataset.open,r=v[key]?.[+b.dataset.index];if(r)open(key,r.id);}
+  if(b.matches('[data-state]')){
+   const key=b.closest('[data-group]').dataset.group,id=key+':'+b.dataset.state;
+   if(expanded.has(id))expanded.delete(id);else expanded.add(id);
+   draw();[...groups.querySelectorAll(`[data-group="${key}"] [data-state]`)].find(x=>x.dataset.state===b.dataset.state)?.focus({preventScroll:true});
+  }
   if(b.matches('[data-pf]'))plan();
   if(b.matches('[data-price]'))edit?.(b);
   if(b.matches('[data-versions]'))void versionLog(v);
