@@ -6,6 +6,8 @@ import { ACTIVE_JOB } from './client-edit-modal.js';
 
 export function createEquipmentModal(ctx) {
   let eqClientJobs = [];
+  // Тип из старой карточки без модели каталога: только для подсказки и сохранения как есть.
+  let legacyKind = '';
   const $ = ctx.$;
   const esc = ctx.esc;
 
@@ -170,7 +172,9 @@ export function createEquipmentModal(ctx) {
       if (skipped.length) ctx.notify('Без нормы часов не добавлены: ' + skipped.join(', ') + '. Добавьте их в задании.', 'warn');
       return;
     }
-    const fits = w => !e || (w.model_ids?.length ? w.model_ids.includes(e.model_id) : (!w.applicable_kinds?.length || w.applicable_kinds.includes(e.kind)));
+    // Семейство техники — из модели каталога; старое поле типа — только если модели нет.
+    const kindOf = x => ctx.eqModels().find(m => m.id === x.model_id)?.kind || x.kind;
+    const fits = w => !e || (w.model_ids?.length ? w.model_ids.includes(e.model_id) : (!w.applicable_kinds?.length || w.applicable_kinds.includes(kindOf(e))));
     const w = catalog.find(item => item.is_maintenance && fits(item)) || catalog.find(item => item.is_maintenance);
     if (w && +w.norm_hours > 0 && await ctx.addCatalogWork(w)) ctx.showToast('Заявка на ТО: работа «' + w.name + '» добавлена');
     else if (w) ctx.notify('У работы «' + w.name + '» нет нормы часов — добавьте её в задании.', 'warn');
@@ -248,7 +252,7 @@ export function createEquipmentModal(ctx) {
     eqPaneMode(false);
     ctx.setEditId(null);
     $('eqModel').value = '';
-    $('eqKind').value = '';
+    legacyKind = '';
     $('eqSerial').value = '';
     $('eqInstalled').value = '';
     $('eqWarranty').value = '';
@@ -260,6 +264,18 @@ export function createEquipmentModal(ctx) {
     $('eqErr').textContent = '';
     if ($('eqModelId')) $('eqModelId').value = '';
     $('eqFormTitle').textContent = 'Добавить технику';
+    familyHint();
+  }
+
+  // Под списком моделей — семейство и производитель выбранной модели.
+  function familyHint() {
+    const box = $('eqFamily');
+    if (!box) return;
+    const m = ctx.eqModels().find(x => x.id === $('eqModelId')?.value);
+    const legacy = legacyKind.trim();
+    box.classList.toggle('warn', !m && !!ctx.getEditId());
+    box.textContent = m ? [m.kind ? 'Семейство: ' + m.kind : 'Семейство не указано', m.manufacturer].filter(Boolean).join(' · ')
+      : ctx.getEditId() ? 'Модели из каталога нет' + (legacy ? ' (в карточке записано «' + legacy + '»)' : '') + ' — для неё не посчитать ТО.' : '';
   }
 
   function startEdit(id) {
@@ -267,7 +283,7 @@ export function createEquipmentModal(ctx) {
     if (!e) return;
     ctx.setEditId(id);
     $('eqModel').value = e.model || '';
-    $('eqKind').value = e.kind || '';
+    legacyKind = e.kind || '';
     $('eqSerial').value = e.serial || '';
     $('eqInstalled').value = e.installed_on || '';
     $('eqWarranty').value = e.factory_warranty_until || '';
@@ -278,6 +294,7 @@ export function createEquipmentModal(ctx) {
     $('eqGeoRes').innerHTML = '';
     if ($('eqModelId')) $('eqModelId').value = e.model_id || '';
     $('eqFormTitle').textContent = 'Правка: ' + (e.model || 'техника');
+    familyHint();
     eqPaneMode(true);
     ctx.modalUI().markClean('eqOverlay');
     $('eqModel').focus({ preventScroll: true });
@@ -378,7 +395,17 @@ export function createEquipmentModal(ctx) {
       clearForm();
       ctx.modalUI().markClean('eqOverlay');
     };
-    if ($('eqModelId')) $('eqModelId').onchange = () => ctx.applyEqModel();
+    if ($('eqModelId')) $('eqModelId').onchange = () => {
+      const sel = $('eqModelId');
+      // Модели нет в каталоге — заводим её здесь же и сразу выбираем.
+      if (sel.value === '__new') {
+        sel.value = '';
+        ctx.newModel?.(id => { ctx.populateEqModelSelect(); sel.value = id; ctx.applyEqModel(); familyHint(); });
+        return;
+      }
+      ctx.applyEqModel();
+      familyHint();
+    };
     $('eqGeoBtn').onclick = async () => {
       const q = $('eqGeo').value.trim();
       const box = $('eqGeoRes');
@@ -405,8 +432,12 @@ export function createEquipmentModal(ctx) {
       }
     };
     $('eqSave').onclick = async () => {
+      const modelId = $('eqModelId').value && $('eqModelId').value !== '__new' ? $('eqModelId').value : null;
+      const catalogModel = ctx.eqModels().find(m => m.id === modelId);
+      if (!catalogModel && !ctx.getEditId()) { $('eqErr').textContent = 'Выберите модель из каталога. Если её нет — «+ Новая модель в каталоге…» в конце списка.'; return; }
+      if (catalogModel && !$('eqModel').value.trim()) $('eqModel').value = [catalogModel.manufacturer, catalogModel.model].filter(Boolean).join(' ');
       const model = $('eqModel').value.trim();
-      if (!model) { $('eqErr').textContent = 'Введи модель.'; return; }
+      if (!model) { $('eqErr').textContent = 'Введите название.'; return; }
       const num = v => { const t = String(v || '').trim().replace(',', '.'); return t === '' ? null : Number(t); };
       const lat = num($('eqLat').value);
       const lng = num($('eqLng').value);
@@ -417,12 +448,12 @@ export function createEquipmentModal(ctx) {
       const rec = {
         client_id: ctx.getClientId(),
         model,
-        kind: $('eqKind').value.trim(),
+        kind: catalogModel ? (catalogModel.kind || '') : legacyKind.trim(),
         serial: $('eqSerial').value.trim(),
         installed_on: $('eqInstalled').value || null,
         factory_warranty_until: $('eqWarranty').value || null,
         notes: $('eqNotes').value.trim(),
-        model_id: $('eqModelId').value || null,
+        model_id: modelId,
         lat,
         lng
       };

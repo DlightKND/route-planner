@@ -83,8 +83,8 @@ export function createWorkCatalogAdmin(ctx) {
     }
     const tree = {};
     eqModels.forEach(m => {
-      const mn = m.manufacturer || 'Без производителя';
-      const kn = m.kind || 'Без типа';
+      const mn = m.kind || 'Без семейства';
+      const kn = m.manufacturer || 'Без производителя';
       tree[mn] = tree[mn] || {};
       tree[mn][kn] = tree[mn][kn] || [];
       tree[mn][kn].push(m);
@@ -108,12 +108,29 @@ export function createWorkCatalogAdmin(ctx) {
     });
   }
 
+  // Применимость «по семействам»: выбор из папок каталога техники, не текст.
+  // Название, которого среди семейств нет (старые данные), видно и снимается.
+  let cwKindSel = new Set();
+  const familyNames = () => (ctx.families?.() || []).map(f => f.name);
+  const knownKind = k => familyNames().some(n => n.toLowerCase() === String(k).trim().toLowerCase());
+  function renderKinds() {
+    const box = $('cwKindsList');
+    if (!box) return;
+    const names = [...new Set([...familyNames(), ...cwKindSel])];
+    if (!names.length) { box.innerHTML = '<div class="hint">Сначала заведите семейства в каталоге техники.</div>'; return; }
+    box.innerHTML = names.sort((a, b) => Number(knownKind(a)) - Number(knownKind(b)) || a.localeCompare(b, 'ru')).map(n =>
+      '<label class="cw-kind"><input type="checkbox" data-cwk="' + esc(n) + '"' + (cwKindSel.has(n) ? ' checked' : '') + '><span>' + esc(n) + '</span>'
+      + (knownKind(n) ? '' : '<small class="cw-kind-gap">нет такого семейства — к технике не применяется</small>') + '</label>').join('');
+    box.querySelectorAll('[data-cwk]').forEach(c => { c.onchange = () => { if (c.checked) cwKindSel.add(c.dataset.cwk); else cwKindSel.delete(c.dataset.cwk); }; });
+  }
+
   function setScope(s) {
     cwScope = s;
     document.querySelectorAll('#cwScope [data-cs]').forEach(b => b.classList.toggle('on', b.dataset.cs === s));
     if ($('cwKindsBox')) $('cwKindsBox').style.display = s === 'kinds' ? '' : 'none';
     if ($('cwModelsBox')) $('cwModelsBox').style.display = s === 'models' ? '' : 'none';
     if (s === 'models') renderModelsTree();
+    if (s === 'kinds') renderKinds();
   }
 
   async function render() {
@@ -183,7 +200,7 @@ export function createWorkCatalogAdmin(ctx) {
           key: 'applicability',
           label: 'Применимость',
           value: applicability,
-          render: w => esc(applicability(w).join(', '))
+          render: w => esc(applicability(w).join(', ')) + (!w.model_ids?.length && (w.applicable_kinds || []).some(k => !knownKind(k)) ? '<small class="ref-sub fleet-gap">нет такого семейства — к технике не применяется</small>' : '')
         },
         {
           key: 'type',
@@ -211,7 +228,7 @@ export function createWorkCatalogAdmin(ctx) {
     $('cwWarranty').checked = w ? !!w.warranty_eligible : true;
     $('cwMaint').checked = w ? !!(w.is_service ?? w.is_maintenance) : false;
     if ($('cwActive')) $('cwActive').checked = w ? (w.active !== false) : true;
-    $('cwKinds').value = w && w.applicable_kinds ? w.applicable_kinds.join(', ') : '';
+    cwKindSel = new Set(w && w.applicable_kinds ? w.applicable_kinds : []);
     $('cwMaterials').value = w ? fmtMaterials(w.materials) : '';
     $('cwProc').value = w ? w.procedure || '' : '';
     $('cwManuals').value = w ? fmtManuals(w.manuals) : '';
@@ -249,6 +266,10 @@ export function createWorkCatalogAdmin(ctx) {
       return;
     }
 
+    if (cwScope === 'kinds' && !cwKindSel.size) {
+      showFinError($('catOverlay'), { message: 'Выберите хотя бы одно семейство техники.', details: JSON.stringify({ code: 'invalid_kinds', target: 'applicable_kinds' }) }, '#cwErr');
+      return;
+    }
     const rec = {
       name,
       labor_hours: laborHours,
@@ -256,7 +277,7 @@ export function createWorkCatalogAdmin(ctx) {
       warranty_eligible: $('cwWarranty').checked,
       is_service: $('cwMaint').checked,
       active: $('cwActive') ? $('cwActive').checked : true,
-      applicable_kinds: cwScope === 'kinds' ? $('cwKinds').value.split(',').map(s => s.trim()).filter(Boolean) : [],
+      applicable_kinds: cwScope === 'kinds' ? [...cwKindSel] : [],
       model_ids: cwScope === 'models' ? [...cwModelSel] : [],
       materials: parseMaterials($('cwMaterials').value),
       procedure: $('cwProc').value.trim(),
