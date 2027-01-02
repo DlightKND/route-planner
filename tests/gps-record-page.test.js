@@ -140,8 +140,11 @@ it('switches between the graph and the list without remounting the panel draft',
  await s.controller.mount(s.root,{id:'trip'},{stopId:'s'});await settle();
  const radio=s.root.querySelector('[data-gr-target][value="__ignore"]');
  radio.checked=true;radio.dispatchEvent(new s.win.Event('change',{bubbles:true}));
+ s.root.querySelector('[data-gr-view="graph"]').click();
+ expect(s.root.querySelector('.gr-day')).not.toBeNull();
+ expect(s.root.querySelector('[data-gr-target][value="__ignore"]').checked).toBe(true);
  s.root.querySelector('[data-gr-view="list"]').click();
- expect(s.root.querySelector('.gr-list.is-stays')).not.toBeNull();
+ expect(s.root.querySelector('.gr-list.is-all')).not.toBeNull();
  expect(s.root.querySelector('[data-gr-target][value="__ignore"]').checked).toBe(true);
  expect(s.calls.filter(c=>c[0]==='trip_journal_read')).toHaveLength(1);
 });

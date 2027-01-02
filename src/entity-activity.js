@@ -13,9 +13,11 @@ const FILE_KIND={job:'job',order:'order',trip:'trip',gpsTrip:'gps',gpsTrack:'gps
 const fileSize=n=>n<1024?n+' Б':n<1048576?Math.round(n/1024)+' КБ':(n/1048576).toLocaleString('ru-RU',{maximumFractionDigits:1})+' МБ';
 // Storage keys stay ASCII; the original name is kept in comment_attachments.
 const fileExtension=name=>(String(name||'').match(/\.[A-Za-z0-9]{1,10}$/)||[''])[0].toLowerCase();
+// Снимки, которые браузер покажет сам, — превью прямо под комментарием; остальное — ссылками.
+const isImage=f=>/^image\/(jpeg|png|webp|gif|avif)$/i.test(f.mime||'')||!f.mime&&/\.(jpe?g|png|webp|gif|avif)$/i.test(f.path||f.name||'');
 async function attachFiles(db,entity,rows){
  const kind=FILE_KIND[entity],ids=rows.filter(r=>r.type==='comment').map(r=>r.id);if(!kind||!ids.length)return rows;
- try{const {data,error}=await db.from('comment_attachments').select('id,comment_id,path,name,size').eq('comment_kind',kind).in('comment_id',ids);if(error)return rows;
+ try{const {data,error}=await db.from('comment_attachments').select('id,comment_id,path,name,size,mime').eq('comment_kind',kind).in('comment_id',ids);if(error)return rows;
   const byComment=new Map();for(const file of data||[]){if(!byComment.has(file.comment_id))byComment.set(file.comment_id,[]);byComment.get(file.comment_id).push(file);}
   return rows.map(r=>r.type==='comment'&&byComment.has(r.id)?{...r,files:byComment.get(r.id)}:r);
  }catch{return rows;}
@@ -51,7 +53,7 @@ export async function loadRelatedComments(db,related=[]){
  const lists=await Promise.all(related.filter(r=>CONFIG[r.entity]?.comments&&r.id).map(async r=>{
   const c=CONFIG[r.entity];
   try{const rows=await read(db.from(c.comments).select('id,author_id,created_at,body').eq(c.owner,r.id).order('created_at',{ascending:false}).limit(50));
-   return rows.map(row=>({...row,type:'comment',source:c.comments,key:r.entity+':'+r.id+':'+row.id,actor_id:row.author_id,at:row.created_at,origin:{key:r.entity+':'+r.id,label:r.label}}));
+   return attachFiles(db,r.entity,rows.map(row=>({...row,type:'comment',source:c.comments,key:r.entity+':'+r.id+':'+row.id,actor_id:row.author_id,at:row.created_at,origin:{key:r.entity+':'+r.id,label:r.label}})));
   }catch{return [];}
  }));
  return lists.flat();
@@ -77,10 +79,34 @@ export function placeActivity(section,panel){
 const ICONS={comment:'<path d="M4 4h16v12H9l-5 4V4Z"/>',event:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',result:'<path d="m5 12 4 4L19 6"/>',photo:'<path d="m8 13 6-6a3 3 0 0 1 4 4l-8 8a5 5 0 0 1-7-7l9-9"/>',decision:'<path d="m5 12 4 4L19 6"/>'};
 const activityIcon=type=>`<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[type]||ICONS.event}</svg>`;
 export const activityCountLabel=n=>n?n+' '+(n%10===1&&n%100!==11?'запись':n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?'записи':'записей'):'';
+// Просмотр снимков из комментария во весь экран: стрелки — соседние снимки того же комментария.
+function openPhotoViewer(doc,items,start,urlOf,onFail){
+ let dlg=doc.getElementById('activityViewer');
+ if(!dlg){
+  dlg=doc.createElement('dialog');dlg.id='activityViewer';dlg.className='activity-viewer';dlg.setAttribute('aria-label','Просмотр фото');
+  dlg.innerHTML='<div class="activity-viewer-bar"><span class="activity-viewer-name"></span><span class="activity-viewer-n"></span><span class="activity-viewer-grow"></span><button type="button" class="btn ghost" data-viewer-step="-1" aria-label="Предыдущее фото">←</button><button type="button" class="btn ghost" data-viewer-step="1" aria-label="Следующее фото">→</button><a class="btn ghost" data-viewer-open target="_blank" rel="noopener" aria-label="Открыть оригинал в новой вкладке">Оригинал ↗</a><button type="button" class="btn ghost" data-viewer-close aria-label="Закрыть">×</button></div><div class="activity-viewer-stage"><img class="activity-viewer-img" alt=""></div>';
+  doc.body.append(dlg);
+  dlg.addEventListener('click',e=>{if(e.target===dlg||e.target.classList.contains('activity-viewer-stage')||e.target.closest('[data-viewer-close]'))dlg.close();const step=e.target.closest('[data-viewer-step]');if(step)dlg.show_?.(Number(step.dataset.viewerStep));});
+  dlg.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();dlg.show_?.(e.key==='ArrowLeft'?-1:1);}});
+  dlg.addEventListener('close',()=>{dlg.querySelector('img').removeAttribute('src');});
+ }
+ let at=Math.max(0,start);
+ const paint=async()=>{const item=items[at],img=dlg.querySelector('img'),open=dlg.querySelector('[data-viewer-open]');
+  dlg.querySelector('.activity-viewer-name').textContent=item.name;dlg.querySelector('.activity-viewer-n').textContent=items.length>1?(at+1)+' из '+items.length:'';
+  dlg.querySelectorAll('[data-viewer-step]').forEach(b=>{b.hidden=items.length<2;});img.alt=item.name;img.removeAttribute('src');open.removeAttribute('href');
+  try{const url=await urlOf(item.path);if(items[at]!==item)return;img.src=url;open.href=url;}catch(err){onFail(err);}};
+ dlg.show_=step=>{at=(at+step+items.length)%items.length;void paint();};
+ void paint();if(!dlg.open)dlg.showModal();
+}
+function attachmentsHTML(files){
+ const images=files.filter(isImage),others=files.filter(f=>!isImage(f));
+ return (images.length?`<ul class="activity-images">${images.map(f=>`<li><button type="button" class="activity-thumb" data-attachment-image="${esc(f.path)}" aria-label="${esc('Открыть фото '+f.name)}"><img alt="${esc(f.name)}" loading="lazy" decoding="async" data-attachment-src="${esc(f.path)}"></button></li>`).join('')}</ul>`:'')
+  +(others.length?`<ul class="activity-files">${others.map(f=>`<li><a href="#" data-attachment-path="${esc(f.path)}">${esc(f.name)}</a> <span class="hint">${esc(fileSize(Number(f.size)||0))}</span></li>`).join('')}</ul>`:'');
+}
 function renderEntry(row,people,{canPin=false,onOpenResult}={}){
  const type=row.type||'event',pin=type==='comment'&&canPin&&!row.origin?`<button type="button" class="activity-pin btn ghost" data-pin="${esc(row.id)}" aria-pressed="${!!row.pinned_at}" aria-label="Действия с комментарием" title="${row.pinned_at?'Комментарий закреплён':'Действия с комментарием'}">⋯</button>`:'';
  let body='';
- if(type==='comment')body=`<p class="activity-body">${esc(row.body).replaceAll('\n','<br>')}</p>${row.files?.length?`<ul class="activity-files">${row.files.map(f=>`<li><a href="#" data-attachment-path="${esc(f.path)}">${esc(f.name)}</a> <span class="hint">${esc(fileSize(Number(f.size)||0))}</span></li>`).join('')}</ul>`:''}`;
+ if(type==='comment')body=`<p class="activity-body">${esc(row.body).replaceAll('\n','<br>')}</p>${attachmentsHTML(row.files||[])}`;
  else if(type==='result'){
   const s=row.snapshot||{},items=s.items||[];
   body=`<p class="activity-body activity-result-subject">Результат сохранён · ${esc(s.title||'Выполнение задания')}</p><p class="hint">Выполнено ${esc(date(row.actual_date))}${s.number||s.task_id?' · задание '+esc(orderCode({id:s.task_id,number:s.number})):''}${s.trip_id?' · '+esc(s.trip_label||'По выезду'):''}</p>${items.length?`<div class="activity-result-lines">${items.map(i=>`<div><span>${esc(i.title)}</span><b>${esc(i.done_qty??0)} / ${esc(i.planned_qty??0)} ${esc(i.unit)}</b>${i.result_note?'<p>'+esc(i.result_note)+'</p>':''}</div>`).join('')}</div>`:''}${s.note?'<p class="activity-body">'+esc(s.note).replaceAll('\n','<br>')+'</p>':''}${s.basis?'<details><summary>Основание исторического факта</summary><p>'+esc(s.basis)+'</p></details>':''}`;
@@ -113,7 +139,18 @@ export function mountEntityActivity({root,db,entity,id,userId,people=()=>[],canP
   paintFilters();
   const visible=shown.filter(r=>!r.pinned_at||!pins.open);feed.innerHTML=renderTimeline(visible.slice(0,limit),people(),{canPin:canPin(),onOpenResult})||'<p class="activity-empty">Пока нет комментариев и событий.</p>';
   more.hidden=visible.length<=limit;more.textContent='Показать ещё · '+Math.max(0,visible.length-limit);
+  void showImages();
  };
+// Превью вложений: подписанные ссылки на час, одним запросом на все новые снимки ленты.
+ const imageUrls=new Map();
+ const imageUrl=async path=>{const hit=imageUrls.get(path);if(hit&&hit.until>Date.now())return hit.url;const {data,error}=await db.storage.from(FILE_BUCKET).createSignedUrl(path,3600);if(error)throw error;imageUrls.set(path,{url:data.signedUrl,until:Date.now()+55*60000});return data.signedUrl;};
+ async function showImages(){
+  const imgs=[...root.querySelectorAll('img[data-attachment-src]:not([src])')];if(!imgs.length||!db.storage)return;
+  const now=Date.now(),need=[...new Set(imgs.map(i=>i.dataset.attachmentSrc).filter(p=>!(imageUrls.get(p)?.until>now)))];
+  if(need.length){try{const {data,error}=await db.storage.from(FILE_BUCKET).createSignedUrls(need,3600);if(error)throw error;for(const r of data||[])if(r?.path&&r.signedUrl)imageUrls.set(r.path,{url:r.signedUrl,until:now+55*60000});}catch(err){onError(err);}}
+  if(!alive)return;
+  for(const img of imgs){const hit=imageUrls.get(img.dataset.attachmentSrc);if(hit)img.src=hit.url;else img.closest('li')?.classList.add('is-missing');}
+ }
  function paintFilters(){
   if(!relatedList.length){filtersBox.hidden=true;filtersBox.innerHTML='';return;}
   const chip=(key,text)=>`<button type="button" class="chip" data-activity-filter="${esc(key)}" aria-pressed="${filter===key}">${esc(text)}</button>`;
@@ -133,6 +170,9 @@ export function mountEntityActivity({root,db,entity,id,userId,people=()=>[],canP
  const onFileClick=async e=>{
   if(!alive)return;
   const fileLink=e.target.closest('[data-attachment-path]');
+  const thumb=e.target.closest('[data-attachment-image]');
+  if(thumb){e.preventDefault();const list=[...thumb.closest('.activity-images').querySelectorAll('[data-attachment-image]')];
+   openPhotoViewer(root.ownerDocument,list.map(b=>({path:b.dataset.attachmentImage,name:b.querySelector('img')?.alt||'Фото'})),list.indexOf(thumb),imageUrl,err=>{status.textContent='Фото недоступно: '+(err.message||err);onError(err);});return;}
   if(fileLink){e.preventDefault();try{const {data,error}=await db.storage.from(FILE_BUCKET).createSignedUrl(fileLink.dataset.attachmentPath,300);if(error)throw error;root.ownerDocument.defaultView.open(data.signedUrl,'_blank','noopener');}catch(err){status.textContent='Файл недоступен: '+(err.message||err);onError(err);}return;}
  };
  const onActionClick=e=>{

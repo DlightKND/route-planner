@@ -10,19 +10,18 @@ async function showList(scope){
  if(await toggle.getAttribute('aria-pressed')!=='true')await toggle.click();
  await expect(toggle).toHaveAttribute('aria-pressed','true');
 }
-// Вид «Список» · «Дорога»: участки дороги таблицей.
-async function showRoads(scope){
+// Вид «Список», включена только пилюля «Дорога»: участки дороги таблицей.
+async function showOnly(scope,kind){
  await showList(scope);
- const tab=scope.locator('[data-gr-tab="road"]');
- if(await tab.getAttribute('aria-pressed')!=='true')await tab.click();
+ for(const k of ['stays','road']){
+  const pill=scope.locator(`[data-gr-show="${k}"]`);
+  if((await pill.getAttribute('aria-pressed')==='true')!==(k===kind))await pill.click();
+ }
 }
+async function showRoads(scope){await showOnly(scope,'road');}
 const roadRows=scope=>scope.locator('[data-gr-row-road]');
 const stayRow=(scope,id)=>scope.locator(`[data-gr-row-stay="${id}"] [data-gr-stay]`);
-async function showStays(scope){
- await showList(scope);
- const tab=scope.locator('[data-gr-tab="stays"]');
- if(await tab.getAttribute('aria-pressed')!=='true')await tab.click();
-}
+async function showStays(scope){await showOnly(scope,'stays');}
 // Выбор задания в форме стоянки — радиокнопка «Куда учесть».
 const chooseTask=(panel,value)=>panel.locator(`[data-gr-target][value="${value}"]`).check();
 const firstTaskOf=panel=>panel.locator('[data-gr-target]').first().getAttribute('value');

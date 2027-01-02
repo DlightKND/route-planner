@@ -1,5 +1,5 @@
 // Synthetic company. Never reuse real sessions, credentials, or customer data.
-export function installMockBackend({ statsAnalysis = false, offlinePreview = false, maintenancePlanJourney = false, maintenanceJourney = false, depotJourney = false, role = "admin", theme = "light", legacyCrewMissing = false, unassignedJourney = false, unassignedCount = 1, preserveRanges = false, preserveDispatcher = false, scheduleJourney = false, tinySchedulePiece = false, roadSliverJourney = false, lateScheduleCut = false, signedOut = false, financeJourney = false, entityAudit = false, entityJourney = false, presenceRecoveryJourney = false, unifiedJournalJourney = false, decisionQueue = false, reviewOrder = false, designTripChoices = false, mapTrackDesign = false, summaryOrphans = false, runningSchedule = false, managerJourney = false, canonicalPlanner = false, staffDayDelay = 0, staffDayFailures = 0, catalogueJourney = false, remainderJourney = false, mapWork = false, directoryJourney = false, finGolden = false, stage6AcceptJourney = false, reviewQueueJourney = false, trashJourney = false } = {}) {
+export function installMockBackend({ statsAnalysis = false, offlinePreview = false, maintenancePlanJourney = false, maintenanceJourney = false, depotJourney = false, role = "admin", theme = "light", legacyCrewMissing = false, unassignedJourney = false, unassignedCount = 1, preserveRanges = false, preserveDispatcher = false, scheduleJourney = false, tinySchedulePiece = false, roadSliverJourney = false, lateScheduleCut = false, signedOut = false, financeJourney = false, entityAudit = false, entityJourney = false, presenceRecoveryJourney = false, unifiedJournalJourney = false, decisionQueue = false, reviewOrder = false, designTripChoices = false, mapTrackDesign = false, summaryOrphans = false, runningSchedule = false, managerJourney = false, canonicalPlanner = false, staffDayDelay = 0, staffDayFailures = 0, catalogueJourney = false, remainderJourney = false, mapWork = false, directoryJourney = false, finGolden = false, stage6AcceptJourney = false, reviewQueueJourney = false, trashJourney = false, commentPhotos = false } = {}) {
   if(managerJourney){financeJourney=true;entityAudit=true;}
   const manager = "00000000-0000-4000-8000-000000000001",
     engineer = "00000000-0000-4000-8000-000000000002",
@@ -765,6 +765,15 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
       error: { message: "Visual QA: writes disabled", code: "QA_READ_ONLY" },
     };
   };
+  // Комментарий GPS-записи со снимками: превью в ленте по подписанным ссылкам хранилища.
+  if(commentPhotos){
+    tables.gps_record_comments=[{id:'gps-comment-photos',trip_id:trip,author_id:manager,created_at:'2026-10-05T16:40:00Z',body:'Фото щитка на объекте'}];
+    tables.comment_attachments=[
+      {id:'att-a',comment_kind:'gps',comment_id:'gps-comment-photos',path:'gps/gps-comment-photos/a.jpg',name:'щиток.jpg',size:182000,mime:'image/jpeg'},
+      {id:'att-b',comment_kind:'gps',comment_id:'gps-comment-photos',path:'gps/gps-comment-photos/b.png',name:'табличка.png',size:96000,mime:'image/png'},
+      {id:'att-c',comment_kind:'gps',comment_id:'gps-comment-photos',path:'gps/gps-comment-photos/c.pdf',name:'акт.pdf',size:240000,mime:'application/pdf'}];
+  }
+  const commentPhoto=path=>'data:image/svg+xml,'+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="240"><rect width="320" height="240" fill="${path.endsWith('.png')?'#5b7f95':'#8a7a4f'}"/><circle cx="160" cy="120" r="48" fill="#e8e1cf"/></svg>`);
   if (role !== "engineer") people[0].role = role;
   const session = {
     user: {
@@ -2445,6 +2454,14 @@ export function installMockBackend({ statsAnalysis = false, offlinePreview = fal
         if(uploadedWorkPhotos.has(path))return {error:{statusCode:'409',error:'Duplicate'}};
         uploadedWorkPhotos.set(path,blob);audit.workPhotoUploads.push({path,size:blob.size,type:blob.type});
         return {data:{path},error:null};
+      },
+      async createSignedUrl(path){
+        if(!commentPhotos||bucket!=='comment-files')return reject('storage.createSignedUrl');
+        audit.reads.push('storage:'+bucket);return {data:{signedUrl:commentPhoto(path)},error:null};
+      },
+      async createSignedUrls(paths){
+        if(!commentPhotos||bucket!=='comment-files')return reject('storage.createSignedUrls');
+        audit.reads.push('storage:'+bucket);return {data:paths.map(path=>({path,signedUrl:commentPhoto(path),error:null})),error:null};
       },
       async download(path){
         if(visitJourney!=='photos'||bucket!=='order-result-photos'||!uploadedWorkPhotos.has(path))return reject('storage.download');

@@ -13,7 +13,6 @@
 .gj .gj-list { display: flex; flex-direction: column; gap: 12px; padding: 20px 24px 28px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .gj .gj-list > * { flex-shrink: 0; }
 .gj .gj-list :is(h1, h2, p) { margin: 0; }
-#unassignedHost.gj.gps-show-detail > .gj-detail { padding: 4px; }
 
 /* Период журнала — общий выбор дат; в шапке он стоит слева от фильтров. */
 .gj .gj-period { min-width: 0; }
