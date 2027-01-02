@@ -16,6 +16,8 @@
 .dir-section .dp-code { white-space: nowrap; }
 /* «По семействам / По производителям»: кнопки разной длины, на компьютере сегмент не сжимается до равных половин. */
 @media (min-width: 761px) { html#dlight-ui[data-ui-system] #catModels .dp-view { width: 344px; } }
+/* На узком телефоне половина сегмента уже подписи: кегль сегмента на ступень меньше, подпись целиком. */
+@media (max-width: 400px) { #catModels .dp-view { --ui-font: 13px; --ui-line: 18px; } }
 
 /* ---------- Дерево: как план-факт и статистика ---------- */
 .dt { --dt-pad: 24px; --dt-step: 24px; --dt-rail: color-mix(in srgb, var(--ink-dim) 45%, transparent); --dt-mark: #ffe1000d; --dt-gold: #ffe100; --dt-good: var(--green, #a9d5af); --dt-bad: var(--red, #f3aaa0); font-variant-numeric: tabular-nums; }
