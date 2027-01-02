@@ -2,7 +2,7 @@
    The design system marks card padding !important, so flattened sections repeat the priority. */
 /* Макет v17: комментарии — отдельная карточка, как «Платёжные условия» и итоги. */
 html#dlight-ui[data-ui-system] .view.workflow-card :is(#jobActivitySection,#tripActivitySection,#orderHistory) {
- margin:16px 0 0!important;padding:16px 20px!important;border:1px solid var(--line)!important;border-radius:var(--r-md,12px)!important;background:var(--panel)!important;box-shadow:none!important;
+ padding:16px 20px!important;border:1px solid var(--line)!important;border-radius:var(--r-md,12px)!important;background:var(--panel)!important;box-shadow:none!important;
 }
 @media(max-width:760px){ html#dlight-ui[data-ui-system] .view.workflow-card :is(#jobActivitySection,#tripActivitySection,#orderHistory) { padding:12px 14px!important; } }
 .view.workflow-card .workflow-request-link,.view.workflow-card .workflow-crumb-link { min-height:0;padding:0;border:0;background:transparent;color:var(--ink);font:500 14px/22px var(--sans);text-decoration:underline;text-underline-offset:3px;cursor:pointer; }

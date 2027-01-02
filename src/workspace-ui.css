@@ -856,7 +856,7 @@ html#dlight-ui[data-ui-system] .view-settings .settings-body>.card>h3::after{con
  html#dlight-ui .view.workflow-card.workspace-page .entity-tabs [aria-selected=true] { font-weight:600; }
  .workflow-metadata { display:grid;gap:6px; }
  .workflow-metadata>div { display:flex;align-items:baseline;gap:10px; }
- .workflow-metadata dt { width:102px;flex:none; }
+ .workflow-metadata dt { width:128px;flex:none; }
  .workflow-metadata dd { min-width:0;font-size:13px;line-height:20px; }
 }
 

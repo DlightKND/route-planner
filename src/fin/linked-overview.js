@@ -22,11 +22,13 @@ const title=(key,r)=>[num(key,r),esc(r.title)].filter(Boolean).join(' · ');
 const date=s=>s?.slice(0,10).split('-').reverse().join('.');
 const detail=(key,r)=>key==='trips'?date(r.detail):r.detail;
 
+// Дата и «128 км» не переносятся посередине; диапазон дат переносится только у тире.
+const nowrapDates=html=>html.replace(/\d{2}\.\d{2}\.\d{4}|\d[\d\s]*\s(?:км|чел·ч)/g,m=>`<span class="lf-nw">${m}</span>`);
 function description(kind,x){
  const rows=kind==='order'?[['Ответственный',x.lead],['Объект',[x.client,x.machine].filter(Boolean).join(' · ')],['Плановый объём',amount(x.hours)+' чел·ч'],['Дата',x.from===x.to?date(x.from):[date(x.from),date(x.to)].filter(Boolean).join(' — ')]]:
  [['Транспорт',x.vehicle],['Команда',x.team],['Маршрут',x.km==null?'—':amount(x.km)+' км'],['Точки маршрута',x.points]];
  return `<div><h3>${kind==='order'?'Описание задания':'Описание выезда'}</h3><p>${esc(x.description||'Описание не указано')}</p></div>
- <dl>${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${esc(v==null||v===''?'—':v)}</dd></div>`).join('')}</dl>`;
+ <dl>${rows.map(([k,v])=>`<div><dt>${k}</dt><dd>${nowrapDates(esc(v==null||v===''?'—':v))}</dd></div>`).join('')}</dl>`;
 }
 function group(key,v,list){
  const rows=v[key]||[],n=rows.length;
@@ -45,7 +47,7 @@ function group(key,v,list){
  }).join('');
  else body=`<div class="lf-bar" aria-hidden="true">${sets.map(({s,items})=>`<i class="lf-${hue[s]||'gray'}" style="flex:${items.length}"></i>`).join('')}</div>`+
  sets.map(({s,items})=>`<button type="button" class="lf-row" data-state="${esc(s)}"><span>${dot(s)}${caption(key,s)}</span>
- <small>${items.slice(0,3).map(num).filter(Boolean).join(', ')}${items.length>3?'…':''}</small><b>${items.length}</b><small>${Math.round(100*items.length/n)}%</small><strong>›</strong></button>`).join('');
+ <small>${items.slice(0,2).map(r=>num(key,r)).filter(Boolean).join(', ')}${items.length>2?' +'+(items.length-2):''}</small><b>${items.length}</b><small>${Math.round(100*items.length/n)}%</small><strong>›</strong></button>`).join('');
  return `<section data-group="${key}">${head}${body}</section>`;
 }
 function finance(kind,v){
@@ -61,10 +63,9 @@ function finance(kind,v){
  ${v.money?`<div class="lf-values"><table><thead><tr><th>грн</th><td>План</td><td>Факт</td></tr></thead><tbody>
  ${line('Приход',p?.income,f?.income,'lf-income')}${line('Расход',p?.cost,f?.cost)}${line('Результат',net(p),net(f),'lf-result')}</tbody></table>
  <div class="lf-line"><small>${base?'Приход на старте '+amount(base.income)+' грн':kind==='trip'?'Только дорога':amount(p?.man_hours)+' чел·ч'}</small><small>${f?['done','completed'].includes(v.status)?'Принято':'Частично':'Нет приёмки'}</small></div></div>
- <section><div class="lf-line"><h3>Тариф</h3><div>${h.length?'<button type="button" class="lf-link" data-versions>История</button>':''}
+ <section><div class="lf-line lf-tariff-head"><div><h3>Тариф</h3><small>${lock}${t.warranty?' · Гарантия':''}${t.special_rate!=null?' · Спецставка':''}</small></div><div>${h.length?'<button type="button" class="lf-link" data-versions>История</button>':''}
  ${kind==='trip'?(v.status==='in_progress'?'<button type="button" data-replan>Перепланировать</button>':''):!['done','completed','cancelled','review'].includes(v.status)&&!(kind==='order'&&v.locked)?'<button type="button" data-price>Сменить тариф</button>':''}</div></div>
- <div class="lf-rates"><b>${esc(t.payer_name||'По условиям плательщика')}</b>${rates}</div>
- <small>${lock}${t.warranty?' · Гарантия':''}${t.special_rate!=null?' · Спецставка':''}</small></section>`:
+ <div class="lf-rates"><b>${esc(t.payer_name||'По условиям плательщика')}</b>${rates}</div></section>`:
  `<section><h3>${lock}</h3><p>${esc(v.info.description||'')}</p><small>Суммы доступны администратору</small></section>`}`;
 }
 // The shell belongs to the card. Only the latest read may publish a snapshot.
