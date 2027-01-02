@@ -35,15 +35,19 @@ class CatalogTable{
  // Группы идут по алфавиту, записи внутри — в порядке сортировки таблицы.
  // Пока действует фильтр или поиск, группы раскрыты: иначе находку не видно.
  groupedBody(visible,columns,rowClass){
-  const g=this.options.group,groups=new Map();
+  const g=this.options.group,groups=new Map(),filtered=g.expandAll||Object.values(this.filters||{}).some(Boolean);
+  // Пустые папки видны, пока ничего не ищут: в них можно добавить первую запись.
+  if(!filtered)for(const key of g.keys||[])groups.set(key,[]);
   for(const row of visible){const key=g.key(row)??'';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(row);}
   this.collapsed??=new Set(g.collapsed||[]);
   const open=key=>g.expandAll||!this.collapsed.has(key);
-  return [...groups.entries()].sort((a,b)=>(a[0]===''?1:0)-(b[0]===''?1:0)||a[0].localeCompare(b[0],'ru')).map(([key,rows])=>{
-   const on=open(key),label=key||g.empty||'Без группы',actions=(g.actions||[]).filter(x=>!x.hidden?.(key,rows));
+  const name=key=>key===''?(g.empty||'Без группы'):String(g.label?.(key)??key);
+  return [...groups.entries()].sort((a,b)=>(a[0]===''?1:0)-(b[0]===''?1:0)||name(a[0]).localeCompare(name(b[0]),'ru')).map(([key,rows])=>{
+   const on=open(key),label=name(key),actions=(g.actions||[]).filter(x=>!x.hidden?.(key,rows));
    const menu=actions.length?`<details class="catalog-row-actions"><summary aria-label="Действия · ${escape(label)}">${icon('more')}</summary><div>${actions.map(a=>`<button type="button" class="btn ghost" ${a.attribute}="${escape(key)}">${escape(a.label)}</button>`).join('')}</div></details>`:'';
    return `<tr class="catalog-group" data-catalog-group="${escape(key)}"><th scope="rowgroup" colspan="${columns.length}"><button type="button" class="catalog-group-toggle" data-catalog-group-toggle="${escape(key)}" aria-expanded="${on}">${icon(on?'down':'right')}<span class="catalog-group-name">${escape(label)}</span><span class="catalog-group-meta">${g.meta?g.meta(key,rows):escape(rows.length)}</span></button></th><td class="catalog-record-actions">${menu}</td></tr>`
-    +(on?rows.map((row,i)=>this.rowHTML(row,columns,rowClass,' catalog-group-child'+(i===rows.length-1?' is-last':''))).join(''):'');
+    +(!on?'':rows.length?rows.map((row,i)=>this.rowHTML(row,columns,rowClass,' catalog-group-child'+(i===rows.length-1?' is-last':''))).join('')
+     :`<tr class="catalog-group-child catalog-group-empty is-last"><td colspan="${columns.length+1}"><span class="hint">${escape(g.emptyText||'Пусто')}</span></td></tr>`);
   }).join('');
  }
  actions(row){const {rowLabel}=this.options,actions=(this.options.actions||[]).filter(a=>!a.hidden?.(row));return actions.length?`<details class="catalog-row-actions"><summary aria-label="Действия · ${escape(rowLabel(row))}">${icon('more')}</summary><div>${actions.map(a=>`<button type="button" class="btn ghost ${a.danger?'catalog-danger':''}" ${a.attribute}="${escape(row.id)}">${escape(a.label)}</button>`).join('')}</div></details>`:'';}
