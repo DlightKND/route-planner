@@ -6,6 +6,8 @@ import { ACTIVE_JOB } from './client-edit-modal.js';
 
 export function createEquipmentModal(ctx) {
   let eqClientJobs = [];
+  // Тип из старой карточки без модели каталога: только для подсказки и сохранения как есть.
+  let legacyKind = '';
   const $ = ctx.$;
   const esc = ctx.esc;
 
@@ -250,7 +252,7 @@ export function createEquipmentModal(ctx) {
     eqPaneMode(false);
     ctx.setEditId(null);
     $('eqModel').value = '';
-    $('eqKind').value = '';
+    legacyKind = '';
     $('eqSerial').value = '';
     $('eqInstalled').value = '';
     $('eqWarranty').value = '';
@@ -270,7 +272,7 @@ export function createEquipmentModal(ctx) {
     const box = $('eqFamily');
     if (!box) return;
     const m = ctx.eqModels().find(x => x.id === $('eqModelId')?.value);
-    const legacy = $('eqKind').value.trim();
+    const legacy = legacyKind.trim();
     box.classList.toggle('warn', !m && !!ctx.getEditId());
     box.textContent = m ? [m.kind ? 'Семейство: ' + m.kind : 'Семейство не указано', m.manufacturer].filter(Boolean).join(' · ')
       : ctx.getEditId() ? 'Модели из каталога нет' + (legacy ? ' (в карточке записано «' + legacy + '»)' : '') + ' — для неё не посчитать ТО.' : '';
@@ -281,7 +283,7 @@ export function createEquipmentModal(ctx) {
     if (!e) return;
     ctx.setEditId(id);
     $('eqModel').value = e.model || '';
-    $('eqKind').value = e.kind || '';
+    legacyKind = e.kind || '';
     $('eqSerial').value = e.serial || '';
     $('eqInstalled').value = e.installed_on || '';
     $('eqWarranty').value = e.factory_warranty_until || '';
@@ -446,7 +448,7 @@ export function createEquipmentModal(ctx) {
       const rec = {
         client_id: ctx.getClientId(),
         model,
-        kind: catalogModel ? (catalogModel.kind || '') : $('eqKind').value.trim(),
+        kind: catalogModel ? (catalogModel.kind || '') : legacyKind.trim(),
         serial: $('eqSerial').value.trim(),
         installed_on: $('eqInstalled').value || null,
         factory_warranty_until: $('eqWarranty').value || null,
