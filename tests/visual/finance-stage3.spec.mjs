@@ -30,26 +30,18 @@ test('work catalog displays чел·ч / регламент / норма and sav
   await expect(list).toContainText('Длительность, н/ч');
   await expect(list).toContainText('Диагностика гидросистемы');
 
-  const narrow = page.viewportSize().width <= 900;
-  const tools = list.locator('[data-catalog-columns]');
-  if (narrow) {
-    await expect(list.locator('thead')).toBeHidden();
-    await tools.click();
-    await expect(tools).toHaveAttribute('aria-expanded', 'true');
-  } else {
-    await expect(tools).toBeHidden();
-  }
-  const sort = list.locator('[data-column="norm_hours"]');
-  await sort.click();
-  await page.locator('.catalog-column-popup [data-sort="asc"]').click();
-  await expect(list.locator('th[aria-sort="ascending"] [data-column="norm_hours"]')).toBeVisible();
-  if (narrow) await tools.click();
-  await list.locator('[data-catalog-reset]:visible').first().click();
-  const actions=list.locator('.catalog-record .catalog-row-actions').first();
-  await actions.locator('summary').click();
-  await expect(actions.locator('[data-cwedit]')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(actions.locator('[data-cwedit]')).toBeHidden();
+  // Сортировка — одним выбором в меню фильтров, как в диспетчере; запись открывается по названию.
+  const section = page.locator('#catWorks');
+  await section.locator('details.dp-menu.is-sheet > summary').click();
+  await section.locator('[data-dir-sort]').selectOption('norm');
+  await expect(section.locator('[data-dp-filter-count]')).toHaveText('1');
+  await section.locator('[data-dp-apply]').click();
+  const norms = await list.locator('tbody tr.dp-row').evaluateAll(rows => rows.map(r => Number((r.children[1]?.textContent || '').replace(',', '.').replace(/[^\d.]/g, '')) || 0));
+  expect(norms).toEqual([...norms].sort((a, b) => b - a));
+  await list.locator('tbody tr.dp-row [data-cwedit]').first().click();
+  await expect(page.locator('#catOverlay.on')).toBeVisible();
+  await page.locator('#cwCancel').click();
+  await expect(page.locator('#catOverlay.on')).toHaveCount(0);
 
   await page.locator('#catAdd').click();
   await expect(page.locator('#catOverlay.on')).toBeVisible();

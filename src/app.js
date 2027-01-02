@@ -64,11 +64,10 @@ import { mountEntityResponsibility } from './entity-responsibility.js';
 import { loadEntityPeople } from './entity-people.js';
 import { configureTripPlanStatus } from './trip-plan-status.js';
 import { createEntityTabs } from './entity-tabs.js';
-import {renderCatalogTable} from './catalog-table.js';
 import {installApplicationDesignSystem} from './ui/application-design-system.js';
 import {metaDate,metaPeriod,crewLabel,metadataList} from './workflow-meta.js';
 import {rememberCodes,loadEntityCodes,jobCode,orderCode,tripCode,requestLabel,orderLabel,tripLabel,codeMatches,codeSearchText} from './entity-codes.js';
-import {frameGpsResolutionPrompt,restoreGpsResolutionPrompt,installWorkspaceStructure,presentRequestWorkspace,setCatalogWorkspace,setSettingsWorkspace} from './workspace-ui.js';
+import {frameGpsResolutionPrompt,restoreGpsResolutionPrompt,installWorkspaceStructure,presentRequestWorkspace,setSettingsWorkspace} from './workspace-ui.js';
 import { installInfoHints } from './info-hints.js';
 import {wireKanbanDrag as wireKanban} from './kanban-drag.js';
 import { mountReviewQueue, refreshReviewIds, placeReviewBadge, reviewBadgeHTML, isUnderReview, reviewOpenCount } from './fin/review-queue.js';
@@ -1094,7 +1093,7 @@ document.querySelectorAll('.nav-i[data-tab]').forEach(el=>{
 
 // Справочник клиентов, точек и техники — отдельным модулем; отсюда ему
 // отдаются данные карты и переходы в окна, которые живут здесь.
-const refDir=createReferenceDirectory({db:()=>sb,role:()=>role,esc,$,renderCatalogTable,
+const refDir=createReferenceDirectory({db:()=>sb,role:()=>role,esc,$,
   points:()=>clients, eqByPoint:()=>eqByClient, models:()=>eqModels,
   canWrite:()=>canWrite(), notify, showToast, undoToast, confirmDialog, plural, listLoadError,
   markClean:id=>modalUI.markClean(id),
@@ -1103,9 +1102,9 @@ const refDir=createReferenceDirectory({db:()=>sb,role:()=>role,esc,$,renderCatal
   showPoint:async id=>{ if(await switchTab('map')) flyToClient(id,true); },
   openJob:id=>openJob(id), goMap:()=>switchTab('map'),
   forecast:e=>eqService(e), stats:id=>clientStats[id]||null, openCustomerPage:id=>customerPage.open(id),
-  recordService:e=>recordServiceDialog(e), levelName:id=>Object.values(maintLevels).flat().find(l=>l.id===id)?.name||null, newMaintenanceJob:(pointId,eqId)=>newMaintenanceJob(pointId,eqId)});
+  recordService:e=>recordServiceDialog(e), addReading:id=>equipmentModal.addReading(id), levelName:id=>Object.values(maintLevels).flat().find(l=>l.id===id)?.name||null, newMaintenanceJob:(pointId,eqId)=>newMaintenanceJob(pointId,eqId)});
 // Страница клиента: вкладки обзора, точек, техники, заявок и реквизитов.
-const customerPage=createCustomerPage({db:()=>sb,role:()=>role,esc,$,renderCatalogTable,
+const customerPage=createCustomerPage({db:()=>sb,role:()=>role,esc,$,
   points:()=>clients, eqByPoint:()=>eqByClient, customers:()=>refDir.customers(),
   ensureCustomers:()=>refDir.ensureCustomers(), reloadCustomers:async()=>{await refDir.loadCustomers();refDir.renderCustomers();},
   deleteCustomer:id=>refDir.deleteCustomer(id),
@@ -1116,14 +1115,15 @@ const customerPage=createCustomerPage({db:()=>sb,role:()=>role,esc,$,renderCatal
   goMap:()=>switchTab('map'), openPoint:id=>window.editClient(id), openPointEquipment:id=>window.openEquip(id),
   showPoint:async id=>{ if(await switchTab('map')) flyToClient(id,true); },
   openEquipmentCard:id=>refDir.openEquipmentCard(id), openJob:id=>openJob(id), newJob:(pointId,eqId)=>openJob(null,pointId,eqId||null),
+  openOrder:id=>serviceOrders.open(id), openTrip:id=>openTrip(id),
   newMaintenanceJob:(pointId,eqId)=>newMaintenanceJob(pointId,eqId)});
 // Парк техники: вся техника всех клиентов, фильтр «Пора на ТО».
-const fleet=createEquipmentFleet({esc,$,renderCatalogTable,listLoadError,
+const fleet=createEquipmentFleet({esc,$,listLoadError,
   points:()=>clients, eqByPoint:()=>eqByClient, customers:()=>refDir.customers(), ensureCustomers:()=>refDir.ensureCustomers(),
   forecast:e=>eqService(e), warrantyUntil:e=>refDir.warrantyUntil(e), openJob:e=>openJobForEquipment(e),
   canWrite:()=>canWrite(), openEquipmentCard:id=>refDir.openEquipmentCard(id), openCustomerPage:id=>customerPage.open(id),
   newMaintenanceJob:(pointId,eqId)=>newMaintenanceJob(pointId,eqId), openRequest:id=>openJob(id)});
-const serviceQueue=createEquipmentFleet({esc,$,renderCatalogTable,listLoadError,
+const serviceQueue=createEquipmentFleet({esc,$,listLoadError,
   points:()=>clients, eqByPoint:()=>eqByClient, customers:()=>refDir.customers(), ensureCustomers:()=>refDir.ensureCustomers(),
   forecast:e=>eqService(e), warrantyUntil:e=>refDir.warrantyUntil(e), openJob:e=>openJobForEquipment(e),
   canWrite:()=>canWrite(), openEquipmentCard:id=>refDir.openEquipmentCard(id), openCustomerPage:id=>customerPage.open(id),
@@ -1140,21 +1140,21 @@ const catGroup=name=>CAT_SECTIONS[name]?.[2]||'clients';
 // Адрес раздела: #/clients, #/clients/fleet, #/catalog/<вкладка>.
 const catRoute=name=>name==='customers'?'clients':name==='fleet'?'clients/fleet':'catalog/'+name;
 function catNav(){ const group=catGroup(catCur); document.querySelectorAll('.nav-i[data-tab="catalog"]').forEach(t=>t.classList.toggle('active',!!document.querySelector('.view-catalog.active,.view-customer.active')&&t.dataset.sub===group)); }
-// На телефоне четыре вкладки каталога не помещаются: активную докручиваем в видимую часть.
-function revealCatTab(){ const nav=document.querySelector('.view-catalog.active .catalog-main-nav'),tab=nav?.querySelector('.subtab.active');
+// На телефоне вкладки группы могут не поместиться: активную докручиваем в видимую часть.
+function revealCatTab(){ const nav=document.querySelector('.view-catalog.active .dp-tabs'),tab=nav?.querySelector('.dp-tab.active');
   if(!tab||nav.scrollWidth<=nav.clientWidth)return; const n=nav.getBoundingClientRect(),t=tab.getBoundingClientRect();
   if(t.right>n.right)nav.scrollLeft+=t.right-n.right+16; else if(t.left<n.left)nav.scrollLeft-=n.left-t.left+16; }
-function catSub(name){ if(!CAT_SECTIONS[name]) name='customers'; if(name==='tariffs'&&!canWrite()) name='models'; catCur=name; const group=catGroup(name); catLast[group]=name; setCatalogWorkspace(name,document,canWrite());
-  // Тарифы и себестоимость — только администратору.
-  document.querySelectorAll('.view-catalog .subtab[data-cat-group]').forEach(t=>{t.hidden=t.dataset.catGroup!==group||(t.dataset.csub==='tariffs'&&!canWrite());});
-  if($('catalogTitle'))$('catalogTitle').textContent=CAT_SECTIONS[name][1]; catNav(); document.querySelectorAll('.view-catalog .subtab').forEach(t=>{t.classList.toggle('active',t.dataset.csub===name);t.setAttribute('aria-pressed',String(t.dataset.csub===name));}); for(const [key,[id]] of Object.entries(CAT_SECTIONS)) if($(id)) $(id).style.display=key===name?'':'none';
+function catSub(name){ if(!CAT_SECTIONS[name]) name='customers'; if(name==='tariffs'&&!canWrite()) name='models'; catCur=name; const group=catGroup(name); catLast[group]=name;
+  // Вкладки группы — строкой сверху, как у диспетчера; тарифы и себестоимость — только администратору.
+  document.querySelectorAll('.view-catalog .dp-tab[data-cat-group]').forEach(t=>{const on=t.dataset.csub===name;t.hidden=t.dataset.catGroup!==group||(t.dataset.csub==='tariffs'&&!canWrite());t.classList.toggle('active',on);if(on)t.setAttribute('aria-current','page');else t.removeAttribute('aria-current');});
+  catNav(); for(const [key,[id]] of Object.entries(CAT_SECTIONS)) if($(id)) $(id).hidden=key!==name;
   if(document.querySelector('.view-catalog.active')) routeSet(catRoute(name));
   requestAnimationFrame(revealCatTab);
   if(name==='works') renderCatalog(); else if(name==='models') renderEqModels(); else if(name==='materials') renderStockCatalog();
   else if(name==='tariffs'){ renderCostRates(); renderProfiles(); void loadFinTariffs().then(()=>{renderCostRates();renderProfiles();}); }
   else if(name==='fleet') fleet.render();
   else refDir.renderCustomers(); }
-document.querySelectorAll('.view-catalog .subtab').forEach(t=>t.onclick=()=>catSub(t.dataset.csub));
+document.querySelectorAll('.view-catalog .dp-tab').forEach(t=>t.onclick=()=>catSub(t.dataset.csub));
 let plannerCur='jobs';
 let dispCur='jobs';        // последний открытый подраздел «Диспетчера»
 function renderTripsView(){ renderTrips(); }
@@ -2164,7 +2164,7 @@ const eqModelsAdmin=createEquipmentModelsAdmin({
   maintLevels:()=>maintLevels,setMaintLevels:map=>{maintLevels=map;},
   works:()=>catalog,stock:()=>stockAdmin.list(),
   ensureRelatedCatalogs:()=>{if(!stockAdmin.list().length)void loadStockCatalog();if(!catalog.length)void loadCatalog();},
-  createMaintenancePlanEditor,planSummary,renderCatalogTable,
+  createMaintenancePlanEditor,planSummary,
   listLoadError,loadFail,confirmDialog,notify,showToast,
   canWrite:()=>canWrite(),plural,prompt:promptDialog,
   equipmentCount:id=>Object.values(eqByClient||{}).flat().filter(e=>!e.deleted_at&&e.model_id===id).length,
@@ -2182,7 +2182,7 @@ const workCatalogAdmin=createWorkCatalogAdmin({
   db:()=>sb,$,esc,role:()=>role,
   catalog:()=>catalog,setCatalog:list=>{catalog=list;},
   models:()=>eqModels,loadModels:loadEqModels,modelLabel:emLabel,families:()=>eqModelsAdmin.families(),
-  renderCatalogTable,listLoadError,confirmDialog,notify,
+  listLoadError,confirmDialog,notify,
   onMutated:()=>serviceOrders.invalidateCaches?.()
 });
 workCatalogAdmin.bind();
@@ -2193,7 +2193,7 @@ const openCw=id=>workCatalogAdmin.open(id);
 // ---------- material catalog (delegated to ./app/stock-admin.js) ----------
 const stockAdmin=createStockAdmin({
   db:()=>sb,$,esc,role:()=>role,currency:()=>appSettings.currency||'грн',
-  renderCatalogTable,listLoadError,showToast,onMutated:()=>serviceOrders.invalidateCaches?.()
+  listLoadError,showToast,onMutated:()=>serviceOrders.invalidateCaches?.()
 });
 stockAdmin.bind();
 const loadStockCatalog=()=>stockAdmin.load();

@@ -14,9 +14,9 @@ const scenes = [
   {name:'task',route:'order/'+fixtureIDs.order,view:'order',ready:'#orderOverviewState h2'},
   {name:'task-active',route:'order/'+fixtureIDs.activeOrder,view:'order',ready:'#orderOverviewState h2'},
   {name:'trip',route:'trip/'+fixtureIDs.trip,view:'trip',ready:'#tripOverviewState h2'},
-  {name:'catalog',route:'catalog',view:'catalog',catalog:'works',ready:'#catList .emrow'},
-  {name:'catalog-models',route:'catalog',view:'catalog',catalog:'models',ready:'#emList .emrow'},
-  {name:'catalog-materials',route:'catalog',view:'catalog',catalog:'materials',ready:'#stockList .stock-row'},
+  {name:'catalog',route:'catalog',view:'catalog',catalog:'works',ready:'#catList tr.dp-row'},
+  {name:'catalog-models',route:'catalog',view:'catalog',catalog:'models',ready:'#emList tr.dt-row'},
+  {name:'catalog-materials',route:'catalog',view:'catalog',catalog:'materials',ready:'#stockList tr.dp-row'},
   {name:'map',route:'map',view:'map',ready:'.leaflet-container'},
   {name:'settings',route:'settings',view:'settings',section:'tariffs',ready:'#stCur',admin:true},
   {name:'settings-fleet',route:'settings',view:'settings',section:'fleet',ready:'#vehList .pt',admin:true},
@@ -54,20 +54,12 @@ async function openScene(page,context,testInfo,role,scene) {
   await expect(active.locator('.shim')).toHaveCount(0);
   await page.evaluate(()=>document.fonts.ready);
   if(['works','materials'].includes(scene.catalog)&&page.viewportSize().width<=900){
+    // Списки каталога — на шаблоне диспетчера: на узком экране строка в три строки, без прокрутки вбок.
     const list=active.locator(scene.catalog==='works'?'#catList':'#stockList');
-    const first=list.locator('tbody .catalog-record').first();
-    await expect(first.locator('.catalog-record-link')).toBeVisible();
-    await expect(first.locator('.catalog-row-actions summary')).toBeVisible();
-    await expect(list.locator('[data-catalog-columns]')).toBeVisible();
-    await expect(list.locator('thead')).toBeHidden();
-    expect(await list.locator('.catalog-table-scroll').evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
-    const cells=first.locator('td[data-label]');
-    await expect(cells).toHaveCount(6);
-    expect(await cells.evaluateAll(els=>els.every((el,i)=>{
-      const r=el.getBoundingClientRect(),label=getComputedStyle(el,'::before').content;
-      return r.height>0&&r.left>=0&&r.right<=innerWidth&&el.scrollWidth<=el.clientWidth+1
-        &&(!i||label.includes(el.dataset.label));
-    }))).toBe(true);
+    const first=list.locator('tbody tr.dp-row').first();
+    await expect(first.locator('.dp-c-main')).toBeVisible();
+    expect(await list.evaluate(el=>el.scrollWidth-el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await first.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth;})).toBe(true);
   }
   return {active,audit};
 }
@@ -194,7 +186,7 @@ for(const role of ['admin','engineer'])for(const source of scenes.filter(scene=>
     if(scene.name==='request')for(const action of await active.locator('.th-acts .btn:visible').all())await reveal(action);
     if(scene.name==='catalog')await expect(active.locator('#catList')).toContainText('Диагностика гидросистемы');
     if(scene.view==='catalog'){
-      const tab=active.locator('.subtab.active:visible');
+      const tab=active.locator('.dp-tab[aria-current=page]:visible');
       await expect(tab).toHaveCount(1);
       const style=await tab.evaluate(el=>{const s=getComputedStyle(el);return {radius:s.borderBottomLeftRadius,border:s.borderBottomStyle,width:parseFloat(s.borderBottomWidth)};});
       expect(style.radius,'Catalog underline has square corners').toBe('0px');

@@ -24,9 +24,7 @@
 /* Tier 3 — Operations, workspace & global DS 0.7 adapter */
 @import './operations-design.css';
 @import './workspace-ui.css';
-@import './customer-page.css';
 @import './maintenance-plan.css';
-@import './catalog-table.css';
 @import './review-workspaces.css';
 @import './ui/application-design-system.css';
 @import './workflow-related-table.css';
@@ -41,6 +39,7 @@
 @import './fin/linked.css';
 @import './gps-record/record.css';
 @import './dispatcher/section.css';
+@import './directory/directory.css';
 @import './gps-record/journal.css';
 @import './fin/plan-fact-tree.css';
 @import './fin/plan-fact-grid.css';

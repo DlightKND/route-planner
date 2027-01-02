@@ -1,5 +1,7 @@
-// Material & price catalog administration UI (stock_catalog).
-// Extracted from src/app.js during Phase 5 modularization.
+// Каталог материалов (02.01.2027, stock_catalog): список на шаблоне раздела — поиск,
+// быстрые фильтры «В каталоге / В архиве», сортировка в меню фильтров; окно позиции.
+import { badge, counted, recHTML, valueHTML } from '../dispatcher/section.js';
+import { createDirectoryList, byAsc, byDesc, byText, thenBy } from '../directory/list.js';
 
 export function createStockAdmin(ctx) {
   let stockCatalog = [];
@@ -18,6 +20,31 @@ export function createStockAdmin(ctx) {
     return stockCatalog;
   }
 
+  const FORMS = ['позиция', 'позиции', 'позиций'];
+  const money = value => value == null ? '—' : Number(value).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const since = x => x.current_since ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Kyiv' }).format(new Date(x.current_since)) : null;
+  let stockList = null;
+  const columns = () => [{ label: 'Материал' }, { label: 'Ед.', cls: 'dp-c-nowrap' }, ...(ctx.role() === 'admin' ? [{ label: 'Себестоимость, ' + ctx.currency(), cls: 'dp-c-num' }] : []), { label: 'Продажа, ' + ctx.currency(), cls: 'dp-c-num' }, { label: 'Цены с', cls: 'dp-c-nowrap' }, { label: 'Статус', cls: 'dp-c-state' }];
+  const list = () => stockList ||= createDirectoryList({ section: $('catMaterials'), key: 'materials', label: 'Каталог материалов', forms: FORMS,
+    chips: [{ key: 'active', label: 'В каталоге', test: x => x.active }, { key: 'archive', label: 'В архиве', test: x => !x.active }],
+    sorts: [{ key: 'name', label: 'по названию', compare: thenBy((a, b) => Number(!a.active) - Number(!b.active), byText(x => x.name)) },
+      { key: 'price', label: 'дороже', compare: thenBy(byDesc(x => Number(x.price) || 0), byText(x => x.name)) },
+      { key: 'sku', label: 'по артикулу', compare: thenBy(byAsc(x => x.sku || null), byText(x => x.name)) },
+      { key: 'recent', label: 'свежие цены', compare: thenBy(byDesc(since), byText(x => x.name)) }],
+    search: (x, q) => (x.name + ' ' + (x.sku || '')).toLocaleLowerCase('ru').includes(q),
+    get columns() { return columns(); },
+    row: x => {
+      const admin = ctx.role() === 'admin', when = since(x);
+      return { id: x.id, cls: x.active ? '' : 'is-archived',
+        cells: [recHTML({ title: x.name, open: admin ? `data-stock-edit="${esc(x.id)}"` : '', sub: esc(x.sku || 'без артикула') }), valueHTML(x.unit || '—'),
+          ...(admin ? [valueHTML(money(x.cost))] : []), valueHTML(money(x.price)), valueHTML(when ? when.split('-').reverse().join('.') : '—'),
+          x.active ? badge('В каталоге', 'success') : badge('В архиве', 'neutral')],
+        meta: [x.sku, x.unit, money(x.price) + ' ' + ctx.currency()].filter(Boolean).join(' · ') };
+    },
+    summary: all => { const live = all.filter(x => x.active).length; return [counted(live, FORMS) + ' в каталоге', all.length - live ? 'в архиве ' + (all.length - live) : ''].filter(Boolean).join(' · '); },
+    none: () => ({ title: 'Материалов пока нет', text: ctx.role() === 'admin' ? 'Добавьте позицию кнопкой «Материал».' : '' }), notFound: 'Материалы не найдены',
+    open: id => { if (ctx.role() === 'admin') open(id); } });
+
   async function render() {
     const box = $('stockList');
     if (!box) return;
@@ -27,40 +54,8 @@ export function createStockAdmin(ctx) {
       ctx.listLoadError(box, e, render);
       return;
     }
-    const q = $('stockSearch').value.trim().toLowerCase();
-    const showInactive = $('stockShowInactive').checked;
-    const rows = stockCatalog.filter(x => (showInactive || x.active) && (!q || (x.name + ' ' + x.sku).toLowerCase().includes(q)));
-    const role = ctx.role();
-    const mayManage = role === 'admin';
-    $('stockAdd').hidden = !mayManage;
-    const currency = ctx.currency();
-    const money = value => value == null ? '—' : Number(value).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const since = x => x.current_since ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Kyiv' }).format(new Date(x.current_since)) : null;
-
-    ctx.renderCatalogTable(box, {
-      label: 'Каталог материалов',
-      stackRows: true,
-      scope: role,
-      rows,
-      rowClass: 'eqitem stock-row',
-      rowLabel: x => x.name,
-      empty: 'В этой выборке пока нет позиций.',
-      columns: [
-        {
-          key: 'name',
-          label: 'Материал / артикул',
-          value: x => [x.name, x.sku || null],
-          render: x => (mayManage ? '<button type="button" class="catalog-record-link" data-stock-edit="' + esc(x.id) + '">' + esc(x.name) + '</button>' : '<b>' + esc(x.name) + '</b>') + '<small>' + esc(x.sku || 'Без артикула') + '</small>'
-        },
-        { key: 'unit', label: 'Ед.', value: x => x.unit || null },
-        // Себестоимость — внутренняя цифра: инженеру видна только цена продажи.
-        ...(mayManage ? [{ key: 'cost', label: 'Себестоимость, ' + currency, type: 'number', value: x => x.cost, render: x => money(x.cost) }] : []),
-        { key: 'price', label: 'Продажа, ' + currency, type: 'number', value: x => x.price, render: x => money(x.price) },
-        { key: 'since', label: 'Цены с', type: 'date', value: since, render: x => since(x) ? since(x).split('-').reverse().join('.') : '—' },
-        { key: 'active', label: 'Статус', value: x => x.active ? 'Активен' : 'В архиве', render: x => x.active ? 'Активен' : '<span class="catalog-archived">В архиве</span>' }
-      ],
-      actions: mayManage ? [{ attribute: 'data-stock-edit', label: 'Изменить материал', run: open }] : []
-    });
+    if ($('stockAdd')) $('stockAdd').hidden = ctx.role() !== 'admin';
+    list().render(stockCatalog);
   }
 
   function open(id) {
@@ -121,8 +116,6 @@ export function createStockAdmin(ctx) {
   function bind() {
     if ($('stockAdd')) $('stockAdd').onclick = () => open(null);
     if ($('stockCancel')) $('stockCancel').onclick = () => $('stockOverlay').classList.remove('on');
-    if ($('stockSearch')) $('stockSearch').oninput = () => render();
-    if ($('stockShowInactive')) $('stockShowInactive').onchange = () => render();
     if ($('stockSave')) $('stockSave').onclick = save;
   }
 

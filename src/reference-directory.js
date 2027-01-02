@@ -1,24 +1,28 @@
-// Справочник: клиенты → точки → техника → сервисная история (26.11.2026).
+// Клиенты (02.01.2027): клиенты → объекты → техника → сервисная история.
 //
-// Клиент — организация (public.customers). Точка — место на карте
+// Клиент — организация (public.customers). Объект — место на карте
 // (public.clients: заявки, техника и маршруты ссылаются на неё). Техника стоит
-// на точке. Сервисная история техники собирается из заявок на неё, их заданий,
-// визитов и замеров моточасов.
+// на объекте. Сервисная история техники собирается из заявок на неё, их заданий,
+// работ с нормой и фактом и замеров моточасов. Список клиентов — на шаблоне раздела
+// диспетчера, история — деревом в виде план-факта.
 
 import { fetchTaskSummaries } from './fin/task-estimate.js';
-
-import {orderLabel,requestLabel} from './entity-codes.js';
-const STATUS={open:'открыта',planned:'запланирована',in_progress:'в работе',done:'закрыта',cancelled:'отменена'};
-const ORDER_STATUS={draft:'черновик',assigned:'назначено',in_progress:'в работе',paused:'на паузе',review:'на проверке',completed:'выполнено',done:'выполнено',closed:'закрыто',cancelled:'отменено'};
+import {jobCode,orderCode} from './entity-codes.js';
+import {badge,counted,recHTML,valueHTML} from './dispatcher/section.js';
+import {createDirectoryList,byDesc,byText,thenBy,hit} from './directory/list.js';
+import {treeHTML,treeTag,wireTree,branchKeys} from './directory/tree.js';
+import {diffText,hoursText,serviceTag} from './customer-page.js';
+const JOB_STATUS={open:['Открыта','info'],planned:['Запланирована','info'],in_progress:['В работе','warning'],done:['Закрыта','success'],cancelled:['Отменена','neutral']};
+const ORDER_STATUS={draft:['Черновик','neutral'],assigned:['Назначено','info'],in_progress:['В работе','warning'],paused:['На паузе','neutral'],review:['На проверке','warning'],completed:['Выполнено','success'],done:['Выполнено','success'],closed:['Закрыто','success'],cancelled:['Отменено','neutral']};
 const num=v=>{const n=Number(v);return Number.isFinite(n)?String(Math.round(n*100)/100).replace('.',','):'—';};
 const dateText=v=>{if(!v)return '';const d=new Date(String(v).length<=10?v+'T12:00:00':v);return Number.isNaN(d.getTime())?String(v):d.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric'});};
 const dayKey=v=>String(v||'').slice(0,10);
-const serviceText=f=>{if(!f)return '—';const when=f.days==null?'':f.days<0?'просрочено '+(-f.days)+' дн':f.days===0?'сегодня':dateText(f.dueDate)+(f.state==='soon'?' · через '+f.days+' дн':'');
- const what=[f.level?.name,f.dueHours!=null?'при '+Math.round(f.dueHours)+' мч':''].filter(Boolean).join(' ');
- return [what,when].filter(Boolean).join(' · ')+(f.byCalendar?' (по сроку)':f.src==='estimate'?' (оценка по сменам)':f.src==='shift'?' (темп по сменам)':'');};
+const CUSTOMER_FORMS=['клиент','клиента','клиентов'];
+const planOf=w=>w.plan_man_hours??w.norm_hours??null,factOf=w=>w.fact_man_hours??null;
+const total=(rows,get)=>rows.reduce((s,r)=>{const v=get(r);return v==null?s:(s??0)+Number(v);},null);
 
 export function createReferenceDirectory(ctx){
- const {esc,$,renderCatalogTable}=ctx;
+ const {esc,$}=ctx;
  // Клиент Supabase появляется после входа — берём его в момент запроса.
  const sb={from:t=>ctx.db().from(t),rpc:(n,a)=>ctx.db().rpc(n,a)};
  let customers=[],customersError=null,customersLoaded=false,customerEditId=null,eqCardId=null,historyToken=0;
@@ -28,7 +32,6 @@ export function createReferenceDirectory(ctx){
  const customerOf=point=>customers.find(c=>c.id===point?.customer_id)||null;
  const pointsOf=id=>points().filter(p=>p.customer_id===id);
  const eqOf=pointIds=>equipment().filter(e=>pointIds.includes(e.client_id));
- const pointName=id=>(ctx.points()||[]).find(p=>p.id===id)?.name||'—';
  const eqLabel=e=>[e.model||'Техника',e.serial?'№ '+e.serial:''].filter(Boolean).join(' · ');
  const warrantyUntil=e=>{if(e.factory_warranty_until)return e.factory_warranty_until;const m=(ctx.models()||[]).find(x=>x.id===e.model_id);if(!m?.warranty_months||!e.installed_on)return null;const d=new Date(e.installed_on+'T12:00:00');d.setMonth(d.getMonth()+Number(m.warranty_months));return d.toISOString().slice(0,10);};
 
@@ -40,44 +43,48 @@ export function createReferenceDirectory(ctx){
  async function ensureCustomers(){if(!customersLoaded)await loadCustomers();return customers;}
 
  // ---------- Клиенты ----------
- // Список клиентов — вход в страницу клиента. Точки и техника живут на ней,
- // а здесь видно главное: сколько точек и техники, открытые заявки, ТО.
- let quick='';
+ // Список клиентов — вход в страницу клиента. Объекты и техника живут на ней,
+ // а здесь видно главное: сколько объектов и техники, открытые заявки, ТО, пробелы в данных.
  const NONE='none';
  function customerRows(){
-  const all=points(),q=($('custSearch')?.value||'').trim().toLowerCase();
+  const all=points();
   const row=(c,pts)=>{const eqs=eqOf(pts.map(p=>p.id)),plans=eqs.map(e=>ctx.forecast(e)).filter(Boolean);
    const visits=eqs.map(e=>e.last_visit).filter(Boolean).sort();
    const open=pts.reduce((n,p)=>n+((ctx.stats(p.id)?.open)||0),0);
-   const hit=q&&![c.name,c.legal_name,c.tax_id,c.phone,c.contact_person].some(v=>String(v||'').toLowerCase().includes(q))?(eqs.find(e=>[e.model,e.serial,e.kind].some(v=>String(v||'').toLowerCase().includes(q)))||null):null;
-   const pointHit=q&&!hit&&![c.name,c.legal_name,c.tax_id,c.phone,c.contact_person].some(v=>String(v||'').toLowerCase().includes(q))?(pts.find(p=>[p.name,p.address].some(v=>String(v||'').toLowerCase().includes(q)))||null):null;
-   return {...c,points:pts.length,equipment:eqs.length,open,overdue:plans.filter(f=>f.state==='overdue').length,soon:plans.filter(f=>f.state==='soon').length,visit:visits.at(-1)||null,
-    match:hit?'найдено в технике: '+eqLabel(hit):pointHit?'найдено в объектах: '+pointHit.name:null,
-    hidden:!!q&&!hit&&!pointHit&&![c.name,c.legal_name,c.tax_id,c.phone,c.contact_person].some(v=>String(v||'').toLowerCase().includes(q))};};
+   return {...c,pts,eqs,points:pts.length,equipment:eqs.length,open,overdue:plans.filter(f=>f.state==='overdue').length,soon:plans.filter(f=>f.state==='soon').length,
+    noModel:eqs.filter(e=>!e.model_id).length,visit:visits.at(-1)||null};};
   const rows=customers.map(c=>row(c,pointsOf(c.id)));
   const loose=all.filter(p=>!p.customer_id||!customers.some(c=>c.id===p.customer_id));
   if(loose.length)rows.push(row({id:NONE,name:'Объекты без клиента',legal_name:'',none:true},loose));
-  return rows.filter(r=>!r.hidden);
+  return rows;
  }
+ // Поиск: по клиенту, а если совпало в технике или объекте — строка подсказывает, где.
+ const own=(c,q)=>hit(q,c.name,c.legal_name,c.tax_id,c.phone,c.contact_person);
+ const matchOf=(c,q)=>{if(!q||own(c,q))return '';const e=c.eqs.find(x=>hit(q,x.model,x.serial,x.kind));if(e)return 'найдено в технике: '+eqLabel(e);const p=c.pts.find(x=>hit(q,x.name,x.address));return p?'найдено в объектах: '+p.name:'';};
+ let customerList=null;
+ const list=()=>customerList||=createDirectoryList({section:$('catCustomers'),key:'customers',label:'Клиенты',forms:CUSTOMER_FORMS,
+  chips:[{key:'open',label:'С открытыми заявками',test:c=>c.open>0},{key:'due',label:'Пора на ТО',tone:'warning',test:c=>c.overdue+c.soon>0},
+   {key:'nomodel',label:'Техника без модели',tone:'warning',test:c=>c.noModel>0},{key:'notax',label:'Без ЕДРПОУ',test:c=>!c.none&&!String(c.tax_id||'').trim()}],
+  sorts:[{key:'attention',label:'требует внимания',compare:thenBy(byDesc(c=>c.overdue),byDesc(c=>c.open),byDesc(c=>c.soon),byText(c=>c.name))},
+   {key:'name',label:'по названию',compare:thenBy((a,b)=>(a.none?1:0)-(b.none?1:0),byText(c=>c.name))},
+   {key:'visit',label:'недавний визит',compare:thenBy(byDesc(c=>c.visit),byText(c=>c.name))},
+   {key:'equipment',label:'больше техники',compare:thenBy(byDesc(c=>c.equipment),byText(c=>c.name))}],
+  search:(c,q)=>own(c,q)||!!matchOf(c,q),
+  columns:[{label:'Клиент'},{label:'Объекты и техника',cls:'dp-c-nowrap'},{label:'Заявки',cls:'dp-c-state'},{label:'ТО'},{label:'Последний визит',cls:'dp-c-nowrap'}],
+  row:c=>{const q=($('custSearch')?.value||'').trim().toLocaleLowerCase('ru'),match=matchOf(c,q);
+   const sub=match?match:c.none?'ещё не привязаны к клиенту':[c.legal_name&&c.legal_name!==c.name?c.legal_name:'',c.tax_id?'ЕДРПОУ '+c.tax_id:''].filter(Boolean).join(' · ');
+   const service=c.overdue?badge('Просрочено у '+c.overdue,'danger'):c.soon?badge('Скоро у '+c.soon,'warning'):c.equipment?'<span class="dp-dim">в срок</span>':'<span class="dp-dim">—</span>';
+   return {id:c.id,cells:[recHTML({title:c.name,open:`data-cust-open="${esc(c.id)}"`,sub:esc(sub)}),valueHTML(counted(c.points,['объект','объекта','объектов'])+' · '+c.equipment+' ед.',c.noModel?c.noModel+' без модели':''),
+    c.open?badge(counted(c.open,['открыта','открыты','открыто']),'info'):'<span class="dp-dim">нет</span>',service,valueHTML(c.visit?dateText(c.visit):'не было')],
+    meta:[counted(c.points,['объект','объекта','объектов'])+' · '+c.equipment+' ед.',c.open?counted(c.open,['заявка','заявки','заявок']):'',c.overdue?'ТО просрочено у '+c.overdue:c.soon?'ТО скоро у '+c.soon:''].filter(Boolean).join(' · ')};},
+  summary:rows=>{const real=rows.filter(r=>!r.none),open=real.filter(r=>r.open>0).length;return [counted(real.length,CUSTOMER_FORMS),open?open+' с открытыми заявками':''].filter(Boolean).join(' · ');},
+  none:{title:'Клиентов пока нет',text:'Добавьте первого клиента кнопкой «Клиент».'},notFound:'Клиенты не найдены',
+  open:id=>openCustomer(id)});
  async function renderCustomers(){
   const box=$('custList');if(!box)return;
   try{await ensureCustomers();}catch(e){ctx.listLoadError(box,e,renderCustomers);return;}
-  const all=customerRows(),counts={open:all.filter(r=>r.open>0).length,overdue:all.filter(r=>r.overdue>0).length};
-  const chips=$('custQuick');
-  if(chips){chips.innerHTML=[['open','С открытыми заявками'],['overdue','ТО просрочено']].map(([k,l])=>'<button type="button" class="btn chip" data-cust-quick="'+k+'" aria-pressed="'+(quick===k)+'">'+l+' · '+counts[k]+'</button>').join('');
-   chips.querySelectorAll('[data-cust-quick]').forEach(b=>b.onclick=()=>{quick=quick===b.dataset.custQuick?'':b.dataset.custQuick;renderCustomers();});}
-  const rows=all.filter(r=>!quick||(quick==='open'?r.open>0:r.overdue>0));
-  const service=r=>r.overdue?'<span class="customer-service" data-state="overdue">просрочено у '+r.overdue+'</span>':r.soon?'<span class="customer-service" data-state="soon">скоро у '+r.soon+'</span>':'<span class="hint">—</span>';
-  renderCatalogTable(box,{label:'Клиенты',scope:'customers',rows,rowClass:'emrow',rowLabel:c=>c.name,
-   empty:customers.length?'По запросу ничего не найдено.':'Клиентов пока нет. Добавьте первого клиента.',columns:[
-    {key:'name',label:'Клиент',value:c=>c.name,render:c=>'<button type="button" class="catalog-record-link" data-cust-open="'+esc(c.id)+'">'+esc(c.name)+'</button>'+(c.match?'<small class="ref-sub ref-match">'+esc(c.match)+'</small>':c.none?'<small class="ref-sub">ещё не привязаны к клиенту</small>':(c.legal_name&&c.legal_name!==c.name)||c.tax_id?'<small class="ref-sub">'+esc([c.legal_name!==c.name?c.legal_name:'',c.tax_id?'ЕДРПОУ '+c.tax_id:''].filter(Boolean).join(' · '))+'</small>':'')},
-    {key:'points',label:'Объекты',type:'number',value:c=>c.points},
-    {key:'equipment',label:'Техника',type:'number',value:c=>c.equipment},
-    {key:'open',label:'Заявки',type:'number',value:c=>c.open,render:c=>c.open?esc(c.open+' '+ctx.plural(c.open,'открыта','открыты','открыто')):'<span class="hint">нет</span>'},
-    {key:'overdue',label:'ТО',type:'number',value:c=>c.overdue,render:service},
-    {key:'visit',label:'Последний визит',type:'date',value:c=>c.visit,render:c=>c.visit?esc(dateText(c.visit)):'<span class="hint">не было</span>'}
-   ],actions:[{attribute:'data-cust-open',label:'Открыть',run:openCustomer},...(ctx.canWrite()?[{attribute:'data-cust-del',label:'Удалить клиента',danger:true,run:id=>id!==NONE&&deleteCustomer(id)}]:[])]});
-  box.querySelectorAll('[data-cust-del="'+NONE+'"]').forEach(b=>b.hidden=true);
+  if($('custAdd'))$('custAdd').hidden=!ctx.canWrite();
+  list().render(customerRows());
  }
 
  // Новый клиент заводится в окне; дальше — его страница.
@@ -115,23 +122,35 @@ export function createReferenceDirectory(ctx){
   return true;
  }
 
+ // Карточка техники: факты, ТО (следующее, источник, замер), сервисная история деревом.
+ // «Следующее ТО-1 при 1250 мч · просрочено 4 дн · темп по сменам»: уровень, отметка моточасов, срок и откуда он.
+ const nextService=f=>{if(!f)return '';
+  const what=[f.level?.name||'ТО',f.dueHours!=null?'при '+num(Math.round(f.dueHours))+' мч':''].filter(Boolean).join(' ');
+  const when=f.days==null?'':f.days<0?'просрочено '+(-f.days)+' дн':f.days===0?'сегодня':dateText(f.dueDate)+(f.state==='soon'?' · через '+f.days+' дн':'');
+  const src=f.byCalendar?'по сроку':f.src==='estimate'?'оценка по сменам':f.src==='shift'?'темп по сменам':'';
+  return ['Следующее '+what,when,src].filter(Boolean).join(' · ');};
  async function openEquipmentCard(id){
   const e=equipment().find(x=>x.id===id);if(!e)return;
   eqCardId=id;
-  const p=(ctx.points()||[]).find(x=>x.id===e.client_id),c=customerOf(p),w=warrantyUntil(e),model=(ctx.models()||[]).find(m=>m.id===e.model_id),f=ctx.forecast(e);
+  const p=(ctx.points()||[]).find(x=>x.id===e.client_id),c=customerOf(p),w=warrantyUntil(e),model=(ctx.models()||[]).find(m=>m.id===e.model_id),f=ctx.forecast(e),t=serviceTag(f);
   $('eqCardTitle').textContent=e.model||'Техника';
+  $('eqCardSub').textContent=[e.serial||'без серийного №',model?.kind||e.kind,c?.name].filter(Boolean).join(' · ');
   $('eqCardFacts').innerHTML=[
-   ['Серийный номер',e.serial||'—'],['Семейство',model?.kind||e.kind||'—'],
-   ['Объект',p?'<button type="button" class="ref-link inline" data-eqcard-point="'+esc(p.id)+'">'+esc(p.name)+'</button>':'—',true],
-   ['Клиент',c?'<button type="button" class="ref-link inline" data-eqcard-customer="'+esc(c.id)+'">'+esc(c.name)+'</button>':'без клиента',!!c],
-   ['Установлена',dateText(e.installed_on)||'—'],['Гарантия до',dateText(w)||'—'],
-   ['Следующее ТО',serviceText(f)],['Моточасы',f?.nowMh!=null?'≈ '+num(Math.round(f.nowMh))+' мч':'замеров нет'],['Последнее ТО',dateText(e.last_service)||'не было'],['Последний визит',dateText(e.last_visit)||'—'],
-   ['План ТО',f?.plan?.length?f.plan.map(l=>l.name+' · '+num(l.interval_hours)+' мч'+(l.interval_months?' / '+l.interval_months+' мес':'')).join(', '):'не задан']
-  ].map(([k,v,html])=>'<div><dt>'+esc(k)+'</dt><dd>'+(html?v:esc(v))+'</dd></div>').join('');
+   ['Объект',p?'<button type="button" class="dp-link" data-eqcard-point="'+esc(p.id)+'">'+esc(p.name)+'</button>':'—',true],
+   ['Клиент',c?'<button type="button" class="dp-link" data-eqcard-customer="'+esc(c.id)+'">'+esc(c.name)+'</button>':'без клиента',!!c],
+   ['Установлена',dateText(e.installed_on)||'не указано'],['Гарантия до',dateText(w)||(model?.warranty_months&&!e.installed_on?model.warranty_months+' мес · нужна дата установки':'—')],
+   ['Моточасы',f?.nowMh!=null?'≈ '+num(Math.round(f.nowMh))+' мч':'замеров нет'],['Последний визит',dateText(e.last_visit)||'—']
+  ].map(([k,v,html])=>'<div><dt>'+esc(k)+'</dt><dd'+(String(v).startsWith('не указ')||v==='замеров нет'?' class="is-miss"':'')+'>'+(html?v:esc(v))+'</dd></div>').join('');
+  const plan=f?.plan?.length?f.plan.map(l=>l.name+' · '+num(l.interval_hours)+' мч'+(l.interval_months?' / '+l.interval_months+' мес':'')).join(', '):model?(+model.service_interval_hours>0?'каждые '+num(model.service_interval_hours)+' мч':'интервал ТО у модели не задан'):'модели из каталога нет — ТО не посчитать';
+  $('eqCardServiceBody').innerHTML='<div class="eqc-state">'+badge(t.text,t.tone)+'<span>'+esc(nextService(f)||t.note||'Следующее ТО не посчитать: нет данных.')+'</span></div>'
+   +'<p class="eqc-plan">'+esc('План: '+plan+' · последнее ТО — '+(dateText(e.last_service)||'не было'))+'</p>'
+   +(f?.src==='estimate'&&!f?.nowMh?'<p class="eqc-hint">Замеров моточасов нет: дата — оценка по сменам. Внесите замер — дата станет точной.</p>':'')
+   +(ctx.canWrite()?'<div class="eqc-acts"><button type="button" class="btn sm" id="eqCardReading">Внести замер</button></div>':'');
   $('eqCardFacts').querySelector('[data-eqcard-point]')?.addEventListener('click',()=>{closeEquipmentCard();ctx.openPoint(p.id);});
   $('eqCardFacts').querySelector('[data-eqcard-customer]')?.addEventListener('click',()=>{closeEquipmentCard();openCustomer(c.id);});
+  $('eqCardReading')?.addEventListener('click',async()=>{if(await ctx.addReading?.(e.id))openEquipmentCard(e.id);});
   $('eqCardEdit').hidden=!ctx.canWrite();$('eqCardJob').hidden=!ctx.canWrite()||!f;if($('eqCardService'))$('eqCardService').hidden=!ctx.canWrite();
-  $('eqCardHistory').innerHTML='<p class="hint" role="status">Загружаем историю…</p>';
+  $('eqCardHistory').innerHTML='<p class="eqc-hint" role="status">Загружаем историю…</p>';
   $('eqCardOverlay').classList.add('on');
   await paintHistory(e);
  }
@@ -169,32 +188,36 @@ export function createReferenceDirectory(ctx){
   for(const r of readings.filter(r=>!r.job_id||!jobs.some(j=>j.id===r.job_id)))entries.push({kind:'reading',when:dayKey(r.taken_on),reading:r});
   return entries.sort((a,b)=>String(b.when).localeCompare(String(a.when)));
  }
- const readingTitle=r=>r.kind==='service'?(ctx.levelName?.(r.maintenance_level_id)||'ТО')+' · '+num(r.moto_hours)+' мч':'Замер моточасов: '+num(r.moto_hours);
- function qtyText(i){
-  if(i.qty_plan!=null)return num(i.qty_plan)+' '+(i.unit||'шт');
-  const hrs=i.norm_hours??i.plan_man_hours;
-  return hrs!=null?num(hrs)+' н/ч':'';
+ const readingTitle=r=>r.kind==='service'?(ctx.levelName?.(r.maintenance_level_id)||'ТО')+' · '+num(r.moto_hours)+' мч':'Замер моточасов: '+num(r.moto_hours)+' мч';
+ // Сервисная история деревом: заявка → задание → работа с нормой, фактом и «±»; замеры — своими строками.
+ let historyOpen=new Set(),historyNodes=[];
+ const hours=(plan,fact)=>{const d=diffText(plan,fact);return [plan==null?'<span class="dt-none">—</span>':'<span class="dt-dim">'+esc(num(plan))+'</span>',fact==null?'<span class="dt-none">—</span>':'<b>'+esc(hoursText(fact))+'</b>',d.text?'<span class="dt-'+(d.tone||'dim')+'">'+esc(d.text)+'</span>':'<span class="dt-none">—</span>'];};
+ function historyTree(entries){
+  return entries.map((x,i)=>{
+   if(x.kind==='reading')return {key:'r:'+i,title:readingTitle(x.reading),sub:[dateText(x.when),x.reading.note].filter(Boolean).join(' · '),cls:'is-reading',cells:['','','']};
+   const j=x.job,[l,tone]=JOB_STATUS[j.status]||[j.status||'','neutral'],works=x.orders.flatMap(o=>(o.fin_summary?.works||[]).filter(w=>w.status!=='voided'));
+   return {key:'j:'+j.id,no:jobCode(j),title:j.title||'Без названия',attr:'data-eqhist-job="'+esc(j.id)+'"',arrow:true,tag:treeTag(l,tone),sub:[dateText(x.when),x.visits?counted(x.visits,['визит','визита','визитов']):''].filter(Boolean).join(' · '),
+    cells:hours(works.length?total(works,planOf):null,works.length?total(works,factOf):null),
+    children:[...x.orders.map(o=>{const [ol,ot]=ORDER_STATUS[o.status]||[o.status,'neutral'],ws=(o.fin_summary?.works||[]).filter(w=>w.status!=='voided');
+     return {key:'o:'+o.id,no:orderCode(o),title:o.title||'Задание',tag:treeTag(ol,ot),sub:[dateText(o.date_to||o.date_from),ws.length?'':'работ нет'].filter(Boolean).join(' · '),cells:hours(ws.length?total(ws,planOf):null,ws.length?total(ws,factOf):null),
+      children:ws.map((w,k)=>({key:'w:'+o.id+':'+k,title:w.title||'Работа',sub:w.status==='done'?'выполнена':'',cells:hours(planOf(w),factOf(w))}))};}),
+     ...x.readings.map((r,k)=>({key:'jr:'+j.id+':'+k,title:readingTitle(r),sub:dateText(r.taken_on),cls:'is-reading',cells:['','','']}))]};
+  });
+ }
+ function paintHistoryTree(){
+  const box=$('eqCardHistory');
+  box.innerHTML=treeHTML({label:'Сервисная история техники',title:'Сервисная история',nameLabel:'Заявка / задание / работа',columns:[{label:'Норма, нормо-ч',cls:'dt-c-num'},{label:'Факт, чел·ч',cls:'dt-c-num'},{label:'±',cls:'dt-c-num'}],nodes:historyNodes,open:historyOpen});
+  box.querySelectorAll('[data-eqhist-job]').forEach(b=>b.onclick=()=>{closeEquipmentCard();ctx.openJob(b.dataset.eqhistJob);});
  }
  async function paintHistory(e){
   const token=++historyToken,box=$('eqCardHistory');
-  let data;try{data=await loadHistory(e);}catch(err){if(token===historyToken)box.innerHTML='<p class="err">История не загрузилась: '+esc(err.message||'нет связи')+'</p>';return;}
+  let data;try{data=await loadHistory(e);}catch(err){if(token===historyToken)box.innerHTML='<p class="eqc-error" role="alert">История не загрузилась: '+esc(err.message||'нет связи')+'</p>';return;}
   if(token!==historyToken||eqCardId!==e.id)return;
   const entries=historyEntries(data);
-  if(!entries.length){box.innerHTML='<p class="hint">Заявок и замеров по этой технике пока нет.</p>';return;}
-  box.innerHTML='<ol class="eq-history">'+entries.map(x=>{
-   if(x.kind==='reading')return '<li class="eq-history-item is-reading'+(x.reading.kind==='service'?' is-service':'')+'"><time datetime="'+esc(x.when)+'">'+esc(dateText(x.when))+'</time><div><b>'+esc(readingTitle(x.reading))+'</b>'+(x.reading.note?'<p>'+esc(x.reading.note)+'</p>':'')+'</div></li>';
-   const j=x.job,label=requestLabel(j),status=STATUS[j.status]||j.status||'';
-   const tasks=x.orders.map(o=>orderLabel(o)+' · '+(ORDER_STATUS[o.status]||o.status)).join(', ');
-   const list=(title,rows)=>rows.length?'<div class="eq-history-group"><span>'+title+'</span><ul>'+rows.map(i=>'<li>'+esc(i.title)+' <small>'+esc(qtyText(i))+'</small></li>').join('')+'</ul></div>':'';
-   return '<li class="eq-history-item is-'+esc(j.status)+'"><time datetime="'+esc(x.when)+'">'+esc(dateText(x.when))+'</time><div>'
-    +'<b><button type="button" class="ref-link inline" data-eqhist-job="'+esc(j.id)+'">'+esc(label)+'</button></b> <span class="eq-history-status">'+esc(status)+'</span>'
-    +(tasks?'<p class="hint">'+esc(tasks)+(x.visits?' · '+x.visits+' '+ctx.plural(x.visits,'визит','визита','визитов'):'')+'</p>':'')
-    +(j.notes?'<p>'+esc(j.notes)+'</p>':'')
-    +list('Работы',x.works)+list('Запчасти и материалы',x.parts)
-    +x.readings.map(r=>'<p class="hint">'+esc(readingTitle(r))+(r.taken_on?' · '+esc(dateText(r.taken_on)):'')+'</p>').join('')
-    +'</div></li>';
-  }).join('')+'</ol>';
-  box.querySelectorAll('[data-eqhist-job]').forEach(b=>b.onclick=()=>{closeEquipmentCard();ctx.openJob(b.dataset.eqhistJob);});
+  if(!entries.length){box.innerHTML='<div class="dp-empty"><strong>Истории пока нет</strong><p>Заявок и замеров по этой технике ещё не было.</p></div>';return;}
+  historyNodes=historyTree(entries);historyOpen=new Set(historyNodes.slice(0,1).flatMap(n=>[n.key,...(n.children||[]).slice(0,1).map(c=>c.key)]));
+  paintHistoryTree();
+  wireTree(box,{open:{has:k=>historyOpen.has(k),add:k=>historyOpen.add(k),delete:k=>historyOpen.delete(k),clear:()=>historyOpen.clear()},keys:()=>branchKeys(historyNodes),paint:paintHistoryTree});
  }
 
  // ---------- Клиент в окне точки ----------
@@ -221,10 +244,9 @@ export function createReferenceDirectory(ctx){
  $('custSave').onclick=saveCustomer;
  $('custCancel').onclick=closeCustomer;
  $('custSearch')&&($('custSearch').oninput=renderCustomers);
- $('eqCardClose').onclick=closeEquipmentCard;
  $('eqCardEdit').onclick=()=>{const e=equipment().find(x=>x.id===eqCardId);if(!e)return;closeEquipmentCard();ctx.editEquipment(e.client_id,e.id);};
  $('eqCardService').onclick=async()=>{const e=equipment().find(x=>x.id===eqCardId);if(!e)return;if(await ctx.recordService(e))openEquipmentCard(e.id);};
  $('eqCardJob').onclick=()=>{const e=equipment().find(x=>x.id===eqCardId);if(!e)return;closeEquipmentCard();ctx.newMaintenanceJob(e.client_id,e.id);};
 
- return {loadCustomers,ensureCustomers,renderCustomers,openCustomer,deleteCustomer,openEquipmentCard,customerOptions,resolveCustomer,warrantyUntil,customers:()=>customers,historyEntries};
+ return {loadCustomers,ensureCustomers,renderCustomers,openCustomer,deleteCustomer,openEquipmentCard,customerOptions,resolveCustomer,warrantyUntil,customers:()=>customers,historyEntries,setQuick:key=>list().setChip(key)};
 }
